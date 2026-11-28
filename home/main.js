@@ -1,116 +1,79 @@
-// jweb.dev homepage: an endless, procedurally generated traversal web.
-// Architecture: see home/README.md.
+// jweb.dev homepage: the island. Architecture: see home/README.md.
 //
-// Keys: click = capture mouse · WASD = walk · Space = jump
-//       F = fly (Space up, Shift down) · G = show/hide the graph
-//       R = new random seed · T = back to spawn
-// URL:  ?seed=123 to load a specific world
+// Keys: click = capture mouse · WASD = walk · Shift = sprint · Space = jump
+//       F = fly (Space up, Shift down, P fast on/off) · T = back to spawn
 import * as THREE from 'three';
-import { resolveSettings } from './settings.js';
-import { createWorld } from './world.js';
-import { createStream } from './stream.js';
 import { createPlayer } from './player.js';
 import { createCollisionWorld } from './collision.js';
+import { createTerrain } from './terrain.js';
+import { createVegetation } from './vegetation.js';
+import { createRocks } from './rocks.js';
+import { createOutcrops } from './outcrops.js';
 
-const SKY = 0xc8c8c8;     // light gray
-const GROUND = 0x333333;  // dark gray
-const FLOOR_SIZE = 1000;  // temporary base floor; follows the player
+const SKY = 0xbfd3e0;
+const SEA = 0x1f6fa8;
+const SEA_SIZE = 200000;  // the sea follows the player, so it never ends
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(SKY);
-scene.fog = new THREE.Fog(SKY, 20, 200);
+scene.fog = new THREE.Fog(SKY, 2000, 45000);
 
-// Light for the traversal pieces (the floor is unlit).
-scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.6));
-const sun = new THREE.DirectionalLight(0xffffff, 1.4);
-sun.position.set(0.5, 1, 0.3);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x556655, 1.4));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(-0.5, 1, -0.4);
 scene.add(sun);
 
-const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 500);
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 80000);
 
-// Faint 1m grid baked into the floor texture so movement is visible on an
-// otherwise featureless floor.
-function makeGridTexture() {
-    const size = 64;
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#' + GROUND.toString(16).padStart(6, '0');
-    ctx.fillRect(0, 0, size, size);
-    ctx.fillStyle = '#3d3d3d';
-    ctx.fillRect(0, 0, size, 2);
-    ctx.fillRect(0, 0, 2, size);
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(FLOOR_SIZE, FLOOR_SIZE);
-    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    return tex;
-}
-
-const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(FLOOR_SIZE, FLOOR_SIZE),
-    new THREE.MeshBasicMaterial({ map: makeGridTexture() })
+const sea = new THREE.Mesh(
+    new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE),
+    new THREE.MeshLambertMaterial({ color: SEA })
 );
-ground.rotation.x = -Math.PI / 2;
-scene.add(ground);
+sea.rotation.x = -Math.PI / 2;
+scene.add(sea);
 
 const collision = createCollisionWorld();
 const player = createPlayer(camera, renderer.domElement, collision);
+const terrain = await createTerrain({ scene, collision });
+const vegetation = createVegetation({ scene, terrain });
+const rocks = createRocks({ scene, terrain });
+const outcrops = createOutcrops({ scene, terrain, collision });
 
-// The temporary floor follows the player in whole-metre steps (so the grid stays put).
-function recenterFloor(x, z) {
-    const gx = Math.round(x), gz = Math.round(z);
-    if (collision.hasOwner('floor') && Math.hypot(gx - ground.position.x, gz - ground.position.z) < FLOOR_SIZE / 4) return;
-    ground.position.set(gx, 0, gz);
-    collision.removeOwner('floor');
-    collision.addMesh(ground, 'floor');
-}
+// Spawn just back from the shore of the lake with an island in it, looking at the island.
+const lake = terrain.manifest.lakes.find(l => l.hasIsland) ?? terrain.manifest.lakes[0];
+const [spawnX, spawnZ] = lake.lookout;
+const [lookX, lookZ] = lake.lookAt;
+let ready = false;
 
-// --- World ---
-let world, stream, spawn, showGraph = false;
-
-function loadWorld(seed) {
-    if (stream) stream.clear();
-    const settings = resolveSettings({ seed });
-    world = createWorld(settings);
-    stream = createStream({ world, scene, collision, settings });
-    stream.setGraphVisible(showGraph);
-    spawn = world.spawnNode();
-    stream.prime(spawn.x, spawn.z);
-    recenterFloor(spawn.x, spawn.z);
+function toSpawn() {
     player.setFlying(false);
-    player.teleport(spawn.x, spawn.h, spawn.z);
-    window.__world = { seed, settings, world, stream, player, camera, renderer, scene, collision, tick };
-    const url = new URL(location.href);
-    url.searchParams.set('seed', seed);
-    history.replaceState(null, '', url);
-    console.log(`[world] seed ${seed} · spawn ${spawn.id} at (${spawn.x.toFixed(1)}, ${spawn.h.toFixed(1)}, ${spawn.z.toFixed(1)})`);
+    player.teleport(spawnX, (terrain.heightAt(spawnX, spawnZ) ?? lake.surface) + 0.2, spawnZ);
+    camera.rotation.set(0, Math.atan2(-(lookX - spawnX), -(lookZ - spawnZ)), 0);
 }
+toSpawn(); // provisional, until full-detail ground has streamed in under the spawn
+terrain.prime(spawnX, spawnZ).then(() => { toSpawn(); ready = true; });
 
 // One frame of simulation + streaming (also driven directly by tests).
-function tick(dt, budgetMs) {
-    const p = player.feet;
-    stream.prime(p.x, p.z, 4); // solid ground right around the player, no matter what
-    recenterFloor(p.x, p.z);
-    player.update(dt);
+function tick(dt) {
+    if (ready) player.update(dt);
     const f = player.feet;
-    stream.update(f.x, f.z, budgetMs);
+    terrain.update(f.x, f.y, f.z, dt);
+    vegetation.update(f.x, f.z);
+    rocks.update(f.x, f.z);
+    outcrops.update(f.x, f.z);
+    sea.position.set(f.x, 0, f.z);
 }
 
-const urlSeed = parseInt(new URLSearchParams(location.search).get('seed'), 10);
-loadWorld(Number.isFinite(urlSeed) ? urlSeed : 1 + Math.floor(Math.random() * 1e6));
+window.__world = { player, camera, renderer, scene, collision, terrain, vegetation, rocks, outcrops, tick };
 
 document.addEventListener('keydown', (e) => {
     if (e.repeat) return;
-    if (e.code === 'KeyG') { showGraph = !showGraph; stream.setGraphVisible(showGraph); }
-    if (e.code === 'KeyR') loadWorld(1 + Math.floor(Math.random() * 1e6));
-    if (e.code === 'KeyT') { player.setFlying(false); player.teleport(spawn.x, spawn.h, spawn.z); }
+    if (e.code === 'KeyT' && ready) toSpawn();
 });
 
 window.addEventListener('resize', () => {

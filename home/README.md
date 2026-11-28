@@ -1,112 +1,68 @@
-# Homepage world — architecture
+# Homepage world
 
-The homepage (`/`) is an endless, procedurally generated traversal web. The
-old city lives at `/world/`, untouched. This file records the agreed
-architecture; changes to it are discussed before they are made.
+The homepage (`/`) is an island, 60 km tip to tip, streamed progressively:
+a hand drawing grown into a landscape by simulation (uplift, erosion, soil,
+water). No randomness: the same inputs always bake to the same island.
+**Vision, principles and roadmap: `home/ISLAND.md` (read it first).**
+The old city lives at `/world/`, untouched. The earlier procedural
+traversal-web attempt is archived on `archive/worldgen`.
 
-## Principles
+## Pipeline
 
-- **The graph is the world.** Topology is generated first; geometry is derived
-  from it. Connectivity comes from how the graph grows — never from edges added
-  afterwards to repair circulation.
-- **Pure function of the seed.** Every chunk's graph depends only on
-  `(seed, cx, cz)`; stitching depends only on the two chunks involved. Walking
-  order never changes the world.
-- **Nothing is hardcoded that is a design choice.** Headroom, clearance, sizes,
-  slopes, distances, chunk size and margin are all settings.
-- **Record every prune with its reason.** The feature builder will read it later.
+1. `tools/island/source/island-drawing.png` — the drawing (colours = biomes).
+2. `tools/island/bake-heightmap.py` (+ `erode.py`, `hydro.py`; needs numpy, scipy,
+   Pillow, numba) with `tools/island/island.json`
+   (all settings) → `tools/island/out/`: height, lake water surface, three-biome
+   blend, river courses, preview. Shores are shaped by a smooth distance to the
+   water's edge, so coasts and lake shores are curves, not grid steps. The land
+   is weathered by rain (with a rain shadow), rivers, soil creep, slumping and
+   wind, over a 3D geology (hard crystalline cores under the mountains,
+   dipping sedimentary beds elsewhere, joint sets through both, carried up by
+   uplift so erosion exhumes deeper rock) and a heavy soil blanket weathered
+   from it, which gathers in hollows and on
+   benches and is stripped from ridges, steep faces and gullies. The bedrock
+   is big jointed blocks, mostly buried, breaking through where the soil is
+   thin; water is routed around them, and they ship in the full-detail tiles.
+   The landscape is grown: it starts low and is uplifted toward the drawing's
+   broad heights while erosion works on it, coarse to fine (120/60/30 m).
+   Rivers are wherever enough rain drains. See the script headers for every
+   step. `tools/island/compare-topo.py` measures slope/relief against a real
+   elevation grid (a measuring tool; no longer a target). The bake also writes a moisture map:
+   rain, the topographic wetness index (where runoff gathers in hollows and
+   gullies), and a riparian band along rivers and lakes.
+3. `tools/island/build-tiles.py` → `assets/island/` gzipped tile pyramid (each
+   coarser level filtered from the one below) + manifest + `rivers.json`.
 
-## Components
+```
+python tools/island/bake-heightmap.py && python tools/island/build-tiles.py
+```
 
-### 1. Graph store — topology, source of truth
-- Nodes: `id`, parent, depth, role, growth state, ports (where each edge leaves).
-- Edges: `id`, two node ids, kind.
-- Ids are stable and derived, e.g. `c3,-2:n0.2.1` (chunk + path from that chunk's root).
-- Pruned nodes stay on record: reason, and `mergedInto` when stitched into another node.
-- Emits events (node added / edge added / node closed / pruned / merged).
-- **Architectural changes here are discussed first.**
+## Runtime
 
-### 2. Space map — geometric availability
-- Placed graph elements claim volumes in a spatial index.
-- Answers the grower: is this free; free height above/below; what blocks it.
-- **Keep it lean.** No speculative additions (e.g. it does not reserve space for the player).
+- `main.js` — renderer, sky, sea plane, spawn (lookout by the lake with an
+  island), frame loop. `window.__world` exposes the pieces for debugging.
+- `terrain.js` — quadtree tile streaming: whole island first, finer tiles
+  nearest-first; a tile swaps to its children only once all have loaded;
+  edges and corners snap onto coarser neighbours (no cracks); blended biome
+  vertex colours; lakes drawn from the baked water surface; rivers drawn as
+  smooth ribbons along their courses, per tile; collision
+  registered only for drawn tiles near the player. Tunables in `TERRAIN_DEFAULTS`.
+- Ground colour (in `terrain.js`): the drawn biome on soil (greened where
+  deep soil collects in the high country), banded bedrock where the soil is
+  gone, drawn snow except on steep faces.
+- `scatter.js` — shared: things placed over the ground near the player by a
+  fixed function of position, built into instanced meshes in chunks.
+- `vegetation.js` — placeholder trees and shrubs within ~800 m: temperature
+  from altitude (treeline, conifers up high), moisture for density, size and
+  greenness, soil depth (trees need soil), within the cover the drawn biome
+  allows (more where deep soil has collected).
+- `outcrops.js` — the bake's bedrock blocks, drawn as rock (coloured by their
+  bed), solid near the player.
+- `rocks.js` — loose rocks and scree on bare ground and below steep faces.
+- `player.js` — box body: mouse-look, WASD, Shift sprint, jump, F to fly.
+- `collision.js` — generic box-vs-triangle collision over any mesh.
 
-### 3. Grower — back-and-forth between topology and geometry
-For one frontier node:
-1. **Propose** (topology rules): how many branches, which directions, what kind.
-2. **Fit** (space map): geometry may *modulate* — go over/under within slope
-   limits, shorten, turn.
-3. **Commit** node + edge + claims atomically, or **prune** (branch just stops;
-   reason recorded).
+## Keys
 
-A node's shape is defined by its edges/ports, so it is only built once the node
-is **closed** (no more growth possible from it). Growth runs until the chunk is
-saturated (no frontier can fit), not to a node count — this keeps density even.
-
-### 4. Chunks, stitching, scheduling
-- Each chunk grows over its **core** plus a **margin** reaching into neighbours.
-- Nodes a chunk grows inside a neighbour's core are **feelers**.
-- Core geometry keeps `clearance / 2` from chunk borders; only feelers cross.
-- Growth includes reaching toward each chunk side (a growth intent, not a
-  placed portal), so neighbours almost always stitch. Island rate is measured.
-- **Stitching (A, B):** a feeler merges into a compatible node of the *other
-  chunk's own* graph (never feeler-to-feeler). The feeler is pruned with
-  `mergedInto`; its incoming edge is re-pointed to the winner. The re-pointed
-  edge is re-fitted against the space map; if it fails, the merge fails and the
-  feeler is pruned. Unmerged or conflicting feelers are pruned with a reason.
-  A target port held only by the target's *own* feeler counts as free: that
-  feeler is pruned as `superseded` (same connection, made from the other side).
-- Crossings stay `margin` away from chunk corners, so each border's stitching
-  is independent of every other border (order-independent, deterministic).
-- **Known issue — border seam:** independently grown border rows rarely line up
-  (face alignment × gap × slope), so a border gets ~3 crossings where an
-  interior line gets ~15. Connectivity is fine; the seam is visible. Open
-  design question.
-- Node ownership: the chunk whose core contains it.
-- Margin starts at about one edge length (one-hop feelers); configurable.
-- Chunk lifecycle by distance from the player:
-  `grown` (graph horizon) → `stitched` (needs all neighbours grown) →
-  `meshed` (geometry horizon) → `featured` (feature horizon, future).
-  Graph horizon ≥ geometry horizon + one chunk. Per-frame time budget, nearest first.
-- Collision is registered only for meshed chunks within `collisionDistance`.
-  Every frame, before the player moves, chunks within a few metres of the
-  player are made meshed + solid synchronously, so physics never runs where
-  collision isn't ready (teleports, flight).
-- Graph data is never unloaded (it is the record); meshes and collision are.
-- Branches may grow back toward already-seen space (pop-in is acceptable at
-  geometry distance; features appear only at the shorter feature distance).
-
-### 5. Shape builder — graph → geometry, no decisions
-- Node shape = f(node, ports); edge shape = f(its two endpoints).
-- Meshes are batched spatially for draw calls only; batches mean nothing to worldgen.
-
-### 6. Collision — `collision.js`
-- Generic box-vs-triangle over any registered mesh.
-- Needs add/remove by owner for streaming.
-
-### 7. Features — future
-- Hang off node/edge ids and roles (and prune records); same topology, shorter horizon.
-
-## Files
-
-| File | Component |
-|---|---|
-| `settings.js` | every design choice (one block) |
-| `rng.js` | seeded randomness |
-| `graph-store.js` | 1 · graph store, claim boxes, node roles |
-| `space-map.js` | 2 · space map |
-| `grower.js` | 3 · grower (one chunk) |
-| `stitch.js`, `world.js` | 4 · stitching + chunk lifecycle (pure, node-testable) |
-| `stream.js` | 4 · distance scheduling, meshes, collision registration |
-| `shape-builder.js` | 5 · shape builder |
-| `collision.js`, `player.js` | 6 · collision; walking, jumping, flight (F) |
-| `overlay.js` | graph debug view (G) |
-| `main.js` | page wiring |
-
-Tests: `tests/home-worldgen-selftest.mjs` (determinism, order independence,
-no geometry conflicts, port consistency, island rate).
-
-## Verticality
-Traversal must work vertically: routes may pass over/under each other with
-enough headroom for physical traversal and visual weight. Headroom and
-clearance are configuration, not constants.
+click = capture mouse · WASD = walk · Shift = sprint · Space = jump ·
+F = fly (Space up, Shift down, P = fast flight on/off) · T = back to spawn

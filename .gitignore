@@ -10,3 +10,9 @@ LLM_SLURP_DUMP.txt
 *.pdf
 lore/
 .noise-cache/
+
+# Island: design doc is tracked; bake intermediates and Python caches are not.
+!home/ISLAND.md
+!AGENTS.md
+tools/island/out/
+__pycache__/

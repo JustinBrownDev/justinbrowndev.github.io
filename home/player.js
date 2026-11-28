@@ -1,4 +1,4 @@
-// First-person walker: mouse-look, WASD, gravity, jumping.
+// First-person walker: mouse-look, WASD, Shift to sprint, gravity, jumping.
 //
 // The player's body is an axis-aligned box. Every frame the box is moved in
 // small steps and pushed out of any geometry it overlaps (see collision.js),
@@ -11,12 +11,14 @@ export const PLAYER_DEFAULTS = Object.freeze({
     height: 1.8,           // box height
     eyeHeight: 1.7,        // camera height above the bottom of the box
     walkSpeed: 5,          // m/s
+    sprintSpeed: 9,        // m/s while holding Shift on foot
     lookSensitivity: 0.002,
     gravity: 20,           // m/s²
     jumpSpeed: 6.5,        // m/s upward → about a 1 m jump
     snapDown: 0.3,         // stay glued to the ground walking down slopes
     maxStep: 0.1,          // never move more than this per collision step
     flySpeed: 20,          // m/s while flying (F)
+    flyFastSpeed: 250,     // m/s while flying with fast flight on (P toggles)
 });
 
 export function createPlayer(camera, domElement, collision, overrides = {}) {
@@ -26,6 +28,7 @@ export function createPlayer(camera, domElement, collision, overrides = {}) {
     let vy = 0;
     let grounded = false;
     let flying = false;
+    let flyFast = false;
 
     camera.rotation.order = 'YXZ'; // yaw, then pitch — no roll
 
@@ -44,6 +47,7 @@ export function createPlayer(camera, domElement, collision, overrides = {}) {
         keys.add(e.code);
         if (e.code === 'Space') e.preventDefault();
         if (e.code === 'KeyF' && !e.repeat) setFlying(!flying);
+        if (e.code === 'KeyP' && !e.repeat) flyFast = !flyFast;
     });
 
     function setFlying(on) {
@@ -65,7 +69,7 @@ export function createPlayer(camera, domElement, collision, overrides = {}) {
             .addScaledVector(look, forward)
             .add(new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(strafe))
             .add(new THREE.Vector3(0, lift, 0));
-        if (fly.lengthSq() > 0) center.addScaledVector(fly.normalize(), p.flySpeed * dt);
+        if (fly.lengthSq() > 0) center.addScaledVector(fly.normalize(), (flyFast ? p.flyFastSpeed : p.flySpeed) * dt);
         camera.position.set(center.x, center.y - half.y + p.eyeHeight, center.z);
     }
     document.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -83,7 +87,8 @@ export function createPlayer(camera, domElement, collision, overrides = {}) {
             const yaw = camera.rotation.y;
             const mx = -Math.sin(yaw) * forward + Math.cos(yaw) * strafe;
             const mz = -Math.cos(yaw) * forward - Math.sin(yaw) * strafe;
-            const k = p.walkSpeed / Math.hypot(mx, mz);
+            const sprinting = keys.has('ShiftLeft') || keys.has('ShiftRight');
+            const k = (sprinting ? p.sprintSpeed : p.walkSpeed) / Math.hypot(mx, mz);
             vx = mx * k; vz = mz * k;
         }
 

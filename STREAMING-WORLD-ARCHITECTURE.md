@@ -1,5 +1,7 @@
 # Streaming World Architecture
 
+> Scope: this describes the old city runtime, now served at `/world/`. The homepage (`/`) is the island; see `home/ISLAND.md`. Where this file says `/` it means the city route.
+
 This file records the contracts that should survive the next major pickup of the project.
 The shipping implementation is intentionally a single-player browser runtime. It contains no
 speculative networking framework, but deterministic world identity and explicit ownership stay

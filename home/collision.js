@@ -4,102 +4,122 @@
 // hash. A moving axis-aligned box is then pushed out of every triangle it
 // overlaps, using the separating-axis test to find the shortest way out.
 // Nothing here knows what a platform or ramp is — any geometry works.
+//
+// Triangles are stored compactly per owner (typed arrays), so large, dense
+// worlds stay cheap; owners are added and removed as a unit.
 import * as THREE from 'three';
 
+const PER_OWNER = 4194304; // max triangles per owner (id = slot * PER_OWNER + index)
+
 export function createCollisionWorld({ cellSize = 4, walkableDeg = 50 } = {}) {
-    const grid = new Map();     // "ix,iz" -> triangle[]
-    const huge = [];            // triangles spanning too many cells (e.g. a big floor)
-    const owners = new Map();   // owner -> { count, cells: Set<cellKey>, huge: bool }
+    const grid = new Map();     // numeric cell key -> triangle ids
+    const huge = [];            // ids of triangles spanning too many cells (e.g. a big floor)
+    const owners = new Map();   // owner -> record
+    const slots = [];           // slot -> record
     const walkableY = Math.cos(walkableDeg * Math.PI / 180);
     let triangleCount = 0;
     let mark = 0;
 
-    const cellKey = (ix, iz) => ix + ',' + iz;
-
-    function addTriangle(a, b, c, owner, rec) {
-        const area2 = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).lengthSq();
-        if (area2 < 1e-12) return; // degenerate
-        const t = {
-            a, b, c, owner, mark: 0,
-            minX: Math.min(a.x, b.x, c.x), maxX: Math.max(a.x, b.x, c.x),
-            minY: Math.min(a.y, b.y, c.y), maxY: Math.max(a.y, b.y, c.y),
-            minZ: Math.min(a.z, b.z, c.z), maxZ: Math.max(a.z, b.z, c.z),
-        };
-        rec.count++;
-        triangleCount++;
-        const x0 = Math.floor(t.minX / cellSize), x1 = Math.floor(t.maxX / cellSize);
-        const z0 = Math.floor(t.minZ / cellSize), z1 = Math.floor(t.maxZ / cellSize);
-        if ((x1 - x0 + 1) * (z1 - z0 + 1) > 256) { huge.push(t); rec.huge = true; return; }
-        for (let ix = x0; ix <= x1; ix++) {
-            for (let iz = z0; iz <= z1; iz++) {
-                const k = cellKey(ix, iz);
-                let list = grid.get(k);
-                if (!list) grid.set(k, list = []);
-                list.push(t);
-                rec.cells.add(k);
-            }
-        }
-    }
+    const cellKey = (ix, iz) => (Math.imul(ix, 73856093) ^ Math.imul(iz, 19349663)) | 0;
+    const recOf = (id) => slots[Math.floor(id / PER_OWNER)];
 
     // Register a mesh's triangles under `owner` (so they can be removed together).
     function addMesh(mesh, owner = 'static') {
-        let rec = owners.get(owner);
-        if (!rec) owners.set(owner, rec = { count: 0, cells: new Set(), huge: false });
+        if (owners.has(owner)) removeOwner(owner);
         mesh.updateWorldMatrix(true, false);
-        const pos = mesh.geometry.attributes.position;
+        const src = mesh.geometry.attributes.position;
         const index = mesh.geometry.index;
-        const count = index ? index.count : pos.count;
-        const vertex = (i) => new THREE.Vector3()
-            .fromBufferAttribute(pos, index ? index.getX(i) : i)
-            .applyMatrix4(mesh.matrixWorld);
-        for (let i = 0; i + 2 < count; i += 3) addTriangle(vertex(i), vertex(i + 1), vertex(i + 2), owner, rec);
+        const count = Math.floor((index ? index.count : src.count) / 3);
+        let slot = slots.indexOf(undefined);
+        if (slot < 0) slot = slots.length;
+        const rec = { owner, slot, pos: new Float32Array(count * 9), bnd: new Float32Array(count * 6),
+            marks: new Uint32Array(count), n: 0, cells: new Set(), huge: false };
+        slots[slot] = rec;
+        owners.set(owner, rec);
+
+        const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+        const ab = new THREE.Vector3(), ac = new THREE.Vector3();
+        for (let t = 0; t < count; t++) {
+            for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(src, index ? index.getX(t * 3 + k) : t * 3 + k).applyMatrix4(mesh.matrixWorld);
+            if (ab.subVectors(v[1], v[0]).cross(ac.subVectors(v[2], v[0])).lengthSq() < 1e-12) continue; // degenerate
+            const i = rec.n++;
+            for (let k = 0; k < 3; k++) { rec.pos[i * 9 + k * 3] = v[k].x; rec.pos[i * 9 + k * 3 + 1] = v[k].y; rec.pos[i * 9 + k * 3 + 2] = v[k].z; }
+            const b = rec.bnd, o = i * 6;
+            b[o] = Math.min(v[0].x, v[1].x, v[2].x); b[o + 1] = Math.max(v[0].x, v[1].x, v[2].x);
+            b[o + 2] = Math.min(v[0].y, v[1].y, v[2].y); b[o + 3] = Math.max(v[0].y, v[1].y, v[2].y);
+            b[o + 4] = Math.min(v[0].z, v[1].z, v[2].z); b[o + 5] = Math.max(v[0].z, v[1].z, v[2].z);
+            const id = slot * PER_OWNER + i;
+            const x0 = Math.floor(b[o] / cellSize), x1 = Math.floor(b[o + 1] / cellSize);
+            const z0 = Math.floor(b[o + 4] / cellSize), z1 = Math.floor(b[o + 5] / cellSize);
+            if ((x1 - x0 + 1) * (z1 - z0 + 1) > 256) { huge.push(id); rec.huge = true; continue; }
+            for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
+                const key = cellKey(ix, iz);
+                let list = grid.get(key);
+                if (!list) grid.set(key, list = []);
+                list.push(id);
+                rec.cells.add(key);
+            }
+        }
+        triangleCount += rec.n;
     }
 
     function removeOwner(owner) {
         const rec = owners.get(owner);
         if (!rec) return;
+        const lo = rec.slot * PER_OWNER, hi = lo + PER_OWNER;
+        const keep = (id) => id < lo || id >= hi;
         for (const k of rec.cells) {
-            const list = grid.get(k).filter(t => t.owner !== owner);
+            const list = grid.get(k).filter(keep);
             if (list.length) grid.set(k, list); else grid.delete(k);
         }
         if (rec.huge) {
-            const keep = huge.filter(t => t.owner !== owner);
+            const kept = huge.filter(keep);
             huge.length = 0;
-            huge.push(...keep);
+            huge.push(...kept);
         }
-        triangleCount -= rec.count;
+        triangleCount -= rec.n;
         owners.delete(owner);
+        slots[rec.slot] = undefined;
     }
 
     function clear() {
         huge.length = 0;
         grid.clear();
         owners.clear();
+        slots.length = 0;
         triangleCount = 0;
     }
 
-    // Triangles whose bounds overlap the box (center c, half extents h).
+    // Triangle ids whose bounds overlap the box (center c, half extents h).
     function query(c, h, out) {
         out.length = 0;
         mark++;
-        const overlaps = (t) => t.mark !== mark
-            && t.maxX >= c.x - h.x && t.minX <= c.x + h.x
-            && t.maxY >= c.y - h.y && t.minY <= c.y + h.y
-            && t.maxZ >= c.z - h.z && t.minZ <= c.z + h.z;
+        const consider = (id) => {
+            const rec = recOf(id), i = id - rec.slot * PER_OWNER;
+            if (rec.marks[i] === mark) return;
+            rec.marks[i] = mark;
+            const b = rec.bnd, o = i * 6;
+            if (b[o + 1] >= c.x - h.x && b[o] <= c.x + h.x && b[o + 3] >= c.y - h.y && b[o + 2] <= c.y + h.y
+                && b[o + 5] >= c.z - h.z && b[o + 4] <= c.z + h.z) out.push(id);
+        };
         const x0 = Math.floor((c.x - h.x) / cellSize), x1 = Math.floor((c.x + h.x) / cellSize);
         const z0 = Math.floor((c.z - h.z) / cellSize), z1 = Math.floor((c.z + h.z) / cellSize);
-        for (let ix = x0; ix <= x1; ix++) {
-            for (let iz = z0; iz <= z1; iz++) {
-                const list = grid.get(cellKey(ix, iz));
-                if (!list) continue;
-                for (const t of list) if (overlaps(t)) { t.mark = mark; out.push(t); }
-            }
+        for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
+            const list = grid.get(cellKey(ix, iz));
+            if (list) for (const id of list) consider(id);
         }
-        for (const t of huge) if (overlaps(t)) { t.mark = mark; out.push(t); }
+        for (const id of huge) consider(id);
         return out;
     }
 
-    // --- Separating-axis test: box (center c, half extents h) vs triangle ---
+    function loadTriangle(id, c, a0, a1, a2) {
+        const rec = recOf(id), p = rec.pos, o = (id - rec.slot * PER_OWNER) * 9;
+        a0.set(p[o] - c.x, p[o + 1] - c.y, p[o + 2] - c.z);
+        a1.set(p[o + 3] - c.x, p[o + 4] - c.y, p[o + 5] - c.z);
+        a2.set(p[o + 6] - c.x, p[o + 7] - c.y, p[o + 8] - c.z);
+    }
+
+// --- Separating-axis test: box (center c, half extents h) vs triangle ---
     const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
     const e0 = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
     const axis = new THREE.Vector3();
@@ -114,7 +134,7 @@ export function createCollisionWorld({ cellSize = 4, walkableDeg = 50 } = {}) {
     // Separating-axis test. Returns false if separated; otherwise records, for
     // every candidate axis, how far the box would have to move to clear it.
     function boxTriangle(c, h, t) {
-        v0.subVectors(t.a, c); v1.subVectors(t.b, c); v2.subVectors(t.c, c);
+        loadTriangle(t, c, v0, v1, v2);
         e0.subVectors(v1, v0); e1.subVectors(v2, v1); e2.subVectors(v0, v2);
         axisCount = 0;
 
@@ -227,7 +247,7 @@ export function createCollisionWorld({ cellSize = 4, walkableDeg = 50 } = {}) {
 
     // Debug: triangles the box currently overlaps.
     function overlapping(center, half) {
-        return query(center, half, []).filter(t => boxTriangle(center, half, t)).map(t => ({ owner: t.owner, a: t.a.toArray(), b: t.b.toArray(), c: t.c.toArray() }));
+        return query(center, half, []).filter(id => boxTriangle(center, half, id)).map(id => ({ owner: recOf(id).owner, id }));
     }
 
     return { addMesh, removeOwner, clear, resolveBox, overlapping, hasOwner: (o) => owners.has(o), get triangleCount() { return triangleCount; } };

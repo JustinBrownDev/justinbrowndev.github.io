@@ -7,38 +7,44 @@
 import * as THREE from 'three';
 
 export function createCollisionWorld({ cellSize = 4, walkableDeg = 50 } = {}) {
-    const triangles = [];       // { a, b, c, minX, maxX, minY, maxY, minZ, maxZ, mark }
     const grid = new Map();     // "ix,iz" -> triangle[]
     const huge = [];            // triangles spanning too many cells (e.g. a big floor)
+    const owners = new Map();   // owner -> { count, cells: Set<cellKey>, huge: bool }
     const walkableY = Math.cos(walkableDeg * Math.PI / 180);
+    let triangleCount = 0;
     let mark = 0;
 
     const cellKey = (ix, iz) => ix + ',' + iz;
 
-    function addTriangle(a, b, c) {
+    function addTriangle(a, b, c, owner, rec) {
         const area2 = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).lengthSq();
         if (area2 < 1e-12) return; // degenerate
         const t = {
-            a, b, c, mark: 0,
+            a, b, c, owner, mark: 0,
             minX: Math.min(a.x, b.x, c.x), maxX: Math.max(a.x, b.x, c.x),
             minY: Math.min(a.y, b.y, c.y), maxY: Math.max(a.y, b.y, c.y),
             minZ: Math.min(a.z, b.z, c.z), maxZ: Math.max(a.z, b.z, c.z),
         };
-        triangles.push(t);
+        rec.count++;
+        triangleCount++;
         const x0 = Math.floor(t.minX / cellSize), x1 = Math.floor(t.maxX / cellSize);
         const z0 = Math.floor(t.minZ / cellSize), z1 = Math.floor(t.maxZ / cellSize);
-        if ((x1 - x0 + 1) * (z1 - z0 + 1) > 256) { huge.push(t); return; }
+        if ((x1 - x0 + 1) * (z1 - z0 + 1) > 256) { huge.push(t); rec.huge = true; return; }
         for (let ix = x0; ix <= x1; ix++) {
             for (let iz = z0; iz <= z1; iz++) {
                 const k = cellKey(ix, iz);
                 let list = grid.get(k);
                 if (!list) grid.set(k, list = []);
                 list.push(t);
+                rec.cells.add(k);
             }
         }
     }
 
-    function addMesh(mesh) {
+    // Register a mesh's triangles under `owner` (so they can be removed together).
+    function addMesh(mesh, owner = 'static') {
+        let rec = owners.get(owner);
+        if (!rec) owners.set(owner, rec = { count: 0, cells: new Set(), huge: false });
         mesh.updateWorldMatrix(true, false);
         const pos = mesh.geometry.attributes.position;
         const index = mesh.geometry.index;
@@ -46,13 +52,30 @@ export function createCollisionWorld({ cellSize = 4, walkableDeg = 50 } = {}) {
         const vertex = (i) => new THREE.Vector3()
             .fromBufferAttribute(pos, index ? index.getX(i) : i)
             .applyMatrix4(mesh.matrixWorld);
-        for (let i = 0; i + 2 < count; i += 3) addTriangle(vertex(i), vertex(i + 1), vertex(i + 2));
+        for (let i = 0; i + 2 < count; i += 3) addTriangle(vertex(i), vertex(i + 1), vertex(i + 2), owner, rec);
+    }
+
+    function removeOwner(owner) {
+        const rec = owners.get(owner);
+        if (!rec) return;
+        for (const k of rec.cells) {
+            const list = grid.get(k).filter(t => t.owner !== owner);
+            if (list.length) grid.set(k, list); else grid.delete(k);
+        }
+        if (rec.huge) {
+            const keep = huge.filter(t => t.owner !== owner);
+            huge.length = 0;
+            huge.push(...keep);
+        }
+        triangleCount -= rec.count;
+        owners.delete(owner);
     }
 
     function clear() {
-        triangles.length = 0;
         huge.length = 0;
         grid.clear();
+        owners.clear();
+        triangleCount = 0;
     }
 
     // Triangles whose bounds overlap the box (center c, half extents h).
@@ -202,5 +225,10 @@ export function createCollisionWorld({ cellSize = 4, walkableDeg = 50 } = {}) {
         return contact;
     }
 
-    return { addMesh, clear, resolveBox, get triangleCount() { return triangles.length; } };
+    // Debug: triangles the box currently overlaps.
+    function overlapping(center, half) {
+        return query(center, half, []).filter(t => boxTriangle(center, half, t)).map(t => ({ owner: t.owner, a: t.a.toArray(), b: t.b.toArray(), c: t.c.toArray() }));
+    }
+
+    return { addMesh, removeOwner, clear, resolveBox, overlapping, hasOwner: (o) => owners.has(o), get triangleCount() { return triangleCount; } };
 }

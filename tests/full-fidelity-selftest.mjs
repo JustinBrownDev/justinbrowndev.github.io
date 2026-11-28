@@ -6,7 +6,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(here);
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
 const main = read('main.js');
-const indexHtml = read('index.html');
+const indexHtml = read('world/index.html');
 const contract = read('world-contract.js');
 const streamer = read('world-chunk-streamer.js');
 const chunks = read('kowloon-fabric-engine.js');

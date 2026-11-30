@@ -26,15 +26,17 @@ is grown into a landscape by simulation.
   relief numbers; it is **no longer the target**. `tools/island/compare-topo.py`
   remains as a measuring tool.)
 - **Scale**: currently about 820 km² of land, 60 km tip to tip, peaks about
-  2.2 km (Madeira / La Palma scale). The plan is to scale up roughly 2× in
+  2.7 km (Madeira / La Palma scale). The plan is to scale up roughly 2× in
   length (Tenerife / Mallorca scale, peaks raised to ~3–3.7 km) **once the
   island is right at this size**; iterate here because bakes are 4× cheaper.
 
 ## Principles
 
 1. **One world, no randomness.** No seeds, no random numbers. Noise, where
-   used, is a fixed function of position. The same inputs always bake to
-   byte-identical outputs (checked).
+   used, is a fixed function of position (a hash): irregular like nature,
+   never periodic (sine waves and regular spacings show up as stripes,
+   waves and crosshatches). The same inputs always bake to byte-identical
+   outputs (checked).
 2. **Simulate rather than place.** The drawing is the starting intent
    (where land is, where it's high, broad climate); the simulation decides
    the actual shape. Wherever a feature can come from a process (rivers,
@@ -59,11 +61,24 @@ is grown into a landscape by simulation.
 ## How the island is made (bake: `tools/island/`)
 
 `python tools/island/bake-heightmap.py && python tools/island/build-tiles.py`
-(Python with numpy, scipy, Pillow, numba; a full bake is ~16 minutes.)
+(Python with numpy, scipy, Pillow, numba, scikit-image; the bake is ~11 minutes, tiles a few more.)
+
+**Measuring and tuning** (run these, don't judge only by eye):
+- `python tools/island/check.py` (seconds): metrics (relief, slope and local
+  relief by height band, each drawn biome's height vs its top, lowland
+  flatness, spine saddles between `checks.spine` landmarks, rivers and lakes),
+  invariants (river surfaces never rise, widths never shrink, rivers end in
+  sea / lake / river, a river-fed lake has an outlet river, same inputs give
+  byte-identical outputs), and `out/relief.png` (hillshade, contours, rivers).
+- `bake-heightmap.py --quick` skips the finest evolution level (~5 min, close
+  to the full bake's numbers) and writes to `out/quick`; `--set key=json`
+  overrides a setting for one bake.
+- `python tools/island/experiment.py NAME "key=json ..." NAME "..."` bakes
+  variants in parallel (quick) into `out/exp/NAME` and tabulates them.
 
 1. **Drawing → intent.** Colours are classified into biomes (sand, sandy
    grass, jungle, forest, dense forest, sparse woods, rocky grassland, rock,
-   peak); thin blue strokes are (now weak) route hints, thick blue is lake.
+   peak); thin blue strokes are ignored (rivers go where the water goes), thick blue is lake.
    Biome tiers give a broad target height (a Laplace membrane through tier
    boundaries) and fixed noise per biome. Lakes fill to their spill point.
 2. **Rain** (`erode.rainfall`): moist air on the prevailing (west) wind,
@@ -73,13 +88,16 @@ is grown into a landscape by simulation.
    elsewhere, two vertical joint sets and sheeting joints; joints are weak.
 4. **Landscape evolution** (`erode.evolve`), coarse to fine (120 → 60 →
    30 m): the island starts low under a heavy soil blanket and is uplifted
-   toward the drawing's broad (km-scale) heights while: rain-fed stream-power
+   toward the drawing's broad heights (features wider than
+   `erosionAnchorMeters`, 1.5 km; at 4 km narrow ranges like the north ridge
+   never rose) while: rain-fed stream-power
    incision (soil first, then rock by hardness); erosion-deposition
    (sediment settles where flow slows); climate-driven weathering (fast where
    wet and warm/low, slow in hard rock); nonlinear soil creep (steep faces go
    bare); slumping (soil at the angle of repose, strong rock near-vertical);
    wind abrasion. Uplift carries the geology, so deep erosion exhumes deep
-   rock.
+   rock. Incision must dominate creep for Canary-style barrancos: creep at
+   1000 m²/step smoothed away everything under ~2 km; it is now 100.
 5. **Rivers** (`erode.rivers`): wherever enough rain drains; widths from
    discharge; carved channels; drawn as smooth ribbons at runtime.
 6. **Shores**: coasts and lake shores shaped by smooth signed distance (no
@@ -95,48 +113,92 @@ is grown into a landscape by simulation.
 
 See `home/README.md`. Terrain streaming with crack-free stitching; ground
 colour from soil / rock bands / snow; lakes from the water layer; rivers as
-ribbons; vegetation (temperature, moisture, soil, drawn cover), loose rocks,
-outcrops (solid near the player); player with walk / sprint / jump / fly
+ribbons; near the player the skin (each material its own polygons);
+vegetation (temperature, moisture, soil, drawn cover); player with walk / sprint / jump / fly
 (F), fast flight toggle (P), back to spawn (T).
 
 ## Roadmap (in order)
 
-1. **Canary-style drama, flatter lowlands.** Raise drama in the highlands;
-   make lowlands and coastal shelves flatter.
-2. **Rivers fully simulated.** Drop the drawn-stroke influence; rivers are
-   entirely emergent but must always appear where they should and obey
-   physics: surfaces only fall downstream, every river reaches the sea or a
-   lake, lakes drain through an outlet, widths follow discharge (~Q^0.5),
-   every major valley carries a river. Add these as checks in the bake.
-3. **Continuous east spine.** The east-side north–south spine should run
-   continuously between the north and south highlands with only a few
-   passes. Derive a tectonic ridge (spine axis through the drawn highlands)
-   with continuous uplift, lower where the drawing has gaps; let erosion
-   breach those into passes.
-4. **Rockfall and talus.** Bare rock on steep faces sheds blocks (by joint
-   density and weakness) that run down to where slopes ease and pile up as
-   talus cones and scree aprons; they become terrain boulders (replacing the
-   placed boulders).
-5. **Sand.** Rivers deliver sand to their mouths in proportion to their
+Grouped into phases; each step is judged by `check.py` numbers as well as
+by eye.
+
+**A. Measure first** — done: `check.py`, `--quick`, `--set`, `experiment.py`.
+
+**B. Landform.**
+1. **Canary-style drama + continuous east spine** (one step: both are the
+   uplift field). Done: incision dominates creep (barrancos); uplift reaches
+   ranges ~1.5 km wide (north ridge, central range); a tectonic spine
+   (`spine_ridge`: cheapest path through the drawn highlands between the
+   `spine` landmarks, crest never below `floorMeters`, hard basement core)
+   makes the east side one range, passes ~650–950 m. Peaks now ~2.7 km.
+   Open: lowlands and coastal shelves could be flatter (`lowland` in
+   check.py: ~43% flatter than 5%); the spine's dry east face is a smooth
+   wall (few gullies in the rain shadow).
+2. **Rivers and lakes fully simulated.** Lakes done, no dams: they don't
+   hold the land during evolution; afterwards (`settle_lakes`) each drawn
+   lake digs a smooth bowl on the best gentle, low valley floor near where
+   it is drawn (water must gather there: `lakeSiteMinDrainageKm2`), and
+   every closed hollow (the bowls, and any the evolution left) fills to its
+   spill point, its shoreline the contour where the land rises out of it. A
+   lake drawn on a mountainside is no lake: its valley carries a river. The
+   evolved land is almost fully drained (as on real young volcanic islands,
+   where lakes are rare), so lakes are few, small and low (six, 0.1–0.9 km², all at ~200 m or below).
+   Rivers are entirely emergent (the drawn
+   strokes are ignored; they had little effect once incision dominated) and
+   checked in `check.py`: surfaces only fall downstream, every river reaches
+   the sea, a lake or another river, a river-fed lake has an outlet river,
+   widths never shrink downstream (~Q^0.5 by construction). Still open:
+   check that every major valley carries a river.
+
+**C. Material first, the surface a skin** (decided 2026-11-29; replaces
+the earlier "rockfall" and "volumetric" steps, and comes before biomes and
+sand). The island is made of material before anything is simulated: rock
+(beds, intrusions, joints, and so the blocks between them), and soil on
+top. The simulation moves and transforms that material; the surface you see
+is a skin over it, built in the browser near the player, each material
+with its own kind of polygons (not one smooth surface with props on it).
+Boulders, talus and outcrops are blocks of that rock, not placed props.
+3. **The rock model** (`geology.py` / `home/geology.js`, one function of
+   position in both, checked equal): beds of irregular thickness and
+   hardness, irregular folds, joints at jittered spacings broken into
+   segments, undulating sheeting joints. No sine waves or regular spacings
+   (they read as zebra stripes, waves and crosshatches). Done.
+4. **The skin** (`home/skin.js`), first slice done: near the player the
+   ground is rebuilt from its material, each with its own polygon character
+   (rock: flat-faced blocks meeting in steps, hard beds forward; soil: soft
+   lumps; sand: smooth with ripples; snow: drifts). The placed outcrops and
+   loose rocks are gone. Next (agreed 2026-11-30): **make this detail
+   visible at a distance**: beyond the skin's 300 m the ground falls back to
+   the smooth tiles, so the materials' character vanishes. Then: blocks sized
+   and bounded by the actual joints and beds, and real 3D rock (walls,
+   ledges, overhangs) where it is steep.
+5. **Three layers in the simulation, and rockfall.** Bedrock, loose blocks,
+   soil. Undercut rock sheds blocks along its joints and bedding; they run
+   down to where the slope eases (talus cones, scree aprons) and weather to
+   soil; the skin shows them as a jumble of small blocks. Removes the bake's
+   placed outcrops.
+6. **Caves.** Karst (soluble beds dissolved along joints and bedding where
+   water sinks in) and sea caves (waves on jointed rock at sea level), in
+   the material model, walkable through the skin.
+
+**D. Surface processes** (any order once C is done).
+7. **Water shapes biomes.** Biomes (ground cover) follow drainage, altitude
+   and climate, still grounded in the drawing (also removes the drawn
+   contour look).
+8. **Sand.** Rivers deliver sand to their mouths in proportion to their
    sediment load; wave exposure (fetch, headland shape) and longshore drift
    decide where it rests: beaches in bays and at river mouths, none on
    exposed headlands; dunes downwind on the dry side.
-6. **Volumetric rock near the player.** Rock as a 3D field (geology +
-   erosion history), meshed per tile, with the soil heightfield draped over
-   it: real walls, bluffs, overhangs; every rock part of the landscape.
-7. **Caves.** Karst (soluble beds dissolved along joints and bedding where
-   water sinks in: sinkholes on the surface, passages below) and sea caves
-   (waves on jointed rock at sea level). Passages need step 6 to be walkable.
-8. **Water shapes biomes.** Biomes (ground cover) follow drainage, altitude
-   and climate, still grounded in the drawing.
-9. **Scale up** (~2× linear, higher peaks) once happy at this size.
+
+**E. Scale up** (~2× linear, higher peaks) once happy at this size; bakes
+get ~4× slower, so bake speed becomes a task here.
 
 Not yet: features (buildings, paths, …) — terrain and water first.
 
 ## Working agreements
 
 - Build one piece at a time; discuss architectural changes before making
-  them (e.g. the volumetric rock step), then implement.
+  them (e.g. the skin), then implement.
 - Settings, not constants; no speculative additions.
 - When a piece is done: serve with `node tools/visual-harness/serve.mjs
   --port 8123` and check http://127.0.0.1:8123/ (headless Chrome screenshots

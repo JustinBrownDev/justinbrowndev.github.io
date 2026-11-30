@@ -19,7 +19,8 @@ randomness: the same drawing always bakes to the same island.
 
   1. Colours. Each drawing pixel is matched to the nearest palette colour; a
      majority filter and a speck filter remove anti-aliasing seams. Thin blue
-     strokes on land are river hints (not lakes); thick blue is lake.
+     strokes on land are ignored (rivers are wherever the water goes);
+     thick blue is lake.
   2. Smooth edges. Every colour region is blurred (edgeSmoothMeters) and
      upsampled, so biome borders are smooth blends instead of drawing pixels.
      Each sample keeps its three strongest biomes and their weights. Yellow
@@ -32,9 +33,18 @@ randomness: the same drawing always bakes to the same island.
      Laplace solve). Patches with nothing higher around them rise into a
      summit dome (no steeper than summitMaxSlope). Lakes fill to their spill
      point; a second solve pins them flat there so land slopes to every shore.
+     The tectonic spine (spine_ridge): a continuous ridge along the cheapest
+     path through the drawn highlands between the 'spine' landmarks, never
+     lower than its floor, so the east side is one range with passes where
+     erosion breaches it; its core is hard basement rock.
   4. The landscape is grown, not drawn (erode.py, hydro.py): the island
      starts low under a heavy soil blanket and is uplifted toward the
      drawing's broad heights while weathering wears it down, coarse to fine.
+     Lakes don't hold the land while it evolves; afterwards (settle_lakes)
+     each drawn lake digs a bowl on a gentle, low valley floor near where it
+     is drawn (none on a mountainside: a river instead), and every closed
+     hollow fills to its spill point, so surface, outlet and river agree
+     with the land. No dams.
      The rock has a 3D geology: hard crystalline cores under the drawn
      mountains, dipping sedimentary beds elsewhere, cut by joint sets. Each biome
      adds its own amount of fixed noise (no seed: same island every bake).
@@ -47,9 +57,7 @@ randomness: the same drawing always bakes to the same island.
      gathers in hollows and on benches and is stripped from ridges, steep
      faces and gullies (soil.png). The bedrock is big jointed blocks
      (outcrops.py): hidden under soil, breaking through where it is thin;
-     water is routed around their tops (outcrops.npz). Drawn
-     strokes are routes, not lines: the ground there
-     starts lower and erodes faster, so the main valleys form along them.
+     water is routed around their tops (outcrops.npz).
      Rivers are every place that drains more than a threshold of rain, traced
      downhill; they widen with the water they carry and their water surface
      only ever falls.
@@ -57,7 +65,9 @@ randomness: the same drawing always bakes to the same island.
      distance to the water's edge, so the line where water meets ground is a
      smooth curve; water surfaces extend a little under the banks.
 
-Usage: python tools/island/bake-heightmap.py [--out DIR]
+Usage: python tools/island/bake-heightmap.py [--out DIR] [--quick]
+  --quick skips the finest evolution level (for tuning; writes to out/quick,
+  check it with: python tools/island/check.py --out tools/island/out/quick)
 """
 import argparse, json, os
 import numpy as np
@@ -66,6 +76,7 @@ from scipy import ndimage as nd
 from scipy.spatial import ConvexHull
 
 import erode
+import geology
 import hydro
 import outcrops
 
@@ -147,6 +158,109 @@ def solve_height(tier, top, cell, summit_max_slope, fixed=None, fixed_val=None):
     return (base + rise).astype(np.float32)
 
 
+def spine_ridge(target, tier, land, cell, sp):
+    """The tectonic spine. Its axis is the cheapest path between consecutive
+    landmarks (snapped to the highest drawn ground near each), where crossing
+    a lower drawn tier costs tierCostBase times more per tier, so it follows
+    the drawn highlands and crosses gaps where they are narrowest. Along the
+    axis the crest is the drawn height (smoothed along the axis) but never
+    below floorMeters; across it the ridge falls off over halfWidthMeters.
+    Returns (ridge height, ridge weight 0..1), on land only."""
+    from skimage.graph import route_through_array
+    cost = np.where(tier > 0, sp['tierCostBase'] ** (tier.max() - tier).astype(float), 1e9)
+    snap = int(round(sp['snapMeters'] / cell))
+    pts = []
+    for x, z in sp['landmarks']:
+        cy, cx = int(round(z / cell)), int(round(x / cell))
+        y0, x0 = max(0, cy - snap), max(0, cx - snap)
+        win = np.where(land[y0:cy + snap + 1, x0:cx + snap + 1], target[y0:cy + snap + 1, x0:cx + snap + 1], -np.inf)
+        j = np.unravel_index(win.argmax(), win.shape)
+        pts.append((y0 + j[0], x0 + j[1]))
+    path = []
+    for a, b in zip(pts[:-1], pts[1:]):
+        p, _ = route_through_array(cost, a, b, fully_connected=True, geometric=True)
+        path += p if not path else p[1:]
+    path = hydro.resample(hydro.chaikin(np.array(path, float), 3), 1.0)
+    crest = nd.gaussian_filter1d(nd.map_coordinates(target, path.T, order=1),
+                                 sp['crestSmoothMeters'] / cell, mode='nearest')
+    crest = np.maximum(crest, sp['floorMeters'])
+    iy = np.clip(np.round(path[:, 0]).astype(int), 0, target.shape[0] - 1)
+    ix = np.clip(np.round(path[:, 1]).astype(int), 0, target.shape[1] - 1)
+    on = np.zeros(target.shape, bool)
+    at = np.zeros(target.shape)
+    on[iy, ix] = True
+    np.maximum.at(at, (iy, ix), crest)
+    d, (ny, nx) = nd.distance_transform_edt(~on, return_indices=True)
+    w = np.exp(-(d * cell / sp['halfWidthMeters']) ** 2) * land
+    return at[ny, nx] * w, w
+
+
+def settle_lakes(h, soil, drawn, n, sea, cell, cfg):
+    """Lakes where the land can hold them; no dams.
+    1. Drawn lakes are low-ground intent: each digs a smooth bowl
+       (lakeBasinDepthMeters deep, lakeBasinRadiusShare of the drawn lake's
+       radius) on the best gentle valley floor within lakeSearchMeters:
+       where at least lakeSiteMinDrainageKm2 drains through (water gathers
+       there), slope (smoothed over lakeSiteSmoothMeters) under lakeSiteMaxSlope,
+       preferring gentle, low (lakeAltitudeWeight per m) and near
+       (lakeDistanceWeight per m) ground. A drawn lake with no such site (on
+       a mountainside) is no lake: its valley carries a river.
+    2. Closed hollows (the bowls, and any the evolution left (deeper than
+       lakeNaturalMinDepthMeters, larger than lakeNaturalMinKm2, standing at
+       least lakeNaturalMinLevelMeters above the sea) fill too.
+    Changes h (and soil) in place. Returns (lake labels, water level per
+    label: index 0 unused)."""
+    from skimage.morphology import reconstruction
+    H, W = h.shape
+    out = np.zeros((H, W), np.int32)
+    levels = [np.nan]
+    R = cfg['lakeSearchMeters'] / cell
+    # Drawn lakes: dig a bowl on the nearest low, gentle valley floor.
+    gy, gx = np.gradient(erode.lowpass(h, cell, cfg['lakeSiteSmoothMeters']), cell)
+    slope = np.hypot(gx, gy)
+    # where water gathers: drainage area (km2) through each cell
+    f, order = hydro.route(h, sea)
+    recv, _ = hydro.receivers(f, sea)
+    area = hydro.accumulate(order, recv, np.full(H * W, cell * cell / 1e6)).reshape(H, W)
+    Y, X = np.mgrid[0:H, 0:W]
+    for i in range(1, n + 1):
+        foot = drawn == i
+        if not foot.any():
+            continue
+        fy, fx = np.nonzero(foot)
+        cy, cx = fy.mean(), fx.mean()
+        rb = np.sqrt(foot.sum() / np.pi) * cfg['lakeBasinRadiusShare']  # bowl radius, cells
+        near = ((Y - cy) ** 2 + (X - cx) ** 2 <= R * R) & ~nd.binary_dilation(sea, iterations=int(rb) + 2)             & (slope < cfg['lakeSiteMaxSlope']) & (area >= cfg['lakeSiteMinDrainageKm2'])
+        if not near.any():
+            print(f'lake {i}: drawn {foot.sum() * cell * cell / 1e6:.2f} km2, no gentle valley floor nearby: a river instead')
+            continue
+        score = np.where(near, slope / cfg['lakeSiteMaxSlope'] + cfg['lakeAltitudeWeight'] * h
+                         + cfg['lakeDistanceWeight'] * np.hypot(Y - cy, X - cx) * cell, np.inf)
+        sy, sx = np.unravel_index(score.argmin(), score.shape)
+        r = np.hypot(Y - sy, X - sx) / rb
+        bowl = cfg['lakeBasinDepthMeters'] * np.clip(1 - r * r, 0, 1) ** 2
+        h -= bowl
+        soil[:] = np.maximum(soil - bowl, 0)
+        print(f'lake {i}: drawn {foot.sum() * cell * cell / 1e6:.2f} km2, bowl at {h[sy, sx]:.0f} m '
+              f'{np.hypot(sy - cy, sx - cx) * cell:.0f} m from its drawn spot (slope {slope[sy, sx]:.3f})')
+    # Closed hollows (the bowls, and any the evolution left) fill with water
+    seed = np.where(sea, h, h.max())
+    seed[0, :], seed[-1, :], seed[:, 0], seed[:, -1] = h[0, :], h[-1, :], h[:, 0], h[:, -1]
+    filled = reconstruction(seed, h, method='erosion')
+    hollow = (filled - h > 0.01) & ~sea & (out == 0)
+    comps, nc = nd.label(hollow, structure=np.ones((3, 3)))
+    for c in range(1, nc + 1):
+        m = comps == c
+        if (m.sum() * cell * cell / 1e6 < cfg['lakeNaturalMinKm2'] or (filled - h)[m].max() < cfg['lakeNaturalMinDepthMeters']
+                or filled[m].max() < cfg['lakeNaturalMinLevelMeters']):  # below that: a sea inlet, not a lake
+            continue
+        lab = len(levels)
+        out[m] = lab
+        levels.append(float(filled[m].max()))
+        print(f'basin {lab}: {m.sum() * cell * cell / 1e6:.2f} km2 at {levels[-1]:.0f} m, {(filled - h)[m].max():.1f} m deep')
+    return out, np.array(levels)
+
+
 def border_connected(mask):
     lab, _ = nd.label(mask)
     edge = set(np.unique(np.r_[lab[0], lab[-1], lab[:, 0], lab[:, -1]])) - {0}
@@ -162,10 +276,29 @@ def fill_from_nearest(values, holes, sources_excluded=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--out', default=os.path.join(HERE, 'out'))
+    ap.add_argument('--out', default=None)
+    ap.add_argument('--quick', action='store_true',
+                    help='skip the finest evolution level (about 2.5x faster); writes to out/quick')
+    ap.add_argument('--set', action='append', default=[], metavar='KEY=JSON',
+                    help='override a setting for this bake (dots reach into objects: geology.jointWeakness=0.4)')
     args = ap.parse_args()
     cfg = json.load(open(os.path.join(HERE, 'island.json')))
+    if args.out is None:
+        args.out = os.path.join(HERE, 'out', 'quick') if args.quick else os.path.join(HERE, 'out')
+    if args.quick:
+        cfg['evolution'] = cfg['evolution'][:-1]
+    for kv in args.set:
+        key, val = kv.split('=', 1)
+        *path, last = key.split('.')
+        d = cfg
+        for p in path:
+            d = d[p]
+        if last not in d:
+            raise SystemExit(f'--set: no setting {key}')
+        d[last] = json.loads(val)
     os.makedirs(args.out, exist_ok=True)
+    # the settings this bake actually used (check.py hashes these)
+    json.dump(cfg, open(os.path.join(args.out, 'settings.json'), 'w'), indent=1)
 
     # ---------------- 1. colours (drawing resolution) ----------------
     img = np.asarray(Image.open(os.path.join(HERE, cfg['drawing'])).convert('RGB')).astype(np.float32)
@@ -187,7 +320,7 @@ def main():
     hull = pts[ConvexHull(pts).vertices]
     m_per_px = cfg['tipToTipMeters'] / max(np.hypot(*(hull - p).T).max() for p in hull)
 
-    # River hints: thin blue strokes on land. Thick blue on land is lake.
+    # Thin blue strokes on land are old river sketches: they become land. Thick blue on land is lake.
     water_raw = raw == WATER
     thick = nd.binary_opening(water_raw, structure=np.ones((3, 3)))
     near_sea = nd.binary_dilation(sea_d, iterations=2)
@@ -213,7 +346,7 @@ def main():
     margin = int(cfg['seaMarginMeters'] / m_per_px)
     y0, y1 = max(0, ys.min() - margin), min(cls.shape[0], ys.max() + margin)
     x0, x1 = max(0, xs.min() - margin), min(cls.shape[1], xs.max() + margin)
-    cls, hints, sea_d = cls[y0:y1, x0:x1], hints[y0:y1, x0:x1], sea_d[y0:y1, x0:x1]
+    cls, sea_d = cls[y0:y1, x0:x1], sea_d[y0:y1, x0:x1]
     hd, wd = cls.shape
 
     # ---------------- 2. smooth edges (full resolution) ----------------
@@ -315,31 +448,56 @@ def main():
     rough = sum(rough_of[tie[j]] * twe[j] for j in range(3))
     target = base + rough * erode.noise((Ey, Ex), ecell, cfg['noiseLongestMeters'],
                                         cfg['noiseShortestMeters'], cfg['noiseFalloff'])
-    # Drawn strokes are routes, not exact lines: along them the ground starts a
-    # little lower and erodes faster, so the big valleys (and rivers) form there.
-    hs = cfg['riverHintMeters'] / m_per_px
-    hint_e = nd.gaussian_filter(hints.astype(np.float32), hs) * (np.sqrt(2 * np.pi) * hs)
-    hint_e = np.clip(nd.zoom(hint_e, (Ey / hd, Ex / wd), order=1)[:Ey, :Ex], 0, 1)
-    target -= cfg['riverHintCarve'] * hint_e
-    target = np.where(sea_e, 0.0, np.where(lakes_e, np.nan_to_num(level)[lab_e], target))
-    K = cfg['erosionK'] * (1 + cfg['riverHintErodeBoost'] * hint_e)
+    # Tectonic spine: a continuous uplifted ridge along the axis through the
+    # drawn highlands, lower (but unbroken) where the drawing has gaps;
+    # erosion breaches those low stretches into passes.
+    spine_w = np.zeros((Ey, Ex))
+    if cfg['spine']['landmarks']:
+        ridge, spine_w = spine_ridge(target, tier[::ke, ::ke][:Ey, :Ex], ~sea_e & ~lakes_e, ecell, cfg['spine'])
+        target = np.maximum(target, ridge)
+    target = np.where(sea_e, 0.0, target)  # (drawn lakes don't shape the uplift: they settle afterwards)
+    K = np.full((Ey, Ex), cfg['erosionK'])
     rain = erode.rainfall(target, sea_e, ecell, cfg)
     # Where the hard intrusion lies: under the drawn mountains.
     geo = cfg['geology']
     mb = [B[n] for n in geo['intrusionBiomes']]
     mw = sum(np.isin(top_i[j, ::ke, ::ke], mb) * top_w[j, ::ke, ::ke] for j in range(3))[:Ey, :Ex]
     mw = erode.lowpass(mw.astype(np.float64), ecell, geo['intrusionSmoothMeters'])
-    he, soil_e, hard_e = erode.evolve(target, sea_e, sea_e | lakes_e, K, rain, mw, ecell, cfg)
+    # ... and along the spine: the uplifted ridge is basement rock too
+    mw = np.maximum(mw, spine_w)
+    # Lakes don't hold the land while it evolves: valleys form through them
+    # like anywhere else. Afterwards each drawn lake settles into that land.
+    he, soil_e, hard_e = erode.evolve(target, sea_e, sea_e, K, rain, mw, ecell, cfg)
+    lab_e, level = settle_lakes(he, soil_e, lab_e, nl, sea_e, ecell, cfg)
+    nl = len(level) - 1
+    lakes_e = lab_e > 0
     # Full resolution: the soil surface, and the soil depth over the rock.
     height = nd.zoom(he, (H / Ey, W / Ex), order=3)[:H, :W]
     if cfg['smoothMeters'] > 0:
         height = nd.gaussian_filter(height, cfg['smoothMeters'] / step)
     soil = np.maximum(nd.zoom(soil_e, (H / Ey, W / Ex), order=1)[:H, :W], 0)
+    # Each lake at full resolution: the ground below its water level, around
+    # where it settled (the shoreline is the contour where the land rises out).
+    ll = np.zeros((H, W), np.int32)
+    core_all = np.repeat(np.repeat(lab_e, ke, 0), ke, 1)[:H, :W]
+    for i in range(1, nl + 1):
+        core = core_all == i
+        if np.isnan(level[i]) or not core.any():
+            continue
+        ys, xs = np.nonzero(core)
+        y0, y1 = max(0, ys.min() - 2 * ke), min(H, ys.max() + 2 * ke + 1)
+        x0, x1 = max(0, xs.min() - 2 * ke), min(W, xs.max() + 2 * ke + 1)
+        below = height[y0:y1, x0:x1] < level[i]
+        comps, _ = nd.label(below)
+        keep = np.unique(comps[core[y0:y1, x0:x1] & below])
+        ll[y0:y1, x0:x1][np.isin(comps, keep[keep > 0])] = i
+    lakes = ll > 0
     # Bare rock shows its joints: grooves along the same fracture sets.
-    Zf, Xf = np.mgrid[0:H, 0:W].astype(np.float64) * step
     bare = 1 - np.clip(soil / cfg['soilThinMeters'], 0, 1)
-    height = height - cfg['jointGrooveMeters'] * bare * erode.joints(Xf, Zf, step, geo)
-    del Zf, Xf
+    xs = np.arange(W, dtype=np.float64)[None, :] * step
+    for y0 in range(0, H, 256):
+        zs = np.arange(y0, min(H, y0 + 256), dtype=np.float64)[:, None] * step
+        height[y0:y0 + 256] -= cfg['jointGrooveMeters'] * bare[y0:y0 + 256] * geology.joints(xs, zs, geo)
     # Bedrock outcrops: big blocks whose tops break through thin soil. Water
     # is routed over the ground with their tops on it, so it goes around rock.
     blocks = outcrops.place(height, soil, ~sea & ~lakes, step, cfg)
@@ -347,15 +505,24 @@ def main():
     tops = outcrops.stamp(height, blocks, step)
     pad = lambda a: np.pad(a, ((0, Ey * ke - H), (0, Ex * ke - W)), mode='edge') if (Ey * ke >= H and Ex * ke >= W) else a[:Ey * ke, :Ex * ke]
     rock_e = (pad(tops) - pad(height)).reshape(Ey, ke, Ex, ke).max((1, 3))
-    he_route = he + np.where(sea_e | lakes_e, 0, rock_e)
+    he_route = np.where(lakes_e, np.nan_to_num(level)[lab_e], he + np.where(sea_e, 0, rock_e))
     net, _ = erode.rivers(he_route, sea_e, lakes_e, rain, ecell, cfg['riverMinDrainageKm2'] * 1e6)
     river_courses = []
     for cells, area in net:
         width = np.clip(cfg['riverWidthPerSqrtKm2'] * np.sqrt(area / 1e6), cfg['riverMinWidth'], cfg['riverMaxWidth'])
         width = np.maximum.accumulate(width)  # never narrows downstream
+        # A lake's outlet river starts in the lake, so the water is continuous.
+        hy, hx = cells[0]
+        nb = lab_e[max(hy - 1, 0):hy + 2, max(hx - 1, 0):hx + 2]
+        src = 0
+        if (nb > 0).any():
+            jy, jx = np.argwhere(nb > 0)[0]
+            src = int(nb[jy, jx])
+            cells = np.vstack([[max(hy - 1, 0) + jy, max(hx - 1, 0) + jx], cells])
+            width = np.r_[width[0], width]
         res = hydro.resample(hydro.chaikin(cells * ke, 3), 0.25)
         t = np.linspace(0, 1, len(res))
-        river_courses.append((res, np.interp(t, np.linspace(0, 1, len(width)), width)))
+        river_courses.append((res, np.interp(t, np.linspace(0, 1, len(width)), width), src))
 
     # ---------------- 5. full-resolution height, water ----------------
     # Every shore is shaped by a smooth signed distance (not by which samples
@@ -372,11 +539,10 @@ def main():
     surf_of = np.full(nl + 1, np.nan)
     for i in range(1, nl + 1):
         m = ll == i
-        if np.isnan(level[i]):
+        if np.isnan(level[i]) or not m.any():
             continue  # becomes plain ground (its biome already took the land around it)
         filled = nd.binary_fill_holes(m)
-        outer = nd.binary_dilation(filled, iterations=2) & ~filled & ~sea
-        s = (float(min(level[i], height[outer].min())) if outer.any() else float(level[i])) - cfg['lakeBelowShore']  # no shore below the water
+        s = float(level[i]) - cfg['lakeBelowShore']  # settled: the land holds it there (see settle_lakes)
         surf_of[i] = s
         # Lookout: a spot a little back from the shore, as close as possible to
         # the lake's island (or its middle), for looking across the water.
@@ -398,7 +564,8 @@ def main():
         sd_lake = signed(real)
         _, (ly, lx) = nd.distance_transform_edt(~real, return_indices=True)
         S = surf_of[ll[ly, lx]].astype(np.float32)
-        bed = np.maximum(S - cfg['lakeDepth'], S + sd_lake * cfg['lakeShoreSlope'])
+        # shallow shelf near the shore, then the drowned valley's own floor
+        bed = np.minimum(height, np.maximum(S - cfg['lakeDepth'], S + sd_lake * cfg['lakeShoreSlope']))
         height = np.where(sd_lake <= 0, bed, np.minimum(height, S + bank(sd_lake, cfg['lakeBankSlope'])))
         water = np.where(real, S, water); has_water |= real
 
@@ -411,8 +578,11 @@ def main():
     if river_courses:
         from scipy.spatial import cKDTree
         P, SURF, HALF = [], [], []
-        for pts, width in river_courses:
+        for pts, width, src in river_courses:
             g = nd.map_coordinates(height, pts.T, order=1)
+            if src and not np.isnan(surf_of[src]):  # in its lake, the river is the lake's surface
+                inl = ll[np.clip(np.round(pts[:, 0]).astype(int), 0, H - 1), np.clip(np.round(pts[:, 1]).astype(int), 0, W - 1)] == src
+                g = np.where(inl, surf_of[src] + cfg['riverSurfaceBelowGround'], g)
             sf = np.maximum(np.minimum.accumulate(g) - cfg['riverSurfaceBelowGround'], 0.0)
             sf = nd.gaussian_filter1d(sf, cfg['riverSurfaceSmoothMeters'] / (0.25 * step), mode='nearest')
             P.append(pts); SURF.append(sf); HALF.append(width / 2)
@@ -500,10 +670,14 @@ def main():
         'minHeight': lo, 'maxHeight': hi,
         'biomes': biomes, 'biomeSea': 255,
         'lakes': lake_info,
+        # spawn: the lookout of the lake nearest spawnNear (island.json)
+        'spawn': min(lake_info, key=lambda l: np.hypot(l['lookAt'][0] - cfg['spawnNear'][0],
+                                                      l['lookAt'][1] - cfg['spawnNear'][1])) if lake_info else None,
         'rivers': len(river_courses),
         'drawingMetersPerPixel': m_per_px,
         'soilMetersPerStep': SOIL_METERS_PER_STEP,
         'geology': cfg['geology'],
+        'windFromDegrees': cfg['windFromDegrees'],
     }
     json.dump(meta, open(os.path.join(args.out, 'island.meta.json'), 'w'), indent=2)
 

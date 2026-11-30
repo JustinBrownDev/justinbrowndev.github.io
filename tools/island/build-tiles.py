@@ -182,8 +182,10 @@ def main():
         'biomes': meta['biomes'],
         'biomeSea': meta['biomeSea'],
         'lakes': meta['lakes'],
+        'spawn': meta.get('spawn'),
         'soilMetersPerStep': meta['soilMetersPerStep'],
         'geology': meta['geology'],
+        'windFromDegrees': meta['windFromDegrees'],
         'tiles': tiles,
     }
     shutil.copy(os.path.join(src, 'rivers.json'), os.path.join(OUT, 'rivers.json'))

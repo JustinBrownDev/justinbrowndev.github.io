@@ -8,6 +8,8 @@
 // Tile format: see tools/island/build-tiles.py.
 // World space: x east, z south, metres; sample (col, row) sits at (col, row) * metersPerSample.
 import * as THREE from 'three';
+import { strata } from './geology.js';
+import { createSkin } from './skin.js';
 
 export const TERRAIN_DEFAULTS = Object.freeze({
     baseUrl: 'assets/island/',
@@ -43,19 +45,7 @@ export const TERRAIN_DEFAULTS = Object.freeze({
     snowSlope: [0.55, 1.0], // slope (rise/run) over which snow gives way to rock
 });
 
-// Rock beds at elevation b, position (x, z), from the geology in the manifest
-// (the same layering as the bake's erode.strata(), which makes hard beds
-// erode slower). This is its colour tone, 0 soft .. 1 hard: a soft ramp
-// rather than the sharp hard/soft split, so bands don't alias into dashes
-// between mesh vertices.
-export function strataTone(b, x, z, geo) {
-    const fold = geo.foldMeters * Math.sin(x / geo.foldWavelength) * Math.cos(z / (geo.foldWavelength * 0.73));
-    const depth = b + geo.dipEast * x + geo.dipSouth * z + fold;
-    const w = 0.6 * Math.sin(2 * Math.PI * depth / geo.bedMeters) + 0.4 * Math.sin(2 * Math.PI * depth / (geo.bedMeters * 0.382) + 1.3);
-    return Math.min(1, Math.max(0, 0.5 + 0.6 * (w - (1 - 2 * geo.hardShare))));
-}
-
-export async function createTerrain({ scene, collision, overrides = {} }) {
+export async function createTerrain({ scene, collision, overrides = {}, skinOverrides = {} }) {
     const cfg = { ...TERRAIN_DEFAULTS, ...overrides };
     const man = await (await fetch(cfg.baseUrl + 'manifest.json', { cache: 'no-cache' })).json();
     const N = man.tileCells, V = N + 3, mps = man.metersPerSample;
@@ -73,6 +63,30 @@ export async function createTerrain({ scene, collision, overrides = {} }) {
     const meadow = new THREE.Color(cfg.meadowColor);
     const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
     const soilScale = man.soilMetersPerStep;
+    // share of the drawn biomes at sample k that are in `flags` (per biome 0/1)
+    const share = (d, k, f) => {
+        const tb = d.wb[k] / 255, tc = d.wc[k] / 255;
+        return (f[d.a[k]] ?? 0) * (1 - tb - tc) + (f[d.b[k]] ?? 0) * tb + (f[d.c[k]] ?? 0) * tc;
+    };
+    // Ground colour at sample k of tile data d, for the given soil depth (m),
+    // moisture (0..1), ground height y, position and slope (rise/run).
+    const rockC = new THREE.Color();
+    function groundColor(out, d, k, soil, mo, y, x, z, slope) {
+        // Soil surface: the three strongest drawn biomes, weighted (biomeA
+        // gets what B and C leave); in the high country deep soil greens it.
+        const tb = d.wb[k] / 255, tc = d.wc[k] / 255, ta = 1 - tb - tc;
+        const A = colorOf(d.a[k]), Bc = colorOf(d.b[k]), C = colorOf(d.c[k]);
+        out.setRGB(A.r * ta + Bc.r * tb + C.r * tc, A.g * ta + Bc.g * tb + C.g * tc, A.b * ta + Bc.b * tb + C.b * tc);
+        if (d.a[k] === man.biomeSea) return out;
+        out.lerp(meadow, share(d, k, meadowOf) * smooth(cfg.meadowSoil[0], cfg.meadowSoil[1], soil) * (0.5 + 0.5 * mo));
+        // Bare rock where the soil is gone, coloured by its bed ...
+        rockC.copy(rockSoft).lerp(rockHard, strata(y - soil, x, z, man.geology));
+        out.lerp(rockC, 1 - smooth(0, cfg.bareSoil, soil));
+        // ... and drawn snow over both, except on steep faces.
+        const snow = share(d, k, snowOf) * (1 - smooth(cfg.snowSlope[0], cfg.snowSlope[1], slope));
+        if (snow > 0) out.lerp(colorOf(snowOf.indexOf(1)), snow);
+        return out;
+    }
 
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
     const waterMaterial = new THREE.MeshLambertMaterial({ color: cfg.waterColor, transparent: true, opacity: cfg.waterOpacity });
@@ -180,7 +194,6 @@ export async function createTerrain({ scene, collision, overrides = {} }) {
                     let mx = 0;
                     for (let i = 0; i < h.length; i++) if (h[i] > mx) mx = h[i];
                     n.data = { h, w, a, b, c, wb, wc, mo, so };
-                    if (n.L === 0) n.outcrops = readOutcrops(buf, VV * 11, n);
                     n.maxH = man.minHeight + mx * hScale;
                     n.state = 'ready';
                 })
@@ -188,25 +201,6 @@ export async function createTerrain({ scene, collision, overrides = {} }) {
                 .finally(() => { inFlight--; });
         }
         queue.clear(); // re-prioritised from scratch every update
-    }
-
-    // Level-0 tiles end with the bedrock outcrops standing in them (format:
-    // tools/island/build-tiles.py), unpacked to world units.
-    function readOutcrops(buf, off, n) {
-        const dv = new DataView(buf), count = dv.getUint32(off, true);
-        const o = { count };
-        const span = n.size;
-        let p = off + 4;
-        const u16 = (f) => { const a = new Float32Array(count); for (let i = 0; i < count; i++) a[i] = f(dv.getUint16(p + 2 * i, true)); p += 2 * count; return a; };
-        const u8 = (f) => { const a = new Float32Array(count); for (let i = 0; i < count; i++) a[i] = f(dv.getUint8(p + i)); p += count; return a; };
-        o.x = u16(v => n.x0 + v / 65535 * span);
-        o.z = u16(v => n.z0 + v / 65535 * span);
-        o.cy = u16(v => man.minHeight + v * hScale);
-        o.r = u8(v => v / 4);
-        o.sx = u8(v => v / 100); o.sy = u8(v => v / 100); o.sz = u8(v => v / 100);
-        o.yaw = u8(v => v / 256 * Math.PI * 2);
-        o.shape = u8(v => v);
-        return o;
     }
 
     // Tiles are gzipped files; inflate them here (unless the server already did).
@@ -218,42 +212,43 @@ export async function createTerrain({ scene, collision, overrides = {} }) {
 
     // --- Meshes ---
     const heightAtVertex = (d, i, j) => man.minHeight + d.h[(j + 1) * V + (i + 1)] * hScale; // i,j in -1..N+1
+    // The ground's triangles, minus the cells the skin has replaced (n.holes:
+    // "ci_cj" of the skin chunks built over this level-0 tile).
+    function groundIndex(n) {
+        const E = N + 1, idx = [], hc = skin.config.chunkCells;
+        for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+            if (n.holes?.has(`${Math.floor(i / hc)}_${Math.floor(j / hc)}`)) continue;
+            const a = j * E + i, b = a + 1, c = a + E, e = c + 1;
+            idx.push(a, c, b, b, c, e);
+        }
+        return idx;
+    }
+    function setHoles(tk, holes) {
+        const n = nodes.get('0/' + tk);
+        if (!n) return;
+        n.holes = holes;
+        if (!n.mesh) return;
+        n.mesh.geometry.setIndex(groundIndex(n));
+        if (collOwners.has(n.key)) { collision.removeOwner(n.key); collOwners.delete(n.key); } // re-added with the holes
+    }
+
     function buildMesh(n) {
         const d = n.data, cell = 2 ** n.L * mps;
         const E = N + 1;                      // surface vertices per side
-        const pos = [], nor = [], col = [], idx = [];
-        const tmp = new THREE.Vector3(), soilC = new THREE.Color(), rockC = new THREE.Color();
+        const pos = [], nor = [], col = [];
+        const tmp = new THREE.Vector3(), soilC = new THREE.Color();
         for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
             const y = heightAtVertex(d, i, j);
             pos.push(n.x0 + i * cell, y, n.z0 + j * cell);
             tmp.set(heightAtVertex(d, i - 1, j) - heightAtVertex(d, i + 1, j), 2 * cell,
                 heightAtVertex(d, i, j - 1) - heightAtVertex(d, i, j + 1)).normalize();
             nor.push(tmp.x, tmp.y, tmp.z);
-            const k = (j + 1) * V + (i + 1);
-            // Soil surface: the three strongest drawn biomes, weighted (biomeA
-            // gets what B and C leave); in the high country deep soil greens it.
-            const tb = d.wb[k] / 255, tc = d.wc[k] / 255, ta = 1 - tb - tc;
-            const A = colorOf(d.a[k]), Bc = colorOf(d.b[k]), C = colorOf(d.c[k]);
-            soilC.setRGB(A.r * ta + Bc.r * tb + C.r * tc, A.g * ta + Bc.g * tb + C.g * tc, A.b * ta + Bc.b * tb + C.b * tc);
-            if (d.a[k] === man.biomeSea) { col.push(soilC.r, soilC.g, soilC.b); continue; }
-            const share = (f) => f[d.a[k]] * ta + (f[d.b[k]] ?? 0) * tb + (f[d.c[k]] ?? 0) * tc;
-            const soil = d.so[k] * soilScale;
-            soilC.lerp(meadow, share(meadowOf) * smooth(cfg.meadowSoil[0], cfg.meadowSoil[1], soil) * (0.5 + 0.5 * d.mo[k] / 255));
-            // Bare rock where the soil is gone, banded by its beds ...
-            rockC.copy(rockSoft).lerp(rockHard, strataTone(y - soil, n.x0 + i * cell, n.z0 + j * cell, man.geology));
-            const bare = 1 - smooth(0, cfg.bareSoil, soil);
-            soilC.lerp(rockC, bare);
-            // ... and drawn snow over both, except on steep faces.
             const slope = Math.sqrt(1 - tmp.y * tmp.y) / Math.max(tmp.y, 1e-3);
-            const snow = share(snowOf) * (1 - smooth(cfg.snowSlope[0], cfg.snowSlope[1], slope));
-            if (snow > 0) soilC.lerp(colorOf(snowOf.indexOf(1)), snow);
+            const k = (j + 1) * V + (i + 1);
+            groundColor(soilC, d, k, d.so[k] * soilScale, d.mo[k] / 255, y, n.x0 + i * cell, n.z0 + j * cell, slope);
             col.push(soilC.r, soilC.g, soilC.b);
         }
         const vi = (i, j) => j * E + i;
-        for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-            const a = vi(i, j), b = vi(i + 1, j), c = vi(i, j + 1), e = vi(i + 1, j + 1);
-            idx.push(a, c, b, b, c, e);
-        }
         // Edges stitch onto coarser neighbours (see stitchEdges), so no skirts are needed.
         n.edgeVerts = [
             Array.from({ length: E }, (_, k) => vi(k, 0)),   // north (z0)
@@ -266,7 +261,7 @@ export async function createTerrain({ scene, collision, overrides = {} }) {
         g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
         g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-        g.setIndex(idx);
+        g.setIndex(groundIndex(n));
         g.computeBoundingSphere();
         const mesh = new THREE.Mesh(g, material);
         mesh.matrixAutoUpdate = false;
@@ -311,8 +306,9 @@ export async function createTerrain({ scene, collision, overrides = {} }) {
         const ground = (x, z) => {  // bilinear on this tile's vertices (apron included)
             const u = Math.min(N + 0.999, Math.max(-1, (x - x0) / cell)), v = Math.min(N + 0.999, Math.max(-1, (z - z0) / cell));
             const i = Math.floor(u), j = Math.floor(v), tu = u - i, tv = v - j;
-            return (heightAtVertex(d, i, j) * (1 - tu) + heightAtVertex(d, i + 1, j) * tu) * (1 - tv) +
+            const flat = (heightAtVertex(d, i, j) * (1 - tu) + heightAtVertex(d, i + 1, j) * tu) * (1 - tv) +
                 (heightAtVertex(d, i, j + 1) * (1 - tu) + heightAtVertex(d, i + 1, j + 1) * tu) * tv;
+            return n.L === 0 ? Math.max(flat, skin.heightAt(x, z) ?? flat) : flat; // (the skin is calm near rivers)
         };
         const pos = [], nor = [], idx = [];
         const at = (r, i, t) => {
@@ -458,6 +454,10 @@ export async function createTerrain({ scene, collision, overrides = {} }) {
 
     const root = node(top, 0, 0);
     const collOwners = new Set();
+    const drawn0 = (tx, ty) => drawnKeys.has(`0/${tx}_${ty}`);
+    const data0 = (tx, ty) => nodes.get(`0/${tx}_${ty}`)?.data ?? null;
+    const skin = createSkin({ man, N, V, mps, hScale, group, material, collision, config: cfg, soilScale,
+        share, snowOf, groundColor, riverEdgeDistance, setHoles, drawn0, data0 }, skinOverrides);
 
     function update(x, y, z, dt = 0) {
         clock += dt;
@@ -475,6 +475,7 @@ export async function createTerrain({ scene, collision, overrides = {} }) {
         drawn.clear();
         for (const n of next) drawn.add(n);
         if (changed) stitchEdges();
+        skin.update(x, z);
         for (const n of nodes.values()) {
             if (n.mesh && !drawn.has(n) && clock - n.lastDrawn > cfg.meshLingerSec) disposeMesh(n);
         }
@@ -494,8 +495,11 @@ export async function createTerrain({ scene, collision, overrides = {} }) {
         return null;
     }
 
-    // Terrain height under (x, z) from whatever is drawn there (bilinear).
+    // Ground height under (x, z): the skin's where a full-detail tile is
+    // loaded, else from whatever is drawn there (bilinear).
     function heightAt(x, z) {
+        const sk = skin.heightAt(x, z);
+        if (sk !== null) return sk;
         const n = drawnAt(x, z);
         if (!n) return null;
         const cell = 2 ** n.L * mps;
@@ -521,7 +525,7 @@ export async function createTerrain({ scene, collision, overrides = {} }) {
         const k = (j + 1) * V + (i + 1);
         const bil = (a) => (a[k] * (1 - tu) + a[k + 1] * tu) * (1 - tv) + (a[k + V] * (1 - tu) + a[k + V + 1] * tu) * tv;
         const kn = (j + Math.round(tv) + 1) * V + (i + Math.round(tu) + 1);
-        const height = man.minHeight + bil(d.h) * hScale;
+        const height = skin.heightAt(x, z) ?? man.minHeight + bil(d.h) * hScale;
         const lake = d.w[kn] && man.minHeight + d.w[kn] * hScale > height;
         return {
             height,
@@ -545,9 +549,7 @@ export async function createTerrain({ scene, collision, overrides = {} }) {
     }
 
     return {
-        manifest: man, config: cfg, update, prime, heightAt, groundAt,
-        // loaded full-detail tiles (with their outcrops)
-        fullDetailTiles: () => [...nodes.values()].filter(n => n.L === 0 && n.data),
+        manifest: man, config: cfg, skin, update, prime, heightAt, groundAt,
         get stats() {
             const byLevel = {};
             for (const n of drawn) byLevel[n.L] = (byLevel[n.L] || 0) + 1;

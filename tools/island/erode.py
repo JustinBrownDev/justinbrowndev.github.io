@@ -36,6 +36,7 @@ import numpy as np
 from numba import njit
 from scipy import ndimage as nd
 
+import geology
 import hydro
 
 DY, DX, DD = hydro.DY, hydro.DX, hydro.DD
@@ -248,43 +249,23 @@ def _talus(b, s, fixed, max_drop, iters):
                         s[by, bx] += mv
 
 
-def strata(b, X, Z, geo):
-    """How hard the bedrock is at elevation b, position (X, Z): beds of fixed
-    thickness, gently dipping and folded, alternating soft and hard.
-    Returns 0 (soft bed) .. 1 (hard bed). Same formula as the browser uses
-    to colour exposed rock (manifest 'geology')."""
-    fold = geo['foldMeters'] * np.sin(X / geo['foldWavelength']) * np.cos(Z / (geo['foldWavelength'] * 0.73))
-    depth = b + geo['dipEast'] * X + geo['dipSouth'] * Z + fold
-    # two interleaved bed thicknesses, so the layering isn't a regular stripe
-    w = 0.6 * np.sin(2 * np.pi * depth / geo['bedMeters']) + 0.4 * np.sin(2 * np.pi * depth / (geo['bedMeters'] * 0.382) + 1.3)
-    return np.clip((w - (1 - 2 * geo['hardShare'])) * 3, 0, 1)
-
-
-def joints(X, Z, cell, geo):
-    """Vertical joint sets (systematic fractures): two sets of parallel planes
-    at fixed spacing, roughly perpendicular, gently warped (fixed noise).
-    Returns 0 (between joints) .. 1 (on a joint)."""
-    warp = noise(X.shape, cell, 4 * geo['jointSpacing'][1], geo['jointSpacing'][0], 0.8) * geo['jointWarpMeters']
-    out = np.zeros(X.shape)
-    for k, (spacing, angle) in enumerate(zip(geo['jointSpacing'], geo['jointAngles'])):
-        a = np.radians(angle)
-        u = (X * np.cos(a) + Z * np.sin(a) + warp * (1 if k == 0 else -1)) / spacing
-        d = np.abs(u - np.round(u)) * spacing          # metres to the nearest plane of this set
-        out = np.maximum(out, np.exp(-(d / geo['jointWidth']) ** 2))
-    return out
-
-
-def hardness(b, X, Z, roof, vjoints, geo):
+def hardness(b, X, Z, roof, frame, geo):
     """How strong the bedrock is at elevation b, position (X, Z): 0 .. 1.
     Below `roof` (the top of the intrusion under the mountains) it is hard
-    crystalline rock with horizontal sheeting joints; above it, the dipping
-    sedimentary beds (strata()). Joints weaken both."""
-    sed = geo['sedimentHardness'][0] + (geo['sedimentHardness'][1] - geo['sedimentHardness'][0]) * strata(b, X, Z, geo)
+    crystalline rock with sheeting joints; above it, the dipping layered
+    beds. Joints weaken both. The rock itself is geology.py; `frame` is its
+    x, z-only part (rock_frame())."""
+    folded, vj, und, opn = frame
+    lo, hi = geo['sedimentHardness']
+    sed = lo + (hi - lo) * geology.strata(b, X, Z, geo, folded)
     ig = np.clip((roof - b) / geo['intrusionContactMeters'] + 0.5, 0, 1)
-    u = b / geo['sheetMeters']
-    sheet = np.exp(-((np.abs(u - np.round(u)) * geo['sheetMeters']) / geo['jointWidth']) ** 2)
-    j = np.maximum(vjoints, sheet * ig)
+    j = np.maximum(vj, geology.sheets(b, und, opn, geo) * ig)
     return (sed * (1 - ig) + geo['intrusionHardness'] * ig) * (1 - geo['jointWeakness'] * j)
+
+
+def rock_frame(X, Z, geo):
+    """The parts of the rock that depend only on x, z (computed once per grid)."""
+    return (geology.fold(X, Z, geo), geology.joints(X, Z, geo)) + geology.sheets_frame(X, Z, geo)
 
 
 def _resize(a, shape, order=1):
@@ -317,7 +298,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     # a set depth below where the surface started, under the mountains only
     roof = target * cfg['upliftStart'] - geo['intrusionRoofDepth'] - (1 - np.clip(mw * 2, 0, 1)) * 5000
     Z, X = np.mgrid[0:target.shape[0], 0:target.shape[1]].astype(np.float64) * cell  # metres south, east
-    vj = joints(X, Z, cell, geo)
+    frame = rock_frame(X, Z, geo)
     fixedf = fixed.ravel()
     m = cfg['erosionAreaExponent']
     D = cfg['creepDiffusivity']  # m^2 per step: [base, extra per unit rain]
@@ -341,7 +322,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         f, order = hydro.route(h, outlet)
         recv, dist = hydro.receivers(f, outlet)
         Q = hydro.accumulate_spread(f, order, runoff, cfg['flowSpreadExponent'])
-        hard = hardness(b - uplift, X, Z, roof, vj, geo)
+        hard = hardness(b - uplift, X, Z, roof, frame, geo)
         Kb = K * cfg['bedrockErodibility'] * (1 - (1 - geo['hardErodibility']) * hard)
         bf, sf = b.ravel(), s.ravel()
         _incise(bf, sf, order, recv, dist * cell, Q, K.ravel(), Kb.ravel(), m, fixedf,
@@ -390,8 +371,8 @@ def evolve(target, outlet, fixed, K, rain, mw, cell, cfg, log=print):
     erosional, and hard rock stands up as peaks and walls.
     Coarse to fine (cfg['evolution']: grid metres and steps per level); the
     last level is this grid (`cell`).
-    target: drawn shape + noise. outlet: sea. fixed: sea and lakes (held at
-    the drawing, as it rises). K: incision coefficient per cell. rain:
+    target: drawn shape + noise. outlet: sea. fixed: cells held at the drawing (the sea;
+    lakes settle afterwards), as it rises. K: incision coefficient per cell. rain:
     relative rainfall. mw: how much each cell is mountain (0..1), where the
     hard intrusion lies.
     Returns (surface height, soil depth, hardness of the rock at the surface)."""
@@ -412,6 +393,8 @@ def evolve(target, outlet, fixed, K, rain, mw, cell, cfg, log=print):
         b, s, up, hard = _level(tg, out, fx, k, rn, w, c, cfg, lv['steps'], t0, total, state, log)
         state, t0 = (b, s, up), t0 + lv['steps']
     b, s, up = state
+    if b.shape != target.shape:  # the levels stopped short of this grid (a quick bake)
+        b, s, hard = (_resize(a, target.shape) for a in (b, s, hard))
     return b + s, s, hard
 
 
@@ -433,6 +416,7 @@ def rivers(h, outlet, lakes, rain, cell, min_area):
     heads = src[~has_up[src]]
     heads = heads[np.argsort(-A[heads], kind='stable')]
     taken = np.zeros(H * W, bool)
+    lake_next = nd.binary_dilation(lakes, structure=np.ones((3, 3))).ravel() & ~lakes.ravel()
     out = []
     for hd in heads:
         path = []
@@ -445,8 +429,8 @@ def rivers(h, outlet, lakes, rain, cell, min_area):
             i = recv[i]
         if i >= 0 and water[i]:
             path.append(i)  # end in the lake / sea
-        if len(path) < 3:
-            continue
+        if len(path) < 3 and not (lake_next[hd]):
+            continue  # (a short stub, unless it is a lake's outlet: a lagoon draining to the sea)
         p = np.array(path)
         out.append((np.c_[p // W, p % W], A[p]))
     return out, A.reshape(H, W)

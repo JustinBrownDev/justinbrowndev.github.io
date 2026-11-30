@@ -7,8 +7,6 @@ import { createPlayer } from './player.js';
 import { createCollisionWorld } from './collision.js';
 import { createTerrain } from './terrain.js';
 import { createVegetation } from './vegetation.js';
-import { createRocks } from './rocks.js';
-import { createOutcrops } from './outcrops.js';
 
 const SKY = 0xbfd3e0;
 const SEA = 0x1f6fa8;
@@ -41,11 +39,9 @@ const collision = createCollisionWorld();
 const player = createPlayer(camera, renderer.domElement, collision);
 const terrain = await createTerrain({ scene, collision });
 const vegetation = createVegetation({ scene, terrain });
-const rocks = createRocks({ scene, terrain });
-const outcrops = createOutcrops({ scene, terrain, collision });
 
-// Spawn just back from the shore of the lake with an island in it, looking at the island.
-const lake = terrain.manifest.lakes.find(l => l.hasIsland) ?? terrain.manifest.lakes[0];
+// Spawn just back from the shore of the spawn lake (the bake's choice: island.json spawnNear), looking across it.
+const lake = terrain.manifest.spawn ?? terrain.manifest.lakes.find(l => l.hasIsland) ?? terrain.manifest.lakes[0];
 const [spawnX, spawnZ] = lake.lookout;
 const [lookX, lookZ] = lake.lookAt;
 let ready = false;
@@ -64,12 +60,10 @@ function tick(dt) {
     const f = player.feet;
     terrain.update(f.x, f.y, f.z, dt);
     vegetation.update(f.x, f.z);
-    rocks.update(f.x, f.z);
-    outcrops.update(f.x, f.z);
     sea.position.set(f.x, 0, f.z);
 }
 
-window.__world = { player, camera, renderer, scene, collision, terrain, vegetation, rocks, outcrops, tick };
+window.__world = { player, camera, renderer, scene, collision, terrain, vegetation, tick };
 
 document.addEventListener('keydown', (e) => {
     if (e.repeat) return;

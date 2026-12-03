@@ -371,8 +371,11 @@ step is centuries). A river mouth put a whole river's mud into one cell
 each step, and it spread only ~300 m a step, so mouth cells held
 kilometres of "suspended" mud (max 26 km in the full bake). Settling took
 up to 30% of that a step onto the cell, **with no limit from the water
-over it**: in the full bake (30 m cells, 4× thicker mouth plumes) this made
-**1,653 single-cell spikes over 100 m**, every one on a plume cell. And a
+over it**. (I first blamed it for the full bake's 1,653 single-cell spikes
+over 100 m, because every spike carried plume; but stranded plume sat on
+826k land cells, so that proved nothing. The fixed bake still has 914:
+they are ~400 m piles of coarse loose material on ~190 m valley fills,
+another process, being traced with `ERODE_SPIKES`.) And a
 cell that built up out of the sea kept its plume forever: 11.5 of the
 22 km³ "in the water" sat on dry land. Real suspended mud doesn't wait:
 within days a plume spreads kilometres (Waiapu and Eel River flood plumes
@@ -383,7 +386,10 @@ ocean. **Fix:** `erode._plume`, a steady state of spreading and settling
 solved within each step (reach `plumeMeters`, settling by quiet water
 times the tide's share, never above high water, creeks carry but keep
 none, the rest to the ocean). Mass checked to the cubic metre on the full
-bake's state. Quick bakes `p1` (3 km reach) and `p2` (1 km) to judge it.
+bake's state. **Result:** quick bake (3 km reach) mud flats 7 → 20 km²;
+full bake: intertidal ground 15 → 27 km², mud >0.5 m on it 9 → 16 km²,
+no mud left in the water. Still small next to the Rewa's flats, and
+most coastal ground is still sand: next, why the sand wins there.
 
 **Beaches.** Built: wave sorting, onshore swash to the run-up, sand as its
 own class, sand from the waves' own cliff cutting. **Result:** sand on

@@ -89,6 +89,20 @@ position, so the island is the same every bake.
 import numpy as np
 import os as _os
 _DBG = bool(_os.environ.get('ERODE_DEBUG'))
+# ERODE_SPIKES=<cell m>: on levels at or below that cell size, after each stage count single cells
+# standing over 50 m above all eight neighbours, and log the stage that added any (diagnostic)
+_SPK = bool(_os.environ.get('ERODE_SPIKES'))
+_SPK_CELL = float(_os.environ.get('ERODE_SPIKES') or 0)
+_spk_last = [None]
+
+
+def _spikes(tag, h, t, log):
+    fp = np.ones((3, 3), bool)
+    fp[1, 1] = False
+    n = int((h - nd.maximum_filter(h, footprint=fp) > 50).sum())
+    if _spk_last[0] is not None and n > _spk_last[0]:
+        log(f'    spikes step {t + 1}: +{n - _spk_last[0]} before {tag} (now {n})')
+    _spk_last[0] = n
 from numba import njit
 from scipy import ndimage as nd
 
@@ -797,12 +811,14 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             cover = np.zeros_like(b)
         coh = (sl['cohesionMeters'] + (vg['rootCohesionMeters'] if vg else 0.0) * cover).ravel()
         _DBG and it < 6 and log(f'    dbg pre-slide: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
+        _SPK and cell <= _SPK_CELL and _spikes('pre-slide', b + s, t, log)
         _slide(b, s, g, f.ravel(), order, recv, dist * cell, Q, cell, coh, sl['wetAreaMeters'],
                sl['waterShare'], cfg['talusSlope'], co['reposeSlope'], sl['runoutSlope'],
                sl['riverAreaKm2'] * 1e6, cfg['flowSpreadExponent'], fixedf, sea_f.ravel(), sea_g.ravel(), slide_f, slide_g)
         fines0 = s - g
         Ks = (K * (1 - (vg['washReduction'] if vg else 0.0) * cover)).ravel()
         _DBG and it < 6 and log(f'    dbg pre-incise: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
+        _SPK and cell <= _SPK_CELL and _spikes('pre-incise', b + s, t, log)
         _incise(b.ravel(), s.ravel(), g.ravel(), order, recv, dist * cell, Q, Ks, Kb.ravel(), m, fixedf,
                 cfg['soilThinMeters'], cfg['channelMinAreaKm2'] * 1e6,
                 cfg['channelMinAreaKm2'] * 1e6 * cfg['channelHeadSlope'] ** cfg['channelSlopeExponent'] if cfg['channelHeadSlope'] > 0 else np.inf,
@@ -836,6 +852,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         a -= np.maximum(fines0 - (s - g), 0) * np.clip(a / np.maximum(fines0, 1e-9), 0, 1)
         fines0 = s - g
         _DBG and it < 6 and log(f'    dbg pre-deposit: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
+        _SPK and cell <= _SPK_CELL and _spikes('pre-deposit', b + s, t, log)
         _deposit(s, g, order, recv, ef, eg, Q, cell * cell, cfg['sedimentDeposition'], Gc, abrasion,
                  dist * cell, fixedf, sea_f.ravel(), sea_g.ravel(), room)
         a += np.maximum((s - g) - fines0, 0)   # what the water laid down here
@@ -864,6 +881,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             _land_at_mouth(b, s, g, sa, fixed, edge, float(L), arr_g, arr_f * sf['sandShare'], sea_f)
             wpass = max(1, int(np.ceil((sf['bedDiffusion'][0] + sf['bedDiffusion'][1]) / (cell * cell) / 0.2)))
             _DBG and it < 6 and log(f'    dbg pre-seabed: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
+            _SPK and cell <= _SPK_CELL and _spikes('pre-seabed', b + s, t, log)
             E = _sea_bed(b, s, g, sa, a, sea_f, fixed, edge, hard, expo, float(L), float(cell),
                          sf['waveBaseMeters'], sf['cliffRetreatMeters'], sf['platformMeters'], sf['hardResist'],
                          sf['coverMeters'], co['fromIncisedRock'], sf['sandShare'], sf['resuspend'],
@@ -885,6 +903,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         # rain splash / creep moves loose material downhill (blocks slowly)
         kdv = kd * (1 - (vg['creepReduction'] if vg else 0.0) * cover) * ~fixed
         _DBG and it < 6 and log(f'    dbg pre-creep: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
+        _SPK and cell <= _SPK_CELL and _spikes('pre-creep', b + s, t, log)
         for _ in range(creep_passes):
             _creep(b, s, g, kdv, fixed, cfg['soilCriticalSlope'] * cell, co['creep'])
         if vg:
@@ -898,6 +917,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
                          cfg['talusSlope'] + (cfg['rockMaxSlope'] - cfg['talusSlope']) * hs ** 2)
         # (under the sea too: the fronts of deltas and shelves slump at their repose)
         _DBG and it < 6 and log(f'    dbg pre-talus: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
+        _SPK and cell <= _SPK_CELL and _spikes('pre-talus', b + s, t, log)
         _talus(b, s, g, edge if dyn else fixed, stand * cell, cfg['talusIterations'])
         # wind: abrade exposed crests (fines, and slowly rock), drop it downwind
         h = b + s
@@ -908,6 +928,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         drop = nd.gaussian_filter(nd.shift(cs + cb, (vy * carry, vx * carry), order=1, mode='constant'), carry / 2)
         s = s - cs + np.where(fixed, 0, drop)
         _DBG and it < 6 and log(f'    dbg pre-windb: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
+        _SPK and cell <= _SPK_CELL and _spikes('pre-windb', b + s, t, log)
         b = b - cb
         # saprolite: whatever took rock away this step took the rotted rock
         # first; the weathering front moves on into fresh rock, fastest where
@@ -924,6 +945,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             lost = lost * np.where(fixed, iso.get('underWaterShare', iso['share']) / max(iso['share'], 1e-9), 1.0)
         lift = rate + (iso['share'] * lowpass(lost, cell, iso['flexMeters']) * ~(edge if dyn else fixed) if iso['share'] > 0 else 0.0)
         _DBG and it < 6 and log(f'    dbg pre-lift: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
+        _SPK and cell <= _SPK_CELL and _spikes('pre-lift', b + s, t, log)
         b = b + lift
         uplift += lift
         # the sea floor near the shore stands no higher than the sea: when the

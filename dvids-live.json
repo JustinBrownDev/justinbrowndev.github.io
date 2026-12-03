@@ -7,36 +7,25 @@
   "officialPageUrl": "https://www.dvidshub.net/webcast/",
   "state": "ready",
   "selectedEvent": {
-    "id": "38709",
-    "title": "2025 OSW Sr. and Jr. Enlisted Member of the Year Award Ceremony",
+    "id": "38699",
+    "title": "WARR Educational Speaker Series | Interview with Rocky Sickmann",
     "classification": null,
     "status": null,
-    "start": "2026-12-02T17:20:00.000Z",
-    "end": "2026-12-02T18:30:00.000Z",
-    "hlsUrl": "https://d7e306zdqcax0.cloudfront.net/out/v1/f1fbcdcc778649108826fff48382c641/index.m3u8",
-    "pageUrl": "https://www.dvidshub.net/webcast/38709",
-    "embedUrl": "https://www.dvidshub.net/webcast/embed/38709",
+    "start": "2026-12-03T16:50:00.000Z",
+    "end": "2026-12-03T18:15:00.000Z",
+    "hlsUrl": "https://dch5nxbjiciir.cloudfront.net/out/v1/3deaf7e071eb4d01b11da5fbf5d4a00c/index.m3u8",
+    "pageUrl": "https://www.dvidshub.net/webcast/38699",
+    "embedUrl": "https://www.dvidshub.net/webcast/embed/38699",
     "attribution": "DVIDS"
   },
   "upcoming": [
-    {
-      "id": "38709",
-      "title": "2025 OSW Sr. and Jr. Enlisted Member of the Year Award Ceremony",
-      "classification": null,
-      "status": null,
-      "start": "2026-12-02T17:20:00.000Z",
-      "end": "2026-12-02T18:30:00.000Z",
-      "pageUrl": "https://www.dvidshub.net/webcast/38709",
-      "embedUrl": "https://www.dvidshub.net/webcast/embed/38709",
-      "attribution": "DVIDS"
-    },
     {
       "id": "38711",
       "title": "LANDEURO 2026 Opening Keynote",
       "classification": null,
       "status": null,
-      "start": "2026-12-03T07:35:00.000Z",
-      "end": "2026-12-03T08:15:00.000Z",
+      "start": "2026-12-03T07:28:00.000Z",
+      "end": "2026-12-03T08:20:00.000Z",
       "pageUrl": "https://www.dvidshub.net/webcast/38711",
       "embedUrl": "https://www.dvidshub.net/webcast/embed/38711",
       "attribution": "DVIDS"
@@ -46,19 +35,19 @@
       "title": "LANDEURO 2026 CMF Panel 1 - Strategic Overview: A Complex and Unsettled Environment",
       "classification": null,
       "status": null,
-      "start": "2026-12-03T09:05:00.000Z",
-      "end": "2026-12-03T10:30:00.000Z",
+      "start": "2026-12-03T08:21:00.000Z",
+      "end": "2026-12-03T09:33:00.000Z",
       "pageUrl": "https://www.dvidshub.net/webcast/38712",
       "embedUrl": "https://www.dvidshub.net/webcast/embed/38712",
       "attribution": "DVIDS"
     },
     {
       "id": "38684",
-      "title": "LANDEURO 2026 Warriors Corner 1 - Transforming for Multi-Domain Operations at Speed and Scale",
+      "title": "LANDEURO 2026 Warriors Corner 1 - Modernizing for Multi-Domain Operations at Speed and Scale",
       "classification": null,
       "status": null,
       "start": "2026-12-03T09:20:00.000Z",
-      "end": "2026-12-03T10:00:00.000Z",
+      "end": "2026-12-03T10:01:00.000Z",
       "pageUrl": "https://www.dvidshub.net/webcast/38684",
       "embedUrl": "https://www.dvidshub.net/webcast/embed/38684",
       "attribution": "DVIDS"
@@ -69,7 +58,7 @@
       "classification": null,
       "status": null,
       "start": "2026-12-03T09:50:00.000Z",
-      "end": "2026-12-03T11:30:00.000Z",
+      "end": "2026-12-03T11:03:00.000Z",
       "pageUrl": "https://www.dvidshub.net/webcast/38713",
       "embedUrl": "https://www.dvidshub.net/webcast/embed/38713",
       "attribution": "DVIDS"
@@ -79,8 +68,8 @@
       "title": "LANDEURO 2026 Warriors Corner 2 - Project Flytrap: Enabling Offensive Maneuver in the Multi-Domain Environment",
       "classification": null,
       "status": null,
-      "start": "2026-12-03T10:15:00.000Z",
-      "end": "2026-12-03T10:45:00.000Z",
+      "start": "2026-12-03T10:14:00.000Z",
+      "end": "2026-12-03T10:48:00.000Z",
       "pageUrl": "https://www.dvidshub.net/webcast/38685",
       "embedUrl": "https://www.dvidshub.net/webcast/embed/38685",
       "attribution": "DVIDS"
@@ -91,7 +80,7 @@
       "classification": null,
       "status": null,
       "start": "2026-12-03T10:50:00.000Z",
-      "end": "2026-12-03T11:45:00.000Z",
+      "end": "2026-12-03T11:48:00.000Z",
       "pageUrl": "https://www.dvidshub.net/webcast/38689",
       "embedUrl": "https://www.dvidshub.net/webcast/embed/38689",
       "attribution": "DVIDS"
@@ -102,7 +91,7 @@
       "classification": null,
       "status": null,
       "start": "2026-12-03T11:50:00.000Z",
-      "end": "2026-12-03T12:30:00.000Z",
+      "end": "2026-12-03T12:39:00.000Z",
       "pageUrl": "https://www.dvidshub.net/webcast/38690",
       "embedUrl": "https://www.dvidshub.net/webcast/embed/38690",
       "attribution": "DVIDS"
@@ -113,7 +102,7 @@
       "classification": null,
       "status": null,
       "start": "2026-12-03T12:50:00.000Z",
-      "end": "2026-12-03T13:30:00.000Z",
+      "end": "2026-12-03T13:35:00.000Z",
       "pageUrl": "https://www.dvidshub.net/webcast/38691",
       "embedUrl": "https://www.dvidshub.net/webcast/embed/38691",
       "attribution": "DVIDS"
@@ -124,20 +113,9 @@
       "classification": null,
       "status": null,
       "start": "2026-12-03T12:50:00.000Z",
-      "end": "2026-12-03T14:15:00.000Z",
+      "end": "2026-12-03T14:16:00.000Z",
       "pageUrl": "https://www.dvidshub.net/webcast/38714",
       "embedUrl": "https://www.dvidshub.net/webcast/embed/38714",
-      "attribution": "DVIDS"
-    },
-    {
-      "id": "38720",
-      "title": "LANDEURO 2026 Keynote",
-      "classification": null,
-      "status": null,
-      "start": "2026-12-03T14:05:00.000Z",
-      "end": "2026-12-03T14:45:00.000Z",
-      "pageUrl": "https://www.dvidshub.net/webcast/38720",
-      "embedUrl": "https://www.dvidshub.net/webcast/embed/38720",
       "attribution": "DVIDS"
     },
     {
@@ -146,20 +124,9 @@
       "classification": null,
       "status": null,
       "start": "2026-12-03T14:15:00.000Z",
-      "end": "2026-12-03T17:00:00.000Z",
+      "end": "2026-12-03T16:43:00.000Z",
       "pageUrl": "https://www.dvidshub.net/webcast/38597",
       "embedUrl": "https://www.dvidshub.net/webcast/embed/38597",
-      "attribution": "DVIDS"
-    },
-    {
-      "id": "38417",
-      "title": "Q1 / Holiday & Year End MRDC Town Hall",
-      "classification": null,
-      "status": null,
-      "start": "2026-12-03T15:20:00.000Z",
-      "end": "2026-12-03T16:30:00.000Z",
-      "pageUrl": "https://www.dvidshub.net/webcast/38417",
-      "embedUrl": "https://www.dvidshub.net/webcast/embed/38417",
       "attribution": "DVIDS"
     },
     {
@@ -281,6 +248,39 @@
       "end": "2026-12-04T14:15:00.000Z",
       "pageUrl": "https://www.dvidshub.net/webcast/38718",
       "embedUrl": "https://www.dvidshub.net/webcast/embed/38718",
+      "attribution": "DVIDS"
+    },
+    {
+      "id": "38719",
+      "title": "LANDEURO 2026 Closing Keynote",
+      "classification": null,
+      "status": null,
+      "start": "2026-12-04T14:05:00.000Z",
+      "end": "2026-12-04T14:45:00.000Z",
+      "pageUrl": "https://www.dvidshub.net/webcast/38719",
+      "embedUrl": "https://www.dvidshub.net/webcast/embed/38719",
+      "attribution": "DVIDS"
+    },
+    {
+      "id": "38661",
+      "title": "Retirement ceremony iho Admiral James Kilby",
+      "classification": null,
+      "status": null,
+      "start": "2026-12-04T14:50:00.000Z",
+      "end": "2026-12-04T17:00:00.000Z",
+      "pageUrl": "https://www.dvidshub.net/webcast/38661",
+      "embedUrl": "https://www.dvidshub.net/webcast/embed/38661",
+      "attribution": "DVIDS"
+    },
+    {
+      "id": "38338",
+      "title": "MCRDSD San Diego Mike Company Graduation",
+      "classification": null,
+      "status": null,
+      "start": "2026-12-04T17:30:00.000Z",
+      "end": "2026-12-04T19:30:00.000Z",
+      "pageUrl": "https://www.dvidshub.net/webcast/38338",
+      "embedUrl": "https://www.dvidshub.net/webcast/embed/38338",
       "attribution": "DVIDS"
     }
   ]

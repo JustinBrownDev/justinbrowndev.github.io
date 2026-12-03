@@ -6,33 +6,89 @@ position, so the island is the same every bake.
   noise(): fractal value noise (a hash of the lattice point, fixed constants).
   rainfall(): where it rains. Moist air arrives on the prevailing wind, rains
      out where it is forced uphill (orographic lift) and a little everywhere,
-     and recharges over the sea: wet windward slopes, a dry rain shadow.
+     and recharges over the sea: wet windward slopes, a dry rain shadow. The
+     rain drifts downwind as it falls (spillover onto the upper lee slopes),
+     and maritime showers add a share everywhere, so the lee is dry but not
+     one flat value (it used to be clipped to rainMinimum over 38% of the land).
   evolve(): landscape evolution, coarse to fine: the island starts low and is
-     uplifted toward the drawing's broad heights while these act on it, with
-     two layers, bedrock and the soil on top of it:
+     uplifted at a fixed rate (from the drawing's broad heights, once) while
+     these act on it. The
+     land is bedrock under a loose layer, and the loose layer is two kinds of
+     material: fines (soil: sand, silt, clay) and coarse (blocks and gravel),
+     tracked as the loose depth s and how much of it is coarse, g:
      - rain-fed channel incision (stream power), E = K * Q^m * S, where Q is
-       the rain draining through a cell; soil goes first, then bedrock, whose
-       strength comes from a 3D geology (hardness()): hard crystalline cores
-       under the mountains, dipping sedimentary beds elsewhere, both cut by
-       joint sets. Hard rock erodes and weathers slowly, so it is exhumed;
-     - the eroded sediment travels downstream and settles where the water
-       slows (erosion-deposition): floodplains, fans, valley fills;
-     - weathering turns rock into soil, fastest under thin soil, in wet and
-       warm (low) ground, and in soft rock;
-     - soil creep moves soil (only soil: bare rock doesn't creep) downhill,
-       faster and faster towards a critical slope, so steep faces go bare;
-     - slumping (talus): soil-covered slopes steeper than the angle of
-       repose collapse; bare rock stands as steep as it is strong (cliffs);
-       what falls lands as loose soil (scree);
-     - wind: exposed crests are abraded (more where it is dry) and the
-       material is dropped downwind;
-     - anchoring: the broad shape (low-pass) is pulled back toward the drawn
-       target each step: uplift. It carries the rock (and its geology) up,
-       so where erosion is deepest, deeper rock is exhumed.
+       the rain draining through a cell; loose material goes first (fines
+       before coarse: coarse moves `coarse.erodibility` times as easily, so
+       beds armour), then bedrock, whose strength comes from a 3D geology
+       (hardness()): hard crystalline cores under the mountains, a volcanic
+       pile of lava flows and ash elsewhere, dikes, all cut by joint sets. Hard rock erodes
+       and weathers slowly, so it is exhumed. Rock the water plucks joins
+       the load, `coarse.fromIncisedRock` of it as blocks and gravel;
+     - the load travels downstream and settles where the water slows
+       (erosion-deposition): floodplains, fans, valley fills. Coarse settles
+       `coarse.settling` times sooner (gravel in the channels and fans, fines
+       carried on) and wears down to fines on the way (`abrasionPerKm`);
+       what reaches the sea or a lake is recorded there (beach supply);
+     - saprolite (`saprolite`): a weathering front moves into the rock,
+       fastest where wet and warm, slower in hard rock and the deeper it
+       is; behind it the rock keeps its structure but loses its strength
+       (`strength`): rivers cut it nearly as fast as soil, it cannot stand
+       as a cliff, and it turns to soil faster. Erosion takes it first, so
+       it lies deep on gentle, wet, low ground and is stripped from steep
+       and dry ground;
+     - weathering turns rock into soil (fines), fastest under thin cover, in
+       wet and warm (low) ground, and in soft rock; blocks and gravel break
+       down to fines (`coarse.breakdown`, faster where wet and warm);
+     - creep moves loose material (bare rock doesn't creep) downhill, faster
+       and faster towards a critical slope, so steep faces go bare; blocks
+       creep `coarse.creep` times as fast as fines;
+     - slumping (talus): loose slopes steeper than their angle of repose
+       collapse (fines `talusSlope`, coarse `coarse.reposeSlope`); bare rock
+       stands as steep as it is strong (cliffs); rock that falls lands as
+       blocks (scree);
+     - landslides (`slides`): loose material deeper than its slope can hold
+       (friction, cohesion of the fines, less friction where it saturates:
+       hollows) fails and runs down the flow path as a debris flow, stopping
+       where the ground eases below `runoutSlope` (debris fans), or joining
+       a river's load where it reaches one (`riverAreaKm2`);
+     - wind: exposed crests lose fines (more where it is dry), dropped
+       downwind;
+     - plants (`vegetation`): a cover from rain, warmth and the soil to root
+       in; roots add cohesion to slides, cover slows creep and the wash of
+       loose material, litter adds organic soil (bounded 0..1);
+     - sea level (`seaLevel`): low for much of the run (the sea floor near
+       the shore held no higher than it, so the coast's base level falls
+       and the rivers cut down toward it), then rising back: land it rises
+       over is standing water, where the rivers' load settles up to sea
+       level (drowned valleys fill as estuaries, marsh, coastal plains);
+     - the sea floor (`seafloor`): the sea is ground too. The drawn sea
+       starts as the volcano's submarine flank; the sea each step is the
+       ground below sea level joined to the open ocean at the map's edge
+       (the only cells held), so the coast moves: deltas build out, cliffs
+       retreat, the low stand exposes the shelf. Under and at the edge of
+       the water (_sea_bed): waves (an exposure from the fetch, fading
+       with depth below a wave base) cut the coast back and abrade a
+       platform, making blocks, sand and mud; they stir mud up, which
+       settles where the water is quiet (deep or sheltered); the swash
+       carries sand and gravel shoreward up to the run-up (beaches,
+       berms); the bed creeps downslope, faster where waves reach it
+       (shelves, delta fronts), and slumps at its repose. A river's bed
+       load fills the water at its mouth up to sea level and steps on
+       into deeper water (_land_at_mouth: the delta builds out); its mud
+       goes into the water. The sand is tracked (part of the fines);
+     - uplift: a fixed rate field (`upliftGain` times the drawing's broad
+       heights, low-passed over `upliftSmoothMeters`, over the run), nothing
+       pulling back toward the drawing; plus isostasy (`isostasy`): where
+       erosion unloads the crust it rises by `share` of the net lowering,
+       spread over the plate's flexure (`flexMeters`), so peaks rise as
+       valleys deepen. It carries the rock (and its
+       geology) up, so where erosion is deepest, deeper rock is exhumed.
   rivers(): the river network of the eroded terrain: every cell that drains
      more than a threshold (rain-weighted area), traced downhill from its heads.
 """
 import numpy as np
+import os as _os
+_DBG = bool(_os.environ.get('ERODE_DEBUG'))
 from numba import njit
 from scipy import ndimage as nd
 
@@ -40,6 +96,11 @@ import geology
 import hydro
 
 DY, DX, DD = hydro.DY, hydro.DX, hydro.DD
+
+
+def smooth(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
 
 
 def _hash01(ix, iy, octave):
@@ -99,7 +160,11 @@ def wind_vector(cfg):
 
 
 def rainfall(h, sea, cell, cfg):
-    """Relative rainfall (land mean = 1) on the grid of `h`."""
+    """Relative rainfall (land mean = 1) on the grid of `h`: orographic rain
+    (moist air on the prevailing wind, rained out where it is pushed uphill,
+    recharged over the sea), drifting downwind as it falls
+    (`rainDriftMeters`), plus a maritime share that falls everywhere
+    (`rainMaritime`); `rainMinimum` is only a safety floor."""
     f = max(1, int(round(cfg['rainMetersPerSample'] / cell)))
     H, W = h.shape
     ph = np.pad(h, ((0, (-H) % f), (0, (-W) % f)), mode='edge')
@@ -112,71 +177,201 @@ def rainfall(h, sea, cell, cfg):
     Y, X = np.mgrid[0:hc.shape[0], 0:hc.shape[1]].astype(float)
     up = [Y - vy, X - vx]
     hu = nd.map_coordinates(hc, up, order=1, mode='nearest')
-    lift = np.maximum(hc - hu, 0) / ccell              # how steeply the air is pushed up
-    frac = np.clip(cfg['rainBase'] * ccell / 1000 + cfg['rainLift'] * lift, 0, 1)
+    # the trade-wind inversion (`inversion`): the moist air is a layer capped
+    # by warm dry air; ground pushing up past the cap lifts dry air, so the
+    # rain is made below it (wet windward slopes, a cloud belt at the cap)
+    # and the summits above it, and the lee behind them, are dry
+    inv = cfg.get('inversion')
+    if inv:
+        cap = lambda z: np.minimum(z, inv['meters'])
+        lift = np.maximum(cap(hc) - cap(hu), 0) / ccell
+        dry = np.exp(-np.maximum(hc - inv['meters'], 0) / inv['decayMeters'])
+    else:
+        lift = np.maximum(hc - hu, 0) / ccell          # how steeply the air is pushed up
+        dry = 1.0
+    frac = np.clip((cfg['rainBase'] * ccell / 1000 + cfg['rainLift'] * lift) * dry, 0, 1)
     q = np.ones(hc.shape)                              # moisture carried by the air
     rain = np.zeros(hc.shape)
     for _ in range(int(np.hypot(*hc.shape)) + 2):      # long enough to cross the map
         qu = nd.map_coordinates(q, up, order=1, mode='nearest')
         rain = qu * frac
         q = np.where(sc, 1.0, qu - rain)
+    # drift: rain formed over a slope is still falling as the wind carries
+    # it on (exponentially over rainDriftMeters), so it spills over crests
+    # onto the upper lee slopes instead of stopping dead at the divide
+    L = cfg['rainDriftMeters']
+    if L > 0:
+        a = np.exp(-ccell / L)
+        acc, wsum, k = np.zeros_like(rain), 0.0, 0
+        while a ** k > 0.01:
+            wk = (1 - a) * a ** k
+            acc += wk * (rain if k == 0 else nd.map_coordinates(rain, [Y - k * vy, X - k * vx], order=1, mode='nearest'))
+            wsum += wk
+            k += 1
+        rain = acc / wsum
     rain = np.maximum(nd.gaussian_filter(rain, 1.0), 0)
     rain = nd.zoom(rain, f, order=1)[:H, :W]
     rain = rain / max(rain[~sea].mean(), 1e-9)
+    # maritime showers fall everywhere, whatever the terrain: a share of the
+    # land-mean rain on top of the orographic field (land mean stays 1)
+    m = cfg['rainMaritime']
+    rain = m + (1 - m) * rain
     return np.maximum(rain, cfg['rainMinimum'])
 
 
 @njit(cache=True)
-def _incise(b, s, order, recv, dist, Q, Ks, Kb, m, fixed, soil_thin, q_channel, out_e):
+def _incise(b, s, g, order, recv, dist, Q, Ks, Kb, m, fixed, soil_thin, q_channel, q_steep, sk, ce, rock_coarse, out_f, out_g):
     """Rain-fed channel incision (stream power), implicit, lowest cell first.
-    Soil goes first (at the soil rate); then bedrock at its own, slower rate.
-    Only where enough water gathers to make a channel (Q >= q_channel);
+    The loose layer goes first, then bedrock at its own, slower rate. Loose
+    material is fines (s - g) and coarse blocks and gravel (g): coarse is
+    harder to move (ce times the fines' rate), so the water takes the fines
+    first and leaves the coarse behind (an armoured bed). Rock the water
+    plucks leaves as load, rock_coarse of it as blocks and gravel.
+    Only where enough water gathers to make a channel: Q >= q_channel, or
+    on steep ground Q * S^sk >= q_steep (channel heads by slope and area:
+    the steeper the ground, the less water it takes to cut a channel);
     above that, hillslopes are shaped by creep and slumping.
-    out_e: metres removed per cell."""
+    out_f, out_g: metres of fines and coarse taken into the load per cell."""
     for t in range(order.shape[0]):
         i = order[t]
         r = recv[i]
-        out_e[i] = 0.0
-        if r < 0 or fixed[i] or Q[i] < q_channel:
+        out_f[i] = 0.0
+        out_g[i] = 0.0
+        if r < 0 or fixed[i]:
             continue
         hi, hr = b[i] + s[i], b[r] + s[r]
         if hi <= hr:
             continue
+        if Q[i] < q_channel and Q[i] * ((hi - hr) / dist[i]) ** sk < q_steep:
+            continue
+        sf = s[i] - g[i]
         soil = s[i] > soil_thin
-        K = Ks[i] if soil else Kb[i]
+        Kl = Ks[i] * (sf + ce * g[i]) / s[i] if s[i] > 0 else Ks[i]
+        K = Kl if soil else Kb[i]
         F = K * Q[i] ** m / dist[i]
         e = hi - (hi + F * hr) / (1.0 + F)
         if soil:
             es = min(e, s[i])
-            eb = (e - es) * Kb[i] / Ks[i]
+            eb = (e - es) * Kb[i] / Kl
         else:
             es = s[i]
             eb = max(e - es, 0.0)
+        # which loose material goes: weighted by how easily each moves
+        wf, wg = sf, ce * g[i]
+        ef = es * wf / (wf + wg) if wf + wg > 0 else 0.0
+        ef = min(ef, sf)
+        eg = min(es - ef, g[i])
+        ef = es - eg
         s[i] -= es
+        g[i] -= eg
         b[i] -= eb
-        out_e[i] = es + eb
+        out_f[i] = ef + eb * (1.0 - rock_coarse)
+        out_g[i] = eg + eb * rock_coarse
 
 
 @njit(cache=True)
-def _deposit(s, order, recv, e, Q, area, G, fixed):
-    """Sediment: what the channels eroded (e, metres over a cell) travels
-    downstream, highest cell first; each cell keeps the share G * area / Q of
-    the load passing through (erosion-deposition, as in Davy & Lague / Yuan et
-    al.): little where much water flows, so big rivers carry it on, and it
-    settles where flow spreads and slows (floodplains, fans). Sediment
-    reaching the sea or a lake is gone."""
-    load = np.zeros(s.size)
+def _lateral(b, s, g, order, recv, Q, Ks, Kb, fixed, q_channel, q_ref, rate, expo, max_share, rock_coarse, out_f, out_g):
+    """Lateral erosion (after Langston & Tucker 2018): a river turning at a
+    cell throws its water against the bank on the outside of the turn and
+    wears it back toward the channel, so valleys widen into floors the river
+    can wander over (floodplains). The water comes in from the biggest
+    upstream neighbour and leaves to the receiver; the outer bank is the
+    neighbour in the direction (in - out). It is lowered toward the
+    channel by rate * (Q / q_ref)^expo * (1 - cos turn) of its height above
+    it (at most max_share), loose ground first, rock at Kb / Ks of that;
+    what it loses joins the river's load (out_f, out_g, metres over a cell)."""
+    H, W = b.shape
+    n = H * W
+    donor = np.full(n, -1, np.int64)
+    best = np.zeros(n)
+    for i in range(n):
+        r = recv[i]
+        if r >= 0 and Q[i] > best[r]:
+            best[r] = Q[i]
+            donor[r] = i
+    bf, sf_, gf = b.reshape(-1), s.reshape(-1), g.reshape(-1)
+    for t in range(order.shape[0]):
+        i = order[t]
+        r = recv[i]
+        d = donor[i]
+        if r < 0 or d < 0 or fixed[i] or Q[i] < q_channel:
+            continue
+        yi, xi = i // W, i % W
+        iy, ix = yi - d // W, xi - d % W          # the way the water comes in
+        oy, ox = r // W - yi, r % W - xi          # ... and goes on
+        li = np.hypot(iy, ix)
+        lo = np.hypot(oy, ox)
+        if li == 0.0 or lo == 0.0:
+            continue
+        c = (iy * oy + ix * ox) / (li * lo)
+        if c > 0.999:
+            continue                              # straight on
+        vy, vx = iy / li - oy / lo, ix / li - ox / lo
+        m = max(abs(vy), abs(vx))
+        by, bx = yi + int(np.round(vy / m)), xi + int(np.round(vx / m))
+        if by < 0 or by >= H or bx < 0 or bx >= W:
+            continue
+        j = by * W + bx
+        if fixed[j] or j == r or j == d:
+            continue
+        hc = bf[i] + sf_[i]
+        excess = bf[j] + sf_[j] - hc
+        if excess <= 0.0:
+            continue
+        f = min(max_share, rate * (Q[i] / q_ref) ** expo * (1.0 - c))
+        e = f * excess
+        es = min(e, sf_[j])
+        eb = (e - es) * Kb[j] / Ks[j] if Ks[j] > 0 else 0.0
+        eg = gf[j] * es / sf_[j] if sf_[j] > 0 else 0.0
+        sf_[j] -= es
+        gf[j] -= eg
+        bf[j] -= eb
+        out_f[i] += es - eg + eb * (1.0 - rock_coarse)
+        out_g[i] += eg + eb * rock_coarse
+
+
+@njit(cache=True)
+def _deposit(s, g, order, recv, ef, eg, Q, area, G, Gc, abrasion, dist, fixed, sea_f, sea_g, room):
+    """Sediment: what the channels took (ef fines, eg coarse; metres over a
+    cell) travels downstream, highest cell first; each cell keeps the share
+    G * area / Q of the load passing through (erosion-deposition, as in Davy &
+    Lague / Yuan et al.): little where much water flows, so big rivers carry
+    it on, and it settles where flow spreads and slows (floodplains, fans).
+    Coarse load settles Gc / G times sooner (gravel stays in the channels and
+    fans, the fines go on), and wears down to fines as it travels (abrasion:
+    the share 1 - exp(-abrasion * distance) per step). What reaches the sea or
+    a lake (a fixed cell) is added to sea_f / sea_g there.
+    room: standing water (a lake as the land stands this step: the depth of
+    water over the cell, 0 where none). Water that stands drops its load:
+    coarse, then fines, settle there up to the water's depth (a delta builds
+    out into the lake and fills it); only what doesn't fit goes on toward
+    the outlet."""
+    Lf = np.zeros(s.size)
+    Lg = np.zeros(s.size)
     sf = s.ravel()
+    gf = g.ravel()
     for t in range(order.shape[0] - 1, -1, -1):
         i = order[t]
         if fixed[i]:
+            sea_f[i] += Lf[i]
+            sea_g[i] += Lg[i]
             continue
-        L = load[i] + e[i]
-        d = L * min(1.0, G * area / Q[i])
-        sf[i] += d
+        lf = Lf[i] + ef[i]
+        lg = Lg[i] + eg[i]
+        if room[i] > 0.0:
+            dg = min(lg, room[i])
+            df = min(lf, room[i] - dg)
+        else:
+            df = lf * min(1.0, G * area / Q[i])
+            dg = lg * min(1.0, Gc * area / Q[i])
+        sf[i] += df + dg
+        gf[i] += dg
         r = recv[i]
         if r >= 0:
-            load[r] += L - d
+            lg -= dg
+            worn = lg * (1.0 - np.exp(-abrasion * dist[i]))
+            Lf[r] += lf - df + worn
+            Lg[r] += lg - worn
 
 
 @njit(cache=True)
@@ -188,84 +383,264 @@ def _q(drop, crit):
 
 
 @njit(cache=True)
-def _creep(b, s, kd, fixed, crit):
-    """Soil creep: soil (only soil; bare rock doesn't creep) moves to lower
-    neighbours, nonlinearly (Roering): in proportion to the drop, and
-    increasingly fast as the slope approaches the critical slope `crit` (drop
-    per cell), so steep faces shed their soil."""
+def _creep(b, s, g, kd, fixed, crit, cc):
+    """Soil creep: loose material (only loose: bare rock doesn't creep) moves
+    to lower neighbours, nonlinearly (Roering): in proportion to the drop,
+    and increasingly fast as the slope approaches the critical slope `crit`
+    (drop per cell), so steep faces shed it. Coarse blocks creep cc times as
+    fast as fines; what moves carries the mix of where it came from."""
     H, W = b.shape
     ds = np.zeros((H, W))
+    dg = np.zeros((H, W))
     for y in range(H):
         for x in range(W):
             if fixed[y, x] or s[y, x] <= 0:
                 continue
+            share = g[y, x] / s[y, x]
+            k = kd[y, x] * (1.0 - (1.0 - cc) * share)
             h = b[y, x] + s[y, x]
             out = 0.0
-            for k in (1, 3, 4, 6):
-                ny, nx = y + DY[k], x + DX[k]
+            for n in (1, 3, 4, 6):
+                ny, nx = y + DY[n], x + DX[n]
                 if 0 <= ny < H and 0 <= nx < W:
                     out += _q(h - b[ny, nx] - s[ny, nx], crit)
-            out *= kd[y, x]
+            out *= k
             if out <= 0:
                 continue
-            f = kd[y, x] * min(1.0, s[y, x] / out)
-            for k in (1, 3, 4, 6):
-                ny, nx = y + DY[k], x + DX[k]
+            f = k * min(1.0, s[y, x] / out)
+            for n in (1, 3, 4, 6):
+                ny, nx = y + DY[n], x + DX[n]
                 if 0 <= ny < H and 0 <= nx < W:
                     q = _q(h - b[ny, nx] - s[ny, nx], crit) * f
                     ds[y, x] -= q
+                    dg[y, x] -= q * share
                     if not fixed[ny, nx]:
                         ds[ny, nx] += q
+                        dg[ny, nx] += q * share
     s += ds
+    g += dg
 
 
 @njit(cache=True)
-def _talus(b, s, fixed, max_drop, iters):
+def _talus(b, s, g, fixed, max_drop, iters):
     """Slumping: any cell more than max_drop[y, x] (per cell of distance) above
-    its lowest neighbour sheds half the excess, soil first then rock; it lands
-    as loose soil (scree) on the neighbour. Loose soil only holds the angle of
-    repose; strong bare rock can stand far steeper (cliffs)."""
+    a neighbour sheds half its largest excess, loose material first then
+    rock, shared among all the neighbours it stands too high above in
+    proportion to how far too high (not all to the steepest one: that cut
+    straight grooves along the grid's eight directions into every steep
+    slope). Every move in a pass is worked out from the same state and then
+    applied (no sweep order, so no direction is favoured). What falls lands
+    as loose material: rock as blocks (coarse), loose material with the mix
+    it had. Loose material only holds its angle of repose; strong bare rock
+    can stand far steeper (cliffs)."""
     H, W = b.shape
+    db = np.zeros((H, W))
+    ds = np.zeros((H, W))
+    dg = np.zeros((H, W))
+    ex = np.zeros(8)
     for _ in range(iters):
+        db[:] = 0.0
+        ds[:] = 0.0
+        dg[:] = 0.0
         for y in range(H):
             for x in range(W):
                 if fixed[y, x]:
                     continue
                 h = b[y, x] + s[y, x]
-                best, by, bx = 0.0, -1, -1
+                best, tot = 0.0, 0.0
                 for k in range(8):
+                    ex[k] = 0.0
                     ny, nx = y + DY[k], x + DX[k]
                     if ny < 0 or nx < 0 or ny >= H or nx >= W:
                         continue
                     d = h - b[ny, nx] - s[ny, nx] - max_drop[y, x] * DD[k]
-                    if d > best:
-                        best, by, bx = d, ny, nx
-                if by >= 0:
-                    mv = best * 0.5
-                    fs = min(mv, s[y, x])
-                    s[y, x] -= fs
-                    b[y, x] -= mv - fs
-                    if not fixed[by, bx]:
-                        s[by, bx] += mv
+                    if d > 0:
+                        ex[k] = d
+                        tot += d
+                        if d > best:
+                            best = d
+                if best <= 0:
+                    continue
+                mv = best * 0.5
+                fs = min(mv, s[y, x])
+                gs = fs * g[y, x] / s[y, x] if s[y, x] > 0 else 0.0
+                ds[y, x] -= fs
+                dg[y, x] -= gs
+                db[y, x] -= mv - fs
+                for k in range(8):
+                    if ex[k] <= 0:
+                        continue
+                    ny, nx = y + DY[k], x + DX[k]
+                    if fixed[ny, nx]:
+                        continue
+                    w = ex[k] / tot
+                    ds[ny, nx] += mv * w
+                    dg[ny, nx] += (gs + (mv - fs)) * w
+        b += db
+        s += ds
+        g += dg
+        for y in range(H):
+            for x in range(W):
+                if s[y, x] < 0:
+                    s[y, x] = 0.0
+                if g[y, x] < 0:
+                    g[y, x] = 0.0
+                if g[y, x] > s[y, x]:
+                    g[y, x] = s[y, x]
+
+
+@njit(cache=True)
+def _slide(b, s, g, f, order, recv, dist, Q, cell, coh, wet_area, water, tan_f, tan_g, runout, q_river, spread, fixed, sea_f, sea_g, to_f, to_g):
+    """Shallow landslides and debris flows. The loose layer on a slope is
+    held by friction and, for fines, cohesion (soil and roots); water in it
+    takes part of the friction away (infinite-slope stability, as in
+    SHALSTAB / Montgomery & Dietrich). Where it is deeper than it can hold,
+    the excess fails: the critical depth is coh * fines share /
+    (cos^2 * (slope - tan_phi * (1 - water * m))), with tan_phi between the
+    fines' and the coarse's, and m how saturated it gets: the upslope area
+    per metre of contour over wet_area / sin(slope) (hollows saturate,
+    noses don't). What fails runs down the flow path as a debris flow and
+    stops where the ground eases below `runout`, filling up to that gradient
+    (debris fans at the foot of slopes and in valley floors, where the rivers
+    take it on), the rest running on. Highest cell
+    first, so a slide can start more slides below it only through what it
+    lands on. Debris reaching a river (Q >= q_river) joins its load instead
+    (to_f / to_g, metres over the cell where it entered): the river carries
+    it on and drops it by its own rules, so slides feed the rivers rather
+    than damming them. Debris reaching the sea or a lake is added to
+    sea_f / sea_g."""
+    Df = np.zeros(s.size)
+    Dg = np.zeros(s.size)
+    bf, sf, gf = b.ravel(), s.ravel(), g.ravel()
+    for t in range(order.shape[0] - 1, -1, -1):
+        i = order[t]
+        if fixed[i]:
+            sea_f[i] += Df[i]
+            sea_g[i] += Dg[i]
+            continue
+        r = recv[i]
+        slope = (bf[i] + sf[i] - bf[r] - sf[r]) / dist[i] if r >= 0 else 0.0
+        D = Df[i] + Dg[i]
+        if D > 0 and Q[i] >= q_river:
+            to_f[i] += Df[i]                 # into the river's load
+            to_g[i] += Dg[i]
+            Df[i] = 0.0
+            Dg[i] = 0.0
+            D = 0.0
+        if D > 0 and (r < 0 or slope < runout):
+            # the flow drops what it carries here: all of it on the flat,
+            # none at the runout gradient, never more than brings the ground
+            # up to that gradient above the next cell (fans grade to it over
+            # many slides); the rest runs on
+            room = D if r < 0 else max(0.0, bf[r] + sf[r] + runout * dist[i] - bf[i] - sf[i])
+            k = min(room / D, 1.0 - max(slope, 0.0) / runout) if r >= 0 else 1.0
+            sf[i] += k * D
+            gf[i] += k * Dg[i]
+            Df[i] *= 1.0 - k
+            Dg[i] *= 1.0 - k
+            slope = (bf[i] + sf[i] - bf[r] - sf[r]) / dist[i] if r >= 0 else 0.0
+        if r < 0:
+            continue
+        if sf[i] > 0 and slope > 0:
+            share = gf[i] / sf[i]
+            tphi = tan_f + (tan_g - tan_f) * share
+            sin_t = slope / np.sqrt(1 + slope * slope)
+            m = min(1.0, Q[i] / cell / (wet_area * sin_t))
+            tphi *= 1.0 - water * m
+            if slope > tphi:
+                cos2 = 1.0 / (1 + slope * slope)
+                zc = coh[i] * (1.0 - share) / (cos2 * (slope - tphi))
+                if sf[i] > zc:
+                    ex = sf[i] - zc
+                    eg = ex * share
+                    sf[i] -= ex
+                    gf[i] -= eg
+                    Df[i] += ex - eg
+                    Dg[i] += eg
+        # what runs on spreads over every lower neighbour by slope (like
+        # water: `spread` is the exponent), not down one grid line
+        if Df[i] + Dg[i] <= 0:
+            continue
+        H_, W_ = s.shape
+        y, x = i // W_, i % W_
+        tot = 0.0
+        for k in range(8):
+            ny, nx = y + DY[k], x + DX[k]
+            if 0 <= ny < H_ and 0 <= nx < W_:
+                d = f[i] - f[ny * W_ + nx]
+                if d > 0:
+                    tot += (d / DD[k]) ** spread
+        if tot <= 0:
+            Df[r] += Df[i]
+            Dg[r] += Dg[i]
+            continue
+        for k in range(8):
+            ny, nx = y + DY[k], x + DX[k]
+            if 0 <= ny < H_ and 0 <= nx < W_:
+                j = ny * W_ + nx
+                d = f[i] - f[j]
+                if d > 0:
+                    w = (d / DD[k]) ** spread / tot
+                    Df[j] += Df[i] * w
+                    Dg[j] += Dg[i] * w
 
 
 def hardness(b, X, Z, roof, frame, geo):
     """How strong the bedrock is at elevation b, position (X, Z): 0 .. 1.
     Below `roof` (the top of the intrusion under the mountains) it is hard
-    crystalline rock with sheeting joints; above it, the dipping layered
+    crystalline rock with sheeting joints; above it, the volcanic layered
     beds. Joints weaken both. The rock itself is geology.py; `frame` is its
     x, z-only part (rock_frame())."""
-    folded, vj, und, opn = frame
+    folded, vj, und, opn, blk = frame
     lo, hi = geo['sedimentHardness']
     sed = lo + (hi - lo) * geology.strata(b, X, Z, geo, folded)
-    ig = np.clip((roof - b) / geo['intrusionContactMeters'] + 0.5, 0, 1)
-    j = np.maximum(vj, geology.sheets(b, und, opn, geo) * ig)
-    return (sed * (1 - ig) + geo['intrusionHardness'] * ig) * (1 - geo['jointWeakness'] * j)
+    ig = intrusion(b, roof, geo)
+    flow = geology.flow_index(b + geo['dipEast'] * X + geo['dipSouth'] * Z + folded, geo)
+    j = np.maximum(np.maximum(np.maximum(vj, 0.0) * geology.joint_open(blk, flow, geo),
+                              geology.sheets(b, und, opn, geo) * ig),
+                   geology.block_weakness(blk, flow, geo))
+    H = (sed * (1 - ig) + geo['intrusionHardness'] * ig) * (1 - geo['jointWeakness'] * j)
+    dk = np.maximum(-vj, 0.0)   # dikes (vertical_sheets: negative)
+    return H + (geo['dikeHardness'] - H) * dk
 
 
-def rock_frame(X, Z, geo):
-    """The parts of the rock that depend only on x, z (computed once per grid)."""
-    return (geology.fold(X, Z, geo), geology.joints(X, Z, geo)) + geology.sheets_frame(X, Z, geo)
+def intrusion(b, roof, geo):
+    """Share of crystalline (intrusion) rock at rock-frame elevation b: 0 .. 1."""
+    return np.clip((roof - b) / geo['intrusionContactMeters'] + 0.5, 0, 1)
+
+
+def intrusion_roof(target, mw, cfg):
+    """The top of the intrusion, fixed in the rock (rock frame = b - uplift):
+    a set depth below where the surface started, under the mountains only."""
+    return target * cfg['upliftStart'] - cfg['geology']['intrusionRoofDepth'] - (1 - np.clip(mw * 2, 0, 1)) * 5000
+
+
+def rock_frame(X, Z, geo, pile=0.0):
+    """The parts of the rock that depend only on x, z (computed once per grid):
+    the beds' offset (folds, each fault block's throw, and the old volcano's
+    surface `pile` they lie along: bed_surface()), the vertical sheets
+    (joints and fault zones, weak, > 0; dikes, hard, < 0:
+    geology.vertical_sheets), the sheeting joints, the joint block's id."""
+    fw, fs = geology.faults(X, Z, geo)
+    jw, blk = geology.joints(X, Z, geo)
+    vj = geology.vertical_sheets(np.maximum(jw, fw), geology.dikes(X, Z, geo))
+    return (geology.fold(X, Z, geo) + fs - pile, vj) + geology.sheets_frame(X, Z, geo) + (blk,)
+
+
+def intact(frame):
+    """The frame of the intact rock between the joints: no open joints, no
+    joint-block weakness, no sheeting joints (dikes kept)."""
+    folded, vj, und, opn, blk = frame
+    return (folded, np.minimum(vj, 0), und, 0 * opn, -np.ones_like(blk))
+
+
+def bed_surface(target, cell, cfg):
+    """The surface the island's layers were laid down along, in the rock
+    frame (subtracted from the beds' elevation): a share (`pileShare`) of
+    the drawn broad shape, smoothed over `pileSmoothMeters`, so lava flows
+    and ash dip away from the peaks the way they flowed."""
+    geo = cfg['geology']
+    return geo['pileShare'] * lowpass(np.where(target > 0, target, 0.0), cell, geo['pileSmoothMeters'])
 
 
 def _resize(a, shape, order=1):
@@ -284,89 +659,680 @@ def _coarsen(a, f):
 
 def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, state, log):
     """Run `steps` steps of landscape evolution on one grid (see module doc).
-    state: (rock b, soil s, cumulative uplift) or None to start low."""
-    geo = cfg['geology']
-    ramp = lambda t: cfg['upliftStart'] + (1 - cfg['upliftStart']) * min(1.0, t / (cfg['upliftRampShare'] * total))
+    state: (rock b, loose s, coarse g, saprolite w, cumulative uplift,
+    sediment delivered to the sea / lakes as fines and coarse) or None to
+    start low."""
+    geo, co, sl, sp = cfg['geology'], cfg['coarse'], cfg['slides'], cfg['saprolite']
+    # the sea floor (`seafloor`): with it, `fixed` is only the open ocean at
+    # the map's edge; the sea is wherever the ground lies below sea level,
+    # joined to it, found anew every step, so the coastline moves (deltas
+    # build out, cliffs retreat) and the ground under the water is ground
+    # like any other, worked by the sea (_sea_bed). Without it the drawn sea
+    # is fixed and held at sea level.
+    sf = cfg.get('seafloor')
+    dyn = bool(sf) and sf.get('enabled', True)
+    edge = fixed
+    # uplift: a fixed rate field, set once from the drawing's broad shape
+    # (low-passed over upliftSmoothMeters): the crust rises fastest under the
+    # drawn mountains, upliftGain times the drawn height over the whole run.
+    # Nothing pulls the land back toward the drawing: the mountains end where
+    # uplift and erosion balance. The sea (fixed) deepens to its drawn depth.
+    st = cfg['upliftStart']
+    ramp = lambda t: st + (1 - st) * min(1.0, t / total)
     if state is None:
-        start = target * ramp(0)
-        s = np.where(fixed, 0.0, cfg['soilInitialMeters'])
+        # (the sea floor starts as the old volcano's flank, at its depth)
+        start = np.where(target < 0, target, target * ramp(0)) if dyn else target * ramp(0)
+        s = np.where(fixed | ((target < 0) if dyn else False), 0.0, cfg['soilInitialMeters'])
         b = start - s
+        g = np.zeros_like(target)          # the starting blanket is weathered soil: fines
+        w = np.zeros_like(target)          # no saprolite yet: fresh rock under the blanket
         uplift = np.zeros_like(target)
+        sea_f, sea_g = np.zeros_like(target), np.zeros_like(target)
+        a = np.zeros_like(target)          # fines laid down by water (alluvium, lake and fan fines)
+        sa = np.zeros_like(target)         # sand sorted out by the waves (part of the fines)
     else:
-        b, s, uplift = state
-    # the intrusion's roof, fixed in the rock (rock frame = b - uplift):
-    # a set depth below where the surface started, under the mountains only
-    roof = target * cfg['upliftStart'] - geo['intrusionRoofDepth'] - (1 - np.clip(mw * 2, 0, 1)) * 5000
+        b, s, g, w, uplift, sea_f, sea_g, a, sa = state
+    b_hold = b.copy()                      # the open ocean's floor stays as it is
+    expo = np.zeros_like(target)
+    roof = intrusion_roof(target, mw, cfg)
     Z, X = np.mgrid[0:target.shape[0], 0:target.shape[1]].astype(np.float64) * cell  # metres south, east
-    frame = rock_frame(X, Z, geo)
+    frame = rock_frame(X, Z, geo, bed_surface(target, cell, cfg))
     fixedf = fixed.ravel()
     m = cfg['erosionAreaExponent']
     D = cfg['creepDiffusivity']  # m^2 per step: [base, extra per unit rain]
     kd = (D[0] + D[1] * rain) / (cell * cell) * ~fixed
+    # plants (`vegetation`, roadmap step 6): a cover from the climate (rain
+    # and warmth) and the soil it can root in, found anew each step. Roots
+    # bind the soil (slides need a deeper failure), cover slows creep and the
+    # rain's wash of loose material, and litter adds organic soil. Bounded
+    # 0..1 so it can't run away.
+    vg = cfg.get('vegetation')
     # explicit creep is stable below 0.25 per pass: split each step into passes
     creep_passes = max(1, int(np.ceil(kd.max() / 0.2)))
     kd = kd / creep_passes
-    pull = cfg['erosionAnchorPull']
+    # (faster under the high core, as a volcanic island builds fastest at its
+    # centre: the broad height times 1 + height / upliftCoreMeters; 0: even)
+    lp = np.maximum(lowpass(np.maximum(target, 0), cell, cfg['upliftSmoothMeters']), 0)
+    core = cfg['upliftCoreMeters']
+    rate = cfg['upliftGain'] * (1 - st) / total * lp * (1 + (lp / core if core > 0 else 0)) * ~fixed
+    # isostasy: the crust floats, so where erosion unloads it, it rises
+    # again by isostasy.share of the net lowering (density of the crust over
+    # the mantle's), spread over the plate's flexure (isostasy.flexMeters);
+    # under the sea by isostasy.underWaterShare (what is laid down or taken
+    # there displaces water, a lighter load), so a filling bay sinks less
+    # than it fills
+    iso = cfg['isostasy']
     runoff = (rain * cell * cell).ravel()
     vy, vx = wind_vector(cfg)
     carry = cfg['windCarryMeters'] / cell
     wind_k = cfg['windAbrasion'] / (1 + rain) * ~fixed
-    e = np.zeros(target.size)
+    # the ground is never perfectly even: water picks its way by small
+    # irregularities of surface and substrate, so on even slopes channels
+    # wander instead of running dead straight along the grid's eight
+    # directions. Routing sees the surface plus this fixed roughness
+    # (routeRoughMeters, fractal, a fixed function of position); erosion acts
+    # on the real surface.
+    rr = cfg['routeRough']
+    rough = rr['meters'] * geology.fbm2(X, Z, rr['longestMeters'], max(rr['shortestMeters'], 2 * cell), 0.5, 91)         if rr['meters'] > 0 else 0.0
+    rho = rho8_field(target.shape) if cfg['routeRho8'] else None
+    ef, eg = np.zeros(target.size), np.zeros(target.size)
+    slide_f, slide_g = np.zeros(target.size), np.zeros(target.size)
+    Gc = cfg['sedimentDeposition'] * co['settling']
+    abrasion = co['abrasionPerKm'] / 1000
     for it in range(steps):
         t = t0 + it
         # chemical weathering is fastest where it is wet and warm (low)
-        climate = (1 - cfg['weatheringRainShare'] + cfg['weatheringRainShare'] * rain) *             np.exp(-np.maximum(b + s, 0) / cfg['weatheringColdMeters'])
+        climate = (1 - cfg['weatheringRainShare'] + cfg['weatheringRainShare'] * rain) * \
+            np.exp(-np.maximum(b + s, 0) / cfg['weatheringColdMeters'])
         desired = target * ramp(t)
+        L = sea_level(t, total, cfg['seaLevel'])
         h = b + s
-        # rain: runoff cuts channels, soil first, then rock (hard rock slower)
-        f, order = hydro.route(h, outlet)
-        recv, dist = hydro.receivers(f, outlet)
-        Q = hydro.accumulate_spread(f, order, runoff, cfg['flowSpreadExponent'])
+        if dyn:
+            fixed = drowned(h, edge, L) | edge     # the sea this step
+            fixedf = fixed.ravel()
+            outlet = fixed
+            if it % sf['exposureEverySteps'] == 0:
+                expo = _exposure(fixed, cell, cfg, sf)
+        # rain: runoff cuts channels, loose material first (fines before
+        # coarse), then rock (hard rock slower)
+        f, order = hydro.route(h + rough, outlet)
+        recv, dist = hydro.receivers_rho8(f, outlet, rho) if rho is not None else hydro.receivers(f, outlet)
+        # tidal creeks (`seafloor.tidalPrism`): the ebb drains the intertidal
+        # flats (land below high water, joined to the sea) like rain would, in
+        # proportion to the water standing over them at high tide, so it
+        # gathers and cuts creeks across them; where it runs, it doesn't stand
+        creek = None
+        tp = sf.get('tidalPrism', 0.0) if dyn else 0.0
+        if tp > 0:
+            tide = cfg['seaLevel']['tideMeters']
+            inter = drowned(h, fixed, L + tide) & ~fixed
+            ebb = np.where(inter, tp * np.clip((L + tide - h) / tide, 0, 1), 0.0)
+            Q = hydro.accumulate_spread(f, order, runoff + (ebb * cell * cell).ravel(), cfg['flowSpreadExponent'])
+            creek = inter & (Q.reshape(h.shape) >= cfg['channelMinAreaKm2'] * 1e6)
+        else:
+            Q = hydro.accumulate_spread(f, order, runoff, cfg['flowSpreadExponent'])
+        b0 = b.copy()
+        h_start = b + s
         hard = hardness(b - uplift, X, Z, roof, frame, geo)
-        Kb = K * cfg['bedrockErodibility'] * (1 - (1 - geo['hardErodibility']) * hard)
-        bf, sf = b.ravel(), s.ravel()
-        _incise(bf, sf, order, recv, dist * cell, Q, K.ravel(), Kb.ravel(), m, fixedf,
-                cfg['soilThinMeters'], cfg['channelMinAreaKm2'] * 1e6, e)
-        # ... and drops it again where the water slows
-        _deposit(s, order, recv, e, Q, cell * cell, cfg['sedimentDeposition'], fixedf)
-        # weathering: rock turns to soil, fastest under thin soil, slowest in hard rock
-        P = cfg['soilProduction'] * climate * np.exp(-s / cfg['soilProductionDepth']) * (1 - geo['hardWeathering'] * hard) * ~fixed
+        # the rock at the surface: fresh, or saprolite (rotted in place: the
+        # rock's structure, little of its strength) where the weathering
+        # front has gone deep
+        rotted = 1 - np.exp(-w / sp['thinMeters'])
+        hs = hard * (1 - (1 - sp['strength']) * rotted)
+        Kb = K * cfg['bedrockErodibility'] * (1 - (1 - geo['hardErodibility']) * hs)
+        # landslides: loose material deeper than the slope can hold fails
+        # and runs out as a debris flow (to a fan, a valley floor, a river,
+        # the sea)
+        slide_f[:] = 0.0
+        slide_g[:] = 0.0
+        if dyn:
+            sf0, sg0 = sea_f.copy(), sea_g.copy()
+        if vg:
+            T = vg['seaLevelTemp'] - vg['lapseRate'] * np.maximum(b + s, 0) / 1000
+            cover = (smooth(vg['rain'][0], vg['rain'][1], rain) * smooth(vg['temp'][0], vg['temp'][1], T)
+                     * smooth(vg['soil'][0], vg['soil'][1], s)) * ~fixed
+        else:
+            cover = np.zeros_like(b)
+        coh = (sl['cohesionMeters'] + (vg['rootCohesionMeters'] if vg else 0.0) * cover).ravel()
+        _DBG and it < 6 and log(f'    dbg pre-slide: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
+        _slide(b, s, g, f.ravel(), order, recv, dist * cell, Q, cell, coh, sl['wetAreaMeters'],
+               sl['waterShare'], cfg['talusSlope'], co['reposeSlope'], sl['runoutSlope'],
+               sl['riverAreaKm2'] * 1e6, cfg['flowSpreadExponent'], fixedf, sea_f.ravel(), sea_g.ravel(), slide_f, slide_g)
+        fines0 = s - g
+        Ks = (K * (1 - (vg['washReduction'] if vg else 0.0) * cover)).ravel()
+        _DBG and it < 6 and log(f'    dbg pre-incise: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
+        _incise(b.ravel(), s.ravel(), g.ravel(), order, recv, dist * cell, Q, Ks, Kb.ravel(), m, fixedf,
+                cfg['soilThinMeters'], cfg['channelMinAreaKm2'] * 1e6,
+                cfg['channelMinAreaKm2'] * 1e6 * cfg['channelHeadSlope'] ** cfg['channelSlopeExponent'] if cfg['channelHeadSlope'] > 0 else np.inf,
+                float(cfg['channelSlopeExponent']), co['erodibility'], co['fromIncisedRock'], ef, eg)
+        lt = cfg.get('lateral')
+        if lt and lt.get('enabled', True):
+            _lateral(b, s, g, order, recv, Q, Ks, Kb.ravel(), fixedf, cfg['channelMinAreaKm2'] * 1e6,
+                     lt['refAreaKm2'] * 1e6, lt['rate'], lt['exponent'], lt['maxShare'], co['fromIncisedRock'], ef, eg)
+        ef += slide_f
+        eg += slide_g
+        # ... and drops it again where the water slows (coarse first)
+        # where the water stands this step (the hollows the flow fills to their spill point, deeper than
+        # a lake's minimum depth: the routing roughness is shallower): lakes, found anew every step
+        pond = f - (h + rough)
+        room = np.where((pond > cfg['lakeNaturalMinDepthMeters']) & ~fixed, pond, 0.0)
+        # land the sea has risen over (below sea level, joined to the sea
+        # through ground below it): water stands there up to sea level, and
+        # what the rivers bring settles in it (drowned valleys fill: estuaries,
+        # marsh, coastal plains). The tide floods it twice a day up to high
+        # water (`seaLevel.tideMeters` above mean sea level) and leaves its mud,
+        # so the flats build up to high water, not to the mean: the intertidal
+        # platform (marsh, mangal) a little above the sea.
+        if L > -1e8:
+            hw = L + cfg['seaLevel']['tideMeters']
+            room = np.maximum(room, np.where(drowned(h, fixed, hw), hw - h, 0.0))
+        if creek is not None:
+            room = np.where(creek, 0.0, room)
+        wl = h + room                           # the water's surface where it stands
+        room = room.ravel()
+        # the water took fines from each cell: the laid-down share of them goes too
+        a -= np.maximum(fines0 - (s - g), 0) * np.clip(a / np.maximum(fines0, 1e-9), 0, 1)
+        fines0 = s - g
+        _DBG and it < 6 and log(f'    dbg pre-deposit: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
+        _deposit(s, g, order, recv, ef, eg, Q, cell * cell, cfg['sedimentDeposition'], Gc, abrasion,
+                 dist * cell, fixedf, sea_f.ravel(), sea_g.ravel(), room)
+        a += np.maximum((s - g) - fines0, 0)   # what the water laid down here
+        if dyn:
+            # what the rivers and slides brought to the sea this step (before the plume spreads)
+            arr_f, arr_g = np.maximum(sea_f - sf0, 0), np.maximum(sea_g - sg0, 0)
+            sea_g -= arr_g
+            sea_f -= arr_f * sf['sandShare']
+        # under standing water the laid-down mud doesn't stay where the river
+        # dropped it: the plume and the delta front spread it (subaqueous
+        # diffusion, `subaqueous`): fines move from high to low between cells
+        # under water, never above the water, so a drowned valley fills as a
+        # level platform rather than a strip along the channel; with
+        # `fromSea` the sea brings back some of what the rivers gave it
+        sq = cfg['subaqueous']
+        # passes from a physical spread per step (`spreadMeters`), so every
+        # grid spreads the mud as far: n passes at rate r reach ~cell*sqrt(2 n r)
+        passes = int(np.ceil((sq['spreadMeters'] / cell) ** 2 / (2 * sq['rate']))) if sq['spreadMeters'] > 0 else 0
+        if passes > 0:
+            _spread_under_water(s, g, a, b, room.reshape(b.shape) > 0, wl, fixed, sq['rate'], passes,
+                                sea_f if sq['fromSea'] else None)
+        if dyn:
+            # what the rivers and slides brought to the sea this step lands at
+            # the mouth: blocks and gravel, and the sand share of the fines, on
+            # the bed there; the mud stays in the water (sea_f: the plume)
+            _land_at_mouth(b, s, g, sa, fixed, edge, float(L), arr_g, arr_f * sf['sandShare'], sea_f)
+            wpass = max(1, int(np.ceil((sf['bedDiffusion'][0] + sf['bedDiffusion'][1]) / (cell * cell) / 0.2)))
+            _DBG and it < 6 and log(f'    dbg pre-seabed: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
+            E = _sea_bed(b, s, g, sa, a, sea_f, fixed, edge, hard, expo, float(L), float(cell),
+                         sf['waveBaseMeters'], sf['cliffRetreatMeters'], sf['platformMeters'], sf['hardResist'],
+                         sf['coverMeters'], co['fromIncisedRock'], sf['sandShare'], sf['resuspend'], sf['settle'],
+                         sf['onshore'], sf['runupMeters'], sf['bedDiffusion'][0], sf['bedDiffusion'][1], wpass)
+            sea_f[edge] = 0.0                  # the open ocean takes what reaches it
+        # weathering: rock turns to soil (fines), fastest under thin cover,
+        # slowest in hard rock; blocks and gravel break down to fines
+        P = cfg['soilProduction'] * climate * np.exp(-s / cfg['soilProductionDepth']) * (1 - geo['hardWeathering'] * hs) * ~fixed
         b -= P
         s += P
-        # rain splash / creep moves soil downhill
+        g -= np.minimum(g, co['breakdown'] * climate * g)
+        # rain splash / creep moves loose material downhill (blocks slowly)
+        kdv = kd * (1 - (vg['creepReduction'] if vg else 0.0) * cover) * ~fixed
+        _DBG and it < 6 and log(f'    dbg pre-creep: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
         for _ in range(creep_passes):
-            _creep(b, s, kd, fixed, cfg['soilCriticalSlope'] * cell)
-        # slumping: soil at the angle of repose, bare rock as steep as it is strong
-        stand = np.where(s > cfg['soilThinMeters'], cfg['talusSlope'],
-                         cfg['talusSlope'] + (cfg['rockMaxSlope'] - cfg['talusSlope']) * hard ** 2)
-        _talus(b, s, fixed, stand * cell, cfg['talusIterations'])
-        # wind: abrade exposed crests (soil, and slowly rock), drop it downwind
+            _creep(b, s, g, kdv, fixed, cfg['soilCriticalSlope'] * cell, co['creep'])
+        if vg:
+            s = s + vg['organicMeters'] * cover   # litter and roots: organic soil (fines)
+        # slumping: loose material at its angle of repose (fines and coarse
+        # their own), bare rock as steep as it is strong; what falls from
+        # rock lands as blocks
+        share = np.where(s > 0, g / np.maximum(s, 1e-9), 0.0)
+        repose = cfg['talusSlope'] + (co['reposeSlope'] - cfg['talusSlope']) * share
+        stand = np.where(s > cfg['soilThinMeters'], repose,
+                         cfg['talusSlope'] + (cfg['rockMaxSlope'] - cfg['talusSlope']) * hs ** 2)
+        # (under the sea too: the fronts of deltas and shelves slump at their repose)
+        _DBG and it < 6 and log(f'    dbg pre-talus: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
+        _talus(b, s, g, edge if dyn else fixed, stand * cell, cfg['talusIterations'])
+        # wind: abrade exposed crests (fines, and slowly rock), drop it downwind
         h = b + s
         crest = np.maximum(h - lowpass(h, cell, cfg['windExposureMeters']), 0)
-        cut = wind_k * crest
-        cs = np.minimum(cut, s)
+        cut = wind_k * crest * ~fixed
+        cs = np.minimum(cut, s - g)
         cb = (cut - cs) * cfg['windRockFactor']
         drop = nd.gaussian_filter(nd.shift(cs + cb, (vy * carry, vx * carry), order=1, mode='constant'), carry / 2)
         s = s - cs + np.where(fixed, 0, drop)
+        _DBG and it < 6 and log(f'    dbg pre-windb: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
         b = b - cb
-        # uplift: raises the rock (and its geology) toward the drawing's broad
-        # heights; everything finer is what erosion makes of it
-        lift = pull * lowpass(np.where(fixed, 0, desired - b - s), cell, cfg['erosionAnchorMeters'])
+        # saprolite: whatever took rock away this step took the rotted rock
+        # first; the weathering front moves on into fresh rock, fastest where
+        # wet and warm, slower in hard rock, and slower the deeper it already
+        # is (water and air reach it less)
+        w = np.maximum(w - np.maximum(b0 - b, 0), 0)
+        w += sp['rate'] * climate * (1 - geo['hardWeathering'] * hard) * np.exp(-w / sp['depthMeters']) * ~fixed
+        # uplift: raises the rock (and its geology) at its fixed rate;
+        # everything finer is what erosion makes of it
+        lost = np.where(edge, 0.0, h_start - (b + s))
+        if dyn:
+            # under water what comes or goes displaces water, not air: a
+            # lighter load (Airy: (rho_sed - rho_water) / (rho_mantle - rho_water))
+            lost = lost * np.where(fixed, iso.get('underWaterShare', iso['share']) / max(iso['share'], 1e-9), 1.0)
+        lift = rate + (iso['share'] * lowpass(lost, cell, iso['flexMeters']) * ~(edge if dyn else fixed) if iso['share'] > 0 else 0.0)
+        _DBG and it < 6 and log(f'    dbg pre-lift: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
         b = b + lift
         uplift += lift
-        b = np.where(fixed, desired, b)
-        s = np.where(fixed, 0.0, np.maximum(s, 0))
+        # the sea floor near the shore stands no higher than the sea: when the
+        # sea is low, the coast's base level falls with it and the rivers cut
+        # down toward it. With `seaLevel.gradeToSurface` the sea is held at its
+        # surface: rivers, creep and slumping grade the land to the water,
+        # not to the drawn sea bed tens of metres below it (which cut every
+        # gentle coast below the sea); the bake shapes the sea floor itself.
+        if dyn:
+            b = np.where(edge, b_hold, b)
+            s = np.where(edge, 0.0, np.maximum(s, 0))
+        elif cfg['seaLevel']['gradeToSurface']:
+            b = np.where(fixed, L, b)
+        else:
+            b = np.where(fixed, np.minimum(desired, L) if L < 0 else desired, b)
+        if not dyn:
+            s = np.where(fixed, 0.0, np.maximum(s, 0))
+        g = np.clip(g, 0.0, s)
+        w = np.where(edge if dyn else fixed, 0.0, w)
+        a = np.where(edge if dyn else fixed, 0.0, np.clip(a, 0, s - g))
+        sa = np.where(edge, 0.0, np.clip(sa, 0, s - g))
         if it % 50 == 0 or it == steps - 1:
             land = ~fixed
             log(f'  {cell:.0f} m step {t + 1}/{total}: height {h[land].mean():.0f} m (drawn {desired[land].mean():.0f}), '
-                f'uplift {uplift[land].mean():.0f} m, soil {s[land].mean():.1f} m, bare rock {(s[land] < cfg["soilThinMeters"]).mean() * 100:.0f}%')
-    return b, s, uplift, hard
+                f'uplift {uplift[land].mean():.0f} m, loose {s[land].mean():.1f} m (coarse {g[land].mean():.1f}, '
+                f'p99 {np.percentile(s[land], 99):.0f}, max {s[land].max():.0f}), '
+                f'saprolite {w[land].mean():.1f} m, bare rock {(s[land] < cfg["soilThinMeters"]).mean() * 100:.0f}%')
+            if dyn:
+                land = ~fixed
+                shore = nd.binary_dilation(fixed) & land
+                log(f'    sea at {L:.0f} m: land {land.sum() * cell * cell / 1e6:.0f} km2, shore {shore.sum()} cells '
+                    f'(sand >0.5 m on {(sa[shore] > 0.5).mean() * 100:.0f}%), mud in the water {sea_f.sum() * cell * cell / 1e9:.3f} km3, '
+                    f'sea bed loose {s[fixed & ~edge].mean():.1f} m, exposure p50 at the shore {np.median(expo[shore]):.2f}')
+    return (b, s, g, w, uplift, sea_f, sea_g, a, sa), hard
+
+
+def _exposure(sea, cell, cfg, sf):
+    """0..1 per cell: how much wave energy reaches it (shore.exposure: the
+    fetch of open water, weighted toward the prevailing wind), on a grid of
+    `exposureCellMeters`, through `exposure` (none .. full)."""
+    import shore
+    f = max(1, int(round(sf['exposureCellMeters'] / cell)))
+    sc = _coarsen(sea.astype(np.float64), f) > 0.5 if f > 1 else sea
+    raw = shore.exposure(sc, cell * f, cfg['windFromDegrees'], sf['fetchMeters'], sf['windWeight'])
+    if f > 1:
+        raw = _resize(raw, sea.shape)
+    return smooth(sf['exposure'][0], sf['exposure'][1], raw)
+
+
+def sea_level(t, total, sl):
+    """Sea level (m) at step t of the run: today's (0) at first, falling to
+    `lowMeters` over `fallShare` of the run, low, then rising back to 0 over
+    `riseShare` (an ice-age low stand and the rise since)."""
+    if sl is None or sl.get('lowMeters', 0) == 0:
+        return 0.0
+    x = t / total
+    f0, f1 = sl['fallShare']
+    r0, r1 = sl['riseShare']
+    if x <= f0 or x >= r1:
+        return 0.0
+    if x < f1:
+        return sl['lowMeters'] * (x - f0) / (f1 - f0)
+    if x <= r0:
+        return float(sl['lowMeters'])
+    return sl['lowMeters'] * (r1 - x) / (r1 - r0)
+
+
+def _spread_under_water(s, g, a, b, wet, wl, fixed, rate, passes, sea_f=None):
+    """Explicit diffusion of fines between neighbouring cells under standing
+    water (rate < 0.25 a pass), each move limited to what the giver has and
+    what fits under the taker's water. In place on s and a (the moved mud is
+    alluvium). With sea_f (the fines the rivers have delivered to each sea
+    cell), the sea gives too: its stock moves into drowned ground beside it
+    (the tide and waves bring mud and sand back into estuaries and over
+    drowned plains), and spreads along the sea floor (drift, currents); the
+    sea never takes from the land."""
+    ok = wet & ~fixed
+    has_sea = sea_f is not None
+    give = (ok | fixed) if has_sea else ok
+    _spread_kernel(s, g, a, b, ok, give, wl, fixed, rate, passes,
+                   sea_f if has_sea else np.zeros_like(s), has_sea)
+
+
+@njit(cache=True)
+def _spread_kernel(s, g, a, b, ok, give, wl, fixed, rate, passes, sea_f, has_sea):
+    H, W = s.shape
+    for _ in range(passes):
+        for ax in range(2):
+            dy, dx = (1, 0) if ax == 0 else (0, 1)
+            for y in range(H - dy):
+                for x in range(W - dx):
+                    y1, x1 = y + dy, x + dx
+                    f0, f1 = fixed[y, x], fixed[y1, x1]
+                    if has_sea and f0 and f1:
+                        m = rate * (sea_f[y, x] - sea_f[y1, x1])
+                        sea_f[y, x] -= m
+                        sea_f[y1, x1] += m
+                        continue
+                    z0 = b[y, x] + s[y, x]
+                    z1 = b[y1, x1] + s[y1, x1]
+                    if has_sea and (f0 != f1):
+                        # the sea's mud is in its water, not on its bed: the
+                        # flood tide carries it over the ground beside it that
+                        # it covers (up to the water there), whatever the bed
+                        # does; it settles there at slack water
+                        if f0 and ok[y1, x1]:
+                            f = min(rate * sea_f[y, x], max(wl[y1, x1] - z1, 0.0))
+                            if f > 0.0:
+                                sea_f[y, x] -= f
+                                s[y1, x1] += f
+                                a[y1, x1] += f
+                        elif f1 and ok[y, x]:
+                            f = min(rate * sea_f[y1, x1], max(wl[y, x] - z0, 0.0))
+                            if f > 0.0:
+                                sea_f[y1, x1] -= f
+                                s[y, x] += f
+                                a[y, x] += f
+                        continue
+                    d = rate * (z0 - z1)
+                    if d > 0.0 and give[y, x] and ok[y1, x1]:
+                        st = sea_f[y, x] if f0 else s[y, x] - g[y, x]
+                        f = min(d, st / 4.0, max(wl[y1, x1] - z1, 0.0))
+                        if f <= 0.0:
+                            continue
+                        if f0:
+                            sea_f[y, x] -= f
+                        else:
+                            s[y, x] -= f
+                            a[y, x] -= f
+                        s[y1, x1] += f
+                        a[y1, x1] += f
+                    elif d < 0.0 and ok[y, x] and give[y1, x1]:
+                        st = sea_f[y1, x1] if f1 else s[y1, x1] - g[y1, x1]
+                        f = min(-d, st / 4.0, max(wl[y, x] - z0, 0.0))
+                        if f <= 0.0:
+                            continue
+                        if f1:
+                            sea_f[y1, x1] -= f
+                        else:
+                            s[y1, x1] -= f
+                            a[y1, x1] -= f
+                        s[y, x] += f
+                        a[y, x] += f
+
+
+@njit(cache=True)
+def _nearest_room(b, s, sea, edge, L, y0, x0, qy, qx, seen):
+    """Breadth-first through the sea from (y0, x0), at most qy.size cells:
+    the first sea cell deeper than sea level (-1, -1 if none)."""
+    H, W = b.shape
+    n, head = 1, 0
+    qy[0], qx[0] = y0, x0
+    seen[y0, x0] = True
+    ry, rx = -1, -1
+    while head < n:
+        y, x = qy[head], qx[head]
+        head += 1
+        if (y != y0 or x != x0) and b[y, x] + s[y, x] < L - 0.01 and not edge[y, x]:
+            ry, rx = y, x
+            break
+        for dy in range(-1, 2):
+            for dx in range(-1, 2):
+                yy, xx = y + dy, x + dx
+                if (dy or dx) and 0 <= yy < H and 0 <= xx < W and sea[yy, xx] and not seen[yy, xx] and n < qy.size:
+                    seen[yy, xx] = True
+                    qy[n], qx[n] = yy, xx
+                    n += 1
+    for k in range(n):
+        seen[qy[k], qx[k]] = False
+    return ry, rx
+
+
+@njit(cache=True)
+def _land_at_mouth(b, s, g, sa, sea, edge, L, arr_g, arr_s, plume):
+    """The bed load a river brings to the sea (arr_g blocks and gravel, arr_s
+    sand; m over a cell) settles from the mouth outward: each cell fills up
+    to sea level (gravel first, then sand), and what doesn't fit goes on to
+    the deepest water beside it (the delta's top builds out at sea level,
+    its front steps down into deeper water). Reaching the open ocean, it is
+    gone. In place."""
+    H, W = b.shape
+    qy, qx = np.empty(4000, np.int64), np.empty(4000, np.int64)
+    seen = np.zeros((H, W), np.bool_)
+    for y0 in range(H):
+        for x0 in range(W):
+            lg, ls = arr_g[y0, x0], arr_s[y0, x0]
+            if lg + ls <= 0.0:
+                continue
+            y, x = y0, x0
+            for _ in range(4 * (H + W)):
+                if edge[y, x]:
+                    break
+                z = b[y, x] + s[y, x]
+                room = max(L - z, 0.0)
+                dg = min(lg, room)
+                ds = min(ls, room - dg)
+                s[y, x] += dg + ds
+                g[y, x] += dg
+                sa[y, x] += ds
+                lg -= dg
+                ls -= ds
+                if lg + ls <= 1e-9:
+                    break
+                ty, tx, best = -1, -1, z + room
+                for dy in range(-1, 2):
+                    for dx in range(-1, 2):
+                        yy, xx = y + dy, x + dx
+                        if (dy or dx) and 0 <= yy < H and 0 <= xx < W and sea[yy, xx]:
+                            zz = b[yy, xx] + s[yy, xx]
+                            if zz < best:
+                                best, ty, tx = zz, yy, xx
+                if ty < 0:
+                    # the water here is full to the surface: it goes on through the
+                    # water to the nearest place deeper than that (or, finding none
+                    # near, into suspension: plume)
+                    ty, tx = _nearest_room(b, s, sea, edge, L, y, x, qy, qx, seen)
+                    if ty < 0:
+                        plume[y, x] += lg + ls
+                        break
+                y, x = ty, tx
+
+
+@njit(cache=True)
+def _sea_bed(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retreat, platform, hard_resist, thin,
+             coarse_share, sand_share, resus, settle, onshore, runup, k0, kw, passes):
+    """The sea's work on the ground under and at the edge of the water, one
+    step, in place (see `seafloor` in _level). b rock, s loose (g of it
+    coarse, sa of it sand, a of it laid-down mud), plume: mud in suspension
+    per sea cell. sea: under the sea this step; edge: the open ocean (a sink).
+    expo: 0..1 how open each cell is to the waves."""
+    H, W = b.shape
+    E = np.zeros((H, W))
+    # (the land's processes take fines without asking which: the sand is at most the fines left)
+    for y in range(H):
+        for x in range(W):
+            s[y, x] = max(s[y, x], 0.0)
+            g[y, x] = min(max(g[y, x], 0.0), s[y, x])
+            sa[y, x] = min(max(sa[y, x], 0.0), s[y, x] - g[y, x])
+            a[y, x] = min(max(a[y, x], 0.0), s[y, x] - g[y, x])
+    # wave energy: at the bed under water it fades with depth below the
+    # wave base; at the coast it is the energy of the waves arriving, which
+    # break early where the water at the foot is shallow (a beach, a platform)
+    for y in range(H):
+        for x in range(W):
+            z = b[y, x] + s[y, x]
+            if sea[y, x]:
+                E[y, x] = expo[y, x] * np.exp(-max(L - z, 0.0) / wb)
+            else:
+                dmax = -1.0
+                for dy in range(-1, 2):
+                    for dx in range(-1, 2):
+                        yy, xx = y + dy, x + dx
+                        if (dy or dx) and 0 <= yy < H and 0 <= xx < W and sea[yy, xx]:
+                            dmax = max(dmax, L - b[yy, xx] - s[yy, xx])
+                if dmax >= 0.0:
+                    E[y, x] = expo[y, x] * (1.0 - np.exp(-dmax / wb))
+    # 1. rock: abraded under shallow water where the loose cover is thin (a
+    # platform is cut), and at the coast the waves undercut the land and it
+    # falls (the cliff retreats `retreat` m a step at full energy in soft
+    # rock): what they take is blocks, sand and mud
+    for y in range(H):
+        for x in range(W):
+            e = E[y, x]
+            if e <= 0.0 or edge[y, x]:
+                continue
+            res = 1.0 - hard_resist * hard[y, x]
+            if sea[y, x]:
+                if s[y, x] >= thin:
+                    continue
+                dz = platform * e * res * (1.0 - s[y, x] / thin)
+                b[y, x] -= dz
+                ty, tx = y, x
+                lg, lf = dz * coarse_share, dz * (1.0 - coarse_share)
+                lsand = lf * sand_share
+            else:
+                z = b[y, x] + s[y, x]
+                f = min(0.5, retreat / cell * e * res)
+                dz = f * max(z - (L - 0.5), 0.0)
+                if dz <= 0.0:
+                    continue
+                # the loose ground goes first (with what it is made of), then rock
+                dl = min(dz, s[y, x])
+                fr = dl / s[y, x] if s[y, x] > 0.0 else 0.0
+                lg = g[y, x] * fr
+                lsand = sa[y, x] * fr
+                lf = dl - lg
+                s[y, x] -= dl
+                g[y, x] -= lg
+                sa[y, x] -= lsand
+                a[y, x] = max(a[y, x] - (lf - lsand), 0.0)
+                rk = dz - dl
+                b[y, x] -= rk
+                lg += rk * coarse_share
+                lf += rk * (1.0 - coarse_share)
+                lsand += rk * (1.0 - coarse_share) * sand_share
+                # it falls into the deepest water at its foot
+                ty, tx, best = -1, -1, 1e18
+                for dy in range(-1, 2):
+                    for dx in range(-1, 2):
+                        yy, xx = y + dy, x + dx
+                        if (dy or dx) and 0 <= yy < H and 0 <= xx < W and sea[yy, xx]:
+                            zz = b[yy, xx] + s[yy, xx]
+                            if zz < best:
+                                best, ty, tx = zz, yy, xx
+                if ty < 0:
+                    continue
+            if edge[ty, tx]:
+                continue
+            s[ty, tx] += lg + lsand
+            g[ty, tx] += lg
+            sa[ty, tx] += lsand
+            plume[ty, tx] += lf - lsand
+    # 2. sorting: the waves stir the mud up (the bed's fines that aren't
+    # sand) into the water, under the sea and on the wet foreshore; it
+    # settles again only where the water is quiet (deep, or sheltered)
+    for y in range(H):
+        for x in range(W):
+            if edge[y, x]:
+                continue
+            e = E[y, x]
+            z = b[y, x] + s[y, x]
+            if e > 0.0 and (sea[y, x] or z < L + runup):
+                mud = max(s[y, x] - g[y, x] - sa[y, x], 0.0)
+                r = min(1.0, resus * e) * mud
+                if r > 0.0:
+                    ty, tx = y, x
+                    if not sea[y, x]:
+                        ty, tx, best = -1, -1, 1e18
+                        for dy in range(-1, 2):
+                            for dx in range(-1, 2):
+                                yy, xx = y + dy, x + dx
+                                if (dy or dx) and 0 <= yy < H and 0 <= xx < W and sea[yy, xx]:
+                                    zz = b[yy, xx] + s[yy, xx]
+                                    if zz < best:
+                                        best, ty, tx = zz, yy, xx
+                    if ty >= 0:
+                        s[y, x] -= r
+                        a[y, x] = max(a[y, x] - r, 0.0)
+                        plume[ty, tx] += r
+            if sea[y, x]:
+                q = 1.0 - e
+                d = min(1.0, settle * q * q) * plume[y, x]
+                plume[y, x] -= d
+                s[y, x] += d
+                a[y, x] += d
+    # 3. the bed moves: downslope under gravity and wave stirring (faster
+    # where the waves reach the bed: k0 + kw * energy, m2 a step; shelves,
+    # delta fronts), and in the surf zone the swash carries sand and gravel
+    # shoreward, up to the run-up above sea level (beaches, berms). What
+    # reaches the open ocean is gone.
+    for _ in range(passes):
+        for ax in range(2):
+            dy, dx = (1, 0) if ax == 0 else (0, 1)
+            for y in range(H - dy):
+                for x in range(W - dx):
+                    y1, x1 = y + dy, x + dx
+                    z0 = b[y, x] + s[y, x]
+                    z1 = b[y1, x1] + s[y1, x1]
+                    w0 = sea[y, x] or (E[y, x] > 0.0 and z0 < L + runup)
+                    w1 = sea[y1, x1] or (E[y1, x1] > 0.0 and z1 < L + runup)
+                    if not (w0 and w1):
+                        continue
+                    ee = 0.5 * (E[y, x] + E[y1, x1])
+                    k = (k0 + kw * ee) / (cell * cell) / passes
+                    # downslope: from the higher to the lower
+                    if z0 > z1:
+                        hy, hx, ly, lx, dz = y, x, y1, x1, z0 - z1
+                    else:
+                        hy, hx, ly, lx, dz = y1, x1, y, x, z1 - z0
+                    mv = min(k * dz, 0.25 * s[hy, hx])
+                    # onshore: sand and gravel from the lower (deeper) cell up to the higher
+                    el = E[ly, lx]
+                    zh = b[hy, hx] + s[hy, hx]
+                    up = 0.0
+                    if el > 0.0 and zh < L + runup:
+                        up = min(onshore * el / passes * (g[ly, lx] + sa[ly, lx]), L + runup - zh, 0.25 * (g[ly, lx] + sa[ly, lx]))
+                    net = mv - up
+                    if net > 0.0:
+                        gy, gx, ry, rx, m = hy, hx, ly, lx, net
+                        fr = m / s[gy, gx] if s[gy, gx] > 0.0 else 0.0
+                        mg, ms = g[gy, gx] * fr, sa[gy, gx] * fr
+                    elif net < 0.0:
+                        gy, gx, ry, rx, m = ly, lx, hy, hx, -net
+                        cs = g[gy, gx] + sa[gy, gx]
+                        if cs <= 0.0:
+                            continue
+                        mg, ms = m * g[gy, gx] / cs, m * sa[gy, gx] / cs
+                    else:
+                        continue
+                    if m <= 0.0:
+                        continue
+                    mm = m - mg - ms
+                    s[gy, gx] -= m
+                    g[gy, gx] -= mg
+                    sa[gy, gx] -= ms
+                    a[gy, gx] = max(a[gy, gx] - mm, 0.0)
+                    if not edge[ry, rx]:
+                        s[ry, rx] += m
+                        g[ry, rx] += mg
+                        sa[ry, rx] += ms
+                        a[ry, rx] += mm
+    return E
+
+
+def drowned(h, fixed, L):
+    """Land below sea level L joined to the sea through ground below it."""
+    below = (h < L) & ~fixed
+    lab, n = nd.label(below | fixed, structure=np.ones((3, 3)))
+    if n == 0:
+        return below
+    sea_labels = np.unique(lab[fixed])
+    return below & np.isin(lab, sea_labels[sea_labels > 0])
 
 
 def evolve(target, outlet, fixed, K, rain, mw, cell, cfg, log=print):
     """The landscape, grown rather than drawn. The island starts low under a
-    heavy soil blanket; uplift raises the rock toward the drawing's broad
-    heights (`target`, low-passed) over the run, while rain, rivers, creep,
+    heavy soil blanket; uplift raises the rock at a fixed rate from the
+    drawing's broad heights (`target`, low-passed), while rain, rivers, creep,
     slumping and wind wear it down, so every slope, valley, ridge and wall is
     erosional, and hard rock stands up as peaks and walls.
     Coarse to fine (cfg['evolution']: grid metres and steps per level); the
@@ -375,7 +1341,13 @@ def evolve(target, outlet, fixed, K, rain, mw, cell, cfg, log=print):
     lakes settle afterwards), as it rises. K: incision coefficient per cell. rain:
     relative rainfall. mw: how much each cell is mountain (0..1), where the
     hard intrusion lies.
-    Returns (surface height, soil depth, hardness of the rock at the surface)."""
+    Returns a dict: height (surface), soil (loose depth over the rock),
+    coarse (how much of it is blocks and gravel, m), hard (hardness of the
+    rock at the surface), saprolite (how deep the rock under the loose
+    layer is rotted, m), uplift (cumulative: the rock now at elevation b
+    was at b - uplift when the island started, which is where its geology
+    is fixed), seaFines / seaCoarse (sediment delivered to the sea and
+    lakes over the run, m over a cell, where it arrived)."""
     levels = cfg['evolution']
     total = sum(l['steps'] for l in levels)
     state, t0 = None, 0
@@ -389,22 +1361,39 @@ def evolve(target, outlet, fixed, K, rain, mw, cell, cfg, log=print):
             grids = (grids[0], grids[1] > 0.5, grids[2] > 0.5) + grids[3:]
         tg, out, fx, k, rn, w = grids
         if state is not None:
-            state = tuple(_resize(a, tg.shape) for a in state)
-        b, s, up, hard = _level(tg, out, fx, k, rn, w, c, cfg, lv['steps'], t0, total, state, log)
-        state, t0 = (b, s, up), t0 + lv['steps']
-    b, s, up = state
+            # carry the land over to the finer grid: smoothed a little (in
+            # coarse cells) and resampled cubically, so the coarse grid's own
+            # staircase (cliff edges along its rows and columns, which hard
+            # rock then never wears away) doesn't come along
+            sm = cfg['levelSmoothCells']
+            state = tuple(_resize(nd.gaussian_filter(a, sm) if sm > 0 else a, tg.shape, order=3) for a in state)
+            b_, s_, g_, w_ = state[0], np.maximum(state[1], 0), state[2], state[3]
+            state = (b_, s_, np.clip(g_, 0, s_), np.maximum(w_, 0)) + state[4:7] + (np.clip(state[7], 0, s_ - np.clip(g_, 0, s_)),
+                                                                             np.clip(state[8], 0, s_ - np.clip(g_, 0, s_)))
+        state, hard = _level(tg, out, fx, k, rn, w, c, cfg, lv['steps'], t0, total, state, log)
+        t0 += lv['steps']
+    b, s, g, w, up, sea_f, sea_g, a, sa = state
     if b.shape != target.shape:  # the levels stopped short of this grid (a quick bake)
-        b, s, hard = (_resize(a, target.shape) for a in (b, s, hard))
-    return b + s, s, hard
+        b, s, g, w, hard, up, sea_f, sea_g, a, sa = (_resize(x, target.shape) for x in (b, s, g, w, hard, up, sea_f, sea_g, a, sa))
+    s = np.maximum(s, 0)
+    return {'height': b + s, 'soil': s, 'coarse': np.clip(g, 0, s), 'saprolite': np.maximum(w, 0), 'hard': hard, 'uplift': up,
+            'seaFines': sea_f, 'seaCoarse': sea_g, 'alluvium': np.clip(a, 0, s - np.clip(g, 0, s)),
+            'sand': np.clip(sa, 0, s - np.clip(g, 0, s))}
 
 
-def rivers(h, outlet, lakes, rain, cell, min_area):
+def rho8_field(shape):
+    """Fixed per-cell values 0 .. 1 for Rho8 routing (a hash of the cell)."""
+    iy, ix = np.mgrid[0:shape[0], 0:shape[1]]
+    return (geology.hash01(ix, iy, 92) + 1) / 2
+
+
+def rivers(h, outlet, lakes, rain, cell, min_area, rho8=False):
     """River network of `h`: cells draining >= min_area (m^2 of average
     rainfall), not in lakes or the sea. Returns a list of (cells (y, x) int
     array, drainage per cell), each traced from a head (no upstream river cell)
     down to the sea, a lake, or the river it joins (that junction included)."""
     f, order = hydro.route(h, outlet)
-    recv, dist = hydro.receivers(f, outlet)
+    recv, dist = hydro.receivers_rho8(f, outlet, rho8_field(h.shape)) if rho8 else hydro.receivers(f, outlet)
     A = hydro.accumulate(order, recv, (rain * cell * cell).ravel())
     H, W = h.shape
     water = (outlet | lakes).ravel()

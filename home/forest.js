@@ -1,0 +1,925 @@
+// The forest from near to the edge of the island: crowns placed and drawn on
+// the GPU, so every wooded slope in view wears trees out to the horizon at a
+// cost of two triangles per crown and no work on the CPU.
+//
+// Where crowns stand: once, at load, the baked ground is drawn from straight
+// above into two island-wide textures (the top view): the height of the top
+// surface, and the 3D ecology's tree cover and baked light (sky, sun) on it,
+// exactly as the mesh carries them (surface.py). The ecology's island-wide
+// tree image (build-tiles.py: eco-trees.png) gives the tree layer's colour and
+// dominant type; eco-cover.png the stand height.
+//
+// How: rings of candidate spots around the viewer, each `cells` x `cells`,
+// each ring's spacing twice the one inside it. A spot holds a crown with
+// probability = tree cover (fixed hash of the spot: no seed, the same crowns
+// every time), of the dominant type's shape (crown width and depth as shares
+// of the tree's height, so crowns are as tall as the trees are), standing on
+// the top view's ground. Far rings keep fewer, slightly larger crowns
+// (`growth`); where the rings overlap each crown of the inner ring fades out
+// at its own distance while the outer ring's fade in (no band, no pop).
+// Crowns smaller than `minPixels` on screen are left to the ground's colour
+// (terrain.js), which carries the forest from there.
+//
+// What a crown looks like: a card that faces the viewer, sized to the crown
+// seen from the viewer's elevation (a tall ellipse from the side, a disc from
+// above), drawn as a cluster of leaf tufts: each tuft a lit dome with its own
+// normal, the crown as a whole lit as a ball, its underside and inside darker,
+// its edge the tufts' outline. Lit by the scene's sun and sky, times the light
+// baked where it stands (terrain shadows, hidden sky).
+import * as THREE from 'three';
+
+export const FOREST_DEFAULTS = Object.freeze({
+    topMeters: 20,          // resolution of the top view (ground height, tree cover, light)
+    spacing: 8,             // ring 0: one candidate crown per this many metres (a closed laurel canopy's crowns)
+    cells: 160,             // each ring is cells x cells candidate spots around the viewer
+    rings: 8,               // each ring doubles the spacing of the one inside it (8: ~80 km, the whole island)
+    growth: 1.12,           // crowns stand this much taller per ring (skyline bumps stay visible far off)
+    fill: 1.25,             // a crown is up to this share of its ring's spacing wide (times sqrt(tree
+                            // cover)): it stands for the patch of canopy around it, so the forest covers
+                            // as much ground from above at any range as the ecology says
+    groundRings: 2,         // from this ring out a crown reaches down to the ground: it stands for the
+                            // whole patch (trunks, understorey), so from the side it is a band of forest
+    innerRadius: 0,         // crowns start here (0: at the viewer's feet; until the close-up trees exist) ...
+    innerFadeMeters: 0,     // ... growing in over this distance
+    ringFade: 0.3,          // share of a ring's radius over which it hands over to the next
+    minPixels: 0.7,         // crowns narrower than this (radius, px) are left to the ground's colour
+    minTrees: 0.05,         // no crowns where tree cover is below this
+    sink: 0.08,             // trees sit this share of their height into the ground (slopes)
+    sizeJitter: 0.5,        // height varies by this share around the stand's
+    shadeJitter: 0.25,      // brightness varies by this share, per crown
+    tuftShade: 0.18,        // and per tuft
+    tuftRelief: 0.65,       // how much each tuft's own dome shows in the lighting (0: the crown as one ball)
+    underShade: 0.22,       // the crown's underside and inside are darker by up to this
+    hotspot: 0.45,          // looking down-sun the canopy is brighter (no shadows seen: the hotspot)
+    maxAspect: 3,           // seen from the side a crown is at most this many times wider than deep
+    trunkWidth: 0.045,      // trunk diameter as a share of the tree's height
+    trunkColor: 0x2e2419,
+    translucency: 0.25,     // sun shining through the leaves at the crown's edge, looking toward the sun
+    shadow: 0.85,           // how much sun a crown's shadow takes from the ground (the inner three rings)
+    shadowSoftness: 0.45,   // share of the shadow's radius over which its edge fades
+    // per tree type: crown width and crown depth as shares of the tree's height; leader: the trunk goes on
+    // up through the crown (side branches in uneven tiers along it, shorter toward the top) instead of forking
+    // (laurel: 18 m tall, ~9 m wide, crown down to ~5 m; pine: narrow, high crown on a clear trunk)
+    types: {
+        laurel:      { width: 0.5, depth: 0.72 },
+        heath:       { width: 0.55, depth: 0.75 },
+        pine:        { width: 0.36, depth: 0.5, leader: true },   // leader: the trunk runs up through the crown
+        thermophile: { width: 0.9, depth: 0.6 },
+        palm:        { width: 0.55, depth: 0.22 },
+        willow:      { width: 0.7, depth: 0.75 },
+        mangrove:    { width: 0.95, depth: 0.65 },  // low, wide, closed canopy on tidal mud
+    },
+    defaultType: { width: 0.5, depth: 0.7 },
+    // Close up (ring 0, within `nearMeters`): the same crowns as trees that branch. The trunk is only
+    // the first branch: it forks (low in some trees, high in others) into `mains` limbs, each of which
+    // forks again into `subs` branches out toward the crown's edge; the leaves are tufts (one card each)
+    // clustered at the branch tips, so the crown is clumps with gaps, not one ball. Every member is two
+    // triangles crossed at a right angle along it (tapering to its tip; no turning to the viewer); every
+    // tuft one triangle facing the viewer with the tuft drawn inside it. Each crown hands over from card
+    // to tree at its own distance between the two values (m).
+    nearMeters: [150, 230],
+    mains: 3,
+    subs: 3,
+    tuftsPerTip: 4,
+    forkHeight: [0.08, 0.6], // the trunk forks this high (share of the tree's height), anywhere between, per tree
+    tuftSize: 0.4,          // a tuft's half-width as a share of the crown's mean radius
+    clump: 0.45,            // the tufts at a tip spread this far round it (share of the crown's mean radius)
+    // Level of detail of the close-up trees, by the crown's radius on screen (px): full detail from lodPx[1],
+    // least at lodPx[0] (about where the card takes over, at nearMeters). lod: 'drop' (fewer, larger tufts,
+    // down to one per main limb) or 'merge' (tufts merge into one per branch tip, then one per main limb)
+    lodPx: [14, 60],
+    lod: 'drop',
+    leafPx: [4, 7],         // single leaves drawn from leafPx[0] px wide, fully from leafPx[1] (smaller: a sub-pixel dither)
+    limbWidth: 0.6,         // a main limb's width as a share of the trunk's; a branch's half that
+    // how a tuft is drawn, shares by style (per tuft, hashed): leaves (a clump of round leaves), clumps
+    // (lobes with a ragged outline), sprays (long leaves fanning out from the middle)
+    tuftStyles: [0.4, 0.35, 0.25],
+    // Shrubs (the ecology's shrub layer: eco-shrubs.png): the same make, many stems from the ground, near
+    // the viewer only (from afar they are the ground's colour). Lit by what the trees above leave them.
+    shrubs: {
+        spacing: 3,             // one candidate shrub per this many metres (present by the layer's cover)
+        nearMeters: [80, 120],  // shown within (each at its own distance between the two)
+        farMeters: [300, 420],  // then as one tuft each out to here (null: none; past it, the ground's colour)
+        mains: 3, subs: 2, tuftsPerTip: 2,
+        forkHeight: [0, 0.08],
+        width: 1.3,             // crown width as a share of the shrub's height
+        treeShade: 0.75,        // under full tree cover a shrub gets this much less sun
+    },
+});
+
+
+// --- The top view: the baked ground seen from straight above ---
+const TOP_VERT = `
+uniform vec2 extent;      // island size x, z (m)
+uniform vec2 heightRange; // min, max height (m)
+attribute vec4 surf;
+varying float vY;
+varying vec4 vSurf;
+void main() {
+    vY = position.y;
+    vSurf = surf;
+    // x, z straight to the target; higher ground nearer (it wins the depth test)
+    gl_Position = vec4(position.x / extent.x * 2.0 - 1.0, position.z / extent.y * 2.0 - 1.0,
+                       1.0 - 2.0 * (position.y - heightRange.x) / (heightRange.y - heightRange.x), 1.0);
+}`;
+const TOP_HEIGHT_FRAG = `
+varying float vY;
+void main() { gl_FragColor = vec4(vY, 0.0, 0.0, 1.0); }`;
+const TOP_LIGHT_FRAG = `
+uniform float water, hasSurf;
+varying vec4 vSurf;
+void main() {
+    // trees, sky, sun (without the baked surface, sky and sun 1 and trees from the images); alpha: dry land
+    // (water and off the island 0: nothing grows there, and filtered, nothing within about a texel of it)
+    gl_FragColor = water > 0.5 ? vec4(0.0, 1.0, 1.0, 0.0) : (hasSurf > 0.5 ? vec4(vSurf.y, vSurf.z, vSurf.w, 1.0) : vec4(-1.0, 1.0, 1.0, 1.0));
+}`;
+
+function renderTopView(renderer, meshes, man, cfg) {
+    const ext = [man.samples[0] * man.metersPerSample, man.samples[1] * man.metersPerSample];
+    const W = Math.ceil(ext[0] / cfg.topMeters), H = Math.ceil(ext[1] / cfg.topMeters);
+    const extent = new THREE.Vector2(W * cfg.topMeters, H * cfg.topMeters);
+    const heightRange = new THREE.Vector2(man.minHeight - 10, man.maxHeight + 10);
+    const opts = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, generateMipmaps: false };
+    const tH = new THREE.WebGLRenderTarget(W, H, { ...opts, type: THREE.FloatType, format: THREE.RedFormat });
+    const tL = new THREE.WebGLRenderTarget(W, H, { ...opts, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    const hasSurf = meshes.some(m => !m.userData.water && m.geometry.attributes.surf);
+    const mat = (frag, water) => new THREE.ShaderMaterial({
+        vertexShader: TOP_VERT, fragmentShader: frag, side: THREE.DoubleSide,
+        uniforms: { extent: { value: extent }, heightRange: { value: heightRange },
+            water: { value: water ? 1 : 0 }, hasSurf: { value: hasSurf ? 1 : 0 } },
+    });
+    const scene = new THREE.Scene(), cam = new THREE.Camera();
+    const mats = [mat(TOP_HEIGHT_FRAG, false), mat(TOP_HEIGHT_FRAG, true), mat(TOP_LIGHT_FRAG, false), mat(TOP_LIGHT_FRAG, true)];
+    const proxies = meshes.map(m => {
+        const p = new THREE.Mesh(m.geometry, mats[0]);
+        p.frustumCulled = false;
+        p.userData.water = m.userData.water;
+        scene.add(p);
+        return p;
+    });
+    const prevTarget = renderer.getRenderTarget(), prevColor = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha();
+    renderer.setClearColor(0x000000, 0);
+    for (const [target, base] of [[tH, 0], [tL, 2]]) {
+        for (const p of proxies) p.material = mats[base + (p.userData.water ? 1 : 0)];
+        renderer.setRenderTarget(target);
+        renderer.clear();
+        renderer.render(scene, cam);
+    }
+    // rivers narrower than a texel: their water meshes once more as lines, so every texel a ribbon crosses is wet
+    const wire = mat(TOP_LIGHT_FRAG, true);
+    wire.wireframe = true;
+    for (const p of proxies) { p.visible = !!p.userData.water; p.material = wire; }
+    const autoClear = renderer.autoClear;
+    renderer.autoClear = false;   // onto the filled pass (and its depth)
+    renderer.setRenderTarget(tL);
+    renderer.render(scene, cam);
+    renderer.autoClear = autoClear;
+    wire.dispose();
+    renderer.setRenderTarget(prevTarget);
+    renderer.setClearColor(prevColor, prevAlpha);
+    mats.forEach(m => m.dispose());
+    return { height: tH.texture, light: tL.texture, size: new THREE.Vector2(W, H), extent, hasSurf };
+}
+
+// --- The crowns ---
+// Shared by the crowns (vertex shader) and the ground (their shadows): where
+// the crown of a ring's cell stands and how big it is. The same function on
+// both sides, so every shadow belongs to a crown.
+const CROWN_COMMON = `
+uniform sampler2D topH, topL, fTrees, fCover;
+uniform vec2 topSize, topExtent, fEcoSize;
+uniform float fEcoMeters, fEcoHeight, useTopTrees;
+uniform float minTrees, sink, sizeJitter, fill;
+uniform vec4 typeShape[16];
+uint fHash(uvec3 v) {
+    uint h = v.x * 0x9E3779B1u ^ v.y * 0x85EBCA77u ^ v.z * 0xC2B2AE3Du;
+    h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15;
+    return h;
+}
+float fRand(vec2 cell, float salt) { return float(fHash(uvec3(ivec3(ivec2(cell), int(salt))))) / 4294967296.0; }
+float topHeight(vec2 xz) {
+    vec2 p = xz / topExtent * topSize - 0.5;
+    vec2 f = fract(p);
+    ivec2 i = ivec2(floor(p)), mx = ivec2(topSize) - 1;
+    float a = texelFetch(topH, clamp(i, ivec2(0), mx), 0).r;
+    float b = texelFetch(topH, clamp(i + ivec2(1, 0), ivec2(0), mx), 0).r;
+    float c = texelFetch(topH, clamp(i + ivec2(0, 1), ivec2(0), mx), 0).r;
+    float d = texelFetch(topH, clamp(i + ivec2(1, 1), ivec2(0), mx), 0).r;
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+struct Crown { vec2 xz; float base, height, halfW, halfD, grow, leader; vec4 light, tint; };
+// ring: spacing, salt, ground (0: single trees .. 1: patches down to the ground), scale; fade: in0, in1, out0, out1
+Crown crownAt(vec2 cell, vec4 ring, vec4 fade, vec2 viewer) {
+    Crown c;
+    c.xz = (cell + 0.1 + 0.8 * vec2(fRand(cell, ring.y), fRand(cell, ring.y + 1.0))) * ring.x;
+    // where rings overlap, a crown of the outer ring (a group) and the crowns of the inner ring inside its
+    // cell (its members) swap at one moment, its own point in the band (hashed per group): never both, never
+    // neither. Distances from cell centres, so a group and its members agree.
+    vec2 parent = floor(cell * 0.5);
+    float hIn = fRand(cell, ring.y + 2.0), hOut = fRand(parent, ring.y + 12.0);
+    bool inOn = smoothstep(fade.x, fade.y, distance((cell + 0.5) * ring.x, viewer)) > hIn;
+    bool outOn = smoothstep(fade.z, fade.w, distance((parent + 0.5) * 2.0 * ring.x, viewer)) <= hOut;
+    c.grow = (inOn && outOn) ? 1.0 : 0.0;
+    c.light = texture2D(topL, c.xz / topExtent);
+    if (c.light.a < 0.5) c.grow = 0.0;   // not on water
+    vec4 cov = texture2D(fCover, (c.xz + 0.5 * fEcoMeters) / (fEcoSize * fEcoMeters));
+    float trees = useTopTrees > 0.5 ? c.light.r : cov.g;
+    // single trees: one per spot, as often as the cover says; patches: every wooded spot, its area the cover
+    bool isPatch = ring.z > 0.0;
+    if (trees < minTrees || (!isPatch && fRand(cell, ring.y + 3.0) >= trees)) c.grow = 0.0;
+    float height = cov.b * fEcoHeight * (1.0 + sizeJitter * (fRand(cell, ring.y + 4.0) - 0.5));
+    if (height < 1.0) c.grow = 0.0;
+    c.tint = texelFetch(fTrees, clamp(ivec2(floor(c.xz / fEcoMeters + 0.5)), ivec2(0), ivec2(fEcoSize) - 1), 0);
+    int type = int(c.tint.a * 255.0 + 0.5);
+    vec4 shape = typeShape[type >= 16 ? 0 : type];
+    c.leader = shape.z;
+    // crowns spread into the room they have: in a dense stand they fill the gaps (as real crowns do),
+    // in an open one they keep their own shape
+    c.halfW = 0.5 * (isPatch ? max(shape.x * height, fill * ring.x) * sqrt(trees) : max(shape.x * height, fill * ring.x * sqrt(trees)));
+    height *= ring.w;
+    c.height = height;
+    c.halfD = 0.5 * mix(shape.y, 1.0, clamp(ring.z, 0.0, 1.0)) * height;
+    c.base = topHeight(c.xz) - sink * height;
+    return c;
+}
+`;
+// The tree's skeleton (GLSL, after CROWN_COMMON): shared by the close-up trees and the cards.
+const TREE_SKELETON = `
+// the tree's skeleton, all from hashes of its spot: fork, main limbs' ends, branches' tips
+uniform float mains, subs, clump;
+uniform vec2 forkHeight;
+struct Tree { vec2 cell; vec3 C, rad, fork; float seed; bool leader; };
+vec3 mainStart(Tree t, float m) {   // where main limb m leaves the trunk: the fork, or (leader) a tier along it
+    if (!t.leader) return t.fork;
+    float r = fRand(t.cell, 303.0 + 7.0 * m);
+    return vec3(t.fork.x, mix(t.C.y - 0.85 * t.rad.y, t.C.y + 0.45 * t.rad.y, (m + 0.15 + 0.7 * r) / mains), t.fork.z);
+}
+vec4 mainEnd(Tree t, float m) {     // xyz: where main limb m ends; w: its heading
+    float r1 = fRand(t.cell, 300.0 + 7.0 * m), r2 = fRand(t.cell, 301.0 + 7.0 * m), r3 = fRand(t.cell, 302.0 + 7.0 * m);
+    if (t.leader) {
+        // out sideways and a little up, shorter the higher it leaves the trunk (a narrowing crown)
+        float phi = 6.2832 * t.seed + m * 2.39996 + 0.8 * (r1 - 0.5);
+        vec3 S = mainStart(t, m);
+        float rel = clamp((S.y - (t.C.y - t.rad.y)) / (2.0 * t.rad.y), 0.0, 1.0);
+        float reach = (0.55 + 0.4 * r2) * (1.0 - 0.5 * rel);
+        return vec4(S + vec3(cos(phi) * reach * t.rad.x, (0.05 + 0.15 * r3) * t.rad.y, sin(phi) * reach * t.rad.z), phi);
+    }
+    float phi = 6.2832 * (t.seed + m / mains + 0.3 * (r1 - 0.5));
+    float out_ = 0.25 + 0.4 * r2;
+    return vec4(t.C + vec3(cos(phi) * out_ * t.rad.x, (-0.25 + 0.5 * r3) * t.rad.y, sin(phi) * out_ * t.rad.z), phi);
+}
+vec3 tipOf(Tree t, vec4 me, float m, float j) {   // where branch j of main limb m ends: near the crown's edge
+    float q = 400.0 + 11.0 * (m * subs + j);
+    float r1 = fRand(t.cell, q), r2 = fRand(t.cell, q + 1.0), r3 = fRand(t.cell, q + 2.0);
+    if (t.leader) {
+        // a spray round the limb's end, flat-ish (needle clumps in a tier)
+        float phi = me.w + (j - 0.5 * (subs - 1.0)) * 0.9 + 0.6 * (r1 - 0.5);
+        return me.xyz + vec3(cos(phi) * (0.2 + 0.25 * r3) * t.rad.x, (-0.1 + 0.3 * r2) * t.rad.y, sin(phi) * (0.2 + 0.25 * r3) * t.rad.z);
+    }
+    float phi = me.w + (j - 0.5 * (subs - 1.0)) * 0.8 + 0.6 * (r1 - 0.5);
+    float y = -0.3 + 1.1 * r2;
+    float sy = sqrt(max(0.0, 1.0 - y * y));
+    return t.C + vec3(sy * cos(phi), y, sy * sin(phi)) * t.rad * (0.78 + 0.22 * r3);
+}
+Tree treeOf(Crown c, vec2 cell, float salt) {
+    Tree t;
+    t.cell = cell;
+    t.seed = fRand(cell, salt + 6.0);
+    t.C = vec3(c.xz.x, c.base + c.height - c.halfD, c.xz.y);
+    t.rad = vec3(c.halfW, c.halfD, c.halfW);
+    float lowest = (c.height - 2.0 * c.halfD) / c.height + 0.1;     // the crown's foot, as a share of the height
+    float fh = mix(forkHeight.x, min(forkHeight.y, lowest), pow(fRand(cell, 290.0), 0.8));
+    t.fork = vec3(c.xz.x, c.base + fh * c.height, c.xz.y);
+    t.fork.xz += (vec2(fRand(cell, 291.0), fRand(cell, 292.0)) - 0.5) * 0.12 * fh * c.height;
+    t.leader = c.leader > 0.5;
+    if (t.leader) t.fork = vec3(t.fork.x, t.C.y + 0.75 * c.halfD, t.fork.z);   // the trunk to near the top
+    return t;
+}
+// the clump of leaves a main limb carries (its branches' tips and their tufts): centre, radius
+vec4 limbClump(Tree t, float m, float meanR) {
+    vec4 me = mainEnd(t, m);
+    vec3 sum = vec3(0.0);
+    for (int j = 0; j < 8; j++) { if (float(j) >= subs) break; sum += tipOf(t, me, m, float(j)); }
+    vec3 ctr = sum / subs;
+    float r = 0.0;
+    for (int j = 0; j < 8; j++) { if (float(j) >= subs) break; r = max(r, distance(tipOf(t, me, m, float(j)), ctr)); }
+    return vec4(ctr, r + 0.8 * clump * meanR);
+}
+`;
+
+// A card is one triangle facing the viewer. Ring 0 (single trees): the tree's own
+// limb clumps (limbClump(), what the close-up tree merges into), its trunk and
+// limbs as strokes. Outer rings (groups): the crowns of the four cells of the
+// ring inside that this cell holds, each a clump of lobes, so a group looks like
+// the trees it replaces. Blobs in vB0..vB3: centre (m, in the card's plane),
+// radii (m, across and up).
+const CROWN_VERT_PARS = `
+attribute vec2 cellIJ;
+uniform vec2 ringOrigin;
+uniform vec4 ringParams, ringFade, childRing;
+uniform float pxPerRad, minPx, shadeJitter, maxAspect, trunkWidth;
+uniform vec2 nearCut;
+varying vec2 vQ;
+varying vec3 vR, vU, vF;
+varying vec3 vTint;
+varying vec2 vLight;
+varying float vSeed, vTrunkW;
+varying vec4 vB0, vB1, vB2, vB3, vFork;
+` + CROWN_COMMON + TREE_SKELETON;
+const CROWN_BEGIN_VERTEX = `
+vec3 transformed = vec3(0.0);
+{
+    vec2 cell = ringOrigin + cellIJ;
+    Crown c = crownAt(cell, ringParams, ringFade, cameraPosition.xz);
+    bool single = childRing.x <= 0.0;
+    float grow = c.grow;
+    // ring 0 near the viewer: the close-up tree stands here instead (TREE_BEGIN_VERTEX, the same cut)
+    if (single && distance(c.xz, cameraPosition.xz) < mix(nearCut.x, nearCut.y, fRand(cell, ringParams.y + 7.0))) grow = 0.0;
+    vec3 center = vec3(c.xz.x, c.base + c.height - c.halfD, c.xz.y);
+    vec3 toCam = cameraPosition - center;
+    float dist = max(length(toCam), 1e-3);
+    vec3 F = toCam / dist;
+    vec3 R = normalize(abs(F.y) > 0.999 ? vec3(1.0, 0.0, 0.0) : cross(vec3(0.0, 1.0, 0.0), F));
+    vec3 U = cross(F, R);
+    float sinE = abs(F.y), cosE = sqrt(max(0.0, 1.0 - sinE * sinE));
+    vec4 B[4];
+    float lo = 1e9, hi = -1e9, left = 1e9, right = -1e9;
+    vFork = vec4(0.0);
+    vTrunkW = 0.0;
+    if (single) {
+        Tree t = treeOf(c, cell, ringParams.y);
+        float meanR = 0.5 * (c.halfW + c.halfD);
+        for (int m = 0; m < 4; m++) {
+            B[m] = vec4(0.0);
+            if (float(m) >= mains) continue;
+            vec4 lc = limbClump(t, float(m), meanR);
+            vec3 d = lc.xyz - center;
+            B[m] = vec4(dot(d, R), dot(d, U), lc.w, lc.w);
+        }
+        vec3 fk = t.fork - center, bs = vec3(c.xz.x, c.base, c.xz.y) - center;
+        vFork = vec4(dot(fk, R), dot(fk, U), dot(bs, R), dot(bs, U));
+        vTrunkW = 0.5 * trunkWidth * c.height;
+        lo = vFork.w;
+    } else {
+        // the members: the four cells of the ring inside, as that ring would draw them
+        vec2 c0 = cell * 2.0;
+        for (int i = 0; i < 4; i++) {
+            Crown ch = crownAt(c0 + vec2(float(i & 1), float(i >> 1)), childRing, vec4(-2.0, -1.0, 1e9, 2e9), cameraPosition.xz);
+            B[i] = vec4(0.0);
+            if (ch.grow <= 0.0) continue;
+            vec3 d = vec3(ch.xz.x, ch.base + ch.height - ch.halfD, ch.xz.y) - center;
+            // seen from the side a crown is never wider than maxAspect times its depth
+            float hw = mix(min(ch.halfW, maxAspect * ch.halfD), ch.halfW, sinE);
+            float hv = sqrt(ch.halfD * ch.halfD * cosE * cosE + hw * hw * sinE * sinE);
+            B[i] = vec4(dot(d, R), dot(d, U), hw, hv);
+        }
+    }
+    for (int i = 0; i < 4; i++) {
+        if (B[i].z <= 0.0) continue;
+        left = min(left, B[i].x - B[i].z); right = max(right, B[i].x + B[i].z);
+        lo = min(lo, B[i].y - B[i].w); hi = max(hi, B[i].y + B[i].w);
+    }
+    if (right <= left || (right - left) * 0.5 / dist * pxPerRad < minPx) grow = 0.0;
+    // the triangle round the rectangle [left, right] x [lo, hi]: base twice as wide, apex twice as high
+    float cx = 0.5 * (left + right), hx = 0.5 * (right - left);
+    vec2 q = position.y < 0.5 ? vec2(cx + 2.0 * position.x * hx, lo) : vec2(cx, lo + 2.0 * (hi - lo));
+    transformed = grow > 0.0 ? center + q.x * R + q.y * U : vec3(0.0);
+    vQ = q;
+    vB0 = B[0]; vB1 = B[1]; vB2 = B[2]; vB3 = B[3];
+    vR = R; vU = U; vF = F;
+    vTint = pow(c.tint.rgb, vec3(2.2)) * (1.0 + shadeJitter * (fRand(cell, ringParams.y + 5.0) - 0.5));
+    vLight = c.light.gb;
+    vSeed = fRand(cell, ringParams.y + 6.0);
+}
+`;
+// The crowns' shadows on the ground (terrain.js adds this to the ground's shader):
+// for the inner rings, the crowns of the cells around the point, each casting
+// an ellipse down-sun; the strongest wins.
+const SHADOW_RINGS = 3;
+const SHADOW_PARS = `
+uniform vec4 shRing[${SHADOW_RINGS}], shFade[${SHADOW_RINGS}];
+uniform vec3 shSun;
+uniform float shStrength, shSoft;
+` + CROWN_COMMON + `
+// p: the ground point, py its height. A crown's shadow lands where the ray from it down-sun meets the ground
+// at p's height (on a slope falling away from the sun, further than on level ground; on one rising, nearer)
+float crownShadow(vec2 p, float py, vec2 viewer) {
+    float sh = 0.0;
+    vec2 back = shSun.xz / max(shSun.y, 0.15);           // a point h up casts its shadow h * back away from the sun
+    vec2 ax = normalize(shSun.xz + vec2(1e-6));
+    float sinE = shSun.y, cosE = sqrt(max(0.0, 1.0 - sinE * sinE));
+    float typical = texture2D(fCover, (p + 0.5 * fEcoMeters) / (fEcoSize * fEcoMeters)).b * fEcoHeight;
+    float dv = distance(p, viewer);
+    for (int k = 0; k < ${SHADOW_RINGS}; k++) {
+        vec4 ring = shRing[k], fade = shFade[k];
+        if (dv < fade.x - 2.0 * ring.x || dv > fade.w + 2.0 * ring.x) continue;
+        // the crowns whose shadows can reach p stand up-sun of it
+        float up = 0.6 * typical * ring.w;
+        up += max(0.0, topHeight(p - back * up) - py);   // ground up-sun higher: its crowns stand further away
+        vec2 q = (p + back * up) / ring.x;
+        vec2 c0 = floor(q - 1.5);
+        for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+            Crown c = crownAt(c0 + vec2(i, j), ring, fade, viewer);
+            if (c.grow <= 0.0) continue;
+            float hc = c.base + c.height - c.halfD - py;    // the crown's middle above p
+            if (hc <= 0.0) continue;
+            vec2 d = p - (c.xz - back * hc);
+            float a = sqrt(c.halfW * c.halfW * sinE * sinE + c.halfD * c.halfD * cosE * cosE) / max(sinE, 0.15);
+            float along = dot(d, ax), across = dot(d, vec2(-ax.y, ax.x));
+            float e = (along * along) / (a * a) + (across * across) / (c.halfW * c.halfW);
+            sh = max(sh, c.grow * (1.0 - smoothstep(1.0 - shSoft, 1.0, e)));
+        }
+    }
+    return sh * shStrength;
+}
+`;
+
+const CROWN_FRAG_PARS = `
+uniform float tuftShade, tuftRelief, underShade, translucency, hotspot, skyFloor;
+uniform vec3 sunDir, sunTint, trunkColor;
+varying vec2 vQ;
+varying vec3 vR, vU, vF;
+varying vec3 vTint;
+varying vec2 vLight;
+varying float vSeed, vTrunkW;
+varying vec4 vB0, vB1, vB2, vB3, vFork;
+// s is a per-plant seed handed down as a varying: interpolation jitters it by a few ulps per pixel, which the sine hash
+// blows up into per-pixel noise (a speckled fringe); snap it to a grid first
+float tRand(float s, float k) { s = floor(s * 4096.0 + 0.5) / 4096.0; return fract(sin(s * 91.7 + k * 47.3) * 43758.5453); }
+float segDist(vec2 p, vec2 a, vec2 b) { vec2 ab = b - a; float h = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0); return length(p - a - ab * h); }
+`;
+// each blob a clump of lobes; the nearest-to-viewer lobe wins for the normal
+const CROWN_COLOR = `
+vec4 B[4] = vec4[4](vB0, vB1, vB2, vB3);
+float edge = -1e9, best = -1e9, tj = 0.0, ao = 1.0;
+vec3 tn = vec3(0.0, 0.0, 1.0);
+for (int i = 0; i < 4; i++) {
+    vec4 b = B[i];
+    if (b.z <= 0.0) continue;
+    float s = vSeed * 7.0 + float(i) * 1.37;
+    vec2 d = (vQ - b.xy) / b.zw;
+    float e = 0.6 - length(d);
+    for (int l = 0; l < 3; l++) {
+        float fl = float(l);
+        float a = 6.2832 * (fl / 3.0 + 0.3 * tRand(s, fl));
+        e = max(e, 0.42 + 0.1 * tRand(s, fl + 5.0) - length(d - (0.4 + 0.1 * tRand(s, fl + 9.0)) * vec2(cos(a), sin(a))));
+    }
+    e *= min(b.z, b.w);                     // in metres
+    edge = max(edge, e);
+    if (e > 0.0) {
+        float z = sqrt(max(0.0, 1.0 - dot(d, d)));
+        float top = z * min(b.z, b.w) + 0.3 * b.y;
+        if (top > best) { best = top; tn = normalize(vec3(d, z + 0.2)); tj = tRand(s, 29.0); ao = clamp(0.55 + 0.45 * (0.5 + 0.5 * d.y) + 0.2 * z, 0.0, 1.0); }
+    }
+}
+// single trees: the trunk up to the fork and a limb out to each clump
+float bark = -1e9;
+if (vTrunkW > 0.0) {
+    bark = vTrunkW - segDist(vQ, vFork.zw, vFork.xy);
+    for (int i = 0; i < 4; i++) if (B[i].z > 0.0) bark = max(bark, 0.6 * vTrunkW - segDist(vQ, vFork.xy, B[i].xy));
+}
+float aa = max(length(fwidth(vQ)), 1e-4);
+bool trunk = edge <= 0.0 && bark > 0.0;
+float cover = clamp(0.5 + max(edge, bark) / aa, 0.0, 1.0);
+if (cover <= 0.0) discard;
+vec3 nLocal = trunk ? vec3(0.0, 0.0, 1.0) : normalize(mix(vec3(tn.xy * 0.6, 1.0), tn, tuftRelief));
+vec3 nWorld = normalize(nLocal.x * vR + nLocal.y * vU + nLocal.z * vF);
+vec3 crownN = (viewMatrix * vec4(nWorld, 0.0)).xyz;
+diffuseColor.rgb = trunk ? trunkColor : vTint * mix(1.0 - 2.0 * underShade, 1.0, ao) * (1.0 + tuftShade * (tj - 0.5));
+diffuseColor.a = cover;
+`;
+
+// --- The close-up trees ---
+// One instance per ring-0 spot near the viewer; the instance's template is a
+// trunk, `mains` limbs, `mains` x `subs` branches and `tuftsPerTip` tufts per
+// branch tip (attribute part: kind 0 trunk, 1 limb, 2 branch, 3 tuft; index; corner). Everything about the tree comes from crownAt() and
+// hashes of its spot, as for its card.
+const TREE_VERT_PARS = `
+attribute vec2 cellIJ;
+attribute vec4 part;
+uniform vec2 ringOrigin, nearCut, farCut, lodPx;
+uniform vec4 ringParams, ringFade;
+uniform float shadeJitter, trunkWidth, limbWidth, tuftSize, perTip, pxPerRad, lodMode;
+uniform vec3 tuftStyles;
+varying vec2 vQ;
+varying float vKind, vAO, vSeed, vStyle;
+varying vec3 vN, vR, vU, vF;
+varying vec3 vTint;
+varying vec2 vLight;
+` + CROWN_COMMON + `
+#ifdef SHRUBS
+uniform sampler2D fShrubs;
+uniform float shrubHeight, shrubWidth, treeShade;
+uniform vec3 typeColor[16];
+// a shrub at a spot of the shrub grid (ringParams.x apart), from the ecology's shrub layer
+Crown shrubAt(vec2 cell) {
+    Crown c;
+    c.xz = (cell + 0.1 + 0.8 * vec2(fRand(cell, 900.0), fRand(cell, 901.0))) * ringParams.x;
+    vec2 uv = (c.xz + 0.5 * fEcoMeters) / (fEcoSize * fEcoMeters);
+    vec4 sl = texture2D(fShrubs, uv);
+    int type = int(texelFetch(fShrubs, clamp(ivec2(floor(c.xz / fEcoMeters + 0.5)), ivec2(0), ivec2(fEcoSize) - 1), 0).b * 255.0 + 0.5);
+    float height = sl.g * shrubHeight * (1.0 + sizeJitter * (fRand(cell, 904.0) - 0.5));
+    // as for the trees' crowns: they cover as much ground as the layer's cover says (present at sqrt(cover)
+    // of the spots, each spreading to ~spacing * cover^0.25), but never flatter than a quarter as tall as wide
+    c.grow = (type < 16 && fRand(cell, 902.0) < sqrt(sl.r) && height > 0.2) ? 1.0 : 0.0;
+    c.tint = vec4(typeColor[type < 16 ? type : 0], 1.0);
+    c.light = texture2D(topL, c.xz / topExtent);
+    if (c.light.a < 0.5) c.grow = 0.0;   // not on water
+    float trees = texture2D(fCover, uv).g;
+    c.light.g *= 1.0 - treeShade * trees;
+    c.height = height;
+    c.halfW = 0.5 * min(4.0 * height, max(shrubWidth * height, 1.1 * ringParams.x * sqrt(sqrt(sl.r)))) * (0.8 + 0.4 * fRand(cell, 905.0));
+    c.halfD = 0.45 * height;
+    c.base = topHeight(c.xz) - sink * height;
+    c.leader = 0.0;
+    return c;
+}
+#define CROWN_HERE shrubAt(cell)
+#else
+#define CROWN_HERE crownAt(cell, ringParams, ringFade, cameraPosition.xz)
+#endif
+` + TREE_SKELETON;
+const TREE_BEGIN_VERTEX = `
+vec3 transformed = vec3(0.0);
+{
+    vec2 cell = ringOrigin + cellIJ;
+    Crown c = CROWN_HERE;
+    float dCut = distance(c.xz, cameraPosition.xz), nearHere = mix(nearCut.x, nearCut.y, fRand(cell, ringParams.y + 7.0));
+#ifdef FAR
+    // the far level: from where this plant's detailed self stops (same cell, same hash) out to farCut
+    bool on = c.grow > 0.5 && dCut >= nearHere && dCut < mix(farCut.x, farCut.y, fRand(cell, ringParams.y + 8.0));
+#else
+    bool on = c.grow > 0.5 && dCut < nearHere;
+#endif
+    Tree t = treeOf(c, cell, ringParams.y);
+    float meanR = 0.5 * (c.halfW + c.halfD);
+    // detail by size on screen: 1 at lodPx.y px (crown radius) and more, 0 at lodPx.x (where the card takes over)
+    float lod = clamp((meanR / max(distance(cameraPosition, t.C), 1e-3) * pxPerRad - lodPx.x) / (lodPx.y - lodPx.x), 0.0, 1.0);
+    float kind = part.x, k = part.y;
+    float w0 = trunkWidth * c.height;
+    vec3 P, N, R, U, toCam;
+    if (kind > 2.5) {
+        // a tuft, in the clump round a branch tip, more on its outer side
+        float tip = floor(k / perTip), m = floor(tip / subs), j = tip - m * subs, i = k - tip * perTip;
+        vec3 T = tipOf(t, mainEnd(t, m), m, j);
+        float q = 600.0 + 5.0 * k;
+        vec3 h3 = vec3(fRand(cell, q), fRand(cell, q + 1.0), fRand(cell, q + 2.0)) - 0.5;
+        float spread = clump * meanR, scale = 1.0;
+        float tips = mains * subs, total = tips * perTip;
+        if (lodMode < 0.5) {
+            // drop: fewer tufts as the tree shrinks on screen (one per tip first, the limbs taking turns),
+            // each larger so the crown keeps its area; down to one per main limb
+            float rank = i * tips + j * mains + m;
+            float keep = max(mains, floor(total * lod + 0.5));
+            if (rank >= keep) on = false;
+            scale = min(sqrt(total / keep), 3.0);
+        } else if (lod < 0.66) {
+            // merge: below 2/3 one tuft per tip, covering its clump; below 1/3 one per main limb
+            if (i > 0.5) on = false;
+            spread = 0.0;
+            scale = (tuftSize + clump) / tuftSize;
+            if (lod < 0.33) {
+                if (j > 0.5) on = false;
+                vec4 lc = limbClump(t, m, meanR);
+                T = lc.xyz;
+                scale = lc.w / (tuftSize * meanR);
+            }
+        }
+#ifdef FAR
+        T = t.C; spread = 0.0; scale = 1.0 / tuftSize;   // one tuft, the whole plant
+#endif
+        vec3 outw = normalize((T - t.C) / t.rad + vec3(0.0, 1e-3, 0.0));
+        vec3 off = normalize(h3 + 0.45 * outw + vec3(0.0, 0.2, 0.0));
+        P = T + off * spread * (0.35 + 0.65 * fRand(cell, q + 3.0));
+        N = normalize(mix(outw, off, 0.5));
+        toCam = normalize(cameraPosition - P);
+        R = normalize(abs(toCam.y) > 0.999 ? vec3(1.0, 0.0, 0.0) : cross(vec3(0.0, 1.0, 0.0), toCam));
+        U = cross(toCam, R);
+        float a = 6.2832 * fRand(cell, q + 4.0);
+        vec2 qq = mat2(cos(a), sin(a), -sin(a), cos(a)) * part.zw;
+        P += (R * qq.x + U * qq.y) * tuftSize * meanR * scale * (0.75 + 0.5 * fRand(cell, q + 1.5));
+        float rel = length((P - t.C) / t.rad);
+        vAO = clamp(0.45 + 0.45 * rel + 0.2 * outw.y, 0.0, 1.0);
+        float st = fRand(cell, q + 5.0) * (tuftStyles.x + tuftStyles.y + tuftStyles.z);
+        vStyle = st < tuftStyles.x ? 0.0 : (st < tuftStyles.x + tuftStyles.y ? 1.0 : 2.0);
+    } else {
+        // the trunk to the fork; a main limb from the fork; a branch from along its main limb
+        vec3 A = vec3(c.xz.x, c.base, c.xz.y), B = t.fork;
+        float w = w0;
+        if (kind > 1.5 && lod < 0.4) on = false;
+        if (kind > 0.5) {
+            float m = kind > 1.5 ? floor(k / subs) : k;
+            vec4 me = mainEnd(t, m);
+            A = mainStart(t, m); B = me.xyz; w = limbWidth * w0 * (t.leader ? 0.6 : 1.0);
+            if (kind > 1.5) {
+                float j = k - m * subs;
+                A = mix(A, me.xyz, 0.45 + 0.55 * j / max(subs - 1.0, 1.0));
+                B = tipOf(t, me, m, j);
+                w = 0.5 * limbWidth * w0;
+            }
+        }
+        // each member runs on a little past where the next ones start (they grow out of it, not off its tip)
+        B = A + (B - A) * (kind < 0.5 ? (t.leader ? 1.05 : 1.5) : (kind < 1.5 ? 1.3 : 1.0));
+        vec3 ax = normalize(B - A + vec3(0.0, 1e-4, 0.0));
+        vec3 S1 = normalize(cross(ax, abs(ax.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+        vec3 S2 = cross(ax, S1);
+        float a = 6.2832 * fRand(cell, 800.0 + k + 20.0 * kind);
+        vec3 Sa = cos(a) * S1 + sin(a) * S2, Sb = cross(ax, Sa);
+        bool second = abs(part.z) > 1.5;
+        vec3 S = second ? Sb : Sa;
+        P = mix(A, B, part.w) + S * sign(part.z) * 0.5 * w;
+        toCam = normalize(cameraPosition - P);
+        N = second ? Sa : Sb;
+        N *= sign(dot(N, toCam) + 1e-6);
+        R = S; U = ax;
+        vAO = 0.7;
+    }
+    transformed = on ? P : vec3(0.0);
+    vQ = part.zw;
+    if (kind < 2.5) vStyle = 0.0;
+    vN = N; vR = R; vU = U; vF = toCam;
+    vKind = kind;
+    vTint = pow(c.tint.rgb, vec3(2.2)) * (1.0 + shadeJitter * (fRand(cell, ringParams.y + 5.0) - 0.5));
+    vLight = c.light.gb;
+    vSeed = fRand(cell, 700.0 + k + 50.0 * kind);
+}
+`;
+const TREE_FRAG_PARS = `
+uniform vec2 leafPx;
+uniform float tuftShade, tuftRelief, underShade, translucency, hotspot, skyFloor;
+uniform vec3 sunDir, sunTint, trunkColor;
+varying vec2 vQ;
+varying float vKind, vAO, vSeed, vStyle;
+varying vec3 vN, vR, vU, vF;
+varying vec3 vTint;
+varying vec2 vLight;
+// s is a per-plant seed handed down as a varying: interpolation jitters it by a few ulps per pixel, which the sine hash
+// blows up into per-pixel noise (a speckled fringe); snap it to a grid first
+float tRand(float s, float k) { s = floor(s * 4096.0 + 0.5) / 4096.0; return fract(sin(s * 91.7 + k * 47.3) * 43758.5453); }
+uint fHashT(uvec2 v) { uint h = v.x * 0x9E3779B1u ^ v.y * 0x85EBCA77u; h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; return h; }
+float vHash(vec2 i) { return float(fHashT(uvec2(ivec2(i) + 4096))) / 4294967296.0; }
+float vNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(vHash(i), vHash(i + vec2(1.0, 0.0)), f.x), mix(vHash(i + vec2(0.0, 1.0)), vHash(i + vec2(1.0)), f.x), f.y);
+}
+`;
+const TREE_COLOR = `
+vec3 treeN = normalize(vN);
+float cover = 1.0;
+if (vKind > 2.5) {
+    // a tuft (drawn inside its triangle, whose incircle is the unit disc)
+    float edge = -1.0;
+    float aa = max(length(fwidth(vQ)), 1e-4);
+    float detail = smoothstep(leafPx.x, leafPx.y, 1.0 / (6.0 * aa));   // single leaves (1/6 of a tuft) only once they are leafPx wide
+    if (vStyle < 1.5) {
+        // a few clusters round a middle one
+        edge = 0.5 - length(vQ);
+        for (int k = 0; k < 4; k++) {
+            float fk = float(k);
+            float a = 6.2832 * (fk / 4.0 + 0.2 * tRand(vSeed, fk));
+            vec2 c = (0.4 + 0.15 * tRand(vSeed, fk + 4.0)) * vec2(cos(a), sin(a));
+            edge = max(edge, 0.36 + 0.12 * tRand(vSeed, fk + 8.0) - length(vQ - c));
+        }
+        if (vStyle < 0.5) {
+            // leaves: toward the outline the clusters break up into single round leaves
+            vec2 g = vQ * 6.0 + vSeed * 13.0;
+            float leaf = 0.45 - length(fract(g) - 0.5) + 0.25 * (vHash(floor(g)) - 0.5);
+            edge = mix(edge, edge > 0.18 ? edge : min(edge + 0.2, leaf) - 0.02, detail);
+        } else {
+            // clumps: the outline ragged at the scale of single leaves (value noise, two octaves)
+            // each octave only once its grain is leafPx wide on screen (finer: a dither through alpha-to-coverage)
+            float d5 = smoothstep(leafPx.x, leafPx.y, 1.0 / (5.0 * aa)), d11 = smoothstep(leafPx.x, leafPx.y, 1.0 / (11.0 * aa));
+            edge -= 0.2 * (d5 * 0.67 * (vNoise(vQ * 5.0 + vSeed * 31.0) - 0.45) + d11 * 0.33 * (vNoise(vQ * 11.0 + vSeed * 17.0) - 0.45));
+        }
+    } else {
+        // a spray: long leaves fanning out from the middle
+        for (int k = 0; k < 7; k++) {
+            float fk = float(k);
+            float a = 6.2832 * (fk / 7.0 + 0.08 * tRand(vSeed, fk));
+            vec2 d = vec2(cos(a), sin(a));
+            float L = 0.55 + 0.4 * tRand(vSeed, fk + 3.0), W = 0.13 + 0.06 * tRand(vSeed, fk + 6.0);
+            vec2 e = vec2((dot(vQ, d) - 0.5 * L) / (0.5 * L), dot(vQ, vec2(-d.y, d.x)) / W);
+            edge = max(edge, (1.0 - length(e)) * W);
+        }
+    }
+    cover = clamp(0.5 + edge / aa, 0.0, 1.0);
+    if (cover <= 0.0) discard;
+    vec3 dome = vR * vQ.x + vU * vQ.y + vF * sqrt(max(0.0, 1.0 - 0.8 * dot(vQ, vQ)));
+    treeN = normalize(mix(treeN, normalize(dome), tuftRelief * 0.6));
+    diffuseColor.rgb = vTint * mix(1.0 - 2.0 * underShade, 1.0, clamp(vAO, 0.0, 1.0)) * (1.0 + tuftShade * (vSeed - 0.5));
+} else {
+    diffuseColor.rgb = trunkColor * (0.85 + 0.3 * vSeed);
+}
+diffuseColor.a = cover;
+`;
+
+export function createForest({ scene, renderer, terrain, overrides = {} }) {
+    const cfg = { ...FOREST_DEFAULTS, ...overrides };
+    const man = terrain.manifest, eco = man.ecology, tex = eco?.texture;
+    if (!tex || !tex.trees) {
+        console.warn('[forest] no tree image in the data (run tools/island/build-tiles.py after bake-ecology.py)');
+        return { update() {}, get stats() { return {}; } };
+    }
+    const top = renderTopView(renderer, terrain.meshes, man, cfg);
+    const loader = new THREE.TextureLoader();
+    const load = (n) => {
+        const t = loader.load(`${terrain.config.baseUrl}${n}?b=${man.build}`);
+        t.colorSpace = THREE.NoColorSpace;   // decoded in the shader
+        t.flipY = false;                      // row 0 is the north edge (z = 0)
+        t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+        t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+        return t;
+    };
+    const fTrees = load(tex.trees), fCover = load(tex.cover);
+    fTrees.minFilter = fTrees.magFilter = THREE.NearestFilter;
+    const typeShape = Array.from({ length: 16 }, (_, i) => {
+        const t = eco.types[i];
+        const s = (t && cfg.types[t.name]) ?? cfg.defaultType;
+        return new THREE.Vector4(s.width, s.depth, s.leader ? 1 : 0, 0);
+    });
+    const sunDir = new THREE.Vector3(...(man.lighting?.sunDirection ?? [-0.5, 0.6, -0.4])).normalize();
+
+    // one quad, instanced over each ring's cells
+    const N = cfg.cells;
+    const ij = new Float32Array(N * N * 2);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { ij[2 * (j * N + i)] = i; ij[2 * (j * N + i) + 1] = j; }
+    const cellAttr = new THREE.InstancedBufferAttribute(ij, 2);
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+    geo.setIndex([0, 1, 2]);
+    geo.setAttribute('cellIJ', cellAttr);
+    geo.instanceCount = N * N;
+
+    const shared = {
+        topH: { value: top.height }, topL: { value: top.light }, fTrees: { value: fTrees }, fCover: { value: fCover },
+        topSize: { value: top.size }, topExtent: { value: top.extent },
+        fEcoSize: { value: new THREE.Vector2(...tex.size) }, fEcoMeters: { value: tex.metersPerPixel },
+        fEcoHeight: { value: tex.heightMeters }, useTopTrees: { value: top.hasSurf ? 1 : 0 },
+        pxPerRad: { value: 1000 }, minPx: { value: cfg.minPixels }, minTrees: { value: cfg.minTrees },
+        sink: { value: cfg.sink }, fill: { value: cfg.fill }, maxAspect: { value: cfg.maxAspect }, trunkWidth: { value: cfg.trunkWidth },
+        hotspot: { value: cfg.hotspot }, trunkColor: { value: new THREE.Color(cfg.trunkColor) }, sizeJitter: { value: cfg.sizeJitter }, shadeJitter: { value: cfg.shadeJitter },
+        typeShape: { value: typeShape }, skyFloor: { value: terrain.config.skyFloor ?? 0 },
+        nearCut: { value: new THREE.Vector2(...cfg.nearMeters) },
+        mains: { value: cfg.mains }, subs: { value: cfg.subs }, clump: { value: cfg.clump },
+        forkHeight: { value: new THREE.Vector2(...cfg.forkHeight) },
+        lodPx: { value: new THREE.Vector2(...cfg.lodPx) }, leafPx: { value: new THREE.Vector2(...cfg.leafPx) }, lodMode: { value: cfg.lod === 'drop' ? 0 : 1 },
+        tuftShade: { value: cfg.tuftShade }, tuftRelief: { value: cfg.tuftRelief }, underShade: { value: cfg.underShade },
+        translucency: { value: cfg.translucency }, sunDir: { value: sunDir }, sunTint: { value: new THREE.Color(0xfff0da) },
+    };
+    const group = new THREE.Group();
+    scene.add(group);
+    const rings = [];
+    const plantStats = {};
+    const size = new THREE.Vector2();
+    for (let k = 0; k < cfg.rings; k++) {
+        const s = cfg.spacing * 2 ** k;
+        const outer = 0.5 * (N - 2) * s;                         // the ring's inscribed circle (less a cell for snapping)
+        const prevOuter = k === 0 ? 0 : 0.5 * (N - 2) * s / 2;
+        const fade = k === 0
+            ? (cfg.innerRadius > 0 ? [cfg.innerRadius, cfg.innerRadius + cfg.innerFadeMeters] : [-2, -1])
+            : [prevOuter * (1 - cfg.ringFade), prevOuter];
+        const ringParams = new THREE.Vector4(s, 100 + 10 * k, k === 0 ? 0 : Math.min(1, k / cfg.groundRings), cfg.growth ** k);
+        const ringFade = new THREE.Vector4(fade[0], fade[1], k === cfg.rings - 1 ? outer : outer * (1 - cfg.ringFade), outer);
+        const uniforms = {
+            ...shared,
+            ringOrigin: { value: new THREE.Vector2() }, ringParams: { value: ringParams }, ringFade: { value: ringFade },
+            childRing: { value: k === 0 ? new THREE.Vector4(0, 0, 0, 0) : rings[k - 1].params },
+        };
+        const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaToCoverage: true });
+        material.onBeforeCompile = (sh) => {
+            Object.assign(sh.uniforms, uniforms);
+            sh.vertexShader = sh.vertexShader
+                .replace('#include <common>', '#include <common>\n' + CROWN_VERT_PARS)
+                .replace('#include <begin_vertex>', CROWN_BEGIN_VERTEX);
+            sh.fragmentShader = sh.fragmentShader
+                .replace('#include <common>', '#include <common>\n' + CROWN_FRAG_PARS)
+                .replace('#include <color_fragment>', '#include <color_fragment>\n' + CROWN_COLOR)
+                .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(crownN);')
+                // baked light where the crown stands; sun through the leaves at the edge when looking toward it
+                .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' +
+                    'reflectedLight.directDiffuse *= vLight.y * (1.0 + hotspot * pow(max(0.0, dot(vF, sunDir)), 6.0));\n' +
+                    'reflectedLight.indirectDiffuse *= max(vLight.x, skyFloor);\n' +
+                    'reflectedLight.directDiffuse += diffuseColor.rgb * sunTint * translucency * vLight.y *\n' +
+                    '    pow(max(0.0, dot(-vF, sunDir)), 4.0) * (1.0 - clamp(dot(nWorld, vF), 0.0, 1.0));');
+        };
+        material.customProgramCacheKey = () => 'forest-crowns';
+        const mesh = new THREE.Mesh(geo, material);
+        mesh.frustumCulled = false;
+        mesh.matrixAutoUpdate = false;
+        mesh.onBeforeRender = (r, sc, camera) => {
+            uniforms.ringOrigin.value.set(Math.floor(camera.position.x / s) - N / 2, Math.floor(camera.position.z / s) - N / 2);
+            r.getDrawingBufferSize(size);
+            shared.pxPerRad.value = size.y / (camera.fov * Math.PI / 180);
+        };
+        group.add(mesh);
+        rings.push({ spacing: s, outer, params: ringParams, fade: ringFade });
+    }
+
+    // the close-up trees and shrubs: one template each, instanced over the spots near the viewer
+    // far: [from, to] m: instead, one tuft per plant from where its detailed self stops (near) out to far
+    const addPlants = ({ key, spacing, near, far = null, mains, subs, tuftsPerTip, forkHeight, params, fade, extra = {}, defines = {} }) => {
+        const pos = [], part = [], index = [];
+        // part: kind, index, corner (member: side, -1/1 first triangle, -2/2 second, 0 tip; tuft: x), corner (member: 0 base, 1 tip; tuft: y)
+        const tri = (kind, k, corners) => {
+            for (const [x, y] of corners) { index.push(part.length / 4); part.push(kind, k, x, y); pos.push(0, 0, 0); }
+        };
+        const member = (kind, k) => { tri(kind, k, [[-1, 0], [1, 0], [0, 1]]); tri(kind, k, [[-2, 0], [2, 0], [0, 1]]); };
+        const r3 = Math.sqrt(3);
+        if (far) {
+            tri(3, 0, [[0, 2], [-r3, -1], [r3, -1]]);
+            defines = { ...defines, FAR: '' };
+        } else {
+            member(0, 0);
+            for (let k = 0; k < mains; k++) member(1, k);
+            for (let k = 0; k < mains * subs; k++) member(2, k);
+            for (let k = 0; k < mains * subs * tuftsPerTip; k++) tri(3, k, [[0, 2], [-r3, -1], [r3, -1]]);
+        }
+        const s = spacing, M = 2 * Math.ceil((far ? far[1] : near[1]) / s) + 2;
+        const cij = new Float32Array(M * M * 2);
+        for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { cij[2 * (j * M + i)] = i; cij[2 * (j * M + i) + 1] = j; }
+        const tg = new THREE.InstancedBufferGeometry();
+        tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        tg.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+        tg.setAttribute('part', new THREE.Float32BufferAttribute(part, 4));
+        tg.setIndex(index);
+        tg.setAttribute('cellIJ', new THREE.InstancedBufferAttribute(cij, 2));
+        tg.instanceCount = M * M;
+        const uniforms = {
+            ...shared, ringOrigin: { value: new THREE.Vector2() }, ringParams: { value: params }, ringFade: { value: fade },
+            nearCut: { value: new THREE.Vector2(...near) }, farCut: { value: new THREE.Vector2(...(far ?? [0, 0])) },
+            limbWidth: { value: cfg.limbWidth }, tuftSize: { value: cfg.tuftSize }, clump: { value: cfg.clump },
+            mains: { value: mains }, subs: { value: subs }, perTip: { value: tuftsPerTip },
+            forkHeight: { value: new THREE.Vector2(...forkHeight) }, tuftStyles: { value: new THREE.Vector3(...cfg.tuftStyles) },
+            ...extra,
+        };
+        const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaToCoverage: true });
+        material.defines = defines;
+        material.onBeforeCompile = (sh) => {
+            Object.assign(sh.uniforms, uniforms);
+            sh.vertexShader = sh.vertexShader
+                .replace('#include <common>', '#include <common>\n' + TREE_VERT_PARS)
+                .replace('#include <begin_vertex>', TREE_BEGIN_VERTEX);
+            sh.fragmentShader = sh.fragmentShader
+                .replace('#include <common>', '#include <common>\n' + TREE_FRAG_PARS)
+                .replace('#include <color_fragment>', '#include <color_fragment>\n' + TREE_COLOR)
+                .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(treeN, 0.0)).xyz);')
+                .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' +
+                    'reflectedLight.directDiffuse *= vLight.y * (1.0 + hotspot * pow(max(0.0, dot(vF, sunDir)), 6.0));\n' +
+                    'reflectedLight.indirectDiffuse *= max(vLight.x, skyFloor);\n' +
+                    'reflectedLight.directDiffuse += diffuseColor.rgb * sunTint * translucency * vLight.y *\n' +
+                    '    pow(max(0.0, dot(-vF, sunDir)), 4.0) * (1.0 - clamp(dot(treeN, vF), 0.0, 1.0));');
+        };
+        material.customProgramCacheKey = () => 'forest-' + key + (far ? '-far' : '');
+        const mesh = new THREE.Mesh(tg, material);
+        mesh.frustumCulled = false;
+        mesh.matrixAutoUpdate = false;
+        mesh.onBeforeRender = (r, sc, camera) => {
+            uniforms.ringOrigin.value.set(Math.floor(camera.position.x / s) - M / 2, Math.floor(camera.position.z / s) - M / 2);
+            r.getDrawingBufferSize(size);
+            shared.pxPerRad.value = size.y / (camera.fov * Math.PI / 180);
+        };
+        group.add(mesh);
+        plantStats[key + (far ? 'Far' : '')] = { instances: M * M, triangles: M * M * index.length / 3, vertices: M * M * index.length };
+    };
+    addPlants({ key: 'trees', spacing: cfg.spacing, near: cfg.nearMeters, mains: cfg.mains, subs: cfg.subs, tuftsPerTip: cfg.tuftsPerTip,
+        forkHeight: cfg.forkHeight, params: rings[0].params, fade: rings[0].fade });
+    if (tex.shrubs && cfg.shrubs) {
+        const sc = cfg.shrubs;
+        const fShrubs = load(tex.shrubs);
+        const typeColor = Array.from({ length: 16 }, (_, i) => {
+            const c = eco.types[i]?.color ?? '808080';
+            return new THREE.Vector3(...[0, 2, 4].map(k => parseInt(c.slice(k, k + 2), 16) / 255));
+        });
+        const shrubArgs = { spacing: sc.spacing, near: sc.nearMeters, mains: sc.mains, subs: sc.subs, tuftsPerTip: sc.tuftsPerTip,
+            forkHeight: sc.forkHeight, params: new THREE.Vector4(sc.spacing, 900, 0, 1), fade: new THREE.Vector4(-2, -1, 1e9, 2e9),
+            defines: { SHRUBS: '' },
+            extra: { fShrubs: { value: fShrubs }, shrubHeight: { value: tex.shrubHeightMeters ?? 8 }, shrubWidth: { value: sc.width },
+                treeShade: { value: sc.treeShade }, typeColor: { value: typeColor } } };
+        addPlants({ key: 'shrubs', ...shrubArgs });
+        if (sc.farMeters) addPlants({ key: 'shrubs', ...shrubArgs, far: sc.farMeters });
+    }
+
+    // the crowns' shadows on the ground
+    if (cfg.shadow > 0 && terrain.addGroundShading) {
+        const nr = Math.min(SHADOW_RINGS, rings.length);
+        const shRing = Array.from({ length: SHADOW_RINGS }, (_, k) => k < nr ? rings[k].params : new THREE.Vector4(1, 0, 0, 1));
+        const shFade = Array.from({ length: SHADOW_RINGS }, (_, k) => k < nr ? rings[k].fade : new THREE.Vector4(-2, -1, -1, 0));
+        terrain.addGroundShading({
+            key: 'forest-shadows',
+            uniforms: { ...shared, shRing: { value: shRing }, shFade: { value: shFade }, shSun: { value: sunDir },
+                shStrength: { value: cfg.shadow }, shSoft: { value: cfg.shadowSoftness } },
+            pars: SHADOW_PARS,
+            // the sun only: sky light still reaches the ground beside a crown
+            lights: 'reflectedLight.directDiffuse *= 1.0 - crownShadow(vWorldXZ, vWorldY, cameraPosition.xz);',
+        });
+    }
+
+    return {
+        update() {},   // everything happens on the GPU, per frame (onBeforeRender)
+        top,
+        uniforms: shared,   // for tuning from the console (e.g. __world.forest.uniforms.lodMode.value = 0)
+        get stats() { return { rings: rings.length, instances: rings.length * N * N, maxTriangles: rings.length * N * N * 2, plants: plantStats }; },
+    };
+}

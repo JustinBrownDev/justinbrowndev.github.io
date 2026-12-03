@@ -5,7 +5,8 @@
      slope, so all water reaches the sea), and the order cells were reached,
      which is lowest-first: every cell comes after the cell it drains into.
   receivers(): each cell drains to its steepest-descent neighbour on the
-     filled surface.
+     filled surface; receivers_rho8(): the same without the grid's bias in
+     direction (Rho8).
   accumulate(): drainage (area, or area x rain) through every cell.
 Plus small polyline helpers for river courses.
 """
@@ -78,6 +79,39 @@ def receivers(f, outlet):
                 continue
             j = ny * W + nx
             s = (ff[i] - ff[j]) / DD[k]
+            if s > best:
+                best, recv[i], dist[i] = s, j, DD[k]
+    return recv, dist
+
+
+@njit(cache=True)
+def receivers_rho8(f, outlet, r):
+    """Like receivers(), but unbiased in direction (Rho8, Fairfield &
+    Leymarie 1991): the slope to a diagonal neighbour is taken over a
+    distance of 2 - r instead of sqrt(2), r (0 .. 1) a fixed value per cell
+    (a hash of position, not random), so over many cells flow follows the
+    true downslope direction instead of locking onto the grid's eight
+    (single-direction routing on an even slope sends every cell the same
+    way: channels and valleys in dead straight grid lines). The distance
+    returned is the true one."""
+    H, W = f.shape
+    ff = f.ravel()
+    out = outlet.ravel()
+    rr = r.ravel()
+    recv = -np.ones(H * W, np.int64)
+    dist = np.ones(H * W)
+    for i in range(H * W):
+        if out[i]:
+            continue
+        y, x = i // W, i % W
+        best = 0.0
+        for k in range(8):
+            ny, nx = y + DY[k], x + DX[k]
+            if ny < 0 or nx < 0 or ny >= H or nx >= W:
+                continue
+            j = ny * W + nx
+            dd = 1.0 if DD[k] == 1.0 else 2.0 - rr[i]
+            s = (ff[i] - ff[j]) / dd
             if s > best:
                 best, recv[i], dist[i] = s, j, DD[k]
     return recv, dist

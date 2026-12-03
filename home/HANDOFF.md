@@ -1,0 +1,143 @@
+# Island handoff: state of things and how to keep going
+
+For the next agent on the island (`/`). Read `home/ISLAND.md` (vision,
+principles, roadmap, working agreements) and `home/PHENOMENA.md` (how each
+feature forms in nature, what the model gives it, what it produced) first,
+then `home/README.md` (technical map). This file is the live state; update
+it as you go and leave it current for whoever follows you.
+
+## How to work (agreed with Justin, 2026-12-03)
+
+- **Keep going.** The roadmap is a slow grind of one piece at a time: bake,
+  look, diagnose, improve the process, bake again. Don't stop at the end
+  of a piece to ask what next: take the next one. Stop only when you
+  genuinely need Justin to fix or decide something you can't (a broken
+  tool or machine, an access you lack, a question of taste or scope only
+  he can answer, a limit you've hit that changes the plan).
+- **Commit freely.** Commit at good checkpoints (a piece working, docs
+  current) without asking; clear messages; `master` locally. Pushing `main`
+  goes through the pushzip tooling (AGENTS.md) only when asked.
+- **Alignment, not permission.** Architectural calls are yours. What
+  you and Justin must agree on is the model's **limits, blockers, shortcuts
+  and scope**: when a feature can't emerge without a shortcut (a placed
+  rule, a threshold tuned to a look, a skipped process), when the grid or
+  the compute can't hold something, when a process is out of scope, say
+  so plainly, in the report and in PHENOMENA.md, and don't paper over it.
+- **For each feature: A, B, C.** (A) how it forms in real life, (B) the
+  component processes it emerges from, implemented, and what the model
+  produced, (C) whether a wrong result is wrong behaviour in the model or
+  missing conditions (inputs, time, a prerequisite process) — then adjust
+  the right one. Write it up per feature in PHENOMENA.md.
+- **Never shape the output.** If it looks wrong, find the process. The
+  drawing seeds, never steers.
+- **The browser carries the latest full bake**, even if worse; no rollback.
+  Tuning is fine. Show failures.
+- **Machine:** bakes run at below-normal priority by themselves; keep the
+  machine busy with parallel variants within the RAM budget (one full 2D
+  bake + two quick, or three quick alone). Never bake a result you already
+  know is bad. Claude Code's memory reaper can kill background shells,
+  including the server on 8123: restart it when you need it
+  (`node tools/visual-harness/serve.mjs --port 8123`).
+
+## Commands
+
+```
+cd tools/island
+python bake-heightmap.py --quick --out out/exp/NAME [--set key=json ...]   # 2D, ~45 min, 60 m last level
+python bake-heightmap.py --out out/next                                   # 2D full, 30 m last level
+python bake-volume.py && python bake-ecology.py && python build-tiles.py && python check.py
+                                                                          # (on out/: see each script's --help for --out)
+python diag/seamap.py out/exp/NAME map.png                                # shaded map of a 2D bake
+python diag/cavecount.py out                                              # caves in the volume cache
+node diag/shoot.mjs views.json shots/                                     # browser screenshots (server on 8123)
+```
+
+Each 2D bake also writes `evolution.npz`: the evolution's own grid as it
+left it (height, soil, sand, coarse, uplift, ...), so the model can be
+judged apart from the full-resolution steps after it. Promote a full
+chain by copying `out/next` over `out/` (keep the previous as a backup)
+before `build-tiles.py`, which writes `assets/island/`.
+
+## Where things stand (2026-12-03 evening)
+
+Done this session (see PHENOMENA.md for the per-feature write-ups):
+
+- **The sea floor is ground** (`seafloor`, erode.py `_sea_bed`,
+  `_land_at_mouth`): the drawn sea starts as the volcano's flank; the coast
+  is emergent; waves (fetch exposure, wave base) cut cliffs and platforms,
+  sort mud from sand, carry sand ashore to the run-up; the bed creeps
+  downslope; river load lands at the mouth (deltas build out). Sand is
+  tracked as its own class.
+- **Tidal flats get their mud**: the sea's plume now crosses onto the
+  drowned ground beside it by how much mud is in the water, not by bed
+  slope (it never could climb onto a flat before). Tidal creeks on
+  (`tidalPrism` 0.5).
+- **Isostasy under water** (`isostasy.underWaterShare` 0.43): a filling bay
+  sinks less than it fills (was 0.8: bays sank 300–500 m as they filled).
+- **Dunes**: fixed a 16× mass error (old bug); the wind takes only the dry
+  surface of the active beach (`activeMeters`, `beachMeters`).
+- **Longer stillstand** at today's sea level (`seaLevel.riseShare` [0.72,
+  0.85]): flats, deltas and beaches all need time at a stable level.
+- **Lateral erosion** (`lateral`, erode.py `_lateral`): the outer bank of a
+  turning channel is worn back; valleys widen into floors. Under test.
+- **Meanders and oxbows** (`meander.py`): centreline migration on gentle
+  floodplain reaches, cutoffs as lakes. So far 0 oxbows: too few wide
+  floors (that's what lateral erosion is for).
+- **Lava tubes** (`tubes.py`, volume): along old flow paths, kept near where
+  erosion opened them; 20 caves, ~11 km. **Scree** (`volume.loose.shedFall`).
+- **Browser sea**: see-through shallow water with a water-column tint on
+  the ground below 0 m (terrain.js), Fresnel surface (main.js), deep plane.
+
+In flight when this was written:
+
+- Quick bakes `out/exp/s8` (lateral 0.02), `s9` (0.05), `s10` (off), all
+  with the fixes above, came in: gentle floodplain reaches 23.6 / 25.3 /
+  29.9 km (off / 0.02 / 0.05), sinuosity p50 1.13, **still 0 oxbows**;
+  land ~1120 km²; dunes sane (max 8–13 m); flats below 2.5 m ~32 km² but
+  **almost none of it mud** (0.5–1.6 km²), while **~15 km³ of mud stays in
+  the water** and grows through the stillstand. `lateral.rate` set to 0.05.
+- **Running: the full 2D bake into `out/next`** (log `out/next/bake-run.log`,
+  started 14:47, ~2–3 h). When it finishes: volume → ecology → tiles on
+  it, promote, screenshots. **Justin asked for shots of the sea mud from steeper angles**
+  (looking 45–80° down over shallow muddy water and tidal flats). Find the
+  mud from `volume.npz` (`alluvium` near the coast, height −5..+2 m) and
+  send him the images.
+
+Known problems and open questions (diagnose with A/B/C before tuning):
+
+- **Top height ~4030 m** (was ~3270 quick). Likely real: the low stand lets
+  rivers cut to −60 m, isostasy lifts the peaks as valleys deepen. Check
+  it's not something else; it's a scope question for Justin if it stays
+  (the vision says ~2.7 km at this size, 3–3.7 km after scale-up).
+- **~300 km² of drawn sea became land** (sandy strand plains, bay fill).
+  Emergent; sensitive to `flankSlope` (accommodation) and supply. Real
+  volcanic islands have narrow shelves: is the flank too shallow near
+  shore, or the sediment yield too high?
+- **Mud doesn't settle on the flats** (top of the list): ~15 km³ of plume
+  in the water at the end, ~1 km² of mud flat. Trace a parcel: is the
+  flood-tide transfer (erode.py `_spread_kernel`, sea → drowned ground)
+  limited by `room` (only ground below high water joined to the sea), by
+  the creeks (`tidalPrism` zeroes room where the ebb runs; s5 without
+  creeks had 88 km² of flats), or is `settle` × (1 − energy)² too small
+  where the plume sits? Then decide: wrong behaviour or missing condition.
+- **Coastal sand 40–170 m thick** within 100 m of the shore: bay fill made
+  of sand. Check against real deltas / strand plains.
+- No **longshore drift** in the evolution yet (no spits, barriers); no **sea
+  caves** (the volume's wave band is off); dunes are a blanket, not ridges.
+- `check.py` metrics still assume the old coast; re-baseline.
+- Shaping rule still to retire: the old SDF coast path (`else` branch in
+  bake-heightmap.py) once the sea floor is trusted; `settle_lakes`, fixed
+  river channel profile, riparian bands (step 5 rows in ISLAND.md).
+
+## Next on the roadmap (in order, after the in-flight work)
+
+1. Finish lateral erosion → meanders → oxbows (PHENOMENA "Oxbow lakes").
+2. Mud flats and swamps from the full bake: measure flats, mangal; tidal
+   creeks reading in the browser.
+3. Longshore drift in `_sea_bed` (spits, barrier beaches, bay-mouth bars).
+4. Sea caves and arches: the volume's wave band, from the evolution's wave
+   energy at the coast.
+5. Step 5 rows (lakes by water balance in the evolution, river channels by
+   process, riparian wetness from groundwater) and step 8 (water through
+   the volume).
+6. Scale-up (ISLAND.md step 9) only once the island is right at this size.

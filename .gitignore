@@ -16,3 +16,6 @@ lore/
 !AGENTS.md
 tools/island/out/
 __pycache__/
+!home/PHENOMENA.md
+!home/HANDOFF.md
+!tools/island/diag/README.md

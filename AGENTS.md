@@ -6,9 +6,14 @@ For JWEB code changes, preserve the current architecture and use the repository'
 
 The homepage is the island world: `home/`, `tools/island/`, `assets/island/`.
 Read `home/ISLAND.md` first (vision, principles, roadmap, working agreements),
-then `home/README.md` (technical map). Key rules: one world with no randomness;
-simulate rather than place; every design choice is a setting; one piece at a
-time; discuss architectural changes before making them; commit only when asked.
+then `home/HANDOFF.md` (the live state and what to do next),
+`home/PHENOMENA.md` (each feature: how it forms, what the model gives it,
+what it produced) and `home/README.md` (technical map). Key rules: one
+world with no randomness; simulate rather than place; every design choice
+is a setting; one piece at a time, and keep going through the roadmap
+without stopping to ask unless you genuinely need the user; architectural
+calls are yours, but be on the same page with the user about the model's
+limits, blockers, shortcuts and scope; commit freely at good checkpoints.
 The city sections below apply to the old city at `/world/` only.
 
 ## Pushzip requests

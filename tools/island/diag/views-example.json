@@ -1,0 +1,6 @@
+[
+ {"name":"w1-flats-high","x":14835,"y":2500,"z":57410,"lx":8835,"lz":52410,"ly":0,"fov":55},
+ {"name":"w2-flats-low","x":10335,"y":150,"z":53610,"lx":8335,"lz":52110,"ly":0,"fov":60},
+ {"name":"w3-flats-ground","x":8835,"aboveGround":2,"z":52410,"lx":7335,"lz":52410,"fov":70},
+ {"name":"n1-flats-north-high","x":23900,"y":3000,"z":30000,"lx":23900,"lz":22300,"ly":0,"fov":55}
+]

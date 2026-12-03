@@ -1,7 +1,7 @@
 # Homepage world
 
-The homepage (`/`) is an island, 60 km tip to tip, streamed progressively:
-a hand drawing grown into a landscape by simulation (uplift, erosion, soil,
+The homepage (`/`) is an island, 60 km tip to tip, baked as one solid volume
+and drawn as its surface mesh: a hand drawing grown into a landscape by simulation (uplift, erosion, soil,
 water). No randomness: the same inputs always bake to the same island.
 **Vision, principles and roadmap: `home/ISLAND.md` (read it first).**
 The old city lives at `/world/`, untouched. The earlier procedural
@@ -17,62 +17,151 @@ traversal-web attempt is archived on `archive/worldgen`.
    water's edge, so coasts and lake shores are curves, not grid steps. The land
    is weathered by rain (with a rain shadow), rivers, soil creep, slumping and
    wind, over a 3D geology (`geology.py`: hard crystalline cores under the
-   mountains, dipping beds of irregular thickness elsewhere, irregular,
-   segmented joint sets through both, all from a fixed hash, no sine waves; carried up by
-   uplift so erosion exhumes deeper rock) and a heavy soil blanket weathered
-   from it, which gathers in hollows and on
-   benches and is stripped from ridges, steep faces and gullies. The bedrock
-   is big jointed blocks, mostly buried, breaking through where the soil is
-   thin; water is routed around them, and they ship in the full-detail tiles.
+   mountains, a volcanic pile elsewhere: formations of lava flows and ash
+   lying along the old volcano's surface, single flows with rubbly tops and
+   bases, dikes; irregular, segmented joint sets through all of it, all from a fixed hash, no sine waves; carried up by
+   uplift so erosion exhumes deeper rock) and a loose layer over it of two
+   materials, fines (soil weathered in place) and coarse (blocks and gravel
+   from cliffs and river beds), moved by creep, slumping, shallow landslides
+   and debris flows (fans) and rivers (gravel settles first, sand goes on to
+   the sea: `sediment.npz`), over saprolite (rock rotted in place, deep on
+   gentle wet ground).
    The landscape is grown: it starts low and is uplifted toward the drawing's
    broad heights while erosion works on it, coarse to fine (120/60/30 m).
-   Rivers are wherever enough rain drains. See the script headers for every
+   Rivers are wherever enough rain drains. Lakes are found anew every step:
+   water stands in the hollows the flow fills to their spill point, drops
+   its load there (deltas fill lakes) while the outlet is cut down like any
+   channel; what stands at the end is the island's lakes (drawn lakes no
+   longer dig bowls unless `lakesFromDrawing`). See the script headers for every
    step. `tools/island/compare-topo.py` measures slope/relief against a real
    elevation grid (a measuring tool; no longer a target). The bake also writes a moisture map:
    rain, the topographic wetness index (where runoff gathers in hollows and
-   gullies), and a riparian band along rivers and lakes.
-3. `tools/island/build-tiles.py` → `assets/island/` gzipped tile pyramid (each
-   coarser level filtered from the one below) + manifest + `rivers.json`.
+   gullies), and a riparian band along rivers and lakes. The sea is ground
+   too (`seafloor`): the drawn sea starts as the volcano's submarine flank
+   and the evolution works it like the land; the coast is wherever the
+   ground ends up above sea level (deltas build out, cliffs retreat). Waves
+   (exposure from the fetch, fading below a wave base) cut cliffs and
+   platforms, stir mud up to settle in quiet water, and carry sand and
+   gravel ashore up to the run-up (beaches); the bed creeps downslope
+   (shelves, delta fronts). Wind-blown dunes off the dry beaches
+   (`shore.py`). Rivers wear back the outer banks of their bends
+   (`lateral`), widening valleys into floors, and meander on gentle floodplains (`meander.py`:
+   centreline migration by curvature; cut-off loops are oxbow lakes). Plants act inside
+   the evolution (`vegetation`: root strength, slower creep and wash). Last, the water
+   table (`groundwater.py` → `groundwater.npz`: depth to it, seepage,
+   recharge), from rain, evaporation and how easily each material passes
+   water.
+3. `tools/island/bake-volume.py` (+ `volume.py`) → `out/ground.bin` and
+   `out/ground-state.npz`: the island as one solid. The rock weathers back
+   everywhere (under soil too; rotted saprolite as weak rock) at a speed set
+   by its 3D hardness (soft beds cut back under hard ones, joints
+   followed in, hard rock proud: cliffs, ledges, overhangs, outcrops), never
+   below the base level (the surface of the channel or water its ground
+   drains into, its water spreading to every lower neighbour: no rock fins carrying rivers, no chasms beside lakes);
+   rock that can't span its overhang falls; the rock's mean top is moved
+   onto the 2D bedrock surface (the 2D bake decides how much rock is gone,
+   the volume its form);
+   lava tubes (`tubes.py`: along the old lava flows' paths, kept near
+   where erosion opened them) are voids in the rock before it weathers;
+   then the loose material (the 2D bake's soil and blocks, the weathered
+   rock where the ground is gentle enough to hold it, what steep ground
+   sheds (scree), and the fallen rock) is poured on the weathered rock and
+   settles at its angle of repose: into hollows and fissures, off cliffs,
+   carried away where it reaches water (the rock is cached, so
+   `--loose-only` redoes just this); the surface is extracted (surface
+   nets, 4 m voxels, in chunks, in parallel) and simplified so every
+   triangle counts (quadric edge collapse, merged up to one mesh), coloured
+   per vertex; plus lakes and river ribbons. `ground-state.npz` is the
+   ground at every mesh vertex (loose depth, coarse depth, bare rock), the
+   one answer the colours and the ecology both read.
+4. `tools/island/bake-ecology.py` (+ `ecology.py`, settings
+   `tools/island/ecology.json`) → `out/ecology/`: what grows where,
+   simulated from the landform's outputs in minutes (`--cell 30` for a
+   quicker coarse run). Climate (temperature, rain, a trade-wind cloud belt
+   with fog drip, sun on slopes, evaporation, salt spray, wind), water
+   (drainage, wetness, height above the nearest stream, the soil's water
+   store, yearly water balance, summer drought, flooding), ground (bare
+   rock, coarse share, slope, slides), then 16 plant types (laurel forest,
+   tree heath, Canary pine, warm woodland, palm, willow; spurge, salt scrub,
+   rockrose, broom; grass, herbs, ferns, reeds, moss, lichen) competing in
+   three layers for light. Then in 3D, on the volume's surface mesh
+   (`surface.py`): sky and sun seen from every vertex (a horizon march over
+   the top surface: sky-view, terrain shadow at the bake's sun, sun through
+   the year), and the plant rules run again per vertex with that light, the
+   vertex's own height and slope and its ground (`ground-state.npz`), so cliffs, overhangs and shaded
+   gullies get their own plants (`surface.bin`, `light.npz`; settings
+   `lighting`, `surface` in `ecology.json`). Previews: `view.png`,
+   `fields.png`, `covers.png`, `zonation.png`, `metrics.json`.
+5. `tools/island/build-tiles.py` → `assets/island/`: `ground.bin.gz`,
+   manifest, `rivers.json`, full-resolution data tiles of the 2D maps
+   (biomes, moisture, soil, water, and the ecology's plant layers: type,
+   cover, height per layer) for what grows near the player, and
+   island-wide plant images at 30 m (`eco-color.png` the plants from above,
+   `eco-cover.png` cover and stand height, `eco-trees.png` the tree layer's
+   colour and dominant type, `eco-shrubs.png` the shrub layer's cover,
+   height and type) for the forest and shrubs drawn on the GPU; `surface.bin.gz` (plants, tree cover, sky and sun
+   per ground-mesh vertex) and the sun's direction (`manifest.lighting`).
+   Channels are named in the manifest.
 
 ```
-python tools/island/bake-heightmap.py && python tools/island/check.py && python tools/island/build-tiles.py
+python tools/island/bake-heightmap.py && python tools/island/bake-volume.py && python tools/island/check.py && python tools/island/bake-ecology.py && python tools/island/build-tiles.py
 ```
 
 - `tools/island/check.py` — metrics, invariants and `out/relief.png` for a bake
   (settings: `checks` in `island.json`).
+- Every bake script runs itself at below-normal priority with line-buffered
+  logs (`procutil.background()`; `ISLAND_PRIORITY=normal` to skip), so it
+  can use every core (`bake-volume` defaults to all of them) without
+  hanging the terminal, and `out/*.log` shows progress while it runs.
 - `bake-heightmap.py --quick` (skip the finest level, → `out/quick`),
   `--set key=json` (one-bake override); `tools/island/experiment.py` bakes
   variants in parallel into `out/exp/` and tabulates their metrics.
 
 ## Runtime
 
-- `main.js` — renderer, sky, sea plane, spawn (lookout by the lake with an
+- `main.js` — renderer, sky, the sea (a nearly clear surface reflecting
+  the sky at grazing angles; the ground under it is drawn through its
+  water by terrain.js: `seaAbsorb`, `seaScatter`), spawn (lookout by the lake with an
   island), frame loop. `window.__world` exposes the pieces for debugging.
-- `terrain.js` — quadtree tile streaming: whole island first, finer tiles
-  nearest-first; a tile swaps to its children only once all have loaded;
-  edges and corners snap onto coarser neighbours (no cracks); blended biome
-  vertex colours; lakes drawn from the baked water surface; rivers drawn as
-  smooth ribbons along their courses, per tile; collision
-  registered only for drawn tiles near the player. Tunables in `TERRAIN_DEFAULTS`.
-- Ground colour (in `terrain.js`): the drawn biome on soil (greened where
-  deep soil collects in the high country), bedrock coloured by its bed
-  (`geology.js`, the browser twin of the bake's `geology.py`; `check.py`
-  verifies they agree) where the soil is gone, drawn snow except on steep faces.
-- `scatter.js` — shared: things placed over the ground near the player by a
-  fixed function of position, built into instanced meshes in chunks.
-- `vegetation.js` — placeholder trees and shrubs within ~800 m: temperature
-  from altitude (treeline, conifers up high), moisture for density, size and
-  greenness, soil depth (trees need soil), within the cover the drawn biome
-  allows (more where deep soil has collected).
-- `skin.js` — near the player (300 m) the ground is rebuilt at ~1.9 m in
-  120 m chunks from what it is made of, each material with its own polygons:
-  bare rock as flat-faced blocks meeting in steps (flat-shaded, hard beds
-  standing out), soil soft and lumpy, sand smooth with wind ripples, snow in
-  soft drifts. The level-0 tile under a built chunk leaves a hole there;
-  skirts hide where the skin ends. Tunables in `SKIN_DEFAULTS`. (There are no
-  placed rocks: boulders and talus will come from simulated rockfall. The
-  bake still writes outcrop blocks into level-0 tiles; the browser ignores
-  them.)
+- `terrain.js` — draws the baked island: loads `ground.bin.gz` once (the
+  volume's surface in ~2 km pieces, lakes, rivers) and draws it as baked
+  (vertex colours, decoded from sRGB; bare rock flat-faced). Collision for
+  the pieces near the player; the height under a point from the mesh (the
+  top of any overhang); data tiles near the player for what grows
+  (`groundAt`, with the ecology's plant layers); the island-wide plant
+  images (`ecoAt`); the 3D surface's plants and baked light per vertex
+  (`surfaceAt`; terrain shadows dim the sun, what hides the sky dims the
+  sky's light). The plants seen from above colour the ground wherever
+  they grow (not on bare rock), with crown-sized light and shade under tree
+  cover that fades to its mean with distance: the forest reads from any
+  distance at no polygon cost. Tunables in `TERRAIN_DEFAULTS`; the ground's
+  own colours are bake settings (`ground` in `island.json`).
+- `forest.js` — trees and shrubs, all placed and drawn on the GPU (no CPU
+  work per frame). At load the baked ground is drawn once from straight
+  above into a height and a tree-cover/light texture (the top view; its
+  alpha marks dry land, water meshes also drawn as lines so rivers narrower
+  than a texel count: no plant stands in water). Crowns stand on rings of
+  candidate spots around the viewer (spacing doubling per ring, out to the
+  island's edge), present by tree cover, sized by stand height and type.
+  Level of detail falls off per plant, not per ring: within `nearMeters` a
+  crown is a tree (the trunk is the first branch, forking low or high into
+  limbs and branches, two crossed triangles each; leaf tufts, one triangle
+  each in three drawn styles, at the branch tips) whose tufts drop to fewer
+  and larger ones as it shrinks on screen (`lod`: 'drop' or 'merge',
+  `lodPx`); then one triangle per tree (a card drawing its limb clumps);
+  then one per group of four (each ring's card draws its four members of
+  the ring inside). A group and its members swap at one hashed distance
+  per group (never both, never neither). Past `groundRings` a card stands
+  for a patch of forest down to the ground. Leaf detail is drawn only once
+  it is `leafPx` wide on screen (finer would dither). Shrubs (the ecology's
+  shrub layer) are the same make near the viewer, then one tuft each out
+  to `shrubs.farMeters`. The crowns' shadows fall on the ground where the
+  ray from the crown meets it (terrain.js `addGroundShading`, the same
+  `crownAt()` as the crowns). Tunables in `FOREST_DEFAULTS`; the shared
+  uniforms are on `__world.forest.uniforms` for tuning from the console.
+- `vegetation.js` + `scatter.js` — CPU-placed plant layers in chunks (none
+  configured now; kept for layers the GPU path doesn't cover). The ground
+  layer (grass, ferns, moss, ...) shows only in the ground's colour.
 - `player.js` — box body: mouse-look, WASD, Shift sprint, jump, F to fly.
 - `collision.js` — generic box-vs-triangle collision over any mesh.
 

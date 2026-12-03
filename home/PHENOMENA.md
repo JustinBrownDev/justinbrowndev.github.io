@@ -1,0 +1,364 @@
+# How the island's features form, and what the model gives them
+
+A working review, 2026-12-03. For each feature: how it forms in the real
+world, what it needs to form, and what our pipeline has: the simulation
+(2D bake), the solid (volume), the plants (ecology) and the browser. The
+last part lists the gaps and the order they're worked in. Results and
+diagnoses are added under each feature as the work lands (**Result**,
+**Diagnosis**).
+
+The pipeline's stages, for reference: `bake-heightmap.py` (the landscape
+evolution in `erode.py`, then shores, rivers, groundwater) →
+`bake-volume.py` (the solid: weathering in 3D, loose material, mesh) →
+`bake-ecology.py` (plants) → `build-tiles.py` → the browser (`home/`).
+
+---
+
+## The thread through all of it: a world that ends at the waterline
+
+Most of what reads wrong on the coast comes from one architectural fact.
+Until now **the sea was not part of the world**:
+
+- In the evolution the drawn sea was a fixed boundary held at sea level, a
+  flat plate with no floor. Rivers ran to it and their load went into a
+  stock. Nothing could happen under water, and the coastline could never
+  move: a delta couldn't build out, and a cliff couldn't retreat.
+- After the evolution, the coast was reshaped by rules about distance to
+  the drawn shoreline (a cap on how steep the coast may rise, a fixed shelf
+  slope down to 80 m), and beaches were laid along that line as a strip.
+- The volume made everything below −30 m solid ("the opaque sea hides it").
+- The browser drew the sea as an opaque blue plane at 0 m.
+
+So low ground near the sea was built by the tide, but it sat beside a
+coast that was drawn, behind a beach that was painted on, with nothing
+under the water at all. From the air that reads as brown pools behind a
+fence, which is what it was. The changes below put the sea floor into the
+simulation and carry it all the way to the screen.
+
+---
+
+## Mountains
+
+**How they form.** A mountain range is a contest between rock going up
+and rock coming down. Uplift (plates colliding, or on a volcanic island
+the volcano itself building up and the crust bowing under its load) raises
+rock. Rain, rivers, landslides and frost tear it down. Rivers cut down to
+their outlet; hillslopes can't get steeper than the rock can stand, so
+they fail and feed the rivers. Peaks are where uplift is fastest and the
+rock is hardest. As erosion unloads the crust it floats back up
+(isostasy), so the peaks can rise even as the valleys deepen. On real
+volcanic islands like the Canaries and Madeira, the mountains are
+**built** as well as uplifted: lava piles up into shields and cones,
+calderas collapse, and whole flanks slide into the sea in giant
+landslides. The great amphitheatre valleys of Tenerife (Orotava, Güímar)
+are the scars of those slides.
+
+**What it needs.** Uplift; stream incision; hillslope limits; strong and
+weak rock in 3D; isostasy. For a volcanic look: construction and flank
+collapse.
+
+**What we have.** Uplift from the drawing's broad heights, stream power,
+creep, slumping, landslides, isostasy, a 3D geology (crystalline cores,
+lava and ash beds, dikes, joints), and weathering in 3D in the volume.
+This works, and it's what the island does best.
+
+**Gap.** No volcanic construction (cones, flows filling valleys,
+calderas) and no giant flank collapses. These are optional (the
+tectonic-style uplift reads as mountains), and are noted for later.
+
+## Highlands (plateaus)
+
+**How they form.** Flat high ground survives where a tough, flat-lying
+layer caps the land (a stack of lava flows, as on Madeira's Paul da
+Serra), and where the rivers are still too small to have reached it.
+Erosion eats the plateau from its edges inwards: rivers cut back headward
+in steep gorges (barrancos), and the plateau shrinks between them. The
+interior stays flat because water there is spread thin.
+
+**What it needs.** Flat-lying resistant beds; uplift that is broad rather
+than peaked; enough time for the edges, not the middle.
+
+**What we have.** The lava and ash beds lie along the old volcano's
+surface, uplift comes from the drawing's broad shape, and barrancos cut
+back into it. Present and working.
+
+## Swamps: mangrove delta and salt marsh
+
+**How they form.** A coastal swamp is low, flat ground the tide floods.
+It builds where a river brings mud into sheltered water: waves are too
+weak to stir the mud back up, so it settles. Each flood tide carries mud
+onto the flat and leaves it there as the water stills at high tide. The
+flat rises until only the highest tides reach it, so marsh and mangrove
+platforms sit just about at high-water level. Plants then lock it in:
+mangrove roots and marsh grass slow the water so more mud drops, and
+their peat adds height. The ebb tide drains the flat through a branching
+network of **tidal creeks** that the water itself cuts. Mangroves need
+warmth (sea above about 20 °C, no frost); where it's cooler the same
+platform is salt marsh.
+
+**What it needs.** Mud supply; shelter from waves; a tide; ground just
+below high water; drainage creeks; warmth for mangroves; waterlogged soil.
+
+**What we have.** Rivers bring the mud. Since this morning the tide builds
+flats to high water, and the mud spreads under standing water. The
+groundwater model makes the flats waterlogged, and the ecology grows
+mangal (35 km²) and salt scrub on them.
+
+**Gap.** Shelter has no cause in the model: there are no waves, so mud
+settles on exposed open coasts too, the opposite of real life. There are
+no tidal creeks, so the flats are bowls that the 0 m sea plane pokes
+through as blotches. The sea floor in front of them is missing, so the
+mud can only fill land that drowned inside the drawn coast. In the
+browser the flats read as brown water: the sea plane at mid-tide cuts
+across the flat, and there is nothing under the water to see.
+
+## Beaches
+
+**How they form.** A beach is the top of a slope of sand and gravel that
+runs from the dunes down under the water, out to the depth where waves
+stop touching the bottom (5–15 m). Waves do three things there:
+
+- They **sort**: mud stays in suspension and goes offshore or into
+  sheltered bays, while sand and gravel stay.
+- They **push** sand shoreward in fair weather (the swash is stronger
+  than the backwash) and pull it offshore in storms.
+- They **drive it along the coast** when they arrive at an angle
+  (longshore drift), building spits and barriers across bays.
+
+The sand comes from rivers and from the waves grinding the coast itself.
+On a volcanic island beaches are often black basalt sand or boulders, and
+there are few of them, because the coasts are cliffs and the shelf is
+narrow. The berm (the beach's flat top) sits at the height the waves run
+up to. Dunes form behind it when dry sand blows off the beach.
+
+**What it needs.** Sand supply (rivers, cliffs); wave energy that
+depends on exposure; a sea floor for the shoreface; sorting of mud from
+sand; onshore transport up to the run-up height; longshore drift; wind
+for dunes.
+
+**What we have.** `shore.py`, run after the evolution: the rivers' sea
+sediment, drifted along the drawn coast, kept where the coast is exposed,
+laid down as a strip up to a 2.5 m berm. Then dunes.
+
+**Gap.** Everything happens after the landscape is finished and along a
+drawn line. There is no shoreface underneath, no sorting (so mud fronts
+the coast), and no sand from cliffs. In the browser the beach is a raised
+strip with flats behind and an opaque plane in front: the "fence".
+
+## Deltas
+
+**How they form.** Where a river meets still water its jet slows and
+drops its load: gravel and sand first, at the mouth, then the mud further
+out. The deposit grows as a wedge with three parts:
+
+- a flat top just at water level (the delta plain, with the river's
+  channels on it);
+- a steep front (the foreset) where sand avalanches down into deeper
+  water;
+- a thin, far-reaching bottom of mud.
+
+A sandbar at the mouth splits the river in two (bifurcation). Over time
+the channel builds its own bed up above the plain beside it, until a
+flood breaks through to a lower, shorter route (avulsion). That's why
+deltas fan out. The basin decides the shape: river-dominated deltas are
+bird's feet (the Mississippi), wave-dominated ones are smooth arcs lined
+with beach ridges (the Nile, the São Francisco), and tide-dominated ones
+are funnels of channels and flats (the Ganges).
+
+**What it needs.** Sediment; a water body deep enough to build into (a
+sea floor); deposition where the flow slows; a foreset; avulsion (channels
+re-found as the ground rises); waves and tide reworking the front.
+
+**What we have.** Rivers carry sediment and drop it where water stands,
+and channels are re-found every step, so avulsion can happen.
+
+**Gap.** There's no sea floor, so the delta can't build out. It can only
+fill drowned valleys inside the drawn coast. There's no foreset and no
+reworking by waves.
+
+## Scree
+
+**How it forms.** Cliffs shed rock. Frost wedges water-filled joints
+open (strongest where it freezes and thaws often, high on the island);
+heat, salt and roots do the same lower down. The blocks fall and roll,
+and pile up at the cliff's foot at their angle of repose (about 32–38°).
+Gullies in the cliff funnel the falls, so scree builds as cones below
+each gully that merge into an apron. Fresh scree is bare, grey and loose;
+old scree gets lichen, then soil, then plants.
+
+**What it needs.** Cliffs; a weathering rate on the face; the fallen
+blocks to land at the foot; repose; vegetation that colonises slowly.
+
+**What we have.** In 2D, rock steeper than it can stand falls as blocks,
+and blocks have their own repose. In the volume, rock that can't span its
+overhang falls and is poured at the foot. The colour is stony where the
+loose ground is mostly blocks.
+
+**Gap.** In the volume, the rock weathered back off a steep face was
+thrown away: only the overhang collapses were poured as blocks. Most of
+what a cliff sheds never reached its foot, so screes are thin.
+
+## Oxbow lakes
+
+**How they form.** On a gentle floodplain a river doesn't run straight.
+At every bend the water flows fastest round the outside, and a spiral
+flow sweeps the bed toward the inside. So the outer bank erodes and the
+inner bank grows a sandbar (point bar), and the bend migrates outward and
+downstream. Bends grow into loops until two meet across the narrow neck;
+in a flood the river cuts through, and the abandoned loop is sealed off
+by silt at both ends and becomes an oxbow lake. It slowly fills to a
+marsh. The loops' past positions leave curved scroll bars across the
+floodplain. Meanders need a low slope, a bed of sand and silt, and banks
+held together by roots or clay. Steep, gravelly rivers braid instead.
+
+**What it needs.** Low-gradient alluvial valleys; a channel that can move
+sideways (outer-bank erosion, point-bar growth, driven by curvature);
+cutoff; abandoned channels kept as lakes.
+
+**What we have.** Nothing that moves a channel sideways. On a 30 m grid
+the rivers follow the steepest drop from cell to cell, so they wander but
+can't meander.
+
+**Gap.** A meander model: rivers as centrelines that migrate by their
+curvature (Ikeda–Parker–Sawai / Howard–Knutson), with neck cutoffs left
+as lakes, run on the reaches the evolution leaves gentle and alluvial.
+Whether there's room on this island is part of the question: volcanic
+islands are steep, and few of their rivers meander.
+
+## Caves
+
+**How they form.** On a volcanic island, caves are mostly lava tubes and
+sea caves.
+
+- **Lava tubes.** A runny lava flow crusts over on top while its interior
+  keeps flowing, insulated. When the eruption stops, the molten core
+  drains out and leaves a tunnel, often kilometres long, just under the
+  surface, following the old flow downhill. Cueva del Viento on Tenerife
+  is 17 km of them. Where the roof falls in you get skylights and
+  roofless trenches (the *jameos* of Lanzarote).
+- **Sea caves.** Waves hammer the cliff at the waterline and quarry out
+  weak beds, joints and dikes. The notch deepens into a cave, caves on
+  both sides of a headland meet as an arch, and the arch falls, leaving a
+  stack.
+- **Limestone caves.** These (the classic dissolution caves) need
+  limestone, which this island doesn't have.
+
+**What it needs.** Tubes: the lava formations, their flow paths down the
+paleo-surface, and roof collapse. Sea caves: wave attack at the waterline,
+weak beds and joints, and the coast's own retreat.
+
+**What we have.** The volume can carry voids and overhangs, and it
+already has a wave band that weathers faster around sea level, though
+its `boost` is set to 0, so it's off. The geology has lava formations.
+
+**Gap.** Lava tubes don't exist as a feature of the geology. Sea caves
+need the waves, which only make sense once the coast is wave-cut in the
+evolution (see below).
+
+---
+
+## What's being built, in order
+
+1. **The sea floor as a landform** (in the evolution). The submarine
+   flank of the island is ground like any other. The sea is wherever the
+   ground lies below sea level, joined to the open ocean, re-found every
+   step as sea level falls and rises, so the coastline is emergent. Under
+   the water:
+   - **waves**: an exposure from fetch and wind; energy fading with depth
+     below a wave base;
+   - **wave erosion** of rock at the waterline: cliffs retreat, a
+     platform is cut, and the waves make sand and gravel;
+   - **sorting**: waves stir mud into suspension; it settles only in
+     quiet water (deep water or sheltered bays);
+   - **onshore transport** of sand and gravel in the surf zone up to the
+     run-up height: beaches and berms;
+   - **downslope transport** of the bed, weaker with depth: shelves,
+     delta foresets;
+   - the open ocean at the map's edge as the final sink.
+
+   The rivers' load builds into the sea where it arrives, so deltas build
+   out. This replaces the drawn-coast rules after the evolution and the
+   strip beaches.
+2. **The browser's sea**: see-through where it's shallow (sand, rock and
+   mud visible under the water), the seabed tinted by its depth, a fresnel
+   sky reflection at grazing angles, the sea floor meshed by the volume.
+3. **Scree**: rock weathered off steep faces falls and is poured at the
+   foot, instead of being thrown away.
+4. **Meanders and oxbow lakes**: a centreline migration model on the
+   gentle alluvial reaches.
+5. **Lava tubes**: in the geology, along the old flows' paths, then left
+   to the volume's collapse rule (skylights).
+6. **Tidal creeks**: the ebb's drainage cut into the flats. These may
+   partly emerge from step 1 (the flats drain through the lowest paths);
+   otherwise, a process of their own.
+
+---
+
+## Where each stands (2026-12-03 evening)
+
+Results are from the quick bakes `out/exp/s5`–`s10` (60 m last level).
+The sections above describe the gaps as they were in the morning; this is
+what was built since, what came out, and the diagnosis (wrong behaviour
+in the model, or missing conditions).
+
+**Mountains.** Not worked on today. The top rose from ~3.3 to ~4.0 km once
+the sea floor became ground. **Diagnosis (likely conditions, unconfirmed):**
+the ice-age low stand now drops the rivers' base level to −60 m, valleys
+cut deeper, and isostasy lifts the peaks as the valleys unload the crust
+(a real effect). Still missing: volcanic construction (cones, flows
+filling valleys); the steepest tail near the tops.
+
+**Highlands.** Not worked on today.
+
+**Swamps (mud flats, marsh, mangal).** Built: the sea floor, waves and
+exposure, the plume, the tide (1.5 m), the flood tide carrying the sea's
+mud onto the ground beside it (it never could before: the transfer went
+by bed slope, and the sea bed always lies below the flat), tidal creeks,
+a longer stillstand. **Result:** ~32 km² of ground below 2.5 m, nearly all
+sand; ~1 km² of mud flat; ~15 km³ of mud still suspended at the end and
+rising. **Diagnosis so far:** the old flats (75 km²) were mostly made by
+the drawn-coast rules. With those gone, the conditions are mostly there
+(mud, shelter, tide, time), but mud isn't reaching or staying on the
+flats. That points at the model (the transfer limited by `room`, the
+creeks taking room away, or settling too weak), not at missing
+conditions. Next to trace.
+
+**Beaches.** Built: wave sorting, onshore swash to the run-up, sand as its
+own class, sand from the waves' own cliff cutting. **Result:** sand on
+~90% of the coast, ~600 km² of land sand over 0.5 m, coastal sand 40–170 m
+thick, ~330 km² of drawn sea built out into sandy plains. **Diagnosis:**
+the beaches themselves behave; the amount is the question, a matter of
+conditions: supply (sediment yield) against accommodation (the flank's
+slope near shore; real volcanic islands have narrow shelves). Missing:
+longshore drift (spits, barriers), storms moving sand offshore, black
+basalt and boulder beaches by source rock.
+
+**Dunes.** Two errors fixed. The sand was rescaled 16× too much (an old
+bug, hidden while beaches were thin). The wind also took 60% of the whole
+sand column; it now takes only the dry surface of the active beach (a
+missing condition). **Result:** dunes max ~10 m, ~3 km² over 1 m (was a
+5 km "peak"). Still a blanket, not ridges.
+
+**Deltas.** Built: river load lands at the mouth and fills to sea level
+(blocks and sand there, mud into the plume), the bed creeps (foresets),
+under-water isostasy at the right density. **Result:** deltas and bay
+fills build out. The bays had sunk 300–500 m as they filled while
+isostasy used the on-land share (0.8, now 0.43): wrong behaviour, fixed.
+To look at in the full bake: lobe shapes, avulsion, front slopes.
+
+**Scree.** Built: steep ground sheds a share of its weathered rock as
+blocks onto the slope below (`shedFall` 0.6). To judge in the browser.
+
+**Oxbow lakes.** Built: meander migration (`meander.py`), lateral erosion
+(`lateral`). **Result:** floodplain reaches 2.6 → 30 km, sinuosity p50
+1.05 → 1.13, p90 up to 1.4; **0 oxbows**. **Diagnosis:** missing conditions
+(there were almost no valley floors wide enough), now partly supplied by
+lateral erosion. Next: are the reaches long and wide enough for loops to
+grow to cutoff in the iterations given, or does the wall rule stop them?
+The honest limit: a steep volcanic island has few meandering rivers, so
+a handful of oxbows is the most to expect.
+
+**Caves.** Built: lava tubes along the old flows' paths, kept where erosion
+opened them: 20 caves, ~11 km, 512+ enclosed voxels per chunk where they
+run. Sea caves not yet (needs the evolution's wave energy at the coast
+handed to the volume's wave band).

@@ -1,0 +1,193 @@
+"""Groundwater: the water table under the island (roadmap step 5).
+
+The island is a sponge: rain that isn't evaporated soaks in (recharge),
+flows through the ground toward lower water (the sea, rivers, lakes) at a
+rate set by how easily each material lets it through, and comes out again
+where the water table meets the ground: springs, seep lines, marsh.
+
+  climate(): rain and potential evaporation (mm a year), from the same
+     model the ecology uses (ecology.json 'climate'), so the water table and
+     what grows read one climate.
+  recharge(): what soaks in: rain minus actual evaporation (Budyko's curve:
+     dry places evaporate nearly all their rain, wet ones nearly all their
+     potential), times the share that infiltrates rather than runs off
+     (less on bare rock and steep ground).
+  transmissivity(): how much water the ground passes sideways (m2 a year):
+     each material's conductivity times its thickness. Fines (soil) little,
+     blocks and gravel a lot, rotted saprolite little, the rock by its
+     hardness: the soft volcanic pile (clinker between flows, joints) very
+     permeable, the hard crystalline cores nearly tight, over an aquifer
+     `aquiferMeters` deep.
+  solve(): the steady water table (Dupuit, unconfined, linearised): the
+     divergence of T grad H plus recharge is zero; the sea holds it at 0 m,
+     rivers and lakes at their surface; wherever it would stand above the
+     ground it is held at the ground and the water comes out there
+     (seepage), found by repeating the solve.
+
+Nothing random; the inputs are the landform model's outputs.
+"""
+import json, os
+import numpy as np
+from scipy import ndimage as nd
+from scipy import sparse
+from scipy.sparse import linalg as sla
+
+import erode
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def smooth(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def climate(h, rain_rel, eco_climate):
+    """Rain P and potential evaporation PET, mm a year (as ecology.simulate,
+    without the slope's sun: the ground-water scale is coarser)."""
+    cl = eco_climate
+    T = cl['seaLevelTemp'] - cl['lapseRate'] * np.maximum(h, 0) / 1000
+    P = cl['rainBaseMm'] + rain_rel * cl['rainOrographicMm']
+    pet = cl['petAt20Mm'] * np.exp(cl['petPerDegree'] * (T - 20))
+    return P, pet
+
+
+def recharge(P, pet, soil, slope, gw):
+    """Recharge, m a year: (P - AET) * the infiltrating share. AET from
+    Budyko's curve (Fu's form, `budykoW`)."""
+    w = gw['budykoW']
+    phi = pet / np.maximum(P, 1)
+    aet = P * (1 + phi - (1 + phi ** w) ** (1 / w))
+    surplus = np.maximum(P - aet, 0)
+    # bare rock sheds more of it; steep ground too
+    inf = gw['infiltration'] * (1 - gw['bareRunoff'] * (1 - smooth(0.03, 0.3, soil))) \
+        * (1 - gw['steepRunoff'] * smooth(gw['steepSlope'][0], gw['steepSlope'][1], slope))
+    return surplus * inf / 1000, surplus / 1000
+
+
+def transmissivity(soil, coarse, sap, hard, gw, alluvium=0.0):
+    """m2 a year: sum of conductivity (m a year) x thickness (m). Fines the
+    water laid down (alluvium: silt and clay settle where water slows) pass
+    water far less than the soil weathered in place."""
+    K = gw['conductivity']
+    fines = np.maximum(soil - coarse - alluvium, 0)
+    krock = np.exp(np.log(K['rockSoft']) + (np.log(K['rockHard']) - np.log(K['rockSoft'])) * np.clip(hard, 0, 1))
+    T = K['fines'] * fines + K['alluvium'] * alluvium + K['coarse'] * coarse + K['saprolite'] * sap + krock * gw['aquiferMeters']
+    return np.maximum(T, gw['minTransmissivity'])
+
+
+def _system(T, fixed, cell):
+    """Sparse matrix of div(T grad .) on the grid (harmonic-mean faces), with
+    fixed cells as identity rows."""
+    H, W = T.shape
+    n = H * W
+    idx = np.arange(n).reshape(H, W)
+    rows, cols, vals = [], [], []
+    diag = np.zeros(n)
+    for dy, dx in ((0, 1), (1, 0)):
+        a = idx[:H - dy, :W - dx].ravel()
+        b = idx[dy:, dx:].ravel()
+        ta, tb = T.ravel()[a], T.ravel()[b]
+        c = 2 * ta * tb / (ta + tb) / (cell * cell)
+        for p, q in ((a, b), (b, a)):
+            free = ~fixed.ravel()[p]
+            rows.append(p[free]); cols.append(q[free]); vals.append(c[free])
+            np.add.at(diag, p[free], -c[free])
+    f = fixed.ravel()
+    diag[f] = 1.0
+    rows.append(np.arange(n)); cols.append(np.arange(n)); vals.append(diag)
+    return sparse.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n))
+
+
+def solve(ground, T, R, held, held_level, cell, iterations, log=print):
+    """Steady water table H (m) on the grid. held: cells whose water level is
+    given (sea, rivers, lakes: held_level). Where H would stand above the
+    ground it is held there (seepage); a seepage cell the water flows into
+    instead of out of is released again. Returns H and the seepage (m a
+    year of water coming out per unit area, >= 0)."""
+    seep = np.zeros(ground.shape, bool)
+    H = None
+    for it in range(iterations):
+        fixed = held | seep
+        A = _system(T, fixed, cell)
+        b = np.where(fixed, np.where(held, held_level, ground), -R).ravel()
+        H = sla.spsolve(A.tocsc(), b).reshape(ground.shape)
+        # discharge at the fixed cells: what the neighbours send in, plus recharge
+        q = (_system(T, np.zeros_like(fixed), cell) @ H.ravel()).reshape(ground.shape) + R
+        over = (H > ground + 1e-3) & ~fixed
+        release = seep & (q < 0)        # (q > 0: more water arrives than flows on: it comes out, a spring;
+                                        # q < 0: the ground would draw water in: not a spring, released)
+        n_over, n_rel = int(over.sum()), int(release.sum())
+        log(f'  groundwater pass {it + 1}: {n_over} cells over the ground, {n_rel} released, '
+            f'seeping {seep.sum()} cells')
+        if n_over == 0 and n_rel == 0:
+            break
+        seep = (seep & ~release) | over
+    q = (_system(T, np.zeros(ground.shape, bool), cell) @ H.ravel()).reshape(ground.shape) + R
+    out = np.where(seep, np.maximum(q, 0), 0.0)
+    return H, out
+
+
+def run(out_dir, cfg, log=print):
+    """From the landform bake's outputs (volume.npz, rivers.json,
+    hardness.png): the water table on cfg['groundwater']['cellMeters'], saved
+    to out/groundwater.npz at the bake's grid (depth to the water table m,
+    seepage m a year, recharge m a year)."""
+    from PIL import Image
+    gw = cfg['groundwater']
+    eco = json.load(open(os.path.join(HERE, 'ecology.json')))
+    d = np.load(os.path.join(out_dir, 'volume.npz'))
+    meta = json.load(open(os.path.join(out_dir, 'island.meta.json')))
+    step = meta['metersPerSample']
+    f = max(1, int(round(gw['cellMeters'] / step)))
+    cell = step * f
+    co = lambda a: erode._coarsen(np.asarray(a, np.float64), f) if f > 1 else np.asarray(a, np.float64)
+    h, soil, coarse = co(d['height']), co(d['soil']), co(d['coarse'])
+    sap = co(d['saprolite'])
+    allu = co(d['alluvium']) if 'alluvium' in d.files else 0.0
+    rain = co(d['rain'])
+    sea = co(d['sea']) > 0.5
+    water = d['water'].astype(np.float64)
+    hard = np.asarray(Image.open(os.path.join(out_dir, 'hardness.png'))).astype(np.float64)
+    if hard.ndim == 3:
+        hard = hard[..., 0]
+    hard = co(hard / (65535.0 if hard.max() > 255 else 255.0))
+    # rivers: held at their surface (the cells their courses cross)
+    riv = np.zeros(h.shape, bool)
+    for pts in json.load(open(os.path.join(out_dir, 'rivers.json'))):
+        p = np.asarray(pts, np.float64)
+        r = np.clip((p[:, 1] / cell).astype(int), 0, h.shape[0] - 1)
+        c = np.clip((p[:, 0] / cell).astype(int), 0, h.shape[1] - 1)
+        riv[r, c] = True
+    lake = co(np.isfinite(water) & ~d['sea']) > 0.5
+    lake_lvl = co(np.nan_to_num(water, nan=0.0))
+    held = sea | riv | lake
+    level = np.where(sea, 0.0, np.where(lake, lake_lvl, h))
+    gy, gx = np.gradient(h, cell)
+    slope = np.hypot(gx, gy)
+    P, pet = climate(h, rain, eco['climate'])
+    R, surplus = recharge(P, pet, soil, slope, gw)
+    R = np.where(held, 0.0, R)
+    T = transmissivity(soil, coarse, sap, hard, gw, allu)
+    log(f'groundwater: {h.shape[1]}x{h.shape[0]} @ {cell:.0f} m; recharge p50 on land {np.median(R[~sea]) * 1000:.0f} mm/yr; '
+        f'T p10/50/90 {np.percentile(T[~sea], [10, 50, 90]).round(0)} m2/yr')
+    H, seep = solve(h, T, R, held, level, cell, gw['iterations'], log)
+    depth = np.where(sea, 0.0, np.maximum(h - H, 0))
+    land = ~sea
+    log(f'groundwater: depth to the water table p10/50/90 on land {np.percentile(depth[land], [10, 50, 90]).round(1)} m; '
+        f'seeping {(seep[land] > 0).mean() * 100:.1f}% of the land')
+    shape = d['height'].shape
+    up = lambda a: nd.zoom(a, (shape[0] / a.shape[0], shape[1] / a.shape[1]), order=1)[:shape[0], :shape[1]] if f > 1 else a
+    np.savez_compressed(os.path.join(out_dir, 'groundwater.npz'), depth=up(depth).astype(np.float32),
+                        seep=up(seep).astype(np.float32), recharge=up(R).astype(np.float32),
+                        table=up(H).astype(np.float32), cellMeters=cell)
+    return depth, seep, R
+
+
+if __name__ == '__main__':
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--out', default=os.path.join(HERE, 'out'))
+    a = ap.parse_args()
+    cfg = json.load(open(os.path.join(HERE, 'island.json')))
+    run(a.out, cfg)

@@ -31,6 +31,8 @@ def run(name, sets, full):
 
 
 def main():
+    import procutil
+    procutil.background()   # below-normal priority, line-buffered logs
     ap = argparse.ArgumentParser()
     ap.add_argument('--full', action='store_true')
     ap.add_argument('pairs', nargs='+')

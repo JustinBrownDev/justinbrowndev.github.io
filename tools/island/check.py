@@ -9,6 +9,11 @@ Prints, and writes to <out>/metrics.json (and appends to <out>/metrics-history.j
   drama    by height band: area, slope p50/p90, share steeper than 30 and 45
            degrees, local relief (highest minus lowest within reliefMeters).
   lowland  how flat the low ground is (share under flatSlope).
+  loose    the loose material over the rock: depth percentiles, area deeper
+           than looseDeepMeters, bare share, median depth on noses vs in
+           hollows, how much of it is coarse (blocks and gravel) on steep vs
+           flat ground, the sediment delivered to the sea and lakes, and
+           the saprolite (rotted rock) under it: gentle low ground vs steep.
   spine    the saddle between each pair of consecutive spine landmarks: the
            highest level at which you can still walk from one to the next
            without going lower (a minimax path).
@@ -119,29 +124,137 @@ def lake_sheet(h, water, step, ck, lakes, rivers, path):
 
 
 def geology_agrees(geo):
-    """The browser's rock (home/geology.js) must match the bake's
-    (geology.py): compare strata() at fixed sample points. Returns the
-    largest difference, or None when node isn't available."""
-    import subprocess
-    import geology
+    """The rock one point at a time (geology.hardness_at, compiled, which
+    the 3D volume is built from) must match the array version
+    (erode.hardness) at fixed sample points. Returns the largest difference."""
+    import erode, geology
     k = np.arange(4000, dtype=np.float64)
-    pts = np.stack([np.mod(k * 7.31, 3000) - 200, np.mod(k * 913.7, 61000), np.mod(k * 1571.3, 47000)], 1)
-    py = geology.strata(pts[:, 0], pts[:, 1], pts[:, 2], geo)
-    mod = os.path.join(HERE, '..', '..', 'home', 'geology.js').replace(os.sep, '/')
-    js = ("import { strata } from 'file:///" + mod + "';"
-          "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const {geo,pts}=JSON.parse(s);"
-          "console.log(JSON.stringify(pts.map(p=>strata(p[0],p[1],p[2],geo))));});")
-    try:
-        r = subprocess.run(['node', '--input-type=module', '-e', js], capture_output=True, text=True,
-                           input=json.dumps({'geo': geo, 'pts': pts.tolist()}), timeout=60)
-    except FileNotFoundError:
+    b, x, z = np.mod(k * 7.31, 3000) - 200, np.mod(k * 913.7, 61000), np.mod(k * 1571.3, 47000)
+    roof = np.mod(k * 31.1, 2000) - 1000
+    fr = erode.rock_frame(x, z, geo)
+    ref = erode.hardness(b, x, z, roof, fr, geo)
+    P = geology.rock_params(geo)
+    pt = np.array([geology.hardness_at(b[i], b[i], x[i], z[i], fr[0][i], fr[1][i], fr[2][i], fr[3][i], fr[4][i], roof[i], P)
+                   for i in range(len(k))])
+    return float(np.abs(pt - ref).max())
+
+
+def surface_metrics(out, step, h, soil, water, lake, land, ck, wind_from):
+    """The volume's surface and ground (ground.bin, ground-state.npz): what
+    the 2026-12-02 audit measured, so each roadmap step is judged by numbers.
+      bareBySlope       area share of bare rock (ground-state rock > 0.5) per
+                        surface slope band (degrees)
+      meshMinus2D       the mesh's top minus the 2D height, median and p10,
+                        per 2D loose-depth band (m): the volume and the 2D bake
+                        agreeing, whatever the soil
+      planarShare       share of planarMeters windows on steep ground (mean
+                        slope over 20 deg) whose height is within
+                        planarResidual (of their relief) of one plane
+      channelsPerKm2    km of channel (draining over channelKm2) per km2, by
+                        height band, on the mesh's top: gullies on the faces
+      flatLakes         lakes over 0.5 km2: area, median depth, median slope of
+                        the ground around them
+      shore             the land within 150 m of the sea, windward vs lee:
+                        median loose depth, coarse share, bare share
+    Returns the dict, or None without a volume."""
+    import surface, hydro
+    gpath, spath = os.path.join(out, 'ground.bin'), os.path.join(out, 'ground-state.npz')
+    if not (os.path.exists(gpath) and os.path.exists(spath)):
         return None
-    if r.returncode:
-        raise RuntimeError(r.stderr)
-    return float(np.abs(np.array(json.loads(r.stdout)) - py).max())
+    meshes, _ = surface.load_ground(gpath)
+    try:
+        state = surface.load_ground_state(spath, meshes)
+    except ValueError as e:
+        print('surface metrics skipped:', e)
+        return None
+    S = {}
+    # bare by slope (area-weighted per vertex)
+    bands = ck['surfaceSlopeBands']
+    acc = np.zeros((len(bands) - 1, 2))
+    for m, g in zip(meshes, state):
+        p, t = m['pos'].astype(np.float64), m['tri']
+        n = surface.vertex_normals(m['pos'], t)
+        fa = 0.5 * np.linalg.norm(np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]), axis=1)
+        a = np.zeros(len(p))
+        for k in range(3):
+            a += np.bincount(t[:, k], fa / 3, len(p))
+        deg = np.degrees(np.arccos(np.clip(n[:, 1], -1, 1)))
+        a *= p[:, 1] > 1
+        b = np.digitize(deg, bands) - 1
+        ok = (b >= 0) & (b < len(bands) - 1)
+        np.add.at(acc[:, 0], b[ok], a[ok])
+        np.add.at(acc[:, 1], b[ok], (a * (g['rock'] > 0.5))[ok])
+    S['bareBySlope'] = {f'{bands[i]}-{bands[i + 1]}': round(float(acc[i, 1] / max(acc[i, 0], 1e-9)), 3) for i in range(len(bands) - 1)}
+    # the mesh's top against the 2D height
+    top = surface.raster_top(meshes, h.shape, step)
+    d = top - h
+    sb = ck['meshSoilBands']
+    S['meshMinus2D'] = {}
+    for a0, a1 in zip(sb[:-1], sb[1:]):
+        m = land & (soil >= a0) & (soil < a1)
+        if m.any():
+            S['meshMinus2D'][f'{a0}-{a1}'] = [round(float(np.median(d[m])), 2), round(float(np.percentile(d[m], 10)), 2)]
+    # near-planar windows on steep ground (the mesh's top)
+    w = max(3, int(round(ck['planarMeters'] / step)))
+    gy, gx = np.gradient(top, step)
+    deg = np.degrees(np.arctan(np.hypot(gx, gy)))
+    yy, xx = np.mgrid[0:w, 0:w]
+    A = np.c_[xx.ravel(), yy.ravel(), np.ones(w * w)]
+    Pinv = np.linalg.pinv(A)
+    res = []
+    for i in range(0, h.shape[0] - w, w):
+        for j in range(0, h.shape[1] - w, w):
+            if land[i:i + w, j:j + w].mean() < 0.98 or deg[i:i + w, j:j + w].mean() < 20:
+                continue
+            blk = top[i:i + w, j:j + w].ravel()
+            r = blk - A @ (Pinv @ blk)
+            res.append(r.std() / max(blk.max() - blk.min(), 1e-6))
+    S['planarShare'] = round(float(np.mean(np.array(res) < ck['planarResidual'])), 3) if res else None
+    S['planarWindows'] = len(res)
+    # channels by height band on the mesh's top
+    outlet = ~land & ~lake
+    f, order = hydro.route(np.where(outlet, np.minimum(top, 0), top), outlet)
+    recv, _ = hydro.receivers(f, outlet)
+    area = hydro.accumulate(order, recv, np.full(h.size, step * step / 1e6)).reshape(h.shape)
+    chan = land & (area >= ck['channelKm2'])
+    hb = ck['heightBands']
+    S['channelsPerKm2'] = {}
+    for b0, b1 in zip(hb[:-1], hb[1:]):
+        m = land & (top >= b0) & (top < b1)
+        if m.sum() * step * step / 1e6 > 1:
+            S['channelsPerKm2'][f'{b0}-{b1}'] = round(float((chan & m).sum() * step / 1000 / (m.sum() * step * step / 1e6)), 2)
+    # lakes in flat basins
+    lab, n = nd.label(lake)
+    S['flatLakes'] = []
+    if n:
+        sizes = nd.sum(lake, lab, range(1, n + 1)) * step * step / 1e6
+        for k in np.nonzero(sizes > 0.5)[0]:
+            mk = lab == k + 1
+            ring = nd.binary_dilation(mk, iterations=int(600 / step)) & ~mk & land
+            S['flatLakes'].append({'km2': round(float(sizes[k]), 2), 'depthP50': round(float(np.median((water - top)[mk])), 1),
+                                   'groundSlopeDeg': round(float(np.median(deg[ring])), 1) if ring.any() else None})
+    # the shore, windward vs lee
+    _, A2 = surface.raster_top_values(meshes, [np.c_[g['loose'], g['coarse'], g['rock']] for g in state], h.shape, step)
+    sea = ~land & ~lake & (h <= 0)
+    dist = nd.distance_transform_edt(~sea) * step
+    band = land & (dist < 150)
+    dy, dx = np.gradient(nd.distance_transform_edt(~sea))
+    to = np.radians(wind_from + 180)
+    vy, vx = -np.cos(to), np.sin(to)            # (rows run south, columns east)
+    seaward = -(dy * vy + dx * vx)               # > 0: the sea lies upwind (windward coast)
+    S['shore'] = {}
+    for nm, m in (('windward', band & (seaward > 0.3)), ('lee', band & (seaward < -0.3))):
+        if m.any():
+            L_ = np.maximum(A2[..., 0][m], 0)
+            S['shore'][nm] = {'looseP50': round(float(np.median(L_)), 2),
+                              'coarseShare': round(float(np.median(A2[..., 1][m] / np.maximum(L_, 1e-3))), 3),
+                              'bare': round(float((A2[..., 2][m] > 0.5).mean()), 3)}
+    return S
 
 
 def main():
+    import procutil
+    procutil.background()   # below-normal priority, line-buffered logs
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default=os.path.join(HERE, 'out'))
     args = ap.parse_args()
@@ -161,12 +274,12 @@ def main():
     M = {'failures': []}
     fail = M['failures'].append
 
-    # ---- the browser's rock matches the bake's ----
+    # ---- the volume's rock matches the 2D bake's ----
     gd = geology_agrees(used['geology'])
     M['geologyMaxDiff'] = gd
-    print('geology browser vs bake: ' + ('node not found, not checked' if gd is None else f'max difference {gd:.2e}'))
-    if gd is not None and gd > 1e-9:
-        fail(f'home/geology.js disagrees with geology.py by {gd:.2e}')
+    print(f'geology point vs array: max difference {gd:.2e}')
+    if gd > 1e-9:
+        fail(f'geology.hardness_at disagrees with erode.hardness by {gd:.2e}')
 
     # ---- shape ----
     cell_km2 = step * step / 1e6
@@ -195,6 +308,38 @@ def main():
             'over45deg': round(float((s > np.tan(np.radians(45))).mean()), 4),
             'reliefP50P90': pct(relief[m], [50, 90]),
         })
+
+    # ---- loose material: how deep, how coarse, where; what reached the sea ----
+    vol = np.load(os.path.join(args.out, 'volume.npz'))
+    soil = vol['soil'].astype(np.float64)
+    coarse = vol['coarse'].astype(np.float64) if 'coarse' in vol else np.zeros_like(soil)
+    curv = nd.laplace(nd.gaussian_filter(h, 2))
+    hill = land & (slope > 0.15) & (h > 150)
+    lo_c, hi_c = (np.percentile(curv[hill], [20, 80]) if hill.any() else (0, 0))
+    covered = land & (soil > ck['looseBareMeters'])
+    share = coarse / np.maximum(soil, 1e-9)
+    M['loose'] = {
+        'depthP50P90P99Max': pct(soil[land], [50, 90, 99, 100]),
+        'deepKm2': {str(d): round(float((land & (soil > d)).sum() * cell_km2), 1) for d in ck['looseDeepMeters']},
+        'bareShare': round(float((soil[land] <= ck['looseBareMeters']).mean()), 3),
+        'noseHollowMedian': [round(float(np.median(soil[hill & (curv < lo_c)])), 2) if hill.any() else None,
+                             round(float(np.median(soil[hill & (curv > hi_c)])), 2) if hill.any() else None],
+        'coarseShareP50P90': pct(share[covered], [50, 90]),
+        'coarseShareSteepFlat': [round(float(np.median(share[covered & (slope > 0.6)])), 3) if (covered & (slope > 0.6)).any() else None,
+                                 round(float(np.median(share[covered & (slope < ck['flatSlope'])])), 3) if (covered & (slope < ck['flatSlope'])).any() else None],
+    }
+    if 'saprolite' in vol:
+        sap = vol['saprolite'].astype(np.float64)
+        wet_low = land & (h < 300) & (slope < 0.15)
+        steep = land & (slope > 0.6)
+        M['loose']['saproliteP50P90Max'] = pct(sap[land], [50, 90, 100])
+        M['loose']['saproliteGentleLowSteep'] = [round(float(np.median(sap[wet_low])), 2) if wet_low.any() else None,
+                                                 round(float(np.median(sap[steep])), 2) if steep.any() else None]
+    sed_path = os.path.join(args.out, 'sediment.npz')
+    if os.path.exists(sed_path):
+        sd = np.load(sed_path)
+        c2 = float(sd['cellMeters']) ** 2
+        M['loose']['toSeaKm3'] = [round(float(sd['fines'].sum() * c2 / 1e9), 3), round(float(sd['coarse'].sum() * c2 / 1e9), 3)]
 
     # ---- drawn intent: how high each drawn biome ended up, vs its top ----
     bio = np.asarray(Image.open(os.path.join(args.out, 'biomeA.png')))
@@ -243,10 +388,20 @@ def main():
     small = np.bincount(lab.ravel()) < ck['lakeMinCells']
     small[0] = False
     lake = lake & ~small[lab]
+    # one lake = one water surface: pieces at the same level that ground
+    # pokes through between (a few cells apart) are the same lake
     lab, nlakes = nd.label(lake)
+    joined, _ = nd.label(nd.binary_dilation(lake, iterations=2))
+    lvl = np.round(np.nan_to_num(water) / 0.5)
+    key = np.where(lake, joined.astype(np.int64) * 100000 + lvl.astype(np.int64), -1)
+    _, inv = np.unique(key, return_inverse=True)
+    lab = np.where(lake, inv.reshape(lake.shape), 0)
+    _, lab = np.unique(lab, return_inverse=True); lab = lab.reshape(lake.shape); nlakes = int(lab.max())
     touch = max(1, int(round(ck['lakeTouchMeters'] / step)))
-    lake_near = nd.binary_dilation(lake, iterations=touch)
-    lab_near = nd.grey_dilation(lab, size=2 * touch + 1)
+    # each spot near water belongs to the nearest lake (not the highest label)
+    dist, (ny, nx) = nd.distance_transform_edt(~lake, return_indices=True)
+    lake_near = dist <= touch
+    lab_near = np.where(lake_near, lab[ny, nx], 0)
     river_cells = set()
     for rv in rivers:
         for x, z, s, w in rv[:-1]:
@@ -291,10 +446,16 @@ def main():
     if ends['other']:
         fail(f"{ends['other']} rivers end on dry land")
     if no_outlet:
-        fail(f'{len(no_outlet)} lakes are fed by a river but have no outlet river')
+        at = [tuple(int(v * step) for v in np.argwhere(lab == i).mean(0)[::-1]) for i in no_outlet]
+        fail(f'{len(no_outlet)} lakes are fed by a river but have no outlet river (x, z: {at})')
 
     relief_map(h, step, ck, pts, rivers, os.path.join(args.out, 'relief.png'))
     lake_sheet(h, wq > 0, step, ck, meta['lakes'], rivers, os.path.join(args.out, 'lakes.png'))
+
+    # ---- the volume's surface and ground (when baked) ----
+    sm = surface_metrics(args.out, step, h, soil, water, lake, land, ck, used['windFromDegrees'])
+    if sm is not None:
+        M['surface'] = sm
 
     # ---- build identity ----
     # bake settings only: the 'checks' block doesn't change the island
@@ -302,7 +463,8 @@ def main():
     inputs = [os.path.join(HERE, cfg['drawing'])] + \
         sorted(p for p in glob.glob(os.path.join(HERE, '*.py')) if not p.endswith('check.py'))
     outputs = [os.path.join(args.out, n) for n in ('height.png', 'water.png', 'soil.png', 'moisture.png',
-                                                   'biomeA.png', 'rivers.json', 'outcrops.npz')]
+                                                   'biomeA.png', 'rivers.json', 'ground.bin')]
+    outputs = [p for p in outputs if os.path.exists(p)]   # (quick bakes have no ground.bin)
     M['build'] = {'inputs': sha(inputs, bake_cfg), 'outputs': sha(outputs)}
 
     # ---- compare with the last run, report ----
@@ -325,6 +487,13 @@ def main():
     print('drawn biome      top    km2   height p50/p90/max')
     for b in M['biomes']:
         print(f"{b['biome']:<12} {b['top']:>6} {b['km2']:>7}   {b['heightP50P90Max'][0]:.0f}/{b['heightP50P90Max'][1]:.0f}/{b['heightP50P90Max'][2]:.0f}")
+    lo_ = M['loose']
+    print(f"loose material p50/p90/p99/max {lo_['depthP50P90P99Max']} m, deeper than {list(lo_['deepKm2'])} m: "
+          f"{list(lo_['deepKm2'].values())} km2, bare {lo_['bareShare']*100:.0f}%, nose/hollow median {lo_['noseHollowMedian']} m")
+    print(f"  coarse share p50/p90 {lo_['coarseShareP50P90']}, steep/flat median {lo_['coarseShareSteepFlat']}"
+          + (f", to the sea and lakes: fines {lo_['toSeaKm3'][0]} km3, coarse {lo_['toSeaKm3'][1]} km3" if 'toSeaKm3' in lo_ else ''))
+    if 'saproliteP50P90Max' in lo_:
+        print(f"  saprolite p50/p90/max {lo_['saproliteP50P90Max']} m, median on gentle low ground / steep ground {lo_['saproliteGentleLowSteep']} m")
     lw = M['lowland']
     print(f"lowland <{ck['lowlandBelow']} m: {lw['km2']} km2, {lw['flatShare']*100:.0f}% flatter than {ck['flatSlope']}, slope p50/p90 {lw['slopeP50P90']}")
     for s in M['spine']:
@@ -336,6 +505,13 @@ def main():
         print('vs previous: top {:+.0f} m, land {:+.1f} km2, rivers {:+d}'.format(
             M['shape']['maxHeight'] - prev['shape']['maxHeight'], M['shape']['landKm2'] - prev['shape']['landKm2'],
             M['rivers']['count'] - prev['rivers']['count']))
+    if 'surface' in M:
+        sf = M['surface']
+        print('surface: bare by slope', sf['bareBySlope'])
+        print('  mesh minus 2D by loose depth (median, p10)', sf['meshMinus2D'])
+        print(f"  near-planar steep windows {sf['planarShare']} of {sf['planarWindows']}; channels km/km2 by height {sf['channelsPerKm2']}")
+        print('  flat lakes', sf['flatLakes'])
+        print('  shore', sf['shore'])
     for f in M['failures']:
         print('FAIL:', f)
     sys.exit(1 if M['failures'] else 0)

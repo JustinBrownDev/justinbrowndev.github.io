@@ -14,6 +14,38 @@ evolution in `erode.py`, then shores, rivers, groundwater) →
 
 ---
 
+## Reference palette (proposed 2026-12-03, to settle with Justin)
+
+Each feature is modelled on named real places and the process that made
+them there. Once settled, every feature below cites its locale(s) and
+process, and the model is judged against them.
+
+**The island's setting this implies.** Tropical latitude (~18–21°, like
+Hawaiʻi or Réunion), so reefs and mangroves can grow and the trade winds
+make a wet windward side, a cloud belt and a dry lee. Old enough that one
+end is a deeply eroded volcano and another a young shield. High enough
+that the summit was glaciated in the last ice age. A climate that changes
+through the run (glacial cold and low sea, then today).
+
+| Feature | Model on | The process there |
+|---|---|---|
+| Cloud forest, fog drip | Anaga and Garajonay (Canaries) | Trade-wind inversion traps a sea of cloud at 600–1500 m; trees comb water out of it |
+| Extreme rain, and its desert | Waiʻaleʻale and the Alakaʻi Swamp (Kauaʻi); Polihale in its lee | Orographic lift against a high plateau: ~10 m/yr on top, under 0.5 m 20 km away |
+| Highland bog | Alakaʻi Swamp (Kauaʻi) | Constant rain on a flat summit plateau over tight weathered basalt: a bog at 1200 m |
+| Amphitheatre valleys, cirques | Nā Pali and Waimea Canyon (Kauaʻi); the cirques of Réunion | Groundwater sapping and heavy rain cutting into jointed basalt; old caldera floors |
+| Giant sea cliffs | North Molokaʻi; El Golfo (El Hierro) | A flank collapse leaves a scarp; waves keep it vertical |
+| Lava tubes | Kazumura (Hawaiʻi); Cueva del Viento (Tenerife) | Crusted lava rivers draining; skylights by roof fall |
+| Karst, limestone caves, cenotes | Makatea of Mangaia and Niue; Barbados (Harrison's Cave); the Yucatán cenotes | Reef limestone raised by uplift (or by flexure from a neighbour volcano), dissolved by rain made acid by soil CO₂ |
+| Reefs, lagoons | Bora Bora, Moorea | Fringing reef grows as the volcano sinks: barrier reef and lagoon (Darwin's subsidence sequence) |
+| Mangrove delta, tidal flats | Rewa delta (Viti Levu, Fiji) | A volcanic island's river building a mud delta into a sheltered, tidal bay |
+| Beaches by source | Punaluʻu (black basalt), Papakōlea (green olivine), reef coasts (white coral sand from parrotfish) | The beach is made of whatever the local rock or reef breaks into |
+| Dunes and perched lakes | K'gari (Fraser Island); Maspalomas | Wind-blown sand; organic hardpans perch lakes above the water table |
+| Oxbow lakes | Kinabatangan (Borneo) | A sandy lowland river migrating on a wide floodplain |
+| Glacial summit | Mauna Kea (ice-age ice cap, moraines, Lake Waiau); Kinabalu (glacier-carved granite) | Ice-age snowline below the summit: cirques, moraines, a tarn, frost-shattered scree |
+| Scree, columns, sea caves | Skye's Cuillin; Staffa (Fingal's Cave); Svartifoss | Frost on hard rock; cooling joints making columns; waves quarrying the columns |
+| Dry lee, dragon trees | Socotra; Lanzarote | Rain shadow plus thin soils on young lava |
+| Caldera lakes | Sete Cidades (Azores) | Collapse calderas filled by rain |
+
 ## The thread through all of it: a world that ends at the waterline
 
 Most of what reads wrong on the coast comes from one architectural fact.

@@ -13,7 +13,7 @@ it as you go and leave it current for whoever follows you.
   of a piece to ask what next: take the next one. Stop only when you
   genuinely need Justin to fix or decide something you can't (a broken
   tool or machine, an access you lack, a question of taste or scope only
-  he can answer, a limit you've hit that changes the plan).
+  Justin can answer, a limit you've hit that changes the plan).
 - **Commit freely.** Commit at good checkpoints (a piece working, docs
   current) without asking; clear messages; `master` locally. Pushing `main`
   goes through the pushzip tooling (AGENTS.md) only when asked.
@@ -23,6 +23,15 @@ it as you go and leave it current for whoever follows you.
   rule, a threshold tuned to a look, a skipped process), when the grid or
   the compute can't hold something, when a process is out of scope, say
   so plainly, in the report and in PHENOMENA.md, and don't paper over it.
+- **Talk science.** Justin is curious about the processes for their own
+  sake: when reporting, explain the real process and the real places behind
+  a feature, use the code as a window into it, and leave room for their
+  questions.
+- **Specific references.** Each feature is modelled on named real places
+  and their processes (the palette in PHENOMENA.md, being settled with
+  Justin); cite them. Anything that adds verisimilitude is in scope
+  (karst, reefs, climate through time, glaciers); people and buildings are
+  out. One emergent oxbow lake is a win.
 - **For each feature: A, B, C.** (A) how it forms in real life, (B) the
   component processes it emerges from, implemented, and what the model
   produced, (C) whether a wrong result is wrong behaviour in the model or
@@ -101,18 +110,14 @@ In flight when this was written:
   it, promote, screenshots. **Justin asked for shots of the sea mud from steeper angles**
   (looking 45–80° down over shallow muddy water and tidal flats). Find the
   mud from `volume.npz` (`alluvium` near the coast, height −5..+2 m) and
-  send him the images.
+  send Justin the images.
 
 Known problems and open questions (diagnose with A/B/C before tuning):
 
-- **Top height ~4030 m** (was ~3270 quick). Likely real: the low stand lets
-  rivers cut to −60 m, isostasy lifts the peaks as valleys deepen. Check
-  it's not something else; it's a scope question for Justin if it stays
-  (the vision says ~2.7 km at this size, 3–3.7 km after scale-up).
-- **~300 km² of drawn sea became land** (sandy strand plains, bay fill).
-  Emergent; sensitive to `flankSlope` (accommodation) and supply. Real
-  volcanic islands have narrow shelves: is the flank too shallow near
-  shore, or the sediment yield too high?
+- **Top height ~4030 m, ~330 km² of drawn sea built out**: settled with
+  Justin (2026-12-03): heights and coast go where the model takes them; no
+  caps. Still worth understanding *why* (the low stand plus isostasy; the
+  flank's slope and the sediment supply) as science, not to rein it in.
 - **Mud doesn't settle on the flats** (top of the list): ~15 km³ of plume
   in the water at the end, ~1 km² of mud flat. Trace a parcel: is the
   flood-tide transfer (erode.py `_spread_kernel`, sea → drowned ground)
@@ -121,7 +126,7 @@ Known problems and open questions (diagnose with A/B/C before tuning):
   creeks had 88 km² of flats), or is `settle` × (1 − energy)² too small
   where the plume sits? Then decide: wrong behaviour or missing condition.
 - **Coastal sand 40–170 m thick** within 100 m of the shore: bay fill made
-  of sand. Check against real deltas / strand plains.
+  of sand. Compare with real deltas and strand plains.
 - No **longshore drift** in the evolution yet (no spits, barriers); no **sea
   caves** (the volume's wave band is off); dunes are a blanket, not ridges.
 - `check.py` metrics still assume the old coast; re-baseline.

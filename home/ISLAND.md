@@ -10,25 +10,31 @@ One island, the same every time, that you can walk, sprint and fly across.
 It started as a phone drawing (`tools/island/source/island-drawing.png`) and
 is grown into a landscape by simulation.
 
-- **Extreme variety of scenery, but locally true to expectation.** Every
-  place should look like somewhere real; the island as a whole can hold far
-  more kinds of place than a real island its size would.
-- **Broad structures follow real-world patterns and cause and effect**:
-  uplift and erosion make the mountains, rain shadows make the dry side,
-  water gathers where it would, soil collects where it would wash, rock
-  shows where soil can't stay. **But facts don't get in the way of a good
-  story**: when the dramatic version and the strictly typical version
-  disagree, pick drama that still makes physical sense.
-- **Reference: the Canary Islands** (and Madeira, Réunion): dramatic,
-  steep, deeply gullied volcanic and uplifted islands; flatter lowlands and
-  coastal shelves between them. (An earlier calibration against the
-  Carbondale, Illinois 3DEP elevation grid was used to sanity-check slope and
-  relief numbers; it is **no longer the target**. `tools/island/compare-topo.py`
-  remains as a measuring tool.)
-- **Scale**: currently about 820 km² of land, 60 km tip to tip, peaks about
-  2.7 km (Madeira / La Palma scale). The plan is to scale up roughly 2× in
-  length (Tenerife / Mallorca scale, peaks raised to ~3–3.7 km) **once the
-  island is right at this size**; iterate here because bakes are 4× cheaper.
+- **More kinds of place than a real island, but every place locally
+  believable** (2026-12-03, the user's mic drop). The island as a whole is a
+  palette; each spot on it should look like a specific real place made by
+  the real process that makes it there.
+- **Specific over general.** Each feature aims at named real places and the
+  processes that made them (the fog of Anaga and Garajonay, the rain of
+  Waiʻaleʻale, ...): the reference palette is in `home/PHENOMENA.md`, and
+  every feature cites its locale and process there. Several climates,
+  materials and histories on one island give the model a wider palette of
+  conditions to make features from. The Canaries were the first reference
+  (size, altitude, concept); the island has outgrown them as the only one.
+- **Anything that adds verisimilitude is allowed**: limestone and karst,
+  reefs, climate changing through time, glaciation, flank collapses, ...
+  People, paths and buildings are out (not part of this, and downstream of
+  it anyway).
+- **The model chooses.** The coast, the outline and the heights go wherever
+  the processes take them: no height cap (the user will say if it gets too
+  short), the coast and general shape free to change wildly. Drama is no
+  longer a goal or a constraint; it comes out of the processes now.
+- **A feature that emerges once is a win.** One recognisable oxbow lake from
+  the model is proof the model follows the concept; features needn't be
+  common where nature makes them rare.
+- **Scale**: currently about 1100 km² of land, 60 km tip to tip. The plan was
+  to scale up ~2× once the island is right at this size (bakes are 4×
+  cheaper here).
 
 ## Principles
 
@@ -49,8 +55,8 @@ is grown into a landscape by simulation.
 3. **Ground it in real science, then make it look right.** Use the
    established models (stream power, Priority-Flood routing, soil
    production, nonlinear creep, erosion-deposition, orographic rain,
-   Whittaker vegetation, …), calibrate by eye against real places, and tune
-   for the story.
+   Whittaker vegetation, …), calibrate against the specific real places each
+   feature is modelled on (`home/PHENOMENA.md`).
 4. **Every design choice is a setting**, not a constant: bake settings live
    in `tools/island/island.json`; runtime settings in each module's
    `*_DEFAULTS`.
@@ -581,6 +587,11 @@ hold).
   `home/BROWSER-HANDOFF.md` (the data contracts there still hold); its
   open items are listed at its top.
 
+- **Talk science, not just code** (2026-12-03): the user is genuinely
+  curious about the processes behind the features. When discussing the
+  model, ground it in the real process and the real places, use the code
+  as a window into the science, and leave room for questions. Explaining a
+  phenomenon for its own sake is part of the work.
 - **Keep going** (2026-12-03): the roadmap is a slow grind, one piece at
   a time. Don't stop at the end of a piece to ask what's next; take the
   next one. Stop only when you genuinely need the user to fix or decide

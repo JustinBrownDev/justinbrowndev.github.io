@@ -1,5 +1,6 @@
 // usage: node shoot.mjs views.json outdir
-// views: [{name, x, y, z, lx, ly, lz, fov?, aboveGround?}]  (y omitted / aboveGround => terrain height + aboveGround)
+// views: [{name, x, y, z, lx, ly, lz, fov?, aboveGround?, pre?, post?}]  (y omitted / aboveGround => terrain height + aboveGround)
+// pre / post: JS run (with W = window.__world) just before the render and after it, e.g. to hide the sea for a diagnostic shot
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -43,11 +44,15 @@ for (const v of views) {
     const lg = W.terrain.heightAt(v.lx, v.lz) ?? 0;
     c.lookAt(v.lx, v.ly ?? lg, v.lz);
     W.scene.getObjectByProperty && 0;
+    if (v.pre) eval(v.pre);
     W.renderer.render(W.scene, c);
-    return { g, lg, url: W.renderer.domElement.toDataURL('image/jpeg', 0.85) };
+    const url = W.renderer.domElement.toDataURL('image/jpeg', 0.85);
+    if (v.post) eval(v.post);
+    return { g, lg, url, info: window.__shotInfo };
   })()`);
   writeFileSync(`${outDir}/${v.name}.jpg`, Buffer.from(res.url.split(',')[1], 'base64'));
   console.log(v.name, 'ground', res.g?.toFixed?.(1), 'target ground', res.lg?.toFixed?.(1));
+  if (res.info) console.log(JSON.stringify(res.info));
 }
 ws.close(); chrome.kill();
 await delay(500); try { rmSync(prof, { recursive: true, force: true }); } catch {}

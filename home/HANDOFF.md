@@ -122,6 +122,18 @@ In flight when this was written:
 
 Known problems and open questions (diagnose with A/B/C before tuning):
 
+- **From the steep mud shots (2026-12-03, old-plume bake now in `out/`):**
+  (1) ~~trees under the sea~~: traced, not so. Browser, 2D and mesh
+  heights agree and no tree cover lies in the sea; the "underwater" strip
+  is the salt-spray zone (saltscrub `9ca37c` under fern, 2–30 m up,
+  salt 0.3–0.75) on dry slopes, reading teal under the blue sky light so
+  it looks like water. Open: a colour/lighting question, not a model one
+  (diag: `shoot.mjs` views now take `pre`/`post` JS to hide layers);
+  (2) stair-stepped blocky shallows (120 m exposure grid, or tile
+  resolution?); (3) a hard-edged tan rectangle through the water (tile
+  seam / hole in the sea surface); (4) mud has no look of its own under
+  water (reads as sand). Views: `out/views-mud.json` (re-shoot on each bake).
+
 - **Top height ~4030 m, ~330 km² of drawn sea built out**: settled with
   Justin (2026-12-03): heights and coast go where the model takes them; no
   caps. Still worth understanding *why* (the low stand plus isostasy; the

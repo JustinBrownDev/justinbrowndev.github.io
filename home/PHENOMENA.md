@@ -14,11 +14,21 @@ evolution in `erode.py`, then shores, rivers, groundwater) →
 
 ---
 
-## Reference palette (proposed 2026-12-03, to settle with Justin)
+## Reference palette (2026-12-03)
 
 Each feature is modelled on named real places and the process that made
 them there. Once settled, every feature below cites its locale(s) and
 process, and the model is judged against them.
+
+**Settled with Justin (2026-12-03):** tropical latitude (reefs, mangroves),
+and an age gradient: **older in the north, younger in the south**. Snow on
+the summit is wanted even more than reefs and mangroves. At 20° that's
+not a trade-off but a matter of height: Mauna Kea (4207 m, 20°N) is
+snow-capped most winters, and the ice-age snowline came down to about
+3800 m there; ice that lasts the year needs ~4.7–5 km at these latitudes
+(Puncak Jaya, 4884 m at 4°S, still has glaciers; Kilimanjaro, Rwenzori).
+With no height cap the model decides if the summit gets there; a climate
+cooling through the ice age gives glacial forms below today's snowline.
 
 **The island's setting this implies.** Tropical latitude (~18–21°, like
 Hawaiʻi or Réunion), so reefs and mangroves can grow and the trade winds

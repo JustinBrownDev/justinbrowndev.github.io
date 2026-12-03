@@ -21,6 +21,13 @@ is grown into a landscape by simulation.
   materials and histories on one island give the model a wider palette of
   conditions to make features from. The Canaries were the first reference
   (size, altitude, concept); the island has outgrown them as the only one.
+- **The setting** (settled 2026-12-03): tropical (~18–21°: reefs,
+  mangroves, trade winds, a cloud belt, a dry lee), with snow on the
+  summit if it gets high enough (wanted even more than the reefs). An
+  **age gradient: old in the north, young in the south**, the way a
+  hotspot chain ages (Kauaʻi's carved ridges and deep soils at one end,
+  Hawaiʻi's smooth young shields at the other): volcanism moves south
+  through the run while the north erodes, subsides and grows reef.
 - **Anything that adds verisimilitude is allowed**: limestone and karst,
   reefs, climate changing through time, glaciation, flank collapses, ...
   People, paths and buildings are out (not part of this, and downstream of

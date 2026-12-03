@@ -134,6 +134,34 @@ Known problems and open questions (diagnose with A/B/C before tuning):
   bake-heightmap.py) once the sea floor is trusted; `settle_lakes`, fixed
   river channel profile, riparian bands (step 5 rows in ISLAND.md).
 
+## Settled direction (2026-12-03): what it adds to the roadmap
+
+Tropical latitude, snow on the summit (top priority of the two), and an
+age gradient, old north to young south. Big pieces this implies, roughly
+in order after the in-flight work and items 1–2 below:
+
+- **Volcanism moving south through the run** (hotspot age progression):
+  eruptions build lava flows and shields in the south over time (real
+  volcanic construction: flows filling valleys, fresh unweathered lava,
+  tubes in the young flows) while the north only erodes. Age drives
+  subsidence (old ground sinks: drowned valleys, barrier reefs), soil
+  depth, valley depth (Nā Pali in the north, smooth slopes in the south).
+- **Climate through time**: temperature falling with the ice-age sea level
+  and recovering; a snowline from temperature and lapse rate; snow and
+  ice accumulating and melting; glaciers carving (cirques, moraines,
+  tarns, frost-shattered scree) where the summit was above the ice-age
+  snowline; today's snow cap where it's above today's.
+- **Tropical ecology**: the 16 Canary types give way to a tropical set
+  (Hawaiian / Réunion: ʻōhiʻa and koa forest, cloud forest, mangroves,
+  dry forest and shrubland in the lee, alpine desert near the top).
+- **Reefs and karst**: reef growth keeping up with sea level on warm
+  coasts; raised reef limestone (makatea) where the crust flexes up;
+  dissolution caves and sinkholes.
+
+Justin's only island visit was South Manitou (Lake Michigan): its perched
+dunes (sand blown up onto 100 m glacial bluffs) are a feature our dune
+model could make, and a personal reference.
+
 ## Next on the roadmap (in order, after the in-flight work)
 
 1. Finish lateral erosion → meanders → oxbows (PHENOMENA "Oxbow lakes").

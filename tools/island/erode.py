@@ -739,6 +739,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     slide_f, slide_g = np.zeros(target.size), np.zeros(target.size)
     Gc = cfg['sedimentDeposition'] * co['settling']
     abrasion = co['abrasionPerKm'] / 1000
+    plume_on = dyn and sf.get('plumeMeters', 0) > 0
+    mud_settled = mud_lost = 0.0
     for it in range(steps):
         t = t0 + it
         # chemical weathering is fastest where it is wet and warm (low)
@@ -854,7 +856,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         passes = int(np.ceil((sq['spreadMeters'] / cell) ** 2 / (2 * sq['rate']))) if sq['spreadMeters'] > 0 else 0
         if passes > 0:
             _spread_under_water(s, g, a, b, room.reshape(b.shape) > 0, wl, fixed, sq['rate'], passes,
-                                sea_f if sq['fromSea'] else None)
+                                sea_f if sq['fromSea'] and not plume_on else None)
         if dyn:
             # what the rivers and slides brought to the sea this step lands at
             # the mouth: blocks and gravel, and the sand share of the fines, on
@@ -864,9 +866,16 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             _DBG and it < 6 and log(f'    dbg pre-seabed: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
             E = _sea_bed(b, s, g, sa, a, sea_f, fixed, edge, hard, expo, float(L), float(cell),
                          sf['waveBaseMeters'], sf['cliffRetreatMeters'], sf['platformMeters'], sf['hardResist'],
-                         sf['coverMeters'], co['fromIncisedRock'], sf['sandShare'], sf['resuspend'], sf['settle'],
+                         sf['coverMeters'], co['fromIncisedRock'], sf['sandShare'], sf['resuspend'],
+                         0.0 if plume_on else sf['settle'],
                          sf['onshore'], sf['runupMeters'], sf['bedDiffusion'][0], sf['bedDiffusion'][1], wpass)
             sea_f[edge] = 0.0                  # the open ocean takes what reaches it
+            if plume_on:
+                # the mud in the water settles within the step, or leaves
+                ps, pl = _plume(b, s, a, sea_f, fixed, edge, E, creek, float(L), cfg['seaLevel']['tideMeters'],
+                                float(cell), sf['plumeMeters'], sf.get('plumeSolveMeters', 240), sf.get('plumeRounds', 3))
+                mud_settled += ps
+                mud_lost += pl
         # weathering: rock turns to soil (fines), fastest under thin cover,
         # slowest in hard rock; blocks and gravel break down to fines
         P = cfg['soilProduction'] * climate * np.exp(-s / cfg['soilProductionDepth']) * (1 - geo['hardWeathering'] * hs) * ~fixed
@@ -946,8 +955,10 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
                 land = ~fixed
                 shore = nd.binary_dilation(fixed) & land
                 log(f'    sea at {L:.0f} m: land {land.sum() * cell * cell / 1e6:.0f} km2, shore {shore.sum()} cells '
-                    f'(sand >0.5 m on {(sa[shore] > 0.5).mean() * 100:.0f}%), mud in the water {sea_f.sum() * cell * cell / 1e9:.3f} km3, '
-                    f'sea bed loose {s[fixed & ~edge].mean():.1f} m, exposure p50 at the shore {np.median(expo[shore]):.2f}')
+                    f'(sand >0.5 m on {(sa[shore] > 0.5).mean() * 100:.0f}%), mud in the water {sea_f.sum() * cell * cell / 1e9:.3f} km3'
+                    + (f' (since last: {mud_settled / 1e9:.3f} settled, {mud_lost / 1e9:.3f} to the ocean)' if plume_on else '')
+                    + f', sea bed loose {s[fixed & ~edge].mean():.1f} m, exposure p50 at the shore {np.median(expo[shore]):.2f}')
+                mud_settled = mud_lost = 0.0
     return (b, s, g, w, uplift, sea_f, sea_g, a, sa), hard
 
 
@@ -1135,6 +1146,91 @@ def _land_at_mouth(b, s, g, sa, sea, edge, L, arr_g, arr_s, plume):
                         plume[y, x] += lg + ls
                         break
                 y, x = ty, tx
+
+
+def _plume(b, s, a, plume, sea, edge, E, creek, L, tide, cell, reach, solve_meters, rounds):
+    """The mud in the water, settled within the step (in place on s, a; plume
+    emptied). Suspended mud doesn't wait for the next step (centuries): within
+    days a river's plume spreads kilometres along the coast, and the tide
+    carries it over the flats, and it settles where the water is quiet, or
+    leaves for the open ocean. As a steady state of spreading and settling,
+    reach^2 lap(c) - k c + source = 0 on the water (the sea, and the ground
+    below high water joined to it), with c = 0 in the open ocean (`edge`);
+    k: how quiet the water is, (1 - wave energy at the bed)^2, times the
+    share of the tide that the ground is under water (1 in the sea); 0 in
+    the tidal creeks (the water passes through them but doesn't stand).
+    reach: how far mud travels in quiet water before it settles. Solved on
+    blocks of `solve_meters` (the reach is kilometres); each block's mud
+    settles on its cells by k, never above high water; what doesn't fit
+    spreads again (`rounds`), the rest goes to the ocean. Returns (settled,
+    lost) in m3."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.linalg import spsolve
+    H, W = b.shape
+    hw = L + tide
+    z = b + s
+    water = (sea | drowned(z, sea, hw)) & ~edge
+    k = np.where(sea, 1.0, np.clip((hw - z) / max(tide, 1e-6), 0.0, 1.0)) * (1.0 - np.clip(E, 0.0, 1.0)) ** 2
+    k = np.where(water, k, 0.0)
+    if creek is not None:
+        k = np.where(creek, 0.0, k)
+    room = np.where(water, np.maximum(hw - z, 0.0), 0.0)
+    src = np.where(water, plume, 0.0)
+    # mud left on ground that is no longer water (rare: a cell built up this step) settles where it is
+    stray = np.where(water | edge, 0.0, plume)
+    s += stray
+    a += stray
+    plume[:] = 0.0
+    total = src.sum()
+    f = max(1, int(round(solve_meters / cell)))
+    Hc, Wc = -(-H // f), -(-W // f)
+    pad = lambda x, v: np.pad(x, ((0, Hc * f - H), (0, Wc * f - W)), constant_values=v)
+    blk = lambda x: x.reshape(Hc, f, Wc, f).sum(axis=(1, 3))
+    n = blk(pad(water.astype(np.float64), 0.0))
+    ocean = blk(pad(edge.astype(np.float64), 0.0)) > 0.5 * f * f
+    g0 = (reach / (f * cell)) ** 2
+    settled = 0.0
+    for _ in range(rounds):
+        S = blk(pad(src, 0.0))
+        if S.sum() <= 0.0:
+            break
+        K = blk(pad(k, 0.0))                      # sum of k over the block's cells
+        dom = (n > 0) & ~ocean
+        idx = -np.ones((Hc, Wc), np.int64)
+        idx[dom] = np.arange(dom.sum())
+        N = int(dom.sum())
+        diag = K[dom].copy()
+        rows, cols, vals = [], [], []
+        for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+            ys, xs = np.nonzero(dom)
+            yy, xx = ys + dy, xs + dx
+            inb = (yy >= 0) & (yy < Hc) & (xx >= 0) & (xx < Wc)
+            ys, xs, yy, xx = ys[inb], xs[inb], yy[inb], xx[inb]
+            i = idx[ys, xs]
+            # into the ocean: open boundary (c = 0 there)
+            oc = ocean[yy, xx]
+            np.add.at(diag, i[oc], g0 * n[ys[oc], xs[oc]])
+            nb = dom[yy, xx]
+            g = g0 * np.minimum(n[ys[nb], xs[nb]], n[yy[nb], xx[nb]])
+            np.add.at(diag, i[nb], g)
+            rows.append(i[nb]); cols.append(idx[yy[nb], xx[nb]]); vals.append(-g)
+        rows.append(np.arange(N)); cols.append(np.arange(N)); vals.append(diag)
+        A = coo_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(N, N)).tocsr()
+        # a block with no settling and no way out would be singular: a tiny leak to keep it well posed
+        A = A + coo_matrix((np.full(N, 1e-9), (np.arange(N), np.arange(N))), shape=(N, N)).tocsr()
+        c = np.zeros((Hc, Wc))
+        c[dom] = spsolve(A, S[dom])
+        cf = np.repeat(np.repeat(c, f, 0), f, 1)[:H, :W]
+        dep = k * cf
+        put = np.minimum(dep, room)
+        s += put
+        a += put
+        room -= put
+        settled += put.sum()
+        over = dep - put
+        k = np.where(room > 1e-6, k, 0.0)
+        src = over                                 # what didn't fit spreads again from where it was
+    return settled * cell * cell, max(total - settled, 0.0) * cell * cell
 
 
 @njit(cache=True)

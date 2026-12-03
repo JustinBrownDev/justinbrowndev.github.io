@@ -363,7 +363,27 @@ the drawn-coast rules. With those gone, the conditions are mostly there
 (mud, shelter, tide, time), but mud isn't reaching or staying on the
 flats. That points at the model (the transfer limited by `room`, the
 creeks taking room away, or settling too weak), not at missing
-conditions. Next to trace.
+conditions.
+
+**Traced (2026-12-03 late): wrong behaviour, in how the plume is held.**
+The plume was a stock of mud per cell carried from step to step (each
+step is centuries). A river mouth put a whole river's mud into one cell
+each step, and it spread only ~300 m a step, so mouth cells held
+kilometres of "suspended" mud (max 26 km in the full bake). Settling took
+up to 30% of that a step onto the cell, **with no limit from the water
+over it**: in the full bake (30 m cells, 4× thicker mouth plumes) this made
+**1,653 single-cell spikes over 100 m**, every one on a plume cell. And a
+cell that built up out of the sea kept its plume forever: 11.5 of the
+22 km³ "in the water" sat on dry land. Real suspended mud doesn't wait:
+within days a plume spreads kilometres (Waiapu and Eel River flood plumes
+reach 10–30 km; on Molokaʻi's south shore the mud stays on the reef flat
+within a couple of km), the flood tide carries it up the creeks over the
+flats, and it settles where the water is quiet or leaves for the open
+ocean. **Fix:** `erode._plume`, a steady state of spreading and settling
+solved within each step (reach `plumeMeters`, settling by quiet water
+times the tide's share, never above high water, creeks carry but keep
+none, the rest to the ocean). Mass checked to the cubic metre on the full
+bake's state. Quick bakes `p1` (3 km reach) and `p2` (1 km) to judge it.
 
 **Beaches.** Built: wave sorting, onshore swash to the run-up, sand as its
 own class, sand from the waves' own cliff cutting. **Result:** sand on

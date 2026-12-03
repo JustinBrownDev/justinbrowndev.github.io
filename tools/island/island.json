@@ -325,7 +325,7 @@
     "snowFacets": 0.6
   },
   "seafloor": {
-    "_doc": "The sea floor as ground (erode._sea_bed): the drawn sea starts as the volcano's submarine flank (flankSlope, to maxDepthMeters) and is worked by the evolution like the land; the sea is the ground below sea level joined to the open ocean (a band edgeMeters wide along the map's edge, held), found every step. Waves: exposure from fetch (fetchMeters, windWeight toward windFromDegrees, on exposureCellMeters cells, every exposureEverySteps; exposure none..full), energy at the bed fading below waveBaseMeters. They cut the coast back (cliffRetreatMeters a step at full energy in soft rock; hardResist: hard rock's share less) and abrade rock under shallow water (platformMeters a step where the loose cover is thinner than coverMeters); stir mud up (resuspend a step at full energy) which settles in quiet water (settle); carry sand and gravel shoreward in the surf zone (onshore) up to runupMeters above sea level; and the bed moves downslope (bedDiffusion: m2 a step, [still water, full wave energy]). River sand (sandShare of the fines) lands on the bed at the mouth, the mud goes into the water. Tidal creeks: the ebb drains the intertidal flats like a rain of tidalPrism (relative rain, at full tidal depth; 0: off), cutting creeks; where it runs, water doesn't stand.",
+    "_doc": "The sea floor as ground (erode._sea_bed): the drawn sea starts as the volcano's submarine flank (flankSlope, to maxDepthMeters) and is worked by the evolution like the land; the sea is the ground below sea level joined to the open ocean (a band edgeMeters wide along the map's edge, held), found every step. Waves: exposure from fetch (fetchMeters, windWeight toward windFromDegrees, on exposureCellMeters cells, every exposureEverySteps; exposure none..full), energy at the bed fading below waveBaseMeters. They cut the coast back (cliffRetreatMeters a step at full energy in soft rock; hardResist: hard rock's share less) and abrade rock under shallow water (platformMeters a step where the loose cover is thinner than coverMeters); stir mud up (resuspend a step at full energy) which settles in quiet water (settle); carry sand and gravel shoreward in the surf zone (onshore) up to runupMeters above sea level; and the bed moves downslope (bedDiffusion: m2 a step, [still water, full wave energy]). River sand (sandShare of the fines) lands on the bed at the mouth, the mud goes into the water. Tidal creeks: the ebb drains the intertidal flats like a rain of tidalPrism (relative rain, at full tidal depth; 0: off), cutting creeks; where it runs, water doesn't stand. The mud in the water (erode._plume): with plumeMeters > 0 it doesn't wait in the water for the next step; within the step it spreads (plumeMeters: how far it travels in quiet water before settling; Hawaiian and small mountainous rivers' flood plumes, a few km) over the sea and, with the flood tide, over the ground below high water (through the creeks, which carry it but keep none), settling by (1 - wave energy)^2 times the share of the tide the ground is under water, never above high water (what doesn't fit spreads again, plumeRounds); the rest goes to the open ocean. Solved on plumeSolveMeters blocks. settle is then unused (0: the old plume, carried from step to step, settling `settle` a step).",
     "enabled": true,
     "flankSlope": 0.1,
     "maxDepthMeters": 300,
@@ -346,7 +346,10 @@
     "onshore": 0.3,
     "runupMeters": 2.0,
     "bedDiffusion": [100, 3000],
-    "tidalPrism": 0.5
+    "tidalPrism": 0.5,
+    "plumeMeters": 3000,
+    "plumeSolveMeters": 240,
+    "plumeRounds": 3
   },
   "lateral": {
     "_doc": "Lateral erosion (erode._lateral, Langston & Tucker 2018): where a channel (channelMinAreaKm2) turns, the bank on the outside of the turn is worn down toward the channel by rate * (Q / refAreaKm2)^exponent * (1 - cos turn) of its height above it a step (at most maxShare), loose first, rock at its own erodibility; what it loses joins the load. Valleys widen into floors: the floodplains meanders and oxbows need.",

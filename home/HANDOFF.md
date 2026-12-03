@@ -105,7 +105,15 @@ In flight when this was written:
   land ~1120 km²; dunes sane (max 8–13 m); flats below 2.5 m ~32 km² but
   **almost none of it mud** (0.5–1.6 km²), while **~15 km³ of mud stays in
   the water** and grows through the stillstand. `lateral.rate` set to 0.05.
-- **Running: the full 2D bake into `out/next`** (log `out/next/bake-run.log`,
+- **2026-12-03 late (next agent picked up):** the full 2D bake into
+  `out/next` finished cleanly (groundwater written 15:28); `bake-volume` +
+  `bake-ecology` on it running (log `out/next/chain-run.log`), then tiles,
+  promote, shots. But that bake carries **1,653 single-cell spikes >100 m**
+  from the old plume (see PHENOMENA "Swamps", traced): fixed by
+  `erode._plume` (`seafloor.plumeMeters`), quick bakes `out/exp/p1` (3 km)
+  and `p2` (1 km) running. If they're good, the next full bake replaces
+  `out/next` as the one to promote.
+- **(earlier) The full 2D bake into `out/next`** (log `out/next/bake-run.log`,
   started 14:47, ~2–3 h). When it finishes: volume → ecology → tiles on
   it, promote, screenshots. **Justin asked for shots of the sea mud from steeper angles**
   (looking 45–80° down over shallow muddy water and tidal flats). Find the

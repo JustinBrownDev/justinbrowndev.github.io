@@ -1,0 +1,24 @@
+{
+  "units": {"depthM":"m","pH":"pH","N":"relative plant-available nitrogen index, 0..1","P":"relative plant-available phosphorus index, 0..1","K":"relative plant-available potassium index, 0..1","water":"relative water storage index, 0..1","drainage":"relative drainage capacity, 0..1","cohesionKPa":"illustrative bare-substrate prior; not design strength"},
+  "confidence":"All numerical values are scenario priors, not sampled soil measurements or engineering specifications. Soil age, rainfall, ash, lithology and deposition can decouple these properties.",
+  "sourceIds":["HI_NUTRIENT","HI_LIMITATION","ROOT_METHOD"],
+  "profiles":{
+    "lava":{"depthM":0.08,"pH":6.5,"N":0.08,"P":0.45,"K":0.6,"water":0.1,"drainage":0.93,"cohesionKPa":0,"texture":"fractured basalt or rough clinker; rooting confined to pockets"},
+    "cinder":{"depthM":0.3,"pH":6,"N":0.12,"P":0.45,"K":0.5,"water":0.2,"drainage":0.88,"cohesionKPa":0.4,"texture":"porous loose scoria and lapilli"},
+    "sand":{"depthM":1,"pH":7.5,"N":0.15,"P":0.2,"K":0.25,"water":0.15,"drainage":0.9,"cohesionKPa":0.2,"texture":"mobile marine or volcanic sand"},
+    "coral_rubble":{"depthM":0.3,"pH":8,"N":0.1,"P":0.15,"K":0.3,"water":0.15,"drainage":0.88,"cohesionKPa":0.1,"texture":"calcareous coarse rubble with sand pockets; terrestrial or marine depending on domain"},
+    "coastal_loam":{"depthM":0.6,"pH":7,"N":0.35,"P":0.3,"K":0.35,"water":0.35,"drainage":0.65,"cohesionKPa":2,"texture":"stabilized dune or coastal mixed loam"},
+    "mud":{"depthM":2,"pH":7,"N":0.5,"P":0.5,"K":0.5,"water":1,"drainage":0.05,"cohesionKPa":2,"texture":"fine tidal sediment; saturated; salinity is an independent input"},
+    "tidal_sand":{"depthM":1,"pH":7.8,"N":0.2,"P":0.25,"K":0.45,"water":0.85,"drainage":0.35,"cohesionKPa":0.3,"texture":"tidally saturated sandy sediment"},
+    "alluvial":{"depthM":2,"pH":6.5,"N":0.7,"P":0.65,"K":0.65,"water":0.65,"drainage":0.55,"cohesionKPa":3,"texture":"reworked valley sediment; variable clay and gravel"},
+    "colluvium":{"depthM":0.45,"pH":5.8,"N":0.42,"P":0.35,"K":0.45,"water":0.45,"drainage":0.6,"cohesionKPa":2,"texture":"thin slope wash and rock fragments, variable stability"},
+    "andisol":{"depthM":1.2,"pH":5.8,"N":0.6,"P":0.35,"K":0.5,"water":0.75,"drainage":0.65,"cohesionKPa":4,"texture":"volcanic ash-derived soil, porous, potentially strong P sorption"},
+    "oldsoil":{"depthM":2,"pH":5,"N":0.7,"P":0.15,"K":0.2,"water":0.65,"drainage":0.4,"cohesionKPa":4,"texture":"weathered, often leached soil; parent rock/age and nutrients independent"},
+    "bog":{"depthM":0.6,"pH":4.5,"N":0.3,"P":0.15,"K":0.2,"water":1,"drainage":0.03,"cohesionKPa":1,"texture":"peat and gley; shallow oxygenated layer"},
+    "fresh_muck":{"depthM":1,"pH":6,"N":0.5,"P":0.4,"K":0.35,"water":1,"drainage":0.06,"cohesionKPa":1,"texture":"freshwater organic marsh sediment"},
+    "canopy":{"depthM":0,"pH":5.5,"N":0.1,"P":0.1,"K":0.1,"water":0.5,"drainage":0.8,"cohesionKPa":0,"texture":"bark and epiphytic moss; not ground soil"},
+    "deadwood":{"depthM":0,"pH":5.5,"N":0.2,"P":0.15,"K":0.2,"water":0.7,"drainage":0.55,"cohesionKPa":0,"texture":"rotting wood; distinct attachment substrate"},
+    "marine_sand":{"depthM":0.5,"pH":8,"N":0.3,"P":0.3,"K":0.8,"water":1,"drainage":0.2,"cohesionKPa":0.2,"texture":"submerged sand; bottom light governs photosynthesis"},
+    "marine_mud":{"depthM":0.6,"pH":7.8,"N":0.5,"P":0.4,"K":0.8,"water":1,"drainage":0.03,"cohesionKPa":1,"texture":"submerged fine sediment; possible sulfide stress"}
+  }
+}

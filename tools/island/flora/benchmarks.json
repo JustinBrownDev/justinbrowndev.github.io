@@ -1,0 +1,13 @@
+{
+ "note":"Empirical reference points are not automatically copied into mature-equivalent layer budgets. Observational thresholds and plot context differ; all other density/trait values in the corpus are design priors.",
+ "observations":[
+   {"id":"reunion_lowland_stems","sourceId":"RE_LIDAR","value":1000,"qualifier":"greater_than","unit":"trees_per_ha","threshold":"DBH > 10 cm","context":"Mare Longue lowland native rainforest on basalt","note":"reported average richness about 40 tree species/ha and mean tree height 15–20 m; no claim every local tile has 40 trees"},
+   {"id":"reunion_lowland_richness","sourceId":"RE_LIDAR","value":40,"qualifier":"about","unit":"tree_species_per_ha","context":"Mare Longue lowland rainforest"},
+   {"id":"dry_forest_density","sourceId":"HI_DRY_PLOT","value":12691,"unit":"trees_per_ha","threshold":"individuals > 1.33 m height; multistemmed trees common","context":"native dry forest plots, Hawaii","note":"not a mature canopy density; 2.86 LAI reported"},
+   {"id":"koa_stocking_8yr","sourceId":"HI_KOA","value":3460,"unit":"stems_per_ha","context":"8-year natural regeneration stand, 3810 mm annual precipitation","note":"stocking declines/changes as stands grow; do not use as mature canopy budget"},
+   {"id":"koa_stocking_17yr","sourceId":"HI_KOA","value":790,"unit":"stems_per_ha","context":"17-year natural stand, 5080 mm annual precipitation"},
+   {"id":"koa_stocking_15yr","sourceId":"HI_KOA","value":2720,"unit":"stems_per_ha","context":"15-year natural stand, 2540 mm annual precipitation"},
+   {"id":"n_limited_young","sourceId":"HI_LIMITATION","value":300,"unit":"substrate_age_years","context":"Hawaiian montane rainforest fertilization experiment; growth limited by N on young site"},
+   {"id":"p_limited_old","sourceId":"HI_LIMITATION","value":4100000,"unit":"substrate_age_years","context":"same chronosequence; growth limited by P at old site"}
+ ]
+}

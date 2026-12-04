@@ -1,0 +1,34 @@
+{
+  "species": 170,
+  "forms": 25,
+  "communities": 40,
+  "layerMemberships": 602,
+  "geometries": 680,
+  "rootGeometries": 170,
+  "ecotypeGeometries": 3,
+  "trianglesByLOD": [
+    1768890,
+    115036,
+    23446,
+    2646
+  ],
+  "minTrianglesByLOD": [
+    288,
+    96,
+    28,
+    8
+  ],
+  "maxTrianglesByLOD": [
+    43776,
+    3280,
+    296,
+    22
+  ],
+  "incompatibleMembers": [],
+  "sampleStandWarnings": [],
+  "exportedGLBs": 692,
+  "GLBContainerChecksPassed": 692,
+  "trimeshRenderedSpecimens": 16,
+  "threeAdapterRuntimeTest": "not run: npm registry DNS unavailable",
+  "scientificCalibration": "not performed"
+}

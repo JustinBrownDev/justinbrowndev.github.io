@@ -297,7 +297,7 @@
     "edgeMeters": 600,
     "waves": { "boost": 0, "level": 1.5, "bandMeters": 4, "reachMeters": 100 },
     "collapse": { "cantileverMeters": [3, 12] },
-    "simplify": { "toleranceMeters": 0.35, "maxEdgeMeters": 60, "iterations": 100 },
+    "simplify": { "toleranceMeters": 0.35, "maxEdgeMeters": 60, "iterations": 100, "shoreHoldMeters": 16 },
     "tileMeters": 2048,
     "lakeStepMeters": 0.5,
     "riverLiftMeters": 0.3,

@@ -57,7 +57,8 @@ shape here:
      its borders held, then chunks are merged 2 x 2 and simplified again
      (the seams between them now free), up to the whole island: error
      under `simplify.toleranceMeters`, no edge above the sea longer than
-     `simplify.maxEdgeMeters` (colour is per vertex).
+     `simplify.maxEdgeMeters`, the shore (where the ground crosses 0 m) held
+     at a point every `simplify.shoreHoldMeters` (colour is per vertex).
   6. Colour per vertex ('ground' settings): soil by how wet it is, stony
      where the loose ground is mostly blocks and gravel (screeShare), rock by
      its hardness at that point in 3D (so beds show as bands on a cliff),
@@ -428,8 +429,8 @@ def surface_chunk(args):
     attr = vertex_ground(pos, i0, j0, h, L, depth, share)
     gi, gj = keys % NX, (keys // NX) % NZ
     edge = lambda g, c: (g == c * C - 1) | (g == c * C + C - 1)
-    locked = edge(gi, cx) | edge(gj, cz) | waterline(pos, tris)
     sim = vol['simplify']
+    locked = edge(gi, cx) | edge(gj, cz) | waterline(pos, tris, gi, gj, sim['shoreHoldMeters'] / vol['voxelMeters'])
     tris = volume.decimate(pos, tris, locked, sim['toleranceMeters'], sim['maxEdgeMeters'], vol['seaFloorMeters'] + 0.5, sim['iterations'])
     return compact(keys, pos, tris, attr) + (f.size,)
 
@@ -541,19 +542,24 @@ def settle_loose(out, cfg, step, Rmin, Rmean):
         np.save(os.path.join(prep, name + '.npy'), v.astype(np.float32))
 
 
-def waterline(pos, tris):
+def waterline(pos, tris, gi, gj, every):
     """The vertices on an edge that crosses the sea's level (0 m), held through the
-    simplifying: the shore is where the ground crosses the water. Left free, a tidal
-    flat a few tenths of a metre in relief went to planes within the tolerance, and
-    the 0 m line across a plane is straight: the shore ran in ruled lines hundreds of
-    metres long wherever it crossed a flat."""
+    simplifying where they lie on a voxel line every `every` voxels
+    (simplify.shoreHoldMeters): the shore is where the ground crosses the water, kept
+    to a point at least every shoreHoldMeters along it. Left free, a tidal flat a few
+    tenths of a metre in relief went to planes within the tolerance, and the 0 m line
+    across a plane is straight: the shore ran in ruled lines hundreds of metres long
+    wherever it crossed a flat. (Holding every crossing kept the shore at the voxels'
+    4 m: +18% triangles.)"""
+    k = max(int(round(every)), 1)
+    lattice = (gi % k == 0) | (gj % k == 0)
     held = np.zeros(len(pos), bool)
     for a, b in ((0, 1), (1, 2), (2, 0)):
         ya, yb = pos[tris[:, a], 1], pos[tris[:, b], 1]
         x = (ya >= 0) != (yb >= 0)
         held[tris[x, a]] = True
         held[tris[x, b]] = True
-    return held
+    return held & lattice
 
 
 def compact(keys, pos, tris, attr):
@@ -584,9 +590,9 @@ def merge_group(args):
     tris = idx_of[tris].astype(np.int32)
     gi, gj = keys % NX, (keys // NX) % NZ
     locked = np.zeros(len(keys), bool) if top else ((gi + 1) % G_cells == 0) | ((gj + 1) % G_cells == 0)
-    locked |= waterline(pos, tris)
     vol = cfg['volume']
     sim = vol['simplify']
+    locked |= waterline(pos, tris, gi, gj, sim['shoreHoldMeters'] / vol['voxelMeters'])
     tris = volume.decimate(pos, tris, locked, sim['toleranceMeters'], sim['maxEdgeMeters'],
                            vol['seaFloorMeters'] + 0.5, sim['iterations'])
     return compact(keys, pos, tris, attr)

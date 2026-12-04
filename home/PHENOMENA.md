@@ -453,6 +453,22 @@ grow to cutoff in the iterations given, or does the wall rule stop them?
 The honest limit: a steep volcanic island has few meandering rivers, so
 a handful of oxbows is the most to expect.
 
+**Traced (2026-12-03): the meanders ran ~300 years.** Offline on full3's
+courses: per step a bank moved 0.01–0.04 m (rate 0.02 widths a year at
+measured migration rates: a bend of radius 2.5 widths moves ~1% of its
+width a year, Hickin & Nanson 1984), so 300 steps moved it 3–10 m, under
+half a channel width; the valley-wall rule never bit (0% of points), nor
+the step cap. Loops need tens of widths. Now the pass runs for `years`
+(7,000: the time at today's base level since the post-glacial rise slowed)
+in steps of `yearsPerStep`. A second fault showed when the time step was
+varied: the line was re-spaced by linear interpolation every step, which
+shaves bends, so a finer step grew fewer loops (median sinuosity 1.95 at
+5 years, 1.62 at 1). Re-spaced only once spacing drifts, the result
+converges: sinuosity p50 2.05 at 5 / 2.5 / 1-year steps, **5–7 oxbows**
+(loops 450–1,130 m) on the 15 km of floodplain reaches the offline test
+finds on the final carved ground (the bake finds ~60 km). Next full bake
+carries it.
+
 **Caves.** Built: lava tubes along the old flows' paths, kept where erosion
 opened them: 20 caves, ~11 km, 512+ enclosed voxels per chunk where they
 run. Sea caves not yet (needs the evolution's wave energy at the coast

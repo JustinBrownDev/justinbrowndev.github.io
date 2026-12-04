@@ -312,8 +312,11 @@ def rock_chunk(args):
     Z = np.broadcast_to(((j0 + np.arange(n)) * h)[None, :], (n, n)).copy()
     S = _sample('S', X, Z, 3)
     sea_floor = vol['seaFloorMeters']
-    if S.max() < sea_floor:
-        return None   # open sea: nothing but the sea floor, hidden under the sea
+    if S.max() < sea_floor and _sample('height', X, Z, 1).max() < sea_floor:
+        # open sea: nothing but the sea floor, hidden under the sea. (The ground, not just the rock: a delta
+        # built out over a deep bay stands as land on rock far below the sea floor, and with the rock alone
+        # its chunks were skipped as open sea: holes in the land, square, a chunk wide.)
+        return None
     cosT = np.clip(_sample('cosT', X, Z, 1), 0.05, 1)
     thr = np.maximum(_sample('thr', X, Z, 1), 0)
     up, roof = _sample('up', X, Z, 1), _sample('roof', X, Z, 1)

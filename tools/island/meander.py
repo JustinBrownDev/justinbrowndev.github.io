@@ -185,7 +185,7 @@ def run(courses, height, step, cfg, sea=None, log=print):
         npid = len(c.pid)
         # ---- migration
         for it in range(nsteps):
-            for a, b in _runs(c.rid >= 0):
+            for a, b in reversed(_runs(c.rid >= 0)):   # last first: re-spacing a run moves the indices after it
                 if b - a < 5:
                     continue
                 Q = c.P[a:b + 1]

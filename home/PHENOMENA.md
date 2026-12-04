@@ -415,6 +415,16 @@ conditions: supply (sediment yield) against accommodation (the flank's
 slope near shore; real volcanic islands have narrow shelves). Missing:
 longshore drift (spits, barriers), storms moving sand offshore, black
 basalt and boulder beaches by source rock.
+**Traced (2026-12-03): the swash climbed every bump.** The shallows
+were a checkerboard: a third of the cells from −30 to −1 m stood more
+than 1 m off their neighbours' mean (land: 4%). Shoreward was "whichever
+neighbour stands higher", so a one-cell bump took sand from both sides,
+and the swash held every bump that cliff falls and river mouths drop
+into single cells against the bed's diffusion (synthetic shoreface:
+5 cm noise held for 400 steps with swash, gone in 100 without). Real
+swash runs up the beach profile. Now shoreward is up the bed smoothed
+over `onshoreProfileMeters` (300 m): the same test smooths and still
+banks the sand at the shore. Quick bake `out/exp/swash` verifying.
 
 **Dunes.** Two errors fixed. The sand was rescaled 16× too much (an old
 bug, hidden while beaches were thin). The wind also took 60% of the whole

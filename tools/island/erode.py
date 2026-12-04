@@ -103,6 +103,20 @@ def _spikes(tag, h, t, log):
     if _spk_last[0] is not None and n > _spk_last[0]:
         log(f'    spikes step {t + 1}: +{n - _spk_last[0]} before {tag} (now {n})')
     _spk_last[0] = n
+    if _RGH:
+        # checkerboard roughness of the shore band (-30..3 m): cells more than
+        # 1 m off their four neighbours' mean; signed change per stage, summed
+        # and logged every 50 steps
+        lap = np.abs(h - nd.convolve(h, np.array([[0, .25, 0], [.25, 0, .25], [0, .25, 0]]), mode='nearest'))
+        r = int(((lap > 1) & (h > -30) & (h < 3)).sum())
+        if _rgh_last[0] is not None:
+            _rgh_acc[tag] = _rgh_acc.get(tag, 0) + r - _rgh_last[0]
+        _rgh_last[0] = r
+        if tag == 'pre-slide' and (t + 1) % 50 == 0:
+            log(f'    rough step {t + 1}: {r} now; since last ' + ', '.join(f'before {k} {v:+d}' for k, v in _rgh_acc.items()))
+            _rgh_acc.clear()
+_RGH = bool(_os.environ.get('ERODE_ROUGH'))
+_rgh_last, _rgh_acc = [None], {}
 from numba import njit
 from scipy import ndimage as nd
 
@@ -932,7 +946,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
                          sf['waveBaseMeters'], sf['cliffRetreatMeters'], sf['platformMeters'], sf['hardResist'],
                          sf['coverMeters'], co['fromIncisedRock'], sf['sandShare'], sf['resuspend'],
                          0.0 if plume_on else sf['settle'],
-                         sf['onshore'], sf['runupMeters'], sf['bedDiffusion'][0], sf['bedDiffusion'][1], wpass)
+                         sf['onshore'], sf['runupMeters'], sf['bedDiffusion'][0], sf['bedDiffusion'][1], wpass,
+                         lowpass(b + s, cell, sf.get('onshoreProfileMeters', 300)))
             sea_f[edge] = 0.0                  # the open ocean takes what reaches it
             if plume_on:
                 # the mud in the water settles within the step, or leaves
@@ -1303,12 +1318,13 @@ def _plume(b, s, a, plume, sea, edge, E, creek, L, tide, cell, reach, solve_mete
 
 @njit(cache=True)
 def _sea_bed(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retreat, platform, hard_resist, thin,
-             coarse_share, sand_share, resus, settle, onshore, runup, k0, kw, passes):
+             coarse_share, sand_share, resus, settle, onshore, runup, k0, kw, passes, profile):
     """The sea's work on the ground under and at the edge of the water, one
     step, in place (see `seafloor` in _level). b rock, s loose (g of it
     coarse, sa of it sand, a of it laid-down mud), plume: mud in suspension
     per sea cell. sea: under the sea this step; edge: the open ocean (a sink).
-    expo: 0..1 how open each cell is to the waves."""
+    expo: 0..1 how open each cell is to the waves. profile: the bed smoothed
+    over a few hundred metres (which way is shoreward)."""
     H, W = b.shape
     E = np.zeros((H, W))
     # (the land's processes take fines without asking which: the sand is at most the fines left)
@@ -1427,8 +1443,13 @@ def _sea_bed(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retreat,
     # 3. the bed moves: downslope under gravity and wave stirring (faster
     # where the waves reach the bed: k0 + kw * energy, m2 a step; shelves,
     # delta fronts), and in the surf zone the swash carries sand and gravel
-    # shoreward, up to the run-up above sea level (beaches, berms). What
-    # reaches the open ocean is gone.
+    # shoreward, up to the run-up above sea level (beaches, berms). Shoreward
+    # is up the profile (the bed smoothed over hundreds of metres), not toward
+    # whichever neighbour stands higher: the swash runs up the beach, it does
+    # not climb every bump (taking sand from both sides of a bump onto it held
+    # every one-cell bump against the diffusion: the shallows were a
+    # checkerboard, a third of their cells metres off their neighbours).
+    # What reaches the open ocean is gone.
     for _ in range(passes):
         for ax in range(2):
             dy, dx = (1, 0) if ax == 0 else (0, 1)
@@ -1443,43 +1464,43 @@ def _sea_bed(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retreat,
                         continue
                     ee = 0.5 * (E[y, x] + E[y1, x1])
                     k = (k0 + kw * ee) / (cell * cell) / passes
-                    # downslope: from the higher to the lower
+                    # downslope: from the higher to the lower, with the mix it has
                     if z0 > z1:
                         hy, hx, ly, lx, dz = y, x, y1, x1, z0 - z1
                     else:
                         hy, hx, ly, lx, dz = y1, x1, y, x, z1 - z0
-                    mv = min(k * dz, 0.25 * s[hy, hx])
-                    # onshore: sand and gravel from the lower (deeper) cell up to the higher
-                    el = E[ly, lx]
-                    zh = b[hy, hx] + s[hy, hx]
-                    up = 0.0
-                    if el > 0.0 and zh < L + runup:
-                        up = min(onshore * el / passes * (g[ly, lx] + sa[ly, lx]), L + runup - zh, 0.25 * (g[ly, lx] + sa[ly, lx]))
-                    net = mv - up
-                    if net > 0.0:
-                        gy, gx, ry, rx, m = hy, hx, ly, lx, net
-                        fr = m / s[gy, gx] if s[gy, gx] > 0.0 else 0.0
-                        mg, ms = g[gy, gx] * fr, sa[gy, gx] * fr
-                    elif net < 0.0:
-                        gy, gx, ry, rx, m = ly, lx, hy, hx, -net
-                        cs = g[gy, gx] + sa[gy, gx]
-                        if cs <= 0.0:
-                            continue
-                        mg, ms = m * g[gy, gx] / cs, m * sa[gy, gx] / cs
+                    m = min(k * dz, 0.25 * s[hy, hx])
+                    if m > 0.0:
+                        fr = m / s[hy, hx]
+                        mg, ms = g[hy, hx] * fr, sa[hy, hx] * fr
+                        mm = m - mg - ms
+                        s[hy, hx] -= m
+                        g[hy, hx] -= mg
+                        sa[hy, hx] -= ms
+                        a[hy, hx] = max(a[hy, hx] - mm, 0.0)
+                        if not edge[ly, lx]:
+                            s[ly, lx] += m
+                            g[ly, lx] += mg
+                            sa[ly, lx] += ms
+                            a[ly, lx] += mm
+                    # onshore: sand and gravel from the seaward cell to the shoreward one
+                    if profile[y, x] < profile[y1, x1]:
+                        oy, ox, ny, nx = y, x, y1, x1
                     else:
+                        oy, ox, ny, nx = y1, x1, y, x
+                    el = E[oy, ox]
+                    zn = b[ny, nx] + s[ny, nx]
+                    cs = g[oy, ox] + sa[oy, ox]
+                    if el <= 0.0 or cs <= 0.0 or zn >= L + runup or edge[ny, nx]:
                         continue
-                    if m <= 0.0:
-                        continue
-                    mm = m - mg - ms
-                    s[gy, gx] -= m
-                    g[gy, gx] -= mg
-                    sa[gy, gx] -= ms
-                    a[gy, gx] = max(a[gy, gx] - mm, 0.0)
-                    if not edge[ry, rx]:
-                        s[ry, rx] += m
-                        g[ry, rx] += mg
-                        sa[ry, rx] += ms
-                        a[ry, rx] += mm
+                    up = min(onshore * el / passes * cs, L + runup - zn, 0.25 * cs)
+                    mg, ms = up * g[oy, ox] / cs, up * sa[oy, ox] / cs
+                    s[oy, ox] -= up
+                    g[oy, ox] -= mg
+                    sa[oy, ox] -= ms
+                    s[ny, nx] += up
+                    g[ny, nx] += mg
+                    sa[ny, nx] += ms
     return E
 
 

@@ -509,7 +509,7 @@ caves on.
 
 ---
 
-## What's being built, in order
+## What was built for the coast (2026-12-03)
 
 1. **The sea floor as a landform** (in the evolution). The submarine
    flank of the island is ground like any other. The sea is wherever the

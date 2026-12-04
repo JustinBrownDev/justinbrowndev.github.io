@@ -324,7 +324,99 @@ and measurements of the bake, and a read of the code.
   moving work into it. Problems at the hand-off are fixed by giving it
   better inputs and more process, not by cutting it back.
 
-### Steps
+### The map: no order (2026-12-04)
+
+The roadmap has **no ordering**. Every agent reads this map, the live
+state in `home/HANDOFF.md` and the results in `home/PHENOMENA.md`, and
+chooses the piece that is best given the state: what the last bake
+showed, what is blocked, what a piece would build on, what the machine is
+free to run. The test for a choice: it adds **diverse, legible phenomena**
+(features a visitor can read from the ground and from afar), or it is a
+foundation they need, and it doesn't build on ground the map marks at
+risk. Say why you chose it in the report and the handoff. The numbered
+steps below are names and history, not a queue. Scale-up is the one fixed
+rule: never without Justin.
+
+The map lays every phenomenon the island is missing (from a process view)
+over the roadmap, so nothing gets built on the wrong foundation.
+
+**One open decision sits upstream of much of it: is the volcano built?**
+Today the rock rises as uplift, a rate field from the drawing (step 3),
+eroded as it rises, like a range of crust; the timeline's `volcanism`
+only lays sheets of lava in a band sweeping south. A real high island is
+constructional: a shield of flows from vents along rift zones around a
+summit caldera, then eroded (Mauna Loa built, Kauaʻi carved). Built, the
+drawing's role becomes where the vents and rifts are. To be settled with
+Justin; until then nothing downstream of it should harden around the band.
+
+**Sound whatever the decision** (foundations):
+- The tech-debt fixes (HANDOFF "Tech debt"): the volume's frame, rain
+  following the island, mass at the coast, quick bakes on the full clock,
+  metres not cells, `check.py` as a gate.
+- Step 0's remainder: loose material by kind across 2D → volume (boulder
+  beaches, storm ridges, fans and debris-flow deposits need it).
+- Flora 3 (types and their windows), 5 (roots), 6 (plants in the browser):
+  climate and water windows don't care how the ground was made.
+- Riparian wetness from groundwater (step 5); seasonal colour.
+
+**At risk of building the wrong thing** (what to watch if you take them):
+- *Timeline volcanism tuning* (surface age from vents instead of a band):
+  a halfway house to a built volcano; if the shield is built, the
+  sheet-lava code (`timeline.Volcanism`, `timeline.lava`) is replaced, not
+  tuned. Its consumers stay (layer stack, subsidence, `surfaceAge`).
+- *Uplift as a rate field* (step 3, done): what construction would replace
+  or share; every setting tuned to it would move.
+- *Flora 2* (substrate and age): bare ʻaʻā, pāhoehoe, cinder and ash need
+  flows and cones to come from; age from a band changes smoothly, never at
+  a flow edge. Write it against an age field and a substrate field, not
+  around the band.
+- *Flora 4* (stands): the strongest real mosaic on a volcanic island is
+  flow edges and kīpuka, not noise; noise mustn't stand in for it.
+- *Step 5, channels by process*: a better graded profile still can't make
+  a waterfall. It needs knickpoints: a hard cap over soft rock, a plunge
+  pool, the step retreating; hanging valleys where cliffs outrun streams.
+- *Step 5, groundwater*: solved once after the evolution, as wetness.
+  Amphitheatre valley heads (Waipiʻo, Nā Pali) need seepage eroding the
+  foot of the wall during the run.
+- *Step 5, lakes by water balance*: right as a process, but crater lakes
+  need craters, Lake Waiau a cone and frozen ground, bogs tight soil and
+  fog water.
+- *Step 8 / lava tubes*: tubes now follow 44 guessed flow paths; with
+  real flows they'd come from each flow. Waterfalls physically live in the
+  volume (water over an overhang, a plunge pool).
+- *Climate and glaciers*: need the summit's form settled first (a cone
+  field, a plateau); periglacial ground and fog drip are missing from it.
+- *Deferred list* (tuff and littoral cones, columnar jointing, olivine
+  sand): each belongs to individual flows; done apart, each is a placed
+  rule.
+- *Scale-up*: "right at this size" means something else for a built
+  volcano.
+
+**Phenomena with no home yet** (a piece may adopt one):
+- Construction: rift zones, flows filling valleys (inverted relief),
+  kīpuka, cinder cones, calderas and pit craters, ʻaʻā vs pāhoehoe.
+- Waterfalls, knickpoint retreat, hanging valleys.
+- Groundwater sapping as erosion.
+- Fluted cliffs (the Koʻolau pali): rain sheeting down near-vertical
+  faces, in the volume's weathering.
+- Flank collapse (`flankCollapse`, written, off): the giant scarps of the
+  palette (Nuʻuanu, El Golfo).
+- Events on the timeline: storms (boulder ridges, breached barriers),
+  floods, collapses, as rare large events instead of averaged rates.
+- Fog drip as water into the ground (cloud forest).
+- Periglacial ground near the summit: frost-shattered rock, sorted stripes.
+- Primary succession on dated ground (the Hawaiian chronosequence) as a
+  process.
+- Arches and stacks: headlands notched from both sides.
+- Biogenic reef sand (parrotfish) as the carbonate source.
+- Freshwater marsh behind beach ridges.
+
+Upstream of the decision: the timeline's volcanism, Flora 2 and 4, tubes,
+cones, crater lakes, columnar jointing, olivine and littoral cones, the
+summit's form (glaciers, periglacial), scale-up. Beside it: waterfalls,
+sapping, fluting, events, flank collapse, the fixes.
+
+### Steps (numbered for reference; not an order)
 
 0. **The hand-off contract.** Write down the state that crosses each
    hand-off, and make each pass use all of it.
@@ -681,8 +773,8 @@ hold).
   as a window into the science, and leave room for questions. Explaining a
   phenomenon for its own sake is part of the work.
 - **Keep going** (2026-12-03): the roadmap is a slow grind, one piece at
-  a time. Don't stop at the end of a piece to ask what's next; take the
-  next one. Stop only when you genuinely need the user to fix or decide
+  a time. Don't stop at the end of a piece to ask what's next; choose the
+  next one from the map (unordered since 2026-12-04: "The map: no order"). Stop only when you genuinely need the user to fix or decide
   something you can't (a broken tool, an access you lack, a question of
   taste or scope only they can answer).
 - **Architectural calls are yours; alignment is on limits** (2026-12-03):

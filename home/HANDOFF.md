@@ -10,7 +10,8 @@ it as you go and leave it current for whoever follows you.
 
 - **Keep going.** The roadmap is a slow grind of one piece at a time: bake,
   look, diagnose, improve the process, bake again. Don't stop at the end
-  of a piece to ask what next: take the next one. Stop only when you
+  of a piece to ask what next: choose the next one from the map (ISLAND.md
+  "The map: no order"; there is no queue). Stop only when you
   genuinely need Justin to fix or decide something you can't (a broken
   tool or machine, an access you lack, a question of taste or scope only
   Justin can answer, a limit you've hit that changes the plan).
@@ -554,8 +555,8 @@ Known problems and open questions (diagnose with A/B/C before tuning):
 Tropical latitude, snow on the summit (**demoted 2026-12-04**: Justin's
 top priority now is *more diverse and more legible phenomena*: features a
 visitor can read from the ground and from afar), and an
-age gradient, old north to young south. Big pieces this implies, roughly
-in order after the in-flight work and items 1–2 below:
+age gradient, old north to young south. Big pieces this implies (no
+order: see the map in ISLAND.md):
 
 - **Volcanism moving south through the run** (hotspot age progression):
   eruptions build lava flows and shields in the south over time (real
@@ -579,35 +580,12 @@ Justin's only island visit was South Manitou (Lake Michigan): its perched
 dunes (sand blown up onto 100 m glacial bluffs) are a feature our dune
 model could make, and a personal reference.
 
-## Next on the roadmap (in order, after the in-flight work)
+## Roadmap: a map, not a queue (2026-12-04)
 
-1. Finish lateral erosion → meanders → oxbows (PHENOMENA "Oxbow lakes").
-   *Done: 10 oxbow lakes in full5; fewer since full7 shrank the lowlands.*
-2. Mud flats and swamps from the full bake: measure flats, mangal; tidal
-   creeks reading in the browser.
-3. Longshore drift in `_sea_bed` (spits, barrier beaches, bay-mouth bars).
-   *Done (full6). Then sea cliffs (PHENOMENA): coast settings in full7.*
-4. Sea caves and arches: the volume's wave band, from the evolution's wave
-   energy at the coast.
-   *Done as the timeline (2026-12-04): notches at every waterline of the
-   run from the evolution's history, drowned at the low stand and carried
-   by subsidence; flank-margin caves in limestone. Judge in full8.*
-5. Step 5 rows (lakes by water balance in the evolution, river channels by
-   process, riparian wetness from groundwater) and step 8 (water through
-   the volume).
-6. Then the settled-direction pieces above. *Volcanism moving south,
-   reefs, karst, the layer stack: first versions in full8 (the timeline).*
-   Order agreed with Justin (2026-12-04), after full8 is judged:
-   a. Timeline tuning, one piece at a time (surface age from vents and
-      rift zones rather than a latitude band first).
-   b. **Flora track steps 2–4** (substrate + age, ~22 tropical types,
-      stands): before glaciers. Most visible change; its prerequisite
-      (`surfaceAge`) exists.
-   c. Step 5 rows (water balance lakes, channels by process, riparian
-      wetness), retiring the last shaping rules.
-   d. Climate and glaciers on the same clock (ice-age forms: moraines,
-      cirques, a tarn; seasonal snow in the browser). Not a priority.
-   Throughout, prefer pieces that add **diverse, legible phenomena**.
-   Tech-debt audit (2026-12-04): see "Tech debt" below.
-7. Scale-up (ISLAND.md step 9) only once the island is right at this size,
-   **and only with Justin**: never started without him.
+There is no ordering. Read ISLAND.md "The map: no order" (what is sound,
+what is at risk, what has no home, and the open decision upstream of it:
+is the volcano built?), choose the best piece for the state you find, and
+say why. Done so far from the old list: oxbows (10 in full5), mud flats
+and swamps measured, longshore drift (full6), sea cliffs (full7), notches
+and flank-margin caves as the timeline (full8). Snow on the summit is not
+a priority. **Scale-up: never without Justin.**

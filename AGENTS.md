@@ -10,7 +10,8 @@ then `home/HANDOFF.md` (the live state and what to do next),
 `home/PHENOMENA.md` (each feature: how it forms, what the model gives it,
 what it produced) and `home/README.md` (technical map). Key rules: one
 world with no randomness; simulate rather than place; every design choice
-is a setting; one piece at a time, and keep going through the roadmap
+is a setting; one piece at a time, and keep going through the roadmap (a
+map with no order: each agent chooses the best piece for the state it finds)
 without stopping to ask unless you genuinely need the user; architectural
 calls are yours, but be on the same page with the user about the model's
 limits, blockers, shortcuts and scope; commit freely at good checkpoints.

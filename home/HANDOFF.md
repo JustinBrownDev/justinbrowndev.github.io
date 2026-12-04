@@ -118,7 +118,7 @@ In flight when this was written:
   full2 gets it) and the mouth bar spread (`seafloor.mouthSpreadMeters`,
   2D, quick bake `out/exp/mouth` verifying; the deposit stage was the
   largest remaining source of shallow roughness, `ERODE_ROUGH=1` tally).
-  If mouth verifies, the next full bake carries all four.
+  Mouth verified (mud flats +5 km², deposit stage now smooths). Cliff falls now spread along the foot too. **Full bake `out/exp/full3`** carries all four fixes (slump, swash, mouth bar, cliff apron; log `out/exp/full3/bake-run.log`, with `ERODE_SPIKES=30 ERODE_ROUGH=1` tallies). full2 → volume/ecology runs automatically; promote full2, then full3 when it is through its chain.
 - **2026-12-03 evening:** the plume full bake is **promoted** (`out/`,
   previous in `out/prev`; ecology outputs belong in `out/ecology/`, which
   is what `build-tiles` reads), tiles built, check clean. Land 1,062 →

@@ -300,6 +300,11 @@ def settle_lakes(h, soil, drawn, n, sea, cell, cfg):
             if e * area[-1] > q:                                       # can't fill to the spill point
                 i = int(np.searchsorted(e * area, q))
                 lvl = float(hs[min(i, len(hs) - 1)])
+                # but the sea seeps in: under the island the ground is soaked with seawater up to
+                # sea level (the fresh water floats on it, rising inland), so a hollow reaching
+                # below sea level holds water at least to there, whatever the rain gives it
+                # (only a desert's evaporation holds one lower: Lake Assal)
+                lvl = max(lvl, min(float(filled[m].max()), 0.0))
                 if lvl - hs[0] < lb['marshMeters']:
                     print(f'basin: {m.sum() * cell * cell / 1e6:.2f} km2 hollow, inflow {q / 1e6:.2f} Mm3/yr vs '
                           f'evaporation {e * area[-1] / 1e6:.2f}: marsh, not a lake')

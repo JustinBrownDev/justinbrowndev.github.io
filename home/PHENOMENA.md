@@ -22,7 +22,8 @@ process, and the model is judged against them.
 
 **Settled with Justin (2026-12-03):** tropical latitude (reefs, mangroves),
 and an age gradient: **older in the north, younger in the south**. Snow on
-the summit is wanted even more than reefs and mangroves. At 20° that's
+the summit was first wanted above all; since 2026-12-04 it is not a
+priority (the priority is more diverse, more legible phenomena). At 20° that's
 not a trade-off but a matter of height: Mauna Kea (4207 m, 20°N) is
 snow-capped most winters, and the ice-age snowline came down to about
 3800 m there; ice that lasts the year needs ~4.7–5 km at these latitudes

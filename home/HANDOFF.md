@@ -174,6 +174,112 @@ process, riparian wetness from groundwater; water through the volume) and
 the Flora track (step 2 needs the surface age, which now exists).
 **Scale-up: never without Justin.**
 
+## Tech debt (audit 2026-12-04, during full8)
+
+Three read-only audits (2D evolution; volume + timeline; ecology, tiles,
+browser, check). Headline claims verified in the code. **Rule while a
+chain is in flight:** the chain imports bake-volume/volume/bake-ecology/
+build-tiles when it reaches them, so edit pipeline code in a git worktree
+(or after the chain has loaded it), never under a running chain.
+
+**Model correctness (change outputs; one bake each to accept):**
+1. **Volume frame mismatch** (biggest). Pass 1 weathers in a frame ~24 m
+   (p50 on land) below the final one, then `shift_columns` moves it onto
+   the 2D bedrock. `volume._speed` reads stack layers and saprolite by
+   depth `E - y` with pass-1 `y` against final-frame `E`: thin layers (lava,
+   reef, duricrust) are mostly read as the pile where the surface ends up,
+   while `colours` paints them. Also behind the double coast pass, the
+   `room` clamp, LG's bias, the second base clamp, colours' `+bias`, and
+   the −90 m fill drifting up near coasts. Fix: estimate the bias first
+   (coarse 8 m pre-pass or a 2D model of the side attack), run one fine pass
+   in the final frame, report the leftover offset as a check metric.
+   2–3 days. full8's volume carries the bug: judge its layers with that in
+   mind.
+2. **Rain is fixed from the drawn target** (`bake-heightmap.py:586`) for
+   the whole evolution; only the post-run rain sees the real land (and its
+   comment claims otherwise). Recompute from the evolving ground every N
+   steps. Drawing-derived forcing: a shaping rule.
+3. **Mass leaks at coasts:** `_creep` drops flux into `fixed` (the sea)
+   (`erode.py:450`); wind drops onto water and off the map edge; the level
+   hand-off smooth + resize + clip. Route into the bed/plume and log a budget.
+4. **`--quick` is a shorter run, not a coarser one** (drops the last
+   level: 800 steps, compressed uplift/sea/volcanic clocks). Give its steps
+   to the 60 m level so quick predicts full.
+5. **Cell counts that should be metres:** `talusIterations`,
+   `levelSmoothCells`, stub `len(path) < 3`, `waterUnderBankCells`,
+   iteration counts in bake-heightmap; `rho8_field` hashes cell index, not
+   position.
+6. Volume: chunk margin ignores `speedFactor` (soluble/rotted layers can
+   outrun 240 m: seam risk); collapse recovers hardness from speed (limestone
+   counts as softest); `_notch` heap silently drops pushes when full;
+   `STACK_K` 3 vs stack K 6 (colours paint 6).
+7. Raster-order (Gauss-Seidel) sweeps in `_spread_kernel`, bed diffusion
+   and cliff retreat: deterministic but directionally biased.
+
+**Speed (identical outputs unless noted; C++ not worth it, every hot loop is
+already numba, a rewrite buys ~1.5×; the wins are algorithmic):**
+- Per-stage timers in the 2D log (`ERODE_TIMING`): none exist; do first.
+- Explicit diffusion passes grow as 1/cell²: per 30 m step ~250 spread +
+  ~173 bed passes + ~12 creep (~435 grid sweeps). Visit only active cells
+  (identical); implicit/multigrid later (changes outputs). The scale-up
+  blocker on the 2D side.
+- Volume rock pass is 90% of the chain (full7w 5506 s; notches took it
+  from 1958 s). Chunk lower bound `lo` reaches the fill for nearly every
+  chunk (real bound: min(S) − vs·(t+meters)); margin overhead 3.08× columns
+  per kept column (C=320 → 1.9×); T float64 → float32 (not identical).
+- numpy `erode.hardness` every step (190 ms at 120 m) → numba;
+  `shore.exposure` 8 × 167 numpy passes → numba scan; prange on Jacobi
+  kernels (`_creep`, `_talus`) stays deterministic.
+- Groundwater direct `spsolve` ×9: CG/AMG before any scale-up.
+
+**Dead code to delete (identical outputs):**
+- 2D: the SDF-coast `else` branch (`bake-heightmap.py` ~709–729) and the
+  non-dyn `evolve` path, `shore.beaches` + the `shore` block,
+  `lakesFromDrawing` bowl loop and its 9 keys plus the routing that feeds
+  it every bake, the lake-bed branch, `smoothMeters`. Keep `flankCollapse`
+  (a phenomenon under test).
+- Volume: legacy wave band (`volume._waves`, `wave` field + 49 MB
+  wave.npy + its per-chunk sampling), `Hs`, the constant `thr` field (49 MB),
+  `waterline`/`shoreHoldMeters`, `karstCaves.bandMeters`, unused args,
+  stale docstrings.
+- Browser: `vegetation.js` scatter (layers `{}`) and `scatter.js`;
+  `terrain.groundAt` tile fetch for it; 7 drawn-era tile channels (23 MB).
+- `sediment.npz`/`toSeaKm3` measure a residue since the plume.
+
+**Shaping rules not yet in ISLAND.md's table:** drawn lakes held at spill
+in the starting solve (`bake-heightmap.py` 531–545); `spine_ridge`;
+intrusion roof `*5000`; river surface accumulate + Gaussian and the bench;
+`lakeNatural*` thresholds; HAND beside the water table in the ecology
+(flood, palm/willow/reed, fixed `channelKm2` 0.3); tide `reachMeters`,
+salt-spray distance term; ecology constants not in settings.
+
+**Flora blockers (do before Flora step 3):** browser arrays capped at 16
+types (`forest.js:193,513,736,891`; index ≥ 16 silently becomes laurel or
+vanishes); tree type in eco-trees alpha (alpha≈0 fragile under
+premultiplication); `build-tiles` clips trees at 32 m; `bake-ecology`
+doesn't read `surfaceAge`, `stackMat`, sand/alluvium or carbonate;
+`ecology.json` climate is still the Canaries (latitude 28.3, sea-level
+19.5 °C, Mediterranean summer drought) and duplicates `seaLevelTemp`,
+lapse and inversion with island.json; corpus code is JS (port or Node
+step with parity test); 8 corpus strata vs 3 layers.
+
+**check.py is not a gate downstream:** determinism hash skips
+ecology.json, flora/, ground-state, groundwater, volume and every asset;
+no ecology metrics; `heightBands` stop at 4000 (summit 4590);
+drawn-intent metric from the palette; 2D `h>0` as land, not the sea mask.
+Missing: valleys per contour band, every major valley has a river, a
+zonation measure (treeline, cloud band).
+
+**Scale-up blockers (for the talk with Justin, not before):** 2D
+diffusion passes (above); volume memory (2× height → ~2.1 GB/worker, ~25 GB
+at 12); rock pass ~6.8 h at 4× area; ground.bin ~100 MB gz as one file
+(indices > half of it); forest top-view target past 4096 px; ground draw
+calls ~1,300.
+
+**Tests missing (volume):** `weather` end to end, seam invariance across
+chunks, frame round trip, `settle` mass, watertight `surface`, `decimate`
+locks, pack/read round trip.
+
 ## Where things stand (2026-12-03 evening)
 
 Done this session (see PHENOMENA.md for the per-feature write-ups):
@@ -445,7 +551,9 @@ Known problems and open questions (diagnose with A/B/C before tuning):
 
 ## Settled direction (2026-12-03): what it adds to the roadmap
 
-Tropical latitude, snow on the summit (top priority of the two), and an
+Tropical latitude, snow on the summit (**demoted 2026-12-04**: Justin's
+top priority now is *more diverse and more legible phenomena*: features a
+visitor can read from the ground and from afar), and an
 age gradient, old north to young south. Big pieces this implies, roughly
 in order after the in-flight work and items 1–2 below:
 
@@ -489,8 +597,17 @@ model could make, and a personal reference.
    the volume).
 6. Then the settled-direction pieces above. *Volcanism moving south,
    reefs, karst, the layer stack: first versions in full8 (the timeline).*
-   Still to come: climate and glaciers on the same clock, and the Flora
-   track (ISLAND.md; data in `tools/island/flora/`; step 2 can use
-   `surfaceAge` now).
+   Order agreed with Justin (2026-12-04), after full8 is judged:
+   a. Timeline tuning, one piece at a time (surface age from vents and
+      rift zones rather than a latitude band first).
+   b. **Flora track steps 2–4** (substrate + age, ~22 tropical types,
+      stands): before glaciers. Most visible change; its prerequisite
+      (`surfaceAge`) exists.
+   c. Step 5 rows (water balance lakes, channels by process, riparian
+      wetness), retiring the last shaping rules.
+   d. Climate and glaciers on the same clock (ice-age forms: moraines,
+      cirques, a tarn; seasonal snow in the browser). Not a priority.
+   Throughout, prefer pieces that add **diverse, legible phenomena**.
+   Tech-debt audit (2026-12-04): see "Tech debt" below.
 7. Scale-up (ISLAND.md step 9) only once the island is right at this size,
    **and only with Justin**: never started without him.

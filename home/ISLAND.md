@@ -23,7 +23,8 @@ is grown into a landscape by simulation.
   (size, altitude, concept); the island has outgrown them as the only one.
 - **The setting** (settled 2026-12-03): tropical (~18–21°: reefs,
   mangroves, trade winds, a cloud belt, a dry lee), with snow on the
-  summit if it gets high enough (wanted even more than the reefs). An
+  summit if it gets high enough (no longer a priority, 2026-12-04: the
+  priority is **more diverse and more legible phenomena**). An
   **age gradient: old in the north, young in the south**, the way a
   hotspot chain ages (Kauaʻi's carved ridges and deep soils at one end,
   Hawaiʻi's smooth young shields at the other): volcanism moves south

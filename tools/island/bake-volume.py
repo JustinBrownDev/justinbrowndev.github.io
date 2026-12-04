@@ -503,6 +503,13 @@ def settle_loose(out, cfg, step, Rmin, Rmean):
     prep = os.path.join(out, 'volume-prep')
     ld = lambda n: np.load(os.path.join(prep, n + '.npy')).astype(np.float64)
     E, soil, coarse, sink = ld('E'), np.maximum(ld('soil'), 0), np.maximum(ld('coarse'), 0), ld('sink') > 0.5
+    # below seaFloorMeters the volume is solid fill, so the 2D bake's loose layer that lay below
+    # that level is inside it: only what stood above it is poured. (All of it was poured on the
+    # fill: a deep basin's 80 m of sediment stood 50 m out of the sea as land, 12 km2 of phantom
+    # islands with straight edges.)
+    hidden = np.minimum(soil, np.maximum(cfg['volume']['seaFloorMeters'] - E, 0))
+    coarse = coarse * (1 - hidden / np.maximum(soil, 1e-9))
+    soil = soil - hidden
     # what the weathering loosened below the 2D bedrock surface stays where
     # the ground is too gentle to shed it (regolith in place) and is washed
     # out where it is steep (keepSlope: kept fully below the first, none above

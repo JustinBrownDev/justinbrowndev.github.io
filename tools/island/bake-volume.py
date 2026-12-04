@@ -99,6 +99,7 @@ import geology
 import volume
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+STACK_K = 3   # the stack's top layers the volume reads
 
 
 def smooth(a, b, x):
@@ -219,6 +220,37 @@ def prepare(out, cfg):
                     ('height', height), ('soil', soil), ('coarse', coarse), ('pile', pile), ('wave', wave),
                     ('base', base), ('E', E), ('sink', sink), ('sap', sap), ('rotted', rotted)):
         np.save(os.path.join(prep, name + '.npy'), np.asarray(a, np.float32))
+    # the layers the run laid on the rock (timeline.Stack), the top STACK_K: per layer its thickness,
+    # hardness and weathering speed factor (soluble rock: karstCaves.speedFactor), as 2D fields
+    for fn in os.listdir(prep):
+        if fn.startswith('stk_') or fn == 'hist.npy':
+            os.remove(os.path.join(prep, fn))
+    if 'stackMat' in d and d['stackThk'][0].max() > 0:
+        import timeline
+        hv = timeline.material_values(cfg, 'hardness', 0.5)
+        kc = vol.get('karstCaves') or {}
+        sv = np.where(timeline.material_values(cfg, 'soluble', 0.0) > 0, kc.get('speedFactor', 1.0) if kc.get('enabled') else 1.0, 1.0)
+        mats, thks = d['stackMat'], d['stackThk'].astype(np.float32)
+        for k in range(min(STACK_K, mats.shape[0])):
+            np.save(os.path.join(prep, f'stk_t{k}.npy'), np.where(mats[k] > 0, thks[k], 0).astype(np.float32))
+            np.save(os.path.join(prep, f'stk_h{k}.npy'), hv[mats[k]].astype(np.float32))
+            np.save(os.path.join(prep, f'stk_f{k}.npy'), sv[mats[k]].astype(np.float32))
+        print('stack: ' + ', '.join(f'{n} {np.where(mats == timeline.MID[n], thks, 0).sum() * step * step / 1e9:.3f} km3'
+                                    for n in timeline.MATERIALS[1:]))
+    # the waves' work at every waterline of the run (timeline.History): each record at its height today
+    # (its level in the rock's frame plus the column's uplift), sorted south-ward for the chunks
+    hp = os.path.join(out, 'history.npz')
+    if os.path.exists(hp) and vol['waves'].get('fromHistory'):
+        hs = np.load(hp)
+        if len(hs['work']):
+            r = np.clip(np.round(hs['z'] / step).astype(np.int64), 0, H - 1)
+            c = np.clip(np.round(hs['x'] / step).astype(np.int64), 0, W - 1)
+            yn = hs['level'] + up[r, c]
+            rec = np.stack([hs['z'], hs['x'], yn, hs['work'], np.full(len(yn), float(hs['cellMeters']))], axis=1).astype(np.float64)
+            rec = rec[np.argsort(rec[:, 0], kind='stable')]
+            np.save(os.path.join(prep, 'hist.npy'), rec)
+            print(f'history: {len(rec)} records, heights today p1/50/99 {np.percentile(yn, [1, 50, 99]).round(1)} m, '
+                  f'work {rec[:, 3].sum():.0f}')
     # lava tubes (tubes.py): caves in the volcanic pile, carved before the rock weathers and collapses
     import tubes
     tb = tubes.tubes(pile, up, E, roof, step, cfg.get('tubes'), log=print)
@@ -271,6 +303,13 @@ def _init(out, cfg, step, shape):
     G.update(cfg=cfg, step=step, shape=shape, out=out,
              **{n: np.load(os.path.join(prep, n + '.npy'), mmap_mode='r') for n in ('S', 'cosT', 'thr', 'up', 'roof', 'pile', 'wave', 'base', 'height', 'E', 'sap', 'rotted')})
     G['P'] = geology.rock_params(cfg['geology'])
+    for k in range(STACK_K):
+        for q in 'thf':
+            fp = os.path.join(prep, f'stk_{q}{k}.npy')
+            if os.path.exists(fp):
+                G[f'stk_{q}{k}'] = np.load(fp, mmap_mode='r')
+    hp = os.path.join(prep, 'hist.npy')
+    G['hist'] = np.load(hp) if os.path.exists(hp) else None
     tp = os.path.join(prep, 'tubes.npz')
     G['tubes'] = list(np.load(tp).values()) if os.path.exists(tp) else []
 
@@ -312,6 +351,54 @@ def _ring(cfg):
     return 2 * int(math.ceil(vol['loose']['fissureMeters'] / (2 * vol['voxelMeters']))) + 1
 
 
+def history_fields(X, Z, h, cfg, ylo, yhi):
+    """The waves' work at every waterline of the run around a chunk: HW
+    (n, n, nw) per column and height today (y0 + q h), each record over its
+    evolution cell, its height spread by the band (Gaussian, bandMeters),
+    and dilated over spreadMeters (the rock behind the shore cell the work
+    was recorded on); CW the same dilated over the lens (karstCaves.lensMeters).
+    None where no record is near."""
+    rec = G.get('hist')
+    if rec is None:
+        return None
+    wv, kc = cfg['volume']['waves'], cfg['volume'].get('karstCaves') or {}
+    lens = kc.get('lensMeters', 0) if kc.get('enabled') else 0
+    pad = max(wv['spreadMeters'], lens) + 60
+    x0, x1, z0, z1 = X.min() - pad, X.max() + pad, Z.min() - pad, Z.max() + pad
+    a, b = np.searchsorted(rec[:, 0], [z0, z1])
+    r = rec[a:b]
+    r = r[(r[:, 1] >= x0) & (r[:, 1] <= x1)]
+    band = wv['bandMeters']
+    r = r[(r[:, 2] > ylo - 3 * band) & (r[:, 2] < yhi + 3 * band)]
+    if not len(r):
+        return None
+    y0 = math.floor((r[:, 2].min() - 3 * band) / h) * h
+    nw = int(math.ceil((r[:, 2].max() + 3 * band - y0) / h)) + 1
+    n = X.shape[0]
+    pc = int(math.ceil(pad / h))
+    N = n + 2 * pc
+    Wp = np.zeros((N, N, nw))
+    X0, Z0 = X[0, 0], Z[0, 0]
+    yq = y0 + np.arange(nw) * h
+    for z, x, yn, wk, cm in r:
+        half = cm / 2
+        i0 = max(0, int(math.floor((x - half - X0) / h)) + pc); i1 = min(N, int(math.ceil((x + half - X0) / h)) + pc)
+        j0 = max(0, int(math.floor((z - half - Z0) / h)) + pc); j1 = min(N, int(math.ceil((z + half - Z0) / h)) + pc)
+        if i0 >= i1 or j0 >= j1:
+            continue
+        Wp[i0:i1, j0:j1, :] += wk * np.exp(-((yq - yn) / band) ** 2)[None, None, :]
+    rad = int(round(wv['spreadMeters'] / h))
+    fp = np.add.outer(np.arange(-rad, rad + 1) ** 2, np.arange(-rad, rad + 1) ** 2) <= rad * rad
+    HW = nd.grey_dilation(Wp, footprint=fp[:, :, None])[pc:pc + n, pc:pc + n]
+    if lens > 0:
+        rl = int(round(lens / h))
+        fl = np.add.outer(np.arange(-rl, rl + 1) ** 2, np.arange(-rl, rl + 1) ** 2) <= rl * rl
+        CW = nd.grey_dilation(Wp, footprint=fl[:, :, None])[pc:pc + n, pc:pc + n]
+    else:
+        CW = np.zeros_like(HW)
+    return np.ascontiguousarray(HW), np.ascontiguousarray(CW), float(y0)
+
+
 def rock_chunk(args):
     """Pass 1: the rock of one chunk, weathered (volume.weather), with no
     loose material on it. Its field (core columns and a ring of one) is
@@ -341,14 +428,25 @@ def rock_chunk(args):
     vs, vh = vol['weatherSpeed']
     wv = vol['waves']
     lo = (S - (thr.max() + wv['meters']) * vs / cosT).min()
+    if waves and G.get('hist') is not None and wv.get('fromHistory'):
+        # down to the lowest waterline of the run near this chunk (and the rock's offset: tens of metres)
+        rec = G['hist']
+        a_, b_ = np.searchsorted(rec[:, 0], [Z.min() - 400, Z.max() + 400])
+        loc = rec[a_:b_]
+        loc = loc[(loc[:, 1] >= X.min() - 400) & (loc[:, 1] <= X.max() + 400)]
+        if len(loc):
+            lo = min(lo, loc[:, 2].min() - 3 * wv['bandMeters'] - 60)
     lo = max(lo, sea_floor) - 3 * h
     # room above for the loose material (its surface can stand above the rock it rests on)
     hi = max(_sample('height', X, Z, 1).max(), S.max()) + vol['loose']['headroomMeters'] + 3 * h
     k0 = int(math.floor(lo / h))
     ny = int(math.ceil(hi / h)) - k0 + 1
     folded, vj, und, opn, blk = erode.rock_frame(X, Z, geo, _sample('pile', X, Z, 1))
-    R = np.ascontiguousarray(np.stack([_sample('sap', X, Z, 1), _sample('rotted', X, Z, 1),
-                                       np.full((n, n), cfg['saprolite']['strength'])], axis=-1))
+    rch = [_sample('sap', X, Z, 1), _sample('rotted', X, Z, 1), np.full((n, n), cfg['saprolite']['strength'])]
+    for k in range(STACK_K):
+        if f'stk_t{k}' in G:
+            rch += [_sample(f'stk_t{k}', X, Z, 1), _sample(f'stk_h{k}', X, Z, 0), _sample(f'stk_f{k}', X, Z, 0)]
+    R = np.ascontiguousarray(np.stack(rch, axis=-1))
     # lava tubes by their depth under the rock's top (the rock pass weathers
     # from above the 2D bedrock and is moved onto it afterwards: a tube keeps
     # its depth below the top, whatever the offset): index k is y - top = (k - nd) h
@@ -362,20 +460,30 @@ def rock_chunk(args):
             T_[:, 1] -= nd.map_coordinates(np.asarray(G['E'], np.float64), [T_[:, 2] / G['step'], T_[:, 0] / G['step']], order=1)
             tl.append(T_)
         tubes.carve(air, tl, float(X[0, 0]), float(Z[0, 0]), -nd_, h)
+    HW = CW = np.zeros((n, n, 1))
+    NP = np.zeros(6)
     if waves:
         if 'bias' not in G:
             G['bias'] = np.load(os.path.join(G['out'], 'volume-prep', 'bias.npy'), mmap_mode='r')
         bias = _sample('bias', X, Z, 1)
-        LG = np.ascontiguousarray(np.stack([wv['level'] + bias, _sample('height', X, Z, 1) + bias], axis=-1))
+        LG = np.ascontiguousarray(np.stack([wv['level'] + bias, _sample('height', X, Z, 1) + bias, bias], axis=-1))
         WP = np.array([wv['level'], wv['bandMeters'], wv['meters']], np.float64)
+        hf = history_fields(X, Z, h, cfg, (k0 * h) - bias.max(), (k0 + ny) * h - bias.min()) if wv.get('fromHistory') else None
+        if hf is not None:
+            HW, CW, y0 = hf
+            kc = vol.get('karstCaves') or {}
+            NP = np.array([wv['metersPerWork'], wv['meters'], 1.0, y0,
+                           kc.get('share', 0.0) if kc.get('enabled') else 0.0, kc.get('cellMeters', 6.0)], np.float64)
+        elif wv.get('fromHistory') and G.get('hist') is not None:
+            WP = np.array([wv['level'], wv['bandMeters'], 0.0], np.float64)   # no waterline of the run near: no notch
     else:
-        LG = np.zeros((n, n, 2))
+        LG = np.zeros((n, n, 3))
         WP = np.array([wv['level'], wv['bandMeters'], 0.0], np.float64)
     f, fallen = volume.weather(X, Z, S, cosT, thr, np.full((n, n), -1e9), up, folded, vj, und, opn, blk, roof, G['P'],
                                float(h), k0, ny, float(vs), float(vh), float(sea_floor),
                                _sample('wave', X, Z, 1), WP, LG,
                                np.array(vol['collapse']['cantileverMeters'], np.float64), _sample('base', X, Z, 1),
-                               _sample('E', X, Z, 1), R, air)
+                               _sample('E', X, Z, 1), R, air, HW, CW, NP)
     r = _ring(cfg)
     core = f[M - r:M + C + r + 1, M - r:M + C + r + 1]
     lim = 2 * h
@@ -936,7 +1044,18 @@ def main():
             # waves' front has nowhere to start and the rock comes out the same
             wv = vol['waves']
             coast = set()
-            if wv['meters'] > 0:
+            hp = os.path.join(prep, 'hist.npy')
+            if wv['meters'] > 0 and wv.get('fromHistory') and os.path.exists(hp):
+                rec = np.load(hp)
+                kc = vol.get('karstCaves') or {}
+                pad = max(wv['spreadMeters'], kc.get('lensMeters', 0) if kc.get('enabled') else 0) + 60
+                for cx, cz in todo:
+                    xa, xb = (cx * C - M) * h - pad, ((cx + 1) * C + M + 1) * h + pad
+                    za, zb = (cz * C - M) * h - pad, ((cz + 1) * C + M + 1) * h + pad
+                    a_, b_ = np.searchsorted(rec[:, 0], [za, zb])
+                    if b_ > a_ and ((rec[a_:b_, 1] >= xa) & (rec[a_:b_, 1] <= xb)).any():
+                        coast.add((cx, cz))
+            elif wv['meters'] > 0:
                 wet = (np.load(os.path.join(prep, 'height.npy')) < wv['level']) & (np.load(os.path.join(prep, 'wave.npy')) > 0)
                 ii = np.cumsum(np.cumsum(np.pad(wet, ((1, 0), (1, 0))).astype(np.int64), 0), 1)
                 for cx, cz in todo:

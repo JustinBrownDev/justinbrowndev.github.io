@@ -367,6 +367,75 @@ cliffs (see Sea cliffs: the coast's sediment).
 
 ---
 
+## The timeline: one clock, and what forms on it (2026-12-04)
+
+**The idea.** Everything formed at a waterline, a water table or a
+climate line has to move with them. The evolution already runs one
+ice-age cycle (the sea falls to −60 m, stays low, rises back), but only
+the 2D cliff retreat read it; the volume cut today's waterline only.
+Now one clock (`timeline.py`) drives five pieces, each its own block in
+island.json (`enabled`), tested alone on synthetic grids
+(`tests/test_timeline.py`, `tests/test_volume_timeline.py`) and measured
+in `check.py` (`timeline`):
+
+- **History** (`history`). Each step the evolution records where the
+  waves worked on bare rock: land cells beside the sea whose rock reaches
+  the waterline, by the exposure of the water beside them, times how bare
+  the rock is (`exp(−loose / bareMeters)`: a beach shields it). Kept at
+  the level in the rock's own frame (sea level − the cell's uplift so
+  far), so later uplift or subsidence carries it: in the volume each
+  record stands at that level + the column's final uplift.
+- **Notches and sea caves at every waterline** (`volume.waves.fromHistory`,
+  `volume._notch`). Per 4 m layer a front from the open air (above the 2D
+  ground: never through the loose layer's place) into the rock at the
+  rock's own speed, as deep as `metersPerWork` × the work recorded at that
+  height (at most `meters`). Drowned notches at the low stand, raised ones
+  where the land rose, smeared ones along the rise. The volume's solid
+  fill moved from −30 to −90 m so the low stand has room.
+- **Reef** (`reef`). Coral grows on rock under little loose cover, in
+  light (full to 10 m, none below 40), warm water (sea 25 °C minus the
+  ice-age cooling, `timeline.coolingAtLowStand`), clear water
+  (`exp(−mud in the water / mudMeters)`: the rivers' plume leaves gaps at
+  the mouths, as Tahiti's reef passes face its valleys), up to low water;
+  it keeps up with the rise and drowns if it can't. A share breaks down
+  to carbonate sand.
+- **The layer stack** (`materials`, `timeline.Stack`). What the run lays
+  on the rock is kept per column as up to six layers, top first: erosion
+  takes from the top, uplift carries them. Limestone (reef), lava (fresh
+  flows), duricrust (laterite), beachrock and eolianite. Each has its own
+  hardness (the 2D erosion reads the top layer's) and solubility; the
+  volume reads the top three (the weathering front's speed in them).
+- **Karst** (`karst`, `volume.karstCaves`). Limestone above the sea
+  dissolves in the rain and swallows part of it (less runoff, fewer
+  channels on it). In the volume soluble rock weathers `speedFactor`
+  faster (solution along joints), and flank-margin caves form where the
+  island's fresh water met the sea's: the waterlines' work spread inland
+  over the lens (`lensMeters`), hollowed by fixed noise.
+- **Duricrust** (`duricrust`). The top of deep saprolite on old, stable,
+  seasonally wet ground hardens into laterite: caps on old plateaus.
+- **Beach sand by source** (`cement`). The reef's sand and the rivers'
+  are summed at the coast (recent sources count) and mixed along the
+  coast over `mixMeters`: the carbonate share of the beach sand (a
+  provenance model, not a tracer: white coral beaches beside black basalt
+  ones). Carbonate sand cements to beachrock between the tides and to
+  eolianite in dunes above the sea's reach.
+- **Volcanism moving south** (`volcanism`). The front of volcanic
+  building passes from the north edge to the south through the run; each
+  column gets the same total construction as before, timed by the front
+  (old north, young south). After it passes, the ground subsides (the
+  plate bending under the load: drowned valleys, room for a barrier reef
+  and lagoon). Active ground gets fresh lava: the loose layer buried,
+  saprolite and older layers made fresh rock, valleys filled. Writes the
+  surface age (the flora track's step 2).
+
+**Not yet** (noted, later): tuff and littoral cones where lava or a vent
+meets the sea; columnar jointing (Staffa); olivine sand; a real sediment
+tracer through every transport kernel (the provenance model stands in);
+the browser's colours for the new materials and the white sand;
+glaciers on the same clock.
+
+**First results.** (pending: quick bake tq1, then the full bake)
+
 ## Sea cliffs
 
 **How they form.** Waves undercut the coast at the waterline and the

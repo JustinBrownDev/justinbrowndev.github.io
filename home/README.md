@@ -47,7 +47,11 @@ traversal-web attempt is archived on `archive/worldgen`.
    (`shore.py`). Rivers wear back the outer banks of their bends
    (`lateral`), widening valleys into floors, and meander on gentle floodplains (`meander.py`:
    centreline migration by curvature; cut-off loops are oxbow lakes). Plants act inside
-   the evolution (`vegetation`: root strength, slower creep and wash). Last, the water
+   the evolution (`vegetation`: root strength, slower creep and wash). One clock
+   drives what forms at waterlines and with age (`timeline.py`, tests in `tests/`):
+   the waves' work at every waterline of the run (`history.npz`), reef, the layer
+   stack (limestone, lava, duricrust, beachrock, eolianite), karst, beach sand by
+   source, volcanism moving south with subsidence (PHENOMENA "The timeline"). Last, the water
    table (`groundwater.py` → `groundwater.npz`: depth to it, seepage,
    recharge), from rain, evaporation and how easily each material passes
    water.

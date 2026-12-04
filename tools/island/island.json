@@ -46,6 +46,78 @@
   "upliftGain": 0.5,
   "upliftSmoothMeters": 1500,
   "upliftCoreMeters": 300,
+  "timeline": {
+    "_doc": "One clock for the run (timeline.py): the sea level is seaLevel's ice-age cycle; the climate cools with it, coolingAtLowStand degrees at the low stand in proportion to how far the sea is down (the vegetation's and the reef's temperatures).",
+    "coolingAtLowStand": 5
+  },
+  "history": {
+    "_doc": "The waves' work on bare rock at every waterline of the run (timeline.waterline_work), recorded for the volume's notches and caves: land cells beside the sea whose rock reaches within bandMeters of the waterline, by the exposure of the water beside them, times exp(-loose / bareMeters) (a beach or talus shields the rock). Kept per evolution cell at its level in the rock's own frame (sea level - cumulative uplift), in binMeters bins; saved as history.npz.",
+    "enabled": true,
+    "bandMeters": 4,
+    "bareMeters": 1.0,
+    "binMeters": 1.0
+  },
+  "reef": {
+    "_doc": "Coral reef (timeline.reef_growth): in the sea, on rock under little loose cover (exp(-loose / smotherMeters)), growthMeters a step at best: full light down to depthOptMeters, none below depthMaxMeters; warmth from seaTemp minus the timeline's cooling (none below tempMin, full above tempOpt); clear water exp(-mud in the water / mudMeters) (the rivers' plume: gaps in the reef at the mouths). Up to low water. sandShare of the growth breaks down to sand on the spot; the rest is limestone (a layer of the stack: materials).",
+    "enabled": true,
+    "growthMeters": 0.4,
+    "depthOptMeters": 10,
+    "depthMaxMeters": 40,
+    "seaTemp": 25,
+    "tempMin": 18,
+    "tempOpt": 23,
+    "mudMeters": 0.1,
+    "smotherMeters": 0.5,
+    "sandShare": 0.3
+  },
+  "karst": {
+    "_doc": "Limestone above the sea (timeline.dissolve, infiltration): dissolves rateMeters a step at relative rain 1 where bare (thinner loose than bareMeters; soilShare of that under soil), and swallows sinkShare of the rain where thicker than fullMeters (less on thin limestone): the water goes underground instead of cutting channels. In the volume: caves (volume.karst).",
+    "enabled": true,
+    "rateMeters": 0.01,
+    "bareMeters": 0.5,
+    "soilShare": 0.5,
+    "sinkShare": 0.6,
+    "fullMeters": 5
+  },
+  "materials": {
+    "_doc": "The layers the run lays down on top of the rock (timeline.Stack, per column up to 6, top first: erosion takes from the top, uplift carries them): limestone (reef), lava (fresh flows of the volcanism moving south), duricrust (laterite on old ground), beachrock and eolianite (cemented carbonate sand). Each: hardness 0..1 (as the pile's: how it resists erosion, stands in walls), soluble (karst dissolves it), color (the bare rock in the browser). The surface's hardness blends the top layer into what lies under it over thinMeters.",
+    "thinMeters": 2,
+    "limestone": { "hardness": 0.45, "soluble": 1, "color": "d8d0bc" },
+    "lava": { "hardness": 0.8, "soluble": 0, "color": "2b2724" },
+    "duricrust": { "hardness": 0.75, "soluble": 0, "color": "8a3b22" },
+    "beachrock": { "hardness": 0.6, "soluble": 1, "color": "c9bea4" },
+    "eolianite": { "hardness": 0.3, "soluble": 1, "color": "e2d2ae" }
+  },
+  "duricrust": {
+    "_doc": "Laterite (timeline.duricrust): the top of deep saprolite hardens in place on old, stable ground: rateMeters a step at best where the rock is rotted deeper than sapMeters, the rain between rainMin and rainOpt (relative), and the ground lowered less than stableMeters that step. A layer of the stack (on the pile or its own crust); the saprolite it takes is used up.",
+    "enabled": true,
+    "rateMeters": 0.005,
+    "sapMeters": 15,
+    "rainMin": 0.4,
+    "rainOpt": 0.8,
+    "stableMeters": 0.05
+  },
+  "cement": {
+    "_doc": "Where the sand came from and what it becomes (timeline.provenance, cement). The reef's sand (carbonate) and the rivers' (terrigenous) are summed at the coast, each fading over turnoverSteps; the carbonate share of the sand within duneMeters of the sea is their mix along the coast over mixMeters (a provenance model, not a tracer). Carbonate sand cements: beachrockRate a step between the tides, eolianiteRate a step above the sea's reach (dunes, chiefly the low stand's), times the carbonate share: layers of the stack.",
+    "enabled": true,
+    "turnoverSteps": 50,
+    "mixMeters": 2000,
+    "duneMeters": 800,
+    "beachrockRate": 0.02,
+    "eolianiteRate": 0.005
+  },
+  "volcanism": {
+    "_doc": "Volcanism moving south (timeline.Volcanism): the front of volcanic building passes from the island's north edge to its south between startShare and endShare of the run; each latitude is active (a Gaussian in time, activeShare of the run wide) around its passing. background of each column's construction (the uplift the run gives it) comes evenly through the run, the rest with the activity: the same total, at different times (old north, young south). After the front has passed (one activeShare later) the ground subsides at subsidenceMeters over the rest of the run. Active ground gets fresh lava: resurfaceShare a step of the loose layer buried (and of the saprolite and limestone made fresh rock), and fillShare a step of its depth below the ground smoothed over fillMeters filled (flows fill valleys). Writes the surface age (steps since lava last covered the ground).",
+    "enabled": true,
+    "startShare": 0.05,
+    "endShare": 0.75,
+    "activeShare": 0.15,
+    "background": 0.3,
+    "subsidenceMeters": 120,
+    "resurfaceShare": 0.05,
+    "fillShare": 0.01,
+    "fillMeters": 1500
+  },
   "flankCollapse": {
     "_doc": "Flank collapse (erode.flank_collapse): a sector of the volcano slides into the sea in one event (Nuuanu, Wailau, El Golfo), leaving an amphitheatre headwall the waves keep steep. A deep slab depthMeters thick (at most reliefShare of the relief above the sea) on the plane from each point down to the sea (ground smoothed over smoothMeters; slope = drop to sea level over the distance to the sea) fails where FS = (cohesionMPa / (rho g H) + cos^2 t (1 - poreRatio) tan(frictionDeg)) / (sin t cos t) < 1: the worst connected area (at least minAreaKm2) and the ground downslope of it to the sea at its width, down to a spoon-shaped slip surface depthShare of the sector's size deep in its middle (never below floorMeters); checked every everySteps steps, at most one collapse each; open to the sea (no rim at the coast); ground that failed (1.5x the sector's radius) can't fail again for recurrenceSteps; the debris leaves the map (real runouts 50-200 km). poreRatio: water pressure from dikes and rain in the pile; frictionDeg, cohesionMPa: the rock mass with its weak layers (hyaloclastite, clinker).",
     "enabled": false, "everySteps": 50, "smoothMeters": 3000, "depthMeters": 500, "frictionDeg": 30, "poreRatio": 0.5,
@@ -298,9 +370,10 @@
     "biasSmoothMeters": 300,
     "loose": { "keepSlope": [0.3, 0.8], "fissureMeters": 16, "headroomMeters": 40, "maxMovesPerCell": 40, "shedFall": 0.6 },
     "baseLevel": "drainage",
-    "seaFloorMeters": -30,
+    "seaFloorMeters": -90,
     "edgeMeters": 600,
-    "waves": { "meters": 40, "level": 1.5, "bandMeters": 4, "reachMeters": 100 },
+    "waves": { "meters": 40, "level": 1.5, "bandMeters": 4, "reachMeters": 100, "fromHistory": true, "metersPerWork": 0.1, "spreadMeters": 60 },
+    "karstCaves": { "enabled": true, "lensMeters": 300, "bandMeters": 3, "share": 0.35, "cellMeters": 6, "speedFactor": 3 },
     "collapse": { "cantileverMeters": [3, 12] },
     "simplify": { "toleranceMeters": 0.35, "maxEdgeMeters": 60, "iterations": 100, "shoreHoldMeters": null },
     "tileMeters": 2048,

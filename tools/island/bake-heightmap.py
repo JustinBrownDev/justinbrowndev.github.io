@@ -601,6 +601,13 @@ def main():
     # the evolution's own grid as it left it (for diagnosing the 2D model apart from the full-resolution steps)
     np.savez_compressed(os.path.join(args.out, 'evolution.npz'), cellMeters=ecell,
                         **{k: np.asarray(v, np.float32) for k, v in ev.items() if isinstance(v, np.ndarray) and v.shape == he.shape})
+    # the waves' work on bare rock at every waterline of the run (timeline.History), per evolution cell and level
+    # in the rock's frame: the volume's notches and caves
+    hist = erode._HISTORY.aggregate(ecell, float((cfg.get('history') or {}).get('binMeters', 1.0)))
+    np.savez_compressed(os.path.join(args.out, 'history.npz'), cellMeters=ecell, **hist)
+    if len(hist['work']):
+        print(f"history: {len(hist['work'])} records, waterline levels (rock frame) p10/50/90 "
+              f"{np.percentile(hist['level'], [10, 50, 90]).round(1)} m, work {hist['work'].sum():.0f}")
     if dyn_sea:
         drawn_sea_e = sea_e
         sea_e = erode.drowned(he, edge_e, 0.0) | edge_e     # the sea as the evolution left it
@@ -893,7 +900,16 @@ def main():
     rain_f = np.maximum(nd.zoom(rain_now, (H / Ey, W / Ex), order=1)[:H, :W], 0)
     np.savez(os.path.join(args.out, 'sediment.npz'), fines=f32(ev['seaFines']), coarse=f32(ev['seaCoarse']),
              cellMeters=ecell)
+    lime_f = np.maximum(full(ev['lime']), 0) if 'lime' in ev else np.zeros_like(height)
+    age_f = full(ev['surfaceAge']) if 'surfaceAge' in ev else np.zeros_like(height)
+    cshare_f = np.clip(full(ev['carbonateShare']), 0, 1) if 'carbonateShare' in ev else np.zeros_like(height)
+    if 'stack' in ev:
+        st_f = ev['stack'].resize((H, W), lambda x, sh: full(x))
+        stack_kw = dict(stackMat=st_f.mat, stackThk=st_f.thk.astype(np.float16))
+    else:
+        stack_kw = {}
     np.savez(os.path.join(args.out, 'volume.npz'), height=f32(height), soil=f32(soil), coarse=f32(coarse), saprolite=f32(saprolite), alluvium=f32(alluvium), sand=f32(sand), rain=f32(rain_f), uplift=f32(up_f), pile=f32(pile_f),
+             lime=f32(lime_f), surfaceAge=f32(age_f), carbonateShare=f32(cshare_f), **stack_kw,
              roof=f32(roof_f), water=f32(np.where(has_water, water, np.nan)), sea=sea)
     meta = {
         'samples': [W, H], 'metersPerSample': step,

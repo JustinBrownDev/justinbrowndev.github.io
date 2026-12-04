@@ -252,6 +252,63 @@ def surface_metrics(out, step, h, soil, water, lake, land, ck, wind_from):
     return S
 
 
+def timeline_metrics(out, step, h, land, used, fail):
+    """The timeline's pieces (timeline.py): the layers the run laid on the
+    rock, the surface's age north to south, where the beach sand came from,
+    and the waves' work at the run's waterlines (by height today)."""
+    vp = os.path.join(out, 'volume.npz')
+    if not os.path.exists(vp):
+        return None
+    d = np.load(vp)
+    M = {}
+    a_km2 = step * step / 1e6
+    if 'stackMat' in d:
+        import timeline
+        mats, thk = d['stackMat'], d['stackThk'].astype(np.float32)
+        sea = h <= 0
+        M['layers'] = {}
+        for n in timeline.MATERIALS[1:]:
+            t = np.where(mats == timeline.MID[n], thk, 0).sum(axis=0)
+            M['layers'][n] = {'km3': round(float(t.sum() * step * step / 1e9), 4),
+                              'landKm2': round(float(((t > 0.5) & land).sum() * a_km2), 2),
+                              'seaKm2': round(float(((t > 0.5) & sea).sum() * a_km2), 2)}
+    if 'surfaceAge' in d and (used.get('volcanism') or {}).get('enabled'):
+        age = d['surfaceAge']
+        rows = np.nonzero(land.any(axis=1))[0]
+        if len(rows):
+            r0, r1 = rows.min(), rows.max()
+            third = (r1 - r0) // 3
+            north = land.copy(); north[r0 + third:] = False
+            south = land.copy(); south[:r1 - third] = False
+            an, as_ = float(np.mean(age[north])), float(np.mean(age[south]))
+            M['surfaceAge'] = {'northMean': round(an, 1), 'southMean': round(as_, 1),
+                               'p10p50p90': [round(float(x), 1) for x in np.percentile(age[land], [10, 50, 90])]}
+            if not an > as_:
+                fail(f'volcanism moving south, but the north ({an:.0f} steps) is not older than the south ({as_:.0f})')
+    if 'carbonateShare' in d:
+        cs = d['carbonateShare']
+        shore = land & nd.binary_dilation(h <= 0)
+        if shore.any():
+            M['beachCarbonate'] = {'p50p90': [round(float(x), 2) for x in np.percentile(cs[shore], [50, 90])],
+                                   'whiteShoreShare': round(float((cs[shore] > 0.5).mean()), 3)}
+    hp = os.path.join(out, 'history.npz')
+    if os.path.exists(hp):
+        hs = np.load(hp)
+        if len(hs['work']):
+            up = d['uplift']
+            H, W = up.shape
+            r = np.clip(np.round(hs['z'] / step).astype(np.int64), 0, H - 1)
+            c = np.clip(np.round(hs['x'] / step).astype(np.int64), 0, W - 1)
+            y = hs['level'] + up[r, c]
+            w = hs['work']
+            tot = float(w.sum())
+            M['history'] = {'records': int(len(w)), 'work': round(tot, 1),
+                            'workShareByHeightToday': {k: round(float(w[m].sum() / tot), 3) for k, m in (
+                                ('below-20', y < -20), ('-20..-5', (y >= -20) & (y < -5)), ('-5..5', (y >= -5) & (y < 5)),
+                                ('5..20', (y >= 5) & (y < 20)), ('above20', y >= 20))}}
+    return M
+
+
 def main():
     import procutil
     procutil.background()   # below-normal priority, line-buffered logs
@@ -456,6 +513,12 @@ def main():
     sm = surface_metrics(args.out, step, h, soil, water, lake, land, ck, used['windFromDegrees'])
     if sm is not None:
         M['surface'] = sm
+
+    # ---- the timeline: layers, surface age, beach sand, the run's waterlines ----
+    tm = timeline_metrics(args.out, step, h, land, used, fail)
+    if tm:
+        M['timeline'] = tm
+        print('timeline:', json.dumps(tm)[:1500])
 
     # ---- build identity ----
     # bake settings only: the 'checks' block doesn't change the island

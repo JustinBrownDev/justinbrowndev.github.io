@@ -48,9 +48,25 @@ def _speed(c, i, j, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, v
         # saprolite: above its base (E - depth) the rock has rotted in place:
         # its structure, little of its strength (R per column: depth (m),
         # how fully rotted 0..1, the rotted rock's strength share)
+        fac = 1.0
+        # the layers the run laid on the rock (timeline.Stack: R[i, j, 3 + 3 m] = (thickness, hardness,
+        # speed factor) of layer m, top first): at this depth under the 2D bedrock, theirs, not the pile's
+        K = (R.shape[2] - 3) // 3
+        if K > 0 and R[i, j, 3] > 0:
+            depth = max(E[i, j] - y, 0.0)
+            cum = 0.0
+            for m in range(K):
+                t = R[i, j, 3 + 3 * m]
+                if t <= 0:
+                    break
+                if depth < cum + t:
+                    H = R[i, j, 4 + 3 * m]
+                    fac = R[i, j, 5 + 3 * m]
+                    break
+                cum += t
         if R[i, j, 1] > 0 and y > E[i, j] - R[i, j, 0]:
             H *= 1.0 - (1.0 - R[i, j, 2]) * R[i, j, 1]
-        V[c] = vsoft * vratio ** H
+        V[c] = vsoft * vratio ** H * fac
     return V[c]
 
 
@@ -136,8 +152,168 @@ def _waves(T, V, thr, wave, WP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, v
 
 
 @nb.njit(cache=True)
+def _hash3(ix, iy, iz):
+    """0..1, a fixed hash of a lattice point (no randomness: the same every bake)."""
+    hsh = (ix * 374761393 + iy * 668265263 + iz * 2147483647) & 0xFFFFFFFF
+    hsh = ((hsh ^ (hsh >> 13)) * 1274126177) & 0xFFFFFFFF
+    hsh = hsh ^ (hsh >> 16)
+    return (hsh & 0xFFFFFF) / 16777215.0
+
+
+@nb.njit(cache=True)
+def _noise3(x, y, z, cell):
+    """Value noise, trilinear between hashed lattice points `cell` apart."""
+    fx, fy, fz = x / cell, y / cell, z / cell
+    ix, iy, iz = int(np.floor(fx)), int(np.floor(fy)), int(np.floor(fz))
+    tx, ty, tz = fx - ix, fy - iy, fz - iz
+    tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty); tz = tz * tz * (3 - 2 * tz)
+    v = 0.0
+    for a in range(2):
+        for b in range(2):
+            for c in range(2):
+                w = (tx if a else 1 - tx) * (ty if b else 1 - ty) * (tz if c else 1 - tz)
+                v += w * _hash3(ix + a, iy + b, iz + c)
+    return v
+
+
+@nb.njit(cache=True)
+def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, wave, WP, R):
+    """The waves' notches at every waterline of the run, in place: HW[i, j, q]
+    the waves' work on bare rock per column at the height (final frame)
+    NP[3] + q h (timeline.History, spread over the coast's rock); LG[i, j] =
+    (-, the 2D ground surface, the rock's offset) in this pass's frame. Per
+    layer a front from the open air (above the 2D ground) sideways into the
+    rock at the rock's own speed; a sample is cut where the front reaches it
+    within NP[0] (m per unit of work) x the work there, at most NP[1] m.
+    Cut samples get T = 0 (air). The roofs are left to the collapse rule."""
+    nw = HW.shape[2]
+    for k in range(ny):
+        y = (k0 + k) * h
+        lim = np.zeros(nx * nz)
+        anyc = False
+        for i in range(nx):
+            for j in range(nz):
+                q = int(np.floor((y - LG[i, j, 2] - NP[3]) / h + 0.5))
+                if q >= 0 and q < nw and HW[i, j, q] > 0:
+                    lim[i * nz + j] = min(NP[1], NP[0] * HW[i, j, q])
+                    if lim[i * nz + j] >= 0.5 * h:
+                        anyc = True
+        if not anyc:
+            continue
+        D = np.full(nx * nz, np.inf)
+        hk = np.empty(nx * nz * 4 + 16)
+        hc = np.empty(nx * nz * 4 + 16, np.int64)
+        n = 0
+        # seeds: open air beside rock (air is free, so this is the same as all the open air)
+        for i in range(nx):
+            for j in range(nz):
+                c = (i * nz + j) * ny + k
+                if T[c] <= thr[i, j] and y > LG[i, j, 1]:
+                    edge = False
+                    for e in range(4):
+                        ii, jj = i, j
+                        if e == 0: ii -= 1
+                        elif e == 1: ii += 1
+                        elif e == 2: jj -= 1
+                        else: jj += 1
+                        if ii >= 0 and ii < nx and jj >= 0 and jj < nz and lim[ii * nz + jj] > 0 \
+                                and T[(ii * nz + jj) * ny + k] > thr[ii, jj]:
+                            edge = True
+                    if edge:
+                        D[i * nz + j] = 0.0
+                        hk[n] = 0.0; hc[n] = i * nz + j
+                        _up(hk, hc, n); n += 1
+        while n > 0:
+            d, q = hk[0], hc[0]
+            n -= 1
+            hk[0], hc[0] = hk[n], hc[n]
+            _down(hk, hc, n, 0)
+            if d > D[q]:
+                continue
+            i, j = q // nz, q % nz
+            for e in range(4):
+                ii, jj = i, j
+                if e == 0: ii -= 1
+                elif e == 1: ii += 1
+                elif e == 2: jj -= 1
+                else: jj += 1
+                if ii < 0 or ii >= nx or jj < 0 or jj >= nz:
+                    continue
+                cc = (ii * nz + jj) * ny + k
+                qq = ii * nz + jj
+                if T[cc] <= thr[ii, jj]:
+                    if y <= LG[ii, jj, 1]:
+                        continue   # air under the ground surface: the loose material's place
+                    nd_ = d
+                else:
+                    if lim[qq] <= 0:
+                        continue
+                    nd_ = d + h / _speed(cc, ii, jj, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, wave, WP, E, R)
+                    if nd_ > lim[qq]:
+                        continue
+                if nd_ < D[qq]:
+                    D[qq] = nd_
+                    if n < hk.shape[0]:
+                        hk[n] = nd_; hc[n] = qq
+                        _up(hk, hc, n); n += 1
+        for i in range(nx):
+            for j in range(nz):
+                c = (i * nz + j) * ny + k
+                if D[i * nz + j] < np.inf and T[c] > thr[i, j]:
+                    T[c] = 0.0
+
+
+@nb.njit(cache=True)
+def _karst_caves(T, V, thr, CW, NP, LG, E, R, h, k0, nx, nz, ny, X, Z):
+    """Flank-margin caves, in place: in soluble rock (R's layers with a
+    speed factor > 1) where the fresh water of the island met the sea's
+    (CW[i, j, q]: the waves' work at that height spread inland over the
+    lens's reach: where the sea stood long, the lens margin stood long
+    too), a sample is dissolved hollow where fixed value noise (NP[5] m
+    cells) falls under NP[4] x the work there (at most 0.5). Hollows are
+    voids from before (T = -1, V = 2, as lava tubes): their roofs held
+    only as far as the collapse rule allows."""
+    nw = CW.shape[2]
+    K = (R.shape[2] - 3) // 3
+    if K <= 0:
+        return 0
+    cut = 0
+    for i in range(nx):
+        for j in range(nz):
+            for k in range(ny):
+                c = (i * nz + j) * ny + k
+                if T[c] <= thr[i, j]:
+                    continue
+                y = (k0 + k) * h
+                yf = y - LG[i, j, 2]
+                q = int(np.floor((yf - NP[3]) / h + 0.5))
+                if q < 0 or q >= nw or CW[i, j, q] <= 0:
+                    continue
+                # the layer at this depth under the 2D bedrock: soluble?
+                depth = max(E[i, j] - yf, 0.0)
+                cum = 0.0
+                sol = False
+                for kk in range(K):
+                    t = R[i, j, 3 + 3 * kk]
+                    if t <= 0:
+                        break
+                    if depth < cum + t:
+                        sol = R[i, j, 5 + 3 * kk] > 1.0
+                        break
+                    cum += t
+                if not sol:
+                    continue
+                p = min(0.5, NP[4] * CW[i, j, q])
+                if _noise3(X[i, j], yf, Z[i, j], NP[5]) < p:
+                    T[c] = -1.0
+                    V[c] = 2.0
+                    cut += 1
+    return cut
+
+
+@nb.njit(cache=True)
 def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
-            h, k0, ny, vsoft, vhard, sea_floor, wave, WP, LG, cant, base, E, R, air):
+            h, k0, ny, vsoft, vhard, sea_floor, wave, WP, LG, cant, base, E, R, air, HW, CW, NP):
     """(f, fallen): f (nx, nz, ny) float32 for the samples (i, j, k) of a
     chunk (sample k at y = (k0 + k) * h); fallen (nx, nz): metres of rock
     per column that collapsed (its debris, for the loose material).
@@ -150,8 +326,13 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
     up the uplift (rock frame b = y - up), the rest geology's x, z-only parts.
     Speed = vsoft * (vhard / vsoft) ** hardness. The waves (wave 0..1 per
     column, the exposure of the water there; WP level, band, meters; LG per
-    column the waterline and the 2D ground surface in this pass's frame) cut
-    a notch in from the open water at the waterline (_waves).
+    column the waterline, the 2D ground surface and the rock's offset in
+    this pass's frame) cut a notch in from the open water at the waterline
+    (_waves); or, with NP[2] = 1, at every waterline of the run (_notch:
+    HW the waves' work per column and height from NP[3] in steps of h), and
+    flank-margin caves in soluble rock (_karst_caves: CW, that work spread
+    inland over the lens). R: saprolite (depth, rotted, strength) and the
+    layers of the stack (thickness, hardness, speed factor), per column.
     cant = (soft, hard) cantilever (m): how far rock can reach out over air
     from rock that is held up from below (0 = no collapse); rock reaching
     further falls (its debris is not kept yet). base: below it the rock
@@ -263,7 +444,9 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
 
     # the waves' notch at the waterline, from the open water in (before the
     # collapse rule, which drops a roof that reaches too far over it)
-    if WP[2] > 0:
+    if NP[2] > 0:
+        _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, wave, WP, R)
+    elif WP[2] > 0:
         _waves(T, V, thr, wave, WP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R)
 
     # voids that were there before the weathering (lava tubes), by depth
@@ -284,6 +467,10 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
                     c = (i * nz + j) * ny + k
                     T[c] = -1.0
                     V[c] = 2.0   # (marks a tube: kept as air below the base level too)
+
+    # flank-margin caves in soluble rock at the old waterlines (marked as voids from before, like tubes)
+    if NP[2] > 0 and NP[4] > 0:
+        _karst_caves(T, V, thr, CW, NP, LG, E, R, h, k0, nx, nz, ny, X, Z)
 
     # Collapse: layer by layer from the bottom, rock is held if the rock
     # under it is held, or if it is within its cantilever reach (along the

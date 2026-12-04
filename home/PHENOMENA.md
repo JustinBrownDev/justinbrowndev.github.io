@@ -240,6 +240,21 @@ loose ground is mostly blocks.
 thrown away: only the overhang collapses were poured as blocks. Most of
 what a cliff sheds never reached its foot, so screes are thin.
 
+**Traced (2026-12-03): slumping heaped single cells.** The 2D slump works
+every move out from the same state and applies them together (so no
+direction is favoured). A hollow below several over-steep neighbours took
+half of each one's excess at once and ended far above all of them: a
+500 m pit beside 500 m walls became a ~1,900 m single cell in one pass.
+With `ERODE_SPIKES=30` the instrumented full bake showed ~400–660 cells a
+step born between `pre-talus` and `pre-windb`, every step of the 30 m
+level, knocked down by the next step's slides and rebuilt by its slump;
+the bake ends just after a slump, so ~900 baked in (the "coarse piles"
+of the plume bake). Falling material fills a hollow up to its rim, it
+does not heap above its source. Fix: a cell takes in at most half its
+smallest gap to the cells feeding it, and each feeder sheds only what its
+receivers take (same pit: fills to ~385 m against walls easing to ~460 m).
+Full bake `out/exp/talus` verifying.
+
 ## Oxbow lakes
 
 **How they form.** On a gentle floodplain a river doesn't run straight.
@@ -375,7 +390,7 @@ over it**. (I first blamed it for the full bake's 1,653 single-cell spikes
 over 100 m, because every spike carried plume; but stranded plume sat on
 826k land cells, so that proved nothing. The fixed bake still has 914:
 they are ~400 m piles of coarse loose material on ~190 m valley fills,
-another process, being traced with `ERODE_SPIKES`.) And a
+another process: traced with `ERODE_SPIKES` to slumping, see Scree.) And a
 cell that built up out of the sea kept its plume forever: 11.5 of the
 22 km³ "in the water" sat on dry land. Real suspended mud doesn't wait:
 within days a plume spreads kilometres (Waiapu and Eel River flood plumes

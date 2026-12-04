@@ -443,16 +443,57 @@ def _talus(b, s, g, fixed, max_drop, iters):
     proportion to how far too high (not all to the steepest one: that cut
     straight grooves along the grid's eight directions into every steep
     slope). Every move in a pass is worked out from the same state and then
-    applied (no sweep order, so no direction is favoured). What falls lands
-    as loose material: rock as blocks (coarse), loose material with the mix
-    it had. Loose material only holds its angle of repose; strong bare rock
-    can stand far steeper (cliffs)."""
+    applied (no sweep order, so no direction is favoured). A hollow fed from
+    several sides at once takes in no more than half its smallest gap to the
+    cells feeding it: falling material fills a hollow up to its rim, it does
+    not heap up above the slopes it came from (taking each feeder's share
+    in full piled single cells hundreds of metres above everything around
+    them). What falls lands as loose material: rock as blocks (coarse),
+    loose material with the mix it had. Loose material only holds its angle
+    of repose; strong bare rock can stand far steeper (cliffs)."""
     H, W = b.shape
     db = np.zeros((H, W))
     ds = np.zeros((H, W))
     dg = np.zeros((H, W))
+    inflow = np.zeros((H, W))
+    gap = np.zeros((H, W))
+    take = np.zeros((H, W))
     ex = np.zeros(8)
     for _ in range(iters):
+        # what each cell would be sent, and its smallest gap below a feeder
+        inflow[:] = 0.0
+        gap[:] = 1e30
+        for y in range(H):
+            for x in range(W):
+                if fixed[y, x]:
+                    continue
+                h = b[y, x] + s[y, x]
+                best, tot = 0.0, 0.0
+                for k in range(8):
+                    ex[k] = 0.0
+                    ny, nx = y + DY[k], x + DX[k]
+                    if ny < 0 or nx < 0 or ny >= H or nx >= W:
+                        continue
+                    d = h - b[ny, nx] - s[ny, nx] - max_drop[y, x] * DD[k]
+                    if d > 0:
+                        ex[k] = d
+                        tot += d
+                        if d > best:
+                            best = d
+                if best <= 0:
+                    continue
+                for k in range(8):
+                    if ex[k] <= 0:
+                        continue
+                    ny, nx = y + DY[k], x + DX[k]
+                    inflow[ny, nx] += best * 0.5 * ex[k] / tot
+                    if ex[k] < gap[ny, nx]:
+                        gap[ny, nx] = ex[k]
+        for y in range(H):
+            for x in range(W):
+                take[y, x] = 1.0
+                if inflow[y, x] > 0.5 * gap[y, x]:
+                    take[y, x] = 0.5 * gap[y, x] / inflow[y, x]
         db[:] = 0.0
         ds[:] = 0.0
         dg[:] = 0.0
@@ -475,7 +516,12 @@ def _talus(b, s, g, fixed, max_drop, iters):
                             best = d
                 if best <= 0:
                     continue
-                mv = best * 0.5
+                mv = 0.0
+                for k in range(8):
+                    if ex[k] > 0:
+                        mv += best * 0.5 * ex[k] / tot * take[y + DY[k], x + DX[k]]
+                if mv <= 0:
+                    continue
                 fs = min(mv, s[y, x])
                 gs = fs * g[y, x] / s[y, x] if s[y, x] > 0 else 0.0
                 ds[y, x] -= fs
@@ -487,7 +533,7 @@ def _talus(b, s, g, fixed, max_drop, iters):
                     ny, nx = y + DY[k], x + DX[k]
                     if fixed[ny, nx]:
                         continue
-                    w = ex[k] / tot
+                    w = best * 0.5 * ex[k] / tot * take[ny, nx] / mv
                     ds[ny, nx] += mv * w
                     dg[ny, nx] += (gs + (mv - fs)) * w
         b += db

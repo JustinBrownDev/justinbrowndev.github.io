@@ -105,6 +105,19 @@ In flight when this was written:
   land ~1120 km²; dunes sane (max 8–13 m); flats below 2.5 m ~32 km² but
   **almost none of it mud** (0.5–1.6 km²), while **~15 km³ of mud stays in
   the water** and grows through the stillstand. `lateral.rate` set to 0.05.
+- **2026-12-03 evening:** the plume full bake is **promoted** (`out/`,
+  previous in `out/prev`; ecology outputs belong in `out/ecology/`, which
+  is what `build-tiles` reads), tiles built, check clean. Land 1,062 →
+  927 km², lakes 92 → 19 (65 had no rivers: stranded plume had built
+  false ground and dammed hollows). Its 914 spikes were traced to
+  **slumping** (PHENOMENA "Scree"), fixed in `erode._talus`; full bake
+  `out/exp/talus` (with `ERODE_SPIKES=30`, log `out/exp/talus-run.log`)
+  verifying. If spikes are ~0 and nothing else regressed: volume →
+  ecology (`--src/--out out/exp/talus`), copy into `out/` + `out/ecology/`,
+  tiles, check. Mud shots re-taken on the plume bake (views
+  `out/views-mud.json`, the three largest flats): the flats are 45%
+  mangrove, median 1.4 m, 59% below high tide; still sand-coloured where
+  bare, and shallows still stair-stepped.
 - **2026-12-03 late (next agent picked up):** the full 2D bake into
   `out/next` finished cleanly (groundwater written 15:28); `bake-volume` +
   `bake-ecology` on it running (log `out/next/chain-run.log`), then tiles,

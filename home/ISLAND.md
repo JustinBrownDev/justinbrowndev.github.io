@@ -500,6 +500,8 @@ and measurements of the bake, and a read of the code.
    (`volume.loose.shedFall`). Sea caves not yet.*
 9. **Scale up** (~2× linear, peaks 3–3.7 km, Tenerife / Mallorca scale)
    once the island is right at this size; bake speed becomes a task.
+   **Last, and only with Justin** (2026-12-04): not started until we both
+   agree the island is ready. Everything before it stays on the autogrind.
 
 Flora track, alongside (added 2026-12-04; doesn't wait on the model
 except where noted): **the tropical high-island flora corpus** (Justin's

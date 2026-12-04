@@ -105,6 +105,24 @@ In flight when this was written:
   land ~1120 km²; dunes sane (max 8–13 m); flats below 2.5 m ~32 km² but
   **almost none of it mud** (0.5–1.6 km²), while **~15 km³ of mud stays in
   the water** and grows through the stillstand. `lateral.rate` set to 0.05.
+- **2026-12-03 small hours, browser water:** the "pale sheet on the sea"
+  was not a lake: the bed tint ran after the output encoding, so the bed
+  faded to a much darker blue than the deep-water plane at −31 m and the
+  meshed floor's edge (−30 m) showed. Now in linear light (shallows clearer,
+  as the real per-metre absorption should look). Lakes draw as the sea does
+  (kind 1 in ground.bin; rivers kind 2), the ground under them tinted by
+  depth from a top-down lake map. The sea draws only where the bake's sea
+  mask says so (`sea.png`): 22 km² below 0 m behind rims (lakes down to
+  −48 m, dry hollows, channels) was drawn as sea. Shots of lakes: scratch
+  `shots8` (new) / `shots8old`. Seen there, pre-existing: shores across
+  tidal flats ran in straight ruled lines (the simplifier flattened flats
+  of a few tenths of a metre relief into planes, and 0 m across a plane is
+  a line); vertices on edges crossing 0 m are now held
+  (bake-volume `waterline`). full3 is re-meshing with it
+  (`--loose-only`, log `out/exp/full3/wl-run.log`) → ecology → promote.
+  Left: at −30 m the bed has faded to ~80% of the deep colour, a faint
+  seam where the meshed floor ends; lake meshes have staircase outlines
+  (whole cells with all four corners wet).
 - **2026-12-03 small hours:** **full3 promoted** (slump + swash + mouth
   bar + cliff apron; previous in `out/prev`). vs full2: cells >1 m off
   their neighbours at the waterline (−5..3 m) 15.1% → 11.2%, coast land

@@ -522,6 +522,10 @@ def settle_loose(out, cfg, step, Rmin, Rmean):
     hidden = np.minimum(soil, np.maximum(cfg['volume']['seaFloorMeters'] - E, 0))
     coarse = coarse * (1 - hidden / np.maximum(soil, 1e-9))
     soil = soil - hidden
+    # and the rock the loose material lies on is no lower than that fill's top (poured on the
+    # true rock top far below it, a deep basin's sediment sat 100+ m under the sea bed it
+    # formed: holes in the mesh along the lagoons)
+    Rmin = np.maximum(Rmin, cfg['volume']['seaFloorMeters'])
     # what the weathering loosened below the 2D bedrock surface stays where
     # the ground is too gentle to shed it (regolith in place) and is washed
     # out where it is steep (keepSlope: kept fully below the first, none above

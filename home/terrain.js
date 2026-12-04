@@ -96,8 +96,10 @@ vec4 ecoCoverAt(vec2 xz) { return texture2D(ecoCover, (xz + ecoOffset) * ecoScal
 `;
 
 // The surface of the lake over (x, z), or far below everything where there is none (createTerrain's lake map).
-// The highest of the four nearest cells: the map is coarser than the lake meshes, and ground just outside a
-// lake stands above its surface anyway, so reaching a cell past the shore takes nothing in.
+// The level is the highest of the four nearest cells (one lake's surface is flat); whether (x, z) is in the
+// lake is their coverage, blended between the cells' centres and cut at half: the shore runs smoothly midway
+// between lake and dry cells. (Any of the four was taken as lake: where ground beside a lake lies below its
+// level, an oxbow's old channel, the bed's tint spread over it in 30 m squares.)
 const LAKE_GLSL = `
 uniform sampler2D lakeMap;
 uniform vec2 lakeSize, lakeExtent;
@@ -105,9 +107,12 @@ uniform float lakeBase;
 float lakeSurfaceAt(vec2 xz) {
     vec2 p = xz / lakeExtent * lakeSize - 0.5;
     ivec2 i = ivec2(floor(p)), mx = ivec2(lakeSize) - 1;
-    float v = max(max(texelFetch(lakeMap, clamp(i, ivec2(0), mx), 0).r, texelFetch(lakeMap, clamp(i + ivec2(1, 0), ivec2(0), mx), 0).r),
-                  max(texelFetch(lakeMap, clamp(i + ivec2(0, 1), ivec2(0), mx), 0).r, texelFetch(lakeMap, clamp(i + ivec2(1, 1), ivec2(0), mx), 0).r));
-    return v > 0.0 ? v + lakeBase : -1e5;
+    vec2 f = p - floor(p);
+    float a = texelFetch(lakeMap, clamp(i, ivec2(0), mx), 0).r, b = texelFetch(lakeMap, clamp(i + ivec2(1, 0), ivec2(0), mx), 0).r,
+          c = texelFetch(lakeMap, clamp(i + ivec2(0, 1), ivec2(0), mx), 0).r, d = texelFetch(lakeMap, clamp(i + ivec2(1, 1), ivec2(0), mx), 0).r;
+    float v = max(max(a, b), max(c, d));
+    float cover = mix(mix(step(1e-6, a), step(1e-6, b), f.x), mix(step(1e-6, c), step(1e-6, d), f.x), f.y);
+    return v > 0.0 && cover >= 0.5 ? v + lakeBase : -1e5;
 }
 `;
 

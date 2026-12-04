@@ -105,6 +105,24 @@ In flight when this was written:
   land ~1120 km²; dunes sane (max 8–13 m); flats below 2.5 m ~32 km² but
   **almost none of it mud** (0.5–1.6 km²), while **~15 km³ of mud stays in
   the water** and grows through the stillstand. `lateral.rate` set to 0.05.
+- **2026-12-04 afternoon:** full5 **promoted** (10 oxbow lakes carved,
+  20 lakes, 112 rivers, 0 fed without outlet; river course over the sea
+  1.5 km, 0 crossings). Its lagoon shots still had the sawtooth edge:
+  **the loose surface over deep rock sat 100+ m down** (bake-volume
+  `settle_loose`: the soil below the −30 m fill was dropped as hidden,
+  but what was left was still stacked on the true rock top far below the
+  fill, e.g. 2D −3.5 m, loose surface −164 m; those chunks had been
+  skipped before the chunk-skip fix, so this only showed once they were
+  meshed). The loose layer now lies on max(rock, fill top). Lagoon: land
+  without mesh 8% → 0, nothing more than 10 m under the 2D surface.
+  **The old mud0 "tidal flat" was this artefact**: the 2D ground there is
+  dry land, now forest. Browser: lake tint and the sea's edge use
+  bilinear coverage of their maps instead of any-of-four (blue 30 m
+  squares beside an oxbow; 15 m steps round islets in the lagoon). (One
+  `check.py` determinism FAIL after this is spurious: a promote with a
+  wrong path ran check on the old files with the new code's hash.)
+  **Full bake `out/exp/full6`** (with longshore drift) running, chained
+  as before; then promote, re-shoot mud and lakes.
 - **2026-12-04 midday:** full4 **promoted** (in the browser: 19 lakes,
   112 rivers, 15 cutoffs → 1 oxbow lake; phantom islands 0.04 km²; check:
   1 river ends on dry land). Its shots showed rivers running out over the

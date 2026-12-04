@@ -37,10 +37,19 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def sha(paths, extra=b''):
+    """One hash of files' contents. An .npz counts by its arrays (names, dtypes,
+    shapes, bytes), not its zip bytes, which carry the time it was written."""
     h = hashlib.sha256(extra)
     for p in paths:
         h.update(os.path.basename(p).encode())
-        h.update(open(p, 'rb').read())
+        if p.endswith('.npz'):
+            with np.load(p, allow_pickle=False) as d:
+                for k in sorted(d.files):
+                    a = d[k]
+                    h.update(f'{k}|{a.dtype}|{a.shape}'.encode())
+                    h.update(np.ascontiguousarray(a).tobytes())
+        else:
+            h.update(open(p, 'rb').read())
     return h.hexdigest()[:16]
 
 
@@ -523,11 +532,17 @@ def main():
     # ---- build identity ----
     # bake settings only: the 'checks' block doesn't change the island
     bake_cfg = json.dumps({k: v for k, v in used.items() if k != 'checks'}, sort_keys=True).encode()
-    inputs = [os.path.join(HERE, cfg['drawing'])] + \
-        sorted(p for p in glob.glob(os.path.join(HERE, '*.py')) if not p.endswith('check.py'))
-    outputs = [os.path.join(args.out, n) for n in ('height.png', 'water.png', 'soil.png', 'moisture.png',
-                                                   'biomeA.png', 'rivers.json', 'ground.bin')]
-    outputs = [p for p in outputs if os.path.exists(p)]   # (quick bakes have no ground.bin)
+    # (the code and data every pass reads: the bake's modules, the ecology's types, the flora corpus)
+    inputs = [os.path.join(HERE, cfg['drawing']), os.path.join(HERE, 'ecology.json')] + \
+        sorted(p for p in glob.glob(os.path.join(HERE, '*.py')) if not p.endswith('check.py')) + \
+        sorted(p for p in glob.glob(os.path.join(HERE, 'flora', '**', '*'), recursive=True)
+               if os.path.isfile(p) and p.endswith(('.json', '.mjs', '.js', '.py')))
+    # every pass's outputs (2D, volume, ecology: in out/ecology when promoted, beside the bake in an experiment)
+    names = ('height.png', 'water.png', 'soil.png', 'moisture.png', 'biomeA.png', 'rivers.json', 'volume.npz',
+             'evolution.npz', 'history.npz', 'groundwater.npz', 'ground-state.npz', 'ground.bin')
+    eco_dir = os.path.join(args.out, 'ecology') if os.path.isdir(os.path.join(args.out, 'ecology')) else args.out
+    outputs = [os.path.join(args.out, n) for n in names] + [os.path.join(eco_dir, n) for n in ('ecology.npz', 'light.npz', 'surface.bin')]
+    outputs = [p for p in outputs if os.path.exists(p)]   # (quick bakes have no volume or ecology)
     M['build'] = {'inputs': sha(inputs, bake_cfg), 'outputs': sha(outputs)}
 
     # ---- compare with the last run, report ----

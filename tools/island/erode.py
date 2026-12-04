@@ -88,6 +88,7 @@ position, so the island is the same every bake.
 """
 import numpy as np
 import os as _os
+import time as _time
 _DBG = bool(_os.environ.get('ERODE_DEBUG'))
 # ERODE_SPIKES=<cell m>: on levels at or below that cell size, after each stage count single cells
 # standing over 50 m above all eight neighbours, and log the stage that added any (diagnostic)
@@ -129,6 +130,24 @@ import hydro
 import timeline
 
 DY, DX, DD = hydro.DY, hydro.DX, hydro.DD
+
+
+class _Stages:
+    """Wall time per stage of a level's steps (logged once per level; touches no state)."""
+    def __init__(self):
+        self.t = {}
+        self.last = _time.perf_counter()
+
+    def __call__(self, name):
+        now = _time.perf_counter()
+        self.t[name] = self.t.get(name, 0.0) + now - self.last
+        self.last = now
+
+    def report(self, cell, steps, log):
+        tot = sum(self.t.values())
+        if tot > 0:
+            log(f'  {cell:.0f} m timing: {tot:.0f} s, {tot / max(steps, 1):.2f} s a step: ' + ', '.join(
+                f'{k} {v / tot * 100:.0f}%' for k, v in sorted(self.t.items(), key=lambda kv: -kv[1]) if v / tot >= 0.005))
 
 
 def smooth(a, b, x):
@@ -847,10 +866,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     # the map's edge; the sea is wherever the ground lies below sea level,
     # joined to it, found anew every step, so the coastline moves (deltas
     # build out, cliffs retreat) and the ground under the water is ground
-    # like any other, worked by the sea (_sea_bed). Without it the drawn sea
-    # is fixed and held at sea level.
-    sf = cfg.get('seafloor')
-    dyn = bool(sf) and sf.get('enabled', True)
+    # like any other, worked by the sea (_sea_bed).
+    sf = cfg['seafloor']
     edge = fixed
     # uplift: a fixed rate field, set once from the drawing's broad shape
     # (low-passed over upliftSmoothMeters): the crust rises fastest under the
@@ -861,8 +878,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     ramp = lambda t: st + (1 - st) * min(1.0, t / total)
     if state is None:
         # (the sea floor starts as the old volcano's flank, at its depth)
-        start = np.where(target < 0, target, target * ramp(0)) if dyn else target * ramp(0)
-        s = np.where(fixed | ((target < 0) if dyn else False), 0.0, cfg['soilInitialMeters'])
+        start = np.where(target < 0, target, target * ramp(0))
+        s = np.where(fixed | (target < 0), 0.0, cfg['soilInitialMeters'])
         b = start - s
         g = np.zeros_like(target)          # the starting blanket is weathered soil: fines
         w = np.zeros_like(target)          # no saprolite yet: fresh rock under the blanket
@@ -943,10 +960,12 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     slide_f, slide_g = np.zeros(target.size), np.zeros(target.size)
     Gc = cfg['sedimentDeposition'] * co['settling']
     abrasion = co['abrasionPerKm'] / 1000
-    plume_on = dyn and sf.get('plumeMeters', 0) > 0
+    plume_on = sf.get('plumeMeters', 0) > 0
     mud_settled = mud_lost = 0.0
+    tm = _Stages()
     for it in range(steps):
         t = t0 + it
+        tm.last = _time.perf_counter()
         # chemical weathering is fastest where it is wet and warm (low)
         climate = (1 - cfg['weatheringRainShare'] + cfg['weatheringRainShare'] * rain) * \
             np.exp(-np.maximum(b + s, 0) / cfg['weatheringColdMeters'])
@@ -961,14 +980,14 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
                 timeline.lava(b, s, g, w, stk, a, sa, A, lowpass(b + s, cell, vc['fillMeters']), vc)
                 last = np.where(A > 0.5, float(t), last)
         h = b + s
-        if dyn:
-            fixed = drowned(h, edge, L) | edge     # the sea this step
-            fixedf = fixed.ravel()
-            outlet = fixed
-            if it % sf['exposureEverySteps'] == 0:
-                expo, wave_y, wave_x = _exposure(fixed, cell, cfg, sf)
+        fixed = drowned(h, edge, L) | edge     # the sea this step
+        fixedf = fixed.ravel()
+        outlet = fixed
+        if it % sf['exposureEverySteps'] == 0:
+            expo, wave_y, wave_x = _exposure(fixed, cell, cfg, sf)
         # rain: runoff cuts channels, loose material first (fines before
         # coarse), then rock (hard rock slower)
+        tm('sea and volcanism')
         rof = runoff * (1 - timeline.infiltration(stk.top_run(sol), s, kc)).ravel() if kc else runoff   # karst swallows a share
         f, order = hydro.route(h + rough, outlet)
         recv, dist = hydro.receivers_rho8(f, outlet, rho) if rho is not None else hydro.receivers(f, outlet)
@@ -977,7 +996,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         # proportion to the water standing over them at high tide, so it
         # gathers and cuts creeks across them; where it runs, it doesn't stand
         creek = None
-        tp = sf.get('tidalPrism', 0.0) if dyn else 0.0
+        tp = sf.get('tidalPrism', 0.0)
         if tp > 0:
             tide = cfg['seaLevel']['tideMeters']
             inter = drowned(h, fixed, L + tide) & ~fixed
@@ -986,6 +1005,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             creek = inter & (Q.reshape(h.shape) >= cfg['channelMinAreaKm2'] * 1e6)
         else:
             Q = hydro.accumulate_spread(f, order, rof, cfg['flowSpreadExponent'])
+        tm('route')
         b0 = b.copy()
         h_start = b + s
         hard = hardness(b - uplift, X, Z, roof, frame, geo)
@@ -998,9 +1018,10 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             hard = stk.top_property(mat_hard, mat_thin, hard)
         hs = hard * (1 - (1 - sp['strength']) * rotted)
         Kb = K * cfg['bedrockErodibility'] * (1 - (1 - geo['hardErodibility']) * hs)
+        tm('hardness')
         # a flank collapse (`flankCollapse`): a sector of the volcano slides into the sea
         fcc = cfg.get('flankCollapse')
-        if fcc and fcc.get('enabled') and dyn and (t + 1) % fcc['everySteps'] == 0:
+        if fcc and fcc.get('enabled') and (t + 1) % fcc['everySteps'] == 0:
             res = flank_collapse(b, s, g, sa, a, w, fixed, L, cell, fcc, t)
             if res is not None:
                 log(f'    flank collapse at step {t + 1}: {res[0]:.1f} km3 from {res[1]:.0f} km2 (FS min {res[2]:.2f})')
@@ -1009,8 +1030,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         # the sea)
         slide_f[:] = 0.0
         slide_g[:] = 0.0
-        if dyn:
-            sf0, sg0 = sea_f.copy(), sea_g.copy()
+        sf0, sg0 = sea_f.copy(), sea_g.copy()
         if vg:
             T = vg['seaLevelTemp'] - cool - vg['lapseRate'] * np.maximum(b + s, 0) / 1000
             cover = (smooth(vg['rain'][0], vg['rain'][1], rain) * smooth(vg['temp'][0], vg['temp'][1], T)
@@ -1023,6 +1043,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         _slide(b, s, g, f.ravel(), order, recv, dist * cell, Q, cell, coh, sl['wetAreaMeters'],
                sl['waterShare'], cfg['talusSlope'], co['reposeSlope'], sl['runoutSlope'],
                sl['riverAreaKm2'] * 1e6, cfg['flowSpreadExponent'], fixedf, sea_f.ravel(), sea_g.ravel(), slide_f, slide_g)
+        tm('slide')
         fines0 = s - g
         Ks = (K * (1 - (vg['washReduction'] if vg else 0.0) * cover)).ravel()
         _DBG and it < 6 and log(f'    dbg pre-incise: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
@@ -1035,6 +1056,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         if lt and lt.get('enabled', True):
             _lateral(b, s, g, order, recv, Q, Ks, Kb.ravel(), fixedf, cfg['channelMinAreaKm2'] * 1e6,
                      lt['refAreaKm2'] * 1e6, lt['rate'], lt['exponent'], lt['maxShare'], co['fromIncisedRock'], ef, eg)
+        tm('incise')
         ef += slide_f
         eg += slide_g
         # ... and drops it again where the water slows (coarse first)
@@ -1064,11 +1086,11 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         _deposit(s, g, order, recv, ef, eg, Q, cell * cell, cfg['sedimentDeposition'], Gc, abrasion,
                  dist * cell, fixedf, sea_f.ravel(), sea_g.ravel(), room)
         a += np.maximum((s - g) - fines0, 0)   # what the water laid down here
-        if dyn:
-            # what the rivers and slides brought to the sea this step (before the plume spreads)
-            arr_f, arr_g = np.maximum(sea_f - sf0, 0), np.maximum(sea_g - sg0, 0)
-            sea_g -= arr_g
-            sea_f -= arr_f * sf['sandShare']
+        tm('deposit')
+        # what the rivers and slides brought to the sea this step (before the plume spreads)
+        arr_f, arr_g = np.maximum(sea_f - sf0, 0), np.maximum(sea_g - sg0, 0)
+        sea_g -= arr_g
+        sea_f -= arr_f * sf['sandShare']
         # under standing water the laid-down mud doesn't stay where the river
         # dropped it: the plume and the delta front spread it (subaqueous
         # diffusion, `subaqueous`): fines move from high to low between cells
@@ -1082,41 +1104,45 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         if passes > 0:
             _spread_under_water(s, g, a, b, room.reshape(b.shape) > 0, wl, fixed, sq['rate'], passes,
                                 sea_f if sq['fromSea'] and not plume_on else None)
-        if dyn:
-            # what the rivers and slides brought to the sea this step lands at
-            # the mouth: blocks and gravel, and the sand share of the fines, on
-            # the bed there; the mud stays in the water (sea_f: the plume)
-            arr_g, arr_s = _spread_mouth(b, s, g, sa, fixed, edge, float(L), arr_g, arr_f * sf['sandShare'],
-                                         cell, sf.get('mouthSpreadMeters', 0), sf.get('plumeRounds', 3))
-            _land_at_mouth(b, s, g, sa, fixed, edge, float(L), arr_g, arr_s, sea_f)
-            terr = terr + arr_s                # the rivers' sand: terrigenous (basalt)
-            wpass = max(1, int(np.ceil((sf['bedDiffusion'][0] + sf['bedDiffusion'][1]) / (cell * cell) / 0.2)))
-            _DBG and it < 6 and log(f'    dbg pre-seabed: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
-            _SPK and cell <= _SPK_CELL and _spikes('pre-seabed', b + s, t, log)
-            E = _sea_bed(b, s, g, sa, a, sea_f, fixed, edge, hard, expo, float(L), float(cell),
-                         sf['waveBaseMeters'], sf['cliffRetreatMeters'], sf['platformMeters'], sf['hardResist'],
-                         sf['coverMeters'], co['fromIncisedRock'], sf['sandShare'], sf['resuspend'],
-                         0.0 if plume_on else sf['settle'],
-                         sf['onshore'], sf['runupMeters'], sf['bedDiffusion'][0], sf['bedDiffusion'][1], wpass,
-                         lowpass(b + s, cell, sf.get('onshoreProfileMeters', 300)),
-                         wave_y, wave_x, sf.get('longshore', 0.0), sf.get('surfMeters', 3.0))
-            sea_f[edge] = 0.0                  # the open ocean takes what reaches it
-            if hc:
-                # the waves' work on bare rock at the waterline, at its level in the rock's frame
-                wk, lv = timeline.waterline_work(b, s, fixed, edge, expo, float(L), uplift, hc)
-                _HISTORY.add(wk, lv, cell, _FINE[0])
-            if plume_on:
-                # the mud in the water settles within the step, or leaves
-                ps, pl = _plume(b, s, a, sea_f, fixed, edge, E, creek, float(L), cfg['seaLevel']['tideMeters'],
-                                float(cell), sf['plumeMeters'], sf.get('plumeSolveMeters', 240), sf.get('plumeRounds', 3))
-                mud_settled += ps
-                mud_lost += pl
+        tm('spread under water')
+        # what the rivers and slides brought to the sea this step lands at
+        # the mouth: blocks and gravel, and the sand share of the fines, on
+        # the bed there; the mud stays in the water (sea_f: the plume)
+        arr_g, arr_s = _spread_mouth(b, s, g, sa, fixed, edge, float(L), arr_g, arr_f * sf['sandShare'],
+                                     cell, sf.get('mouthSpreadMeters', 0), sf.get('plumeRounds', 3))
+        _land_at_mouth(b, s, g, sa, fixed, edge, float(L), arr_g, arr_s, sea_f)
+        terr = terr + arr_s                # the rivers' sand: terrigenous (basalt)
+        tm('mouth')
+        wpass = max(1, int(np.ceil((sf['bedDiffusion'][0] + sf['bedDiffusion'][1]) / (cell * cell) / 0.2)))
+        _DBG and it < 6 and log(f'    dbg pre-seabed: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
+        _SPK and cell <= _SPK_CELL and _spikes('pre-seabed', b + s, t, log)
+        E = _sea_bed(b, s, g, sa, a, sea_f, fixed, edge, hard, expo, float(L), float(cell),
+                     sf['waveBaseMeters'], sf['cliffRetreatMeters'], sf['platformMeters'], sf['hardResist'],
+                     sf['coverMeters'], co['fromIncisedRock'], sf['sandShare'], sf['resuspend'],
+                     0.0 if plume_on else sf['settle'],
+                     sf['onshore'], sf['runupMeters'], sf['bedDiffusion'][0], sf['bedDiffusion'][1], wpass,
+                     lowpass(b + s, cell, sf.get('onshoreProfileMeters', 300)),
+                     wave_y, wave_x, sf.get('longshore', 0.0), sf.get('surfMeters', 3.0))
+        sea_f[edge] = 0.0                  # the open ocean takes what reaches it
+        tm('sea bed')
+        if hc:
+            # the waves' work on bare rock at the waterline, at its level in the rock's frame
+            wk, lv = timeline.waterline_work(b, s, fixed, edge, expo, float(L), uplift, hc)
+            _HISTORY.add(wk, lv, cell, _FINE[0])
+        if plume_on:
+            # the mud in the water settles within the step, or leaves
+            ps, pl = _plume(b, s, a, sea_f, fixed, edge, E, creek, float(L), cfg['seaLevel']['tideMeters'],
+                            float(cell), sf['plumeMeters'], sf.get('plumeSolveMeters', 240), sf.get('plumeRounds', 3))
+            mud_settled += ps
+            mud_lost += pl
+        tm('history and plume')
         # weathering: rock turns to soil (fines), fastest under thin cover,
         # slowest in hard rock; blocks and gravel break down to fines
         P = cfg['soilProduction'] * climate * np.exp(-s / cfg['soilProductionDepth']) * (1 - geo['hardWeathering'] * hs) * ~fixed
         b -= P
         s += P
         g -= np.minimum(g, co['breakdown'] * climate * g)
+        tm('weathering')
         # rain splash / creep moves loose material downhill (blocks slowly)
         kdv = kd * (1 - (vg['creepReduction'] if vg else 0.0) * cover) * ~fixed
         _DBG and it < 6 and log(f'    dbg pre-creep: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
@@ -1125,6 +1151,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             _creep(b, s, g, kdv, fixed, cfg['soilCriticalSlope'] * cell, co['creep'])
         if vg:
             s = s + vg['organicMeters'] * cover   # litter and roots: organic soil (fines)
+        tm('creep')
         # slumping: loose material at its angle of repose (fines and coarse
         # their own), bare rock as steep as it is strong; what falls from
         # rock lands as blocks
@@ -1135,7 +1162,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         # (under the sea too: the fronts of deltas and shelves slump at their repose)
         _DBG and it < 6 and log(f'    dbg pre-talus: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
         _SPK and cell <= _SPK_CELL and _spikes('pre-talus', b + s, t, log)
-        _talus(b, s, g, edge if dyn else fixed, stand * cell, cfg['talusIterations'])
+        _talus(b, s, g, edge, stand * cell, cfg['talusIterations'])
+        tm('talus')
         # wind: abrade exposed crests (fines, and slowly rock), drop it downwind
         h = b + s
         crest = np.maximum(h - lowpass(h, cell, cfg['windExposureMeters']), 0)
@@ -1147,6 +1175,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         _DBG and it < 6 and log(f'    dbg pre-windb: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
         _SPK and cell <= _SPK_CELL and _spikes('pre-windb', b + s, t, log)
         b = b - cb
+        tm('wind')
         # saprolite: whatever took rock away this step took the rotted rock
         # first; the weathering front moves on into fresh rock, fastest where
         # wet and warm, slower in hard rock, and slower the deeper it already
@@ -1168,7 +1197,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             cr = np.minimum(timeline.duricrust(w, rain, lowered, cc) * ~fixed * ok, w)
             stk.deposit(timeline.MID['duricrust'], cr)
             w = w - cr
-        if rc and dyn:
+        if rc:
             # coral reef: grows in light, warm, clear water up to low water; a share breaks down to sand
             gr = timeline.reef_growth(b, s, float(L), fixed, edge, np.maximum(sea_f, 0), rc['seaTemp'] - cool, rc, tide)
             b = b + gr * (1 - rc['sandShare'])
@@ -1176,7 +1205,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             s = s + gr * rc['sandShare']
             sa = sa + gr * rc['sandShare']
             carb = carb + gr * rc['sandShare']
-        if cm and dyn:
+        if cm:
             # where the sand came from (the reef's or the rivers'), mixed along the coast; recent sources count
             carb *= 1 - 1 / cm['turnoverSteps']
             terr *= 1 - 1 / cm['turnoverSteps']
@@ -1195,15 +1224,15 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
                 sa = sa - c_
                 b = b + c_
                 stk.deposit(m_, c_)
+        tm('saprolite and timeline')
         # uplift: raises the rock (and its geology) at its fixed rate;
         # everything finer is what erosion makes of it
         lost = np.where(edge, 0.0, h_start - (b + s))
-        if dyn:
-            # under water what comes or goes displaces water, not air: a
-            # lighter load (Airy: (rho_sed - rho_water) / (rho_mantle - rho_water))
-            lost = lost * np.where(fixed, iso.get('underWaterShare', iso['share']) / max(iso['share'], 1e-9), 1.0)
+        # under water what comes or goes displaces water, not air: a
+        # lighter load (Airy: (rho_sed - rho_water) / (rho_mantle - rho_water))
+        lost = lost * np.where(fixed, iso.get('underWaterShare', iso['share']) / max(iso['share'], 1e-9), 1.0)
         lift = (rate * volc.build_factor(Z, t) - volc.subsidence(Z, t) * ~edge if volc is not None else rate) + \
-            (iso['share'] * lowpass(lost, cell, iso['flexMeters']) * ~(edge if dyn else fixed) if iso['share'] > 0 else 0.0)
+            (iso['share'] * lowpass(lost, cell, iso['flexMeters']) * ~edge if iso['share'] > 0 else 0.0)
         _DBG and it < 6 and log(f'    dbg pre-lift: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
         _SPK and cell <= _SPK_CELL and _spikes('pre-lift', b + s, t, log)
         b = b + lift
@@ -1214,36 +1243,30 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         # surface: rivers, creep and slumping grade the land to the water,
         # not to the drawn sea bed tens of metres below it (which cut every
         # gentle coast below the sea); the bake shapes the sea floor itself.
-        if dyn:
-            b = np.where(edge, b_hold, b)
-            s = np.where(edge, 0.0, np.maximum(s, 0))
-        elif cfg['seaLevel']['gradeToSurface']:
-            b = np.where(fixed, L, b)
-        else:
-            b = np.where(fixed, np.minimum(desired, L) if L < 0 else desired, b)
-        if not dyn:
-            s = np.where(fixed, 0.0, np.maximum(s, 0))
+        b = np.where(edge, b_hold, b)
+        s = np.where(edge, 0.0, np.maximum(s, 0))
         g = np.clip(g, 0.0, s)
-        w = np.where(edge if dyn else fixed, 0.0, w)
+        w = np.where(edge, 0.0, w)
         if edge.any():
             stk.thk[:, edge] = 0.0
             stk.mat[:, edge] = 0
-        a = np.where(edge if dyn else fixed, 0.0, np.clip(a, 0, s - g))
+        a = np.where(edge, 0.0, np.clip(a, 0, s - g))
         sa = np.where(edge, 0.0, np.clip(sa, 0, s - g))
+        tm('uplift and hold')
         if it % 50 == 0 or it == steps - 1:
             land = ~fixed
             log(f'  {cell:.0f} m step {t + 1}/{total}: height {h[land].mean():.0f} m (drawn {desired[land].mean():.0f}), '
                 f'uplift {uplift[land].mean():.0f} m, loose {s[land].mean():.1f} m (coarse {g[land].mean():.1f}, '
                 f'p99 {np.percentile(s[land], 99):.0f}, max {s[land].max():.0f}), '
                 f'saprolite {w[land].mean():.1f} m, bare rock {(s[land] < cfg["soilThinMeters"]).mean() * 100:.0f}%')
-            if dyn:
-                land = ~fixed
-                shore = nd.binary_dilation(fixed) & land
-                log(f'    sea at {L:.0f} m: land {land.sum() * cell * cell / 1e6:.0f} km2, shore {shore.sum()} cells '
-                    f'(sand >0.5 m on {(sa[shore] > 0.5).mean() * 100:.0f}%), mud in the water {sea_f.sum() * cell * cell / 1e9:.3f} km3'
-                    + (f' (since last: {mud_settled / 1e9:.3f} settled, {mud_lost / 1e9:.3f} to the ocean)' if plume_on else '')
-                    + f', sea bed loose {s[fixed & ~edge].mean():.1f} m, exposure p50 at the shore {np.median(expo[shore]):.2f}')
-                mud_settled = mud_lost = 0.0
+            land = ~fixed
+            shore = nd.binary_dilation(fixed) & land
+            log(f'    sea at {L:.0f} m: land {land.sum() * cell * cell / 1e6:.0f} km2, shore {shore.sum()} cells '
+                f'(sand >0.5 m on {(sa[shore] > 0.5).mean() * 100:.0f}%), mud in the water {sea_f.sum() * cell * cell / 1e9:.3f} km3'
+                + (f' (since last: {mud_settled / 1e9:.3f} settled, {mud_lost / 1e9:.3f} to the ocean)' if plume_on else '')
+                + f', sea bed loose {s[fixed & ~edge].mean():.1f} m, exposure p50 at the shore {np.median(expo[shore]):.2f}')
+            mud_settled = mud_lost = 0.0
+    tm.report(cell, steps, log)
     if steps:
         land = ~fixed
         parts = []

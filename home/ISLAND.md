@@ -521,7 +521,7 @@ Not yet: features (buildings, paths, …).
 | ~~One area threshold for channels~~ | `channelMinAreaKm2` | 4 (retired) |
 | Hollows refilled as lakes after the evolution | `settle_lakes` | 5 |
 | Riverside wetness as a fixed band; groundwater as height above stream | `riparianMeters`, ecology HAND | 5 |
-| Lake beds at a set depth and shore slope | `bake-heightmap.py` (`lakeDepth`, `lakeShoreSlope`) | 5 |
+| ~~Lake beds at a set depth and shore slope~~ | `bake-heightmap.py` (`lakeDepth`, `lakeShoreSlope`): only with `lakesFromDrawing` now; emergent lakes keep the evolution's ground | 5 (retired 2026-12-03) |
 | River channels cut to a fixed profile; courses snapped to the floor | `bake-heightmap.py`, `snap_courses` | 5 |
 | ~~Coast floor: land lifted to a minimum slope from the shore~~ | `coastMinSlope` → 0 | 7 (retired) |
 | ~~Coast steepest slope and the sea floor from a distance function~~ | `bake-heightmap.py` (`coastMaxSlope`, `seaShelfSlope`); still in the `else` branch | 7 (`seafloor`) |

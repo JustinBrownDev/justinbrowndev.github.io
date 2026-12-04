@@ -743,12 +743,24 @@ def main():
         })
     real = (ll > 0) & ~np.isnan(surf_of[ll])
     if real.any():
-        sd_lake = signed(real)
         _, (ly, lx) = nd.distance_transform_edt(~real, return_indices=True)
         S = surf_of[ll[ly, lx]].astype(np.float32)
-        # shallow shelf near the shore, then the drowned valley's own floor
-        bed = np.minimum(height, np.maximum(S - cfg['lakeDepth'], S + sd_lake * cfg['lakeShoreSlope']))
-        height = np.where(sd_lake <= 0, bed, np.minimum(height, S + bank(sd_lake, cfg['lakeBankSlope'])))
+        if cfg['lakesFromDrawing']:
+            # a drawn lake's bowl: a shallow shelf near the shore, then the drowned valley's own
+            # floor. Distance to the shore from the lake's own contour (where the ground rises out
+            # of its water), not signed()'s near field, which is the drawing's shoreline: near every
+            # shore the drawing's water outline carved the ground outside the emergent lake down
+            # to its floor and left dry holes inside it.
+            gy, gx = np.gradient(height, step)
+            near = np.clip((height - S) / np.maximum(np.hypot(gy, gx), 1e-3), -4 * step, 4 * step)
+            far = (nd.distance_transform_edt(~real) - nd.distance_transform_edt(real)) * step
+            tb = np.clip((np.abs(far) - 2 * step) / (2 * step), 0, 1)
+            tb = tb * tb * (3 - 2 * tb)
+            sd_lake = near * (1 - tb) + far * tb
+            bed = np.minimum(height, np.maximum(S - cfg['lakeDepth'], S + sd_lake * cfg['lakeShoreSlope']))
+            height = np.where(sd_lake <= 0, bed, np.minimum(height, S + bank(sd_lake, cfg['lakeBankSlope'])))
+        # (an emergent lake keeps the ground the evolution left it: its water stands where that
+        # ground is below its surface)
         water = np.where(real, S, water); has_water |= real
 
     # Meanders (meander.py): on gentle floodplain reaches the courses migrate

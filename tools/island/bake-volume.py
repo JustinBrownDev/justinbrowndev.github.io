@@ -712,7 +712,14 @@ def water_meshes(out, cfg, step, prep):
     H, W = water.shape
     pos, tris = [], []
     # lakes: every cell whose four corners have water at one level (where two
-    # lakes at different levels touch, no sheet of water ramps between them)
+    # lakes at different levels touch, no sheet of water ramps between them).
+    # The sheet reaches one sample past the wet ones, at the lake's level (not
+    # over the sea): the ground standing above it there hides it, so the shore
+    # is where the flat water meets the ground, as at the sea, not the
+    # staircase of whole wet cells.
+    near = np.where(np.isnan(water), -np.inf, water)
+    ring = nd.maximum_filter(near, size=3)
+    water = np.where(np.isnan(water) & np.isfinite(ring) & ~d['sea'], ring, water)
     has = ~np.isnan(water)
     cell = has[:-1, :-1] & has[1:, :-1] & has[:-1, 1:] & has[1:, 1:]
     q = np.stack([water[:-1, :-1], water[1:, :-1], water[:-1, 1:], water[1:, 1:]])

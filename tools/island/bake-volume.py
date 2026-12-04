@@ -70,7 +70,7 @@ shape here:
 
 ground.bin (little-endian; every section padded to 4 bytes):
   uint32 'ISL2', uint32 mesh count, then per mesh:
-    uint32 kind (0 ground, 1 water), uint32 nv, uint32 nt, uint32 index bytes (2 or 4)
+    uint32 kind (0 ground, 1 lake surface, 2 river ribbon), uint32 nv, uint32 nt, uint32 index bytes (2 or 4)
     float32 x0, y0, z0, sx, sy, sz   (position = origin + uint16 / 65535 * size)
                                      (origin on a shared grid of step size / 65535, so seams match)
     uint16 position[nv][3]
@@ -428,7 +428,7 @@ def surface_chunk(args):
     attr = vertex_ground(pos, i0, j0, h, L, depth, share)
     gi, gj = keys % NX, (keys // NX) % NZ
     edge = lambda g, c: (g == c * C - 1) | (g == c * C + C - 1)
-    locked = edge(gi, cx) | edge(gj, cz)
+    locked = edge(gi, cx) | edge(gj, cz) | waterline(pos, tris)
     sim = vol['simplify']
     tris = volume.decimate(pos, tris, locked, sim['toleranceMeters'], sim['maxEdgeMeters'], vol['seaFloorMeters'] + 0.5, sim['iterations'])
     return compact(keys, pos, tris, attr) + (f.size,)
@@ -541,6 +541,21 @@ def settle_loose(out, cfg, step, Rmin, Rmean):
         np.save(os.path.join(prep, name + '.npy'), v.astype(np.float32))
 
 
+def waterline(pos, tris):
+    """The vertices on an edge that crosses the sea's level (0 m), held through the
+    simplifying: the shore is where the ground crosses the water. Left free, a tidal
+    flat a few tenths of a metre in relief went to planes within the tolerance, and
+    the 0 m line across a plane is straight: the shore ran in ruled lines hundreds of
+    metres long wherever it crossed a flat."""
+    held = np.zeros(len(pos), bool)
+    for a, b in ((0, 1), (1, 2), (2, 0)):
+        ya, yb = pos[tris[:, a], 1], pos[tris[:, b], 1]
+        x = (ya >= 0) != (yb >= 0)
+        held[tris[x, a]] = True
+        held[tris[x, b]] = True
+    return held
+
+
 def compact(keys, pos, tris, attr):
     used = np.unique(tris)
     remap = np.full(len(keys), -1, np.int64)
@@ -569,6 +584,7 @@ def merge_group(args):
     tris = idx_of[tris].astype(np.int32)
     gi, gj = keys % NX, (keys // NX) % NZ
     locked = np.zeros(len(keys), bool) if top else ((gi + 1) % G_cells == 0) | ((gj + 1) % G_cells == 0)
+    locked |= waterline(pos, tris)
     vol = cfg['volume']
     sim = vol['simplify']
     tris = volume.decimate(pos, tris, locked, sim['toleranceMeters'], sim['maxEdgeMeters'],
@@ -711,6 +727,7 @@ def water_meshes(out, cfg, step, prep):
     a, b, c, e = vid[cy, cx], vid[cy, cx + 1], vid[cy + 1, cx], vid[cy + 1, cx + 1]
     tris.append(np.r_[np.c_[a, c, b], np.c_[b, c, e]])
     nv = len(corners)
+    nlake = len(tris[0])
     # rivers: ribbons, draped no lower than the ground
     lift, tol = vol['riverLiftMeters'], vol['riverToleranceMeters']
     for pts in json.load(open(os.path.join(out, 'rivers.json'))):
@@ -730,7 +747,7 @@ def water_meshes(out, cfg, step, prep):
         tris.append(np.r_[np.c_[k, k + 2, k + 1], np.c_[k + 1, k + 2, k + 3]])
         pos.append(v)
         nv += len(v)
-    return np.vstack(pos), np.vstack(tris).astype(np.int64)
+    return np.vstack(pos), np.vstack(tris).astype(np.int64), nlake
 
 
 # ------------------------------------------------------------------ write
@@ -954,11 +971,18 @@ def write_ground_state(out, attrs, rocks):
 def write_ground_bin(out, cfg, step, blobs, t0):
     """ground.bin: the ground blobs, then the water meshes built now."""
     prep = os.path.join(out, 'volume-prep')
-    wpos, wtris = water_meshes(out, cfg, step, prep)
-    wt = []
-    split(np.arange(len(wpos)), wtris, wpos, 0.0, 0.0, 65536.0, 65535, wt)
+    wpos, wtris, nlake = water_meshes(out, cfg, step, prep)
     nground = len(blobs)
-    blobs = blobs + [pack(1, wpos[g], t) for g, t in wt]
+    # lakes (kind 1) and rivers (kind 2) apart: the browser draws a lake as
+    # see-through water over its bed, a river as a ribbon
+    for kind, tr in ((1, wtris[:nlake]), (2, wtris[nlake:])):
+        wt = []
+        if len(tr):
+            u = np.unique(tr)
+            remap = np.full(len(wpos), -1, np.int64)
+            remap[u] = np.arange(len(u))
+            split(u, remap[tr], wpos, 0.0, 0.0, 65536.0, 65535, wt)
+        blobs = blobs + [pack(kind, wpos[g], t) for g, t in wt]
     data = struct.pack('<4sI', b'ISL2', len(blobs)) + b''.join(blobs)
     with open(os.path.join(out, 'ground.bin'), 'wb') as fh:
         fh.write(data)

@@ -38,14 +38,18 @@ F = np.float32
 
 def load_ground(path):
     """ground.bin -> [{'index': mesh number in the file, 'pos': (n, 3) float32,
-    'tri': (m, 3) int64, 'facet': (n,) float32 0..1}] for the ground meshes."""
+    'tri': (m, 3) int64, 'facet': (n,) float32 0..1}] for the ground meshes,
+    and the key surface.bin carries: the bytes of the ground meshes (not
+    the whole file: its water can be rebuilt on its own, bake-volume.py
+    --water-only, and the light at the ground's vertices still holds)."""
     buf = open(path, 'rb').read()
     magic, count = struct.unpack_from('<II', buf, 0)
     if magic != 0x324C5349:
         raise ValueError('ground.bin: not ISL2')
-    o, out = 8, []
+    o, out, gbytes = 8, [], 0
     pad = lambda n: (n + 3) & ~3
     for m in range(count):
+        start = o
         kind, nv, nt, ib = struct.unpack_from('<4I', buf, o)
         org = np.array(struct.unpack_from('<3f', buf, o + 16), np.float64)
         size = np.array(struct.unpack_from('<3f', buf, o + 28), np.float64)
@@ -60,9 +64,15 @@ def load_ground(path):
         tri = np.frombuffer(buf, np.uint16 if ib == 2 else np.uint32, nt * 3, o).reshape(nt, 3).astype(np.int64)
         o += pad(nt * 3 * ib)
         if kind == 0:
+            gbytes += o - start
             pos = (org + q / 65535.0 * size).astype(F)
             out.append({'index': m, 'pos': pos, 'tri': tri, 'facet': facet})
-    return out, len(buf)
+    return out, gbytes
+
+
+def ground_bytes(path):
+    """The key surface.bin carries for a ground.bin (see load_ground)."""
+    return load_ground(path)[1]
 
 
 def vertex_normals(pos, tri):

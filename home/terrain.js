@@ -14,8 +14,9 @@ export const TERRAIN_DEFAULTS = Object.freeze({
     maxRequests: 6,         // data-tile downloads in flight at once
     dataRadius: 1100,       // data tiles (for plants) are loaded within this many metres
     collisionRadius: 80,    // ground meshes within this many metres of the player get collision
-    waterColor: 0x3a86c8,   // lakes and rivers (the sea is a plane in main.js)
+    waterColor: 0x3a86c8,   // rivers (lakes take the sea's surface, `lakeSurface`; the sea is a plane in main.js)
     waterOpacity: 0.85,
+    lakeMapMeters: 30,      // grid of the lake-surface map that the ground under a lake reads its depth from
     heightCell: 16,         // grid (m) for finding the ground under a point
     srgbVertexColors: true, // decode the bake's sRGB vertex colours (false: the old washed-out look)
     plantColor: 1,          // how fully the plants' colour (from the ecology) covers the ground they hide
@@ -94,7 +95,39 @@ vec3 ecoGround(vec3 base, vec2 xz, float plants, float trees) {
 vec4 ecoCoverAt(vec2 xz) { return texture2D(ecoCover, (xz + ecoOffset) * ecoScale); }
 `;
 
-export async function createTerrain({ scene, collision, overrides = {} }) {
+// The surface of the lake over (x, z), or far below everything where there is none (createTerrain's lake map).
+// The highest of the four nearest cells: the map is coarser than the lake meshes, and ground just outside a
+// lake stands above its surface anyway, so reaching a cell past the shore takes nothing in.
+const LAKE_GLSL = `
+uniform sampler2D lakeMap;
+uniform vec2 lakeSize, lakeExtent;
+uniform float lakeBase;
+float lakeSurfaceAt(vec2 xz) {
+    vec2 p = xz / lakeExtent * lakeSize - 0.5;
+    ivec2 i = ivec2(floor(p)), mx = ivec2(lakeSize) - 1;
+    float v = max(max(texelFetch(lakeMap, clamp(i, ivec2(0), mx), 0).r, texelFetch(lakeMap, clamp(i + ivec2(1, 0), ivec2(0), mx), 0).r),
+                  max(texelFetch(lakeMap, clamp(i + ivec2(0, 1), ivec2(0), mx), 0).r, texelFetch(lakeMap, clamp(i + ivec2(1, 1), ivec2(0), mx), 0).r));
+    return v > 0.0 ? v + lakeBase : -1e5;
+}
+`;
+
+// Whether (x, z) is sea (the bake's mask, manifest.sea: flooded from the ocean at 0 m; ground below 0 m
+// behind a rim is land or a lake). Off the mask, or with none (seaMaskOn 0): sea. Any of the four nearest
+// samples, so the sea reaches a sample past its shore, where the ground stands above it anyway.
+export const SEA_MASK_GLSL = `
+uniform sampler2D seaMask;
+uniform vec2 seaMaskSize;
+uniform float seaMaskMeters, seaMaskOn;
+bool seaAt(vec2 xz) {
+    if (seaMaskOn < 0.5) return true;
+    ivec2 i = ivec2(floor(xz / seaMaskMeters)), n = ivec2(seaMaskSize);
+    if (i.x < 0 || i.y < 0 || i.x + 1 >= n.x || i.y + 1 >= n.y) return true;
+    return max(max(texelFetch(seaMask, i, 0).r, texelFetch(seaMask, i + ivec2(1, 0), 0).r),
+               max(texelFetch(seaMask, i + ivec2(0, 1), 0).r, texelFetch(seaMask, i + ivec2(1, 1), 0).r)) > 0.5;
+}
+`;
+
+export async function createTerrain({ scene, collision, renderer = null, lakeSurface = null, overrides = {} }) {
     const cfg = { ...TERRAIN_DEFAULTS, ...overrides };
     const man = await (await fetch(cfg.baseUrl + 'manifest.json', { cache: 'no-cache' })).json();
     const N = man.tileCells, V = N + 3, mps = man.metersPerSample;
@@ -168,11 +201,29 @@ export async function createTerrain({ scene, collision, overrides = {} }) {
 
     // Shading other modules add to the ground (addGroundShading): {key, uniforms, pars, lights}
     const extras = [];
+    // The lakes' surface map (filled once the meshes are in; without one, no ground is under a lake)
+    const lakeUniforms = { lakeMap: { value: null }, lakeSize: { value: new THREE.Vector2(1, 1) },
+        lakeExtent: { value: new THREE.Vector2(1, 1) }, lakeBase: { value: -1e5 } };
+    // Where the sea is (SEA_MASK_GLSL), for the ground here and the sea's surface (main.js)
+    const seaMaskUniforms = { seaMask: { value: null }, seaMaskSize: { value: new THREE.Vector2(1, 1) },
+        seaMaskMeters: { value: mps }, seaMaskOn: { value: 0 } };
+    if (man.sea) {
+        const t = await new THREE.TextureLoader().loadAsync(`${cfg.baseUrl}${man.sea.mask}?b=${man.build}`);
+        t.colorSpace = THREE.NoColorSpace;
+        t.flipY = false;   // row 0 is the north edge (z = 0)
+        t.minFilter = t.magFilter = THREE.NearestFilter;
+        t.generateMipmaps = false;
+        seaMaskUniforms.seaMask.value = t;
+        seaMaskUniforms.seaMaskSize.value.set(...man.sea.size);
+        seaMaskUniforms.seaMaskMeters.value = man.sea.metersPerPixel;
+        seaMaskUniforms.seaMaskOn.value = 1;
+    }
     material.onBeforeCompile = (sh) => {
         const eco = !!ecoTex, surf = !!lit;
         Object.assign(sh.uniforms, ecoUniforms);
         sh.uniforms.seaAbsorb = { value: new THREE.Vector3(...cfg.seaAbsorb) };
         sh.uniforms.seaScatter = { value: new THREE.Color(cfg.seaScatter) };
+        Object.assign(sh.uniforms, lakeUniforms, seaMaskUniforms);
         for (const x of extras) {
             Object.assign(sh.uniforms, x.uniforms);
             sh.fragmentShader = sh.fragmentShader
@@ -185,19 +236,22 @@ export async function createTerrain({ scene, collision, overrides = {} }) {
             .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockFacet = rockFacet;\nvWorldXZ = transformed.xz;\nvWorldY = transformed.y;\n' +
                 (surf ? 'vSurf = surf;\nvRockFacet *= 1.0 - surf.x;\n' : ''));   // plants hide the rock's faces
         sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', '#include <common>\nvarying float vRockFacet;\nvarying vec2 vWorldXZ;\nvarying float vWorldY;\nuniform vec3 seaAbsorb, seaScatter;\n' +
+            .replace('#include <common>', '#include <common>\nvarying float vRockFacet;\nvarying vec2 vWorldXZ;\nvarying float vWorldY;\nuniform vec3 seaAbsorb, seaScatter;\n' + LAKE_GLSL + SEA_MASK_GLSL +
                 (surf ? 'varying vec4 vSurf;\nuniform float sunShadow, skyOcclusion, skyFloor;\n' : '') + (eco ? ECO_GLSL : ''))
-            .replace('#include <fog_fragment>',
-                // under the sea: the bed seen through the water (seaAbsorb, seaScatter): down to the bed and
-                // back up along the eye's ray, each colour fading at its own rate; the water's own colour
-                // scattered back as the bed fades
-                '{ float wd = max(-vWorldY, 0.0);\n' +
+            .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n' +
+                // under the sea or a lake: the bed seen through the water (seaAbsorb, seaScatter): down to
+                // the bed and back up along the eye's ray, each colour fading at its own rate; the water's
+                // own colour scattered back as the bed fades. In linear light, before the output encoding
+                // (it ran after it, at the fog: absorption acted on encoded values, ~2.2x too strong, and the
+                // scattered colour came out far darker than seaScatter, so the bed never faded to the
+                // deep water's colour and the ocean floor's edge at volume.seaFloorMeters showed as a sheet)
+                '{ float wd = max(max(seaAt(vWorldXZ) ? -vWorldY : 0.0, lakeSurfaceAt(vWorldXZ) - vWorldY), 0.0);\n' +
                 '  if (wd > 0.0) {\n' +
                 '    vec3 r = cameraPosition - vec3(vWorldXZ.x, vWorldY, vWorldXZ.y);\n' +
                 '    float up = r.y > 1e-3 ? wd * length(r) / r.y : length(r);\n' +
                 '    vec3 tDown = exp(-seaAbsorb * wd), tUp = exp(-seaAbsorb * min(up, 400.0));\n' +
                 '    gl_FragColor.rgb = gl_FragColor.rgb * tDown * tUp + seaScatter * (1.0 - tUp);\n' +
-                '  } }\n#include <fog_fragment>')
+                '  } }\n')
             .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' +
                 // the face's own normal from screen derivatives. NaN guards (a NaN pixel stays black through
                 // the fog: the dark dots along ridges): on a knife-edge ridge the vertex normals of its two
@@ -234,6 +288,7 @@ export async function createTerrain({ scene, collision, overrides = {} }) {
 
     // --- The meshes ---
     const grounds = [];  // {mesh, x0, z0, x1, z1, bins}
+    const lakeMeshes = [];
     let triangles = 0;
     {
         const buf = await inflate(await (await fetch(`${cfg.baseUrl}ground.bin.gz?b=${man.build}`)).arrayBuffer());
@@ -263,7 +318,9 @@ export async function createTerrain({ scene, collision, overrides = {} }) {
             g.setIndex(new THREE.BufferAttribute(idx, 1));
             g.computeVertexNormals();
             g.computeBoundingSphere();
-            const mesh = new THREE.Mesh(g, kind === 0 ? material : waterMaterial);
+            // lakes (kind 1) are drawn as the sea is, see-through over their bed; rivers (2) as ribbons
+            const mesh = new THREE.Mesh(g, kind === 0 ? material : (kind === 1 && lakeSurface) ? lakeSurface : waterMaterial);
+            if (kind === 1) lakeMeshes.push(mesh);
             mesh.matrixAutoUpdate = false;
             mesh.userData.water = kind !== 0;
             group.add(mesh);
@@ -272,6 +329,35 @@ export async function createTerrain({ scene, collision, overrides = {} }) {
                 grounds.push({ mesh, index: m, key: 'ground' + m, x0: org[0], z0: org[2], x1: org[0] + size[0], z1: org[2] + size[2], bins: null });
             }
         }
+    }
+    // The lakes' surface, seen from straight above, into a map the ground reads its water depth from
+    // (the sea's is just its height below 0 m). Stored as the height above the lowest ground plus 1 m,
+    // so 0 is "no lake".
+    if (renderer && lakeMeshes.length) {
+        const ext = [man.samples[0] * mps, man.samples[1] * mps];
+        const W = Math.ceil(ext[0] / cfg.lakeMapMeters), H = Math.ceil(ext[1] / cfg.lakeMapMeters);
+        const target = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, format: THREE.RedFormat,
+            minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
+        const extent = new THREE.Vector2(W * cfg.lakeMapMeters, H * cfg.lakeMapMeters);
+        const base = man.minHeight - 1;
+        const mat = new THREE.ShaderMaterial({
+            side: THREE.DoubleSide, uniforms: { extent: { value: extent }, base: { value: base } },
+            vertexShader: `uniform vec2 extent; varying float vY;
+                void main() { vY = position.y; gl_Position = vec4(position.x / extent.x * 2.0 - 1.0, position.z / extent.y * 2.0 - 1.0, 0.0, 1.0); }`,
+            fragmentShader: `uniform float base; varying float vY; void main() { gl_FragColor = vec4(vY - base, 0.0, 0.0, 1.0); }`,
+        });
+        const sc = new THREE.Scene(), cam = new THREE.Camera();
+        for (const m of lakeMeshes) { const p = new THREE.Mesh(m.geometry, mat); p.frustumCulled = false; sc.add(p); }
+        const prevTarget = renderer.getRenderTarget(), prevColor = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha();
+        renderer.setClearColor(0x000000, 0);
+        renderer.setRenderTarget(target);
+        renderer.clear();
+        renderer.render(sc, cam);
+        renderer.setRenderTarget(prevTarget);
+        renderer.setClearColor(prevColor, prevAlpha);
+        mat.dispose();
+        Object.assign(lakeUniforms, { lakeMap: { value: target.texture }, lakeSize: { value: new THREE.Vector2(W, H) },
+            lakeExtent: { value: extent }, lakeBase: { value: base } });
     }
     // The 3D surface's plants and light per vertex (build-tiles.py: surface.bin.gz).
     if (lit) {
@@ -483,6 +569,7 @@ export async function createTerrain({ scene, collision, overrides = {} }) {
     return {
         manifest: man, config: cfg, update, prime, heightAt, surfaceAt, groundAt, ecoAt,
         meshes: group.children,
+        seaMask: seaMaskUniforms,   // uniforms for SEA_MASK_GLSL (the sea's surface draws only where seaAt())
         // add shading to the ground: {key, uniforms, pars (fragment declarations), lights (code after the
         // lights, with reflectedLight, vWorldXZ and vWorldY in scope)}; e.g. forest.js's crown shadows
         addGroundShading(x) {

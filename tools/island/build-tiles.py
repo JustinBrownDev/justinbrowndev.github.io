@@ -52,6 +52,8 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 
+import surface
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, 'assets', 'island')
@@ -63,7 +65,7 @@ ECO_TEXTURE_METERS = 30  # resolution of the island-wide plant images
 
 def package_light(src, ground_bytes):
     """The 3D surface's plants and light (surface.py) for the browser, or None:
-    surface.bin.gz: 'ISE1', uint32 ground.bin size, uint32 ground mesh count,
+    surface.bin.gz: 'ISE1', uint32 bytes of ground.bin's ground meshes, uint32 ground mesh count,
       per ground mesh (uint32 index in ground.bin, uint32 vertex count), then
       per vertex in that order uint8 x4: plants (share of the ground they hide),
       tree cover, sky (share of the sky's light reaching it), sun (in the sun or
@@ -276,12 +278,20 @@ def main():
         for n in (tex['color'], tex['cover']):
             with open(os.path.join(OUT, n), 'rb') as fh:
                 digest.update(fh.read())
-    lit = package_light(src, os.path.getsize(os.path.join(src, 'ground.bin')))
+    lit = package_light(src, surface.ground_bytes(os.path.join(src, 'ground.bin')))
     if lit:
         manifest['lighting'] = lit
         for n in (lit['surface'], lit['texture']):
             with open(os.path.join(OUT, n), 'rb') as fh:
                 digest.update(fh.read())
+    # where the sea is (the bake's own: flooded from the ocean at 0 m), so the browser draws its water
+    # only there: ground below 0 m behind a rim above it is land or a lake, not sea.
+    # Pixel (i, j) is the sample at world (i, j) * metersPerSample; 255 sea.
+    sea = np.load(os.path.join(src, 'volume.npz'))['sea']
+    Image.fromarray(np.where(sea, 255, 0).astype(np.uint8)).save(os.path.join(OUT, 'sea.png'), optimize=True)
+    manifest['sea'] = {'mask': 'sea.png', 'metersPerPixel': meta['metersPerSample'], 'size': [W, H]}
+    with open(os.path.join(OUT, 'sea.png'), 'rb') as fh:
+        digest.update(fh.read())
     manifest['build'] = digest.hexdigest()[:12]
     shutil.copy(os.path.join(src, 'rivers.json'), os.path.join(OUT, 'rivers.json'))
     json.dump(manifest, open(os.path.join(OUT, 'manifest.json'), 'w'), separators=(',', ':'))

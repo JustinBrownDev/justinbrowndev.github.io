@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { createPlayer } from './player.js';
 import { createCollisionWorld } from './collision.js';
-import { createTerrain } from './terrain.js';
+import { createTerrain, SEA_MASK_GLSL } from './terrain.js';
 import { createVegetation } from './vegetation.js';
 import { createForest } from './forest.js';
 
@@ -43,6 +43,7 @@ const sea = new THREE.Mesh(
         uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
             seaColor: { value: new THREE.Color(SEA) }, skyColor: { value: new THREE.Color(SKY) },
             nadirAlpha: { value: SEA_NADIR_ALPHA },
+            seaMask: { value: null }, seaMaskSize: { value: new THREE.Vector2(1, 1) }, seaMaskMeters: { value: 1 }, seaMaskOn: { value: 0 },
         }]),
         vertexShader: `
             #include <common>
@@ -63,8 +64,10 @@ const sea = new THREE.Mesh(
             uniform vec3 seaColor, skyColor;
             uniform float nadirAlpha;
             varying vec3 vWorld;
+            ${SEA_MASK_GLSL}
             void main() {
                 #include <logdepthbuf_fragment>
+                if (!seaAt(vWorld.xz)) discard;   // ground below 0 m behind a rim: land or a lake, not sea
                 vec3 v = normalize(cameraPosition - vWorld);
                 float fr = 0.02 + 0.98 * pow(1.0 - clamp(abs(v.y), 0.0, 1.0), 5.0);
                 gl_FragColor = vec4(mix(seaColor, skyColor, fr), mix(nadirAlpha, 1.0, fr));
@@ -84,7 +87,9 @@ scene.add(deep);
 
 const collision = createCollisionWorld();
 const player = createPlayer(camera, renderer.domElement, collision);
-const terrain = await createTerrain({ scene, collision });
+// lakes: the sea's surface over their bed (everywhere on their mesh: no sea mask)
+const terrain = await createTerrain({ scene, collision, renderer, lakeSurface: sea.material.clone() });
+for (const k of ['seaMask', 'seaMaskSize', 'seaMaskMeters', 'seaMaskOn']) sea.material.uniforms[k].value = terrain.seaMask[k].value;
 const vegetation = createVegetation({ scene, terrain });
 const forest = createForest({ scene, renderer, terrain });
 deep.material.color.set(terrain.config.seaScatter);   // the deep water's own colour, as the ground under the sea fades to it

@@ -33,12 +33,16 @@ def smooth(a, b, x):
     return t * t * (3 - 2 * t)
 
 
-def exposure(sea, cell, wind_from_deg, reach_m, wind_weight):
+def exposure(sea, cell, wind_from_deg, reach_m, wind_weight, vector=False):
     """0..1 per cell: fetch toward the open sea, mean over eight directions,
-    weighted toward where the wind comes from. sea: bool on a grid of `cell` m."""
+    weighted toward where the wind comes from. sea: bool on a grid of `cell` m.
+    With vector: also (vy, vx), the same weighted fetches summed as vectors
+    toward each direction: where the waves at each cell come from (south and
+    east positive; not normalised)."""
     H, W = sea.shape
     n = int(reach_m / cell) + 1
     total, wsum = np.zeros((H, W)), 0.0
+    vy, vx = np.zeros((H, W)), np.zeros((H, W))
     # the wind blows from wind_from_deg (0 north, 90 east, clockwise); waves arrive from there
     wf = np.radians(wind_from_deg)
     from_vec = np.array([-np.cos(wf), np.sin(wf)])   # (dy south, dx east) toward where the wind comes from
@@ -58,7 +62,11 @@ def exposure(sea, cell, wind_from_deg, reach_m, wind_weight):
         u = np.array([dy, dx]) / np.hypot(dy, dx)
         w = (1 - wind_weight) + wind_weight * max(float(u @ from_vec), 0.0)
         total += w * look / reach_m
+        vy += w * look / reach_m * u[0]
+        vx += w * look / reach_m * u[1]
         wsum += w
+    if vector:
+        return total / wsum, vy / wsum, vx / wsum
     return total / wsum
 
 

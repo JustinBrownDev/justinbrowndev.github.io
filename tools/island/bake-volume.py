@@ -130,7 +130,14 @@ def prepare(out, cfg):
             rmask[y0:y1, x0:x1] |= inr
             rsurf[y0:y1, x0:x1] = np.where(inr, np.maximum(rsurf[y0:y1, x0:x1], ys), rsurf[y0:y1, x0:x1])
     waves = vol['waves']
-    wave = np.exp(-nd.distance_transform_edt(~sea) * step / waves['reachMeters']) * ~sea if waves['boost'] > 0 else np.zeros((H, W))
+    wave = np.zeros((H, W))
+    if waves['boost'] > 0:
+        # the waves' energy at each stretch of coast, by the evolution's own measure (erode._exposure: the
+        # fetch of open water, weighted toward the wind; 0 in a sheltered bay, 1 on the open windward
+        # coast), carried inland from the nearest sea and fading over reachMeters
+        expo, _, _ = erode._exposure(sea, step, cfg, cfg['seafloor'])
+        dsea, (iy, ix) = nd.distance_transform_edt(~sea, return_indices=True)
+        wave = expo[iy, ix] * np.exp(-dsea * step / waves['reachMeters']) * ~sea
     # the slope of the bedrock surface (smoothed a little)
     gz, gx = np.gradient(nd.gaussian_filter(E, vol['slopeSmoothMeters'] / step), step)
     sec = np.sqrt(1 + gx * gx + gz * gz)
@@ -435,6 +442,8 @@ def surface_chunk(args):
     sim = vol['simplify']
     locked = edge(gi, cx) | edge(gj, cz) | waterline(pos, tris, gi, gj, (sim.get('shoreHoldMeters') or 0) / vol['voxelMeters'])
     tris = volume.decimate(pos, tris, locked, sim['toleranceMeters'], sim['maxEdgeMeters'], vol['seaFloorMeters'] + 0.5, sim['iterations'])
+    if not len(tris):
+        return None   # (all of it the sea floor's fill, dropped by the simplifier)
     return compact(keys, pos, tris, attr) + (f.size,)
 
 
@@ -591,6 +600,8 @@ def merge_group(args):
     attr = np.concatenate([p[4] for p in parts])
     offs = np.cumsum([0] + [len(p[0]) for p in parts])
     tris = np.concatenate([p[2] + o for p, o in zip(parts, offs[:-1])])
+    if not len(keys):
+        return keys, pos, tris.reshape(-1, 3).astype(np.int32), attr
     order = np.lexsort((~own, keys))   # per key, the owner's copy first
     k_sorted = keys[order]
     first = np.r_[True, k_sorted[1:] != k_sorted[:-1]]

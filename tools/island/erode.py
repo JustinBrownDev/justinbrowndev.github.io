@@ -772,6 +772,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         b, s, g, w, uplift, sea_f, sea_g, a, sa = state
     b_hold = b.copy()                      # the open ocean's floor stays as it is
     expo = np.zeros_like(target)
+    wave_y, wave_x = np.zeros_like(target), np.zeros_like(target)
     roof = intrusion_roof(target, mw, cfg)
     Z, X = np.mgrid[0:target.shape[0], 0:target.shape[1]].astype(np.float64) * cell  # metres south, east
     frame = rock_frame(X, Z, geo, bed_surface(target, cell, cfg))
@@ -838,7 +839,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             fixedf = fixed.ravel()
             outlet = fixed
             if it % sf['exposureEverySteps'] == 0:
-                expo = _exposure(fixed, cell, cfg, sf)
+                expo, wave_y, wave_x = _exposure(fixed, cell, cfg, sf)
         # rain: runoff cuts channels, loose material first (fines before
         # coarse), then rock (hard rock slower)
         f, order = hydro.route(h + rough, outlet)
@@ -959,7 +960,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
                          sf['coverMeters'], co['fromIncisedRock'], sf['sandShare'], sf['resuspend'],
                          0.0 if plume_on else sf['settle'],
                          sf['onshore'], sf['runupMeters'], sf['bedDiffusion'][0], sf['bedDiffusion'][1], wpass,
-                         lowpass(b + s, cell, sf.get('onshoreProfileMeters', 300)))
+                         lowpass(b + s, cell, sf.get('onshoreProfileMeters', 300)),
+                         wave_y, wave_x, sf.get('longshore', 0.0), sf.get('surfMeters', 3.0))
             sea_f[edge] = 0.0                  # the open ocean takes what reaches it
             if plume_on:
                 # the mud in the water settles within the step, or leaves
@@ -1060,14 +1062,18 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
 def _exposure(sea, cell, cfg, sf):
     """0..1 per cell: how much wave energy reaches it (shore.exposure: the
     fetch of open water, weighted toward the prevailing wind), on a grid of
-    `exposureCellMeters`, through `exposure` (none .. full)."""
+    `exposureCellMeters`, through `exposure` (none .. full); and the unit
+    vector (y south, x east) toward where the waves come from (the fetches
+    summed as vectors), 0 where no waves reach."""
     import shore
     f = max(1, int(round(sf['exposureCellMeters'] / cell)))
     sc = _coarsen(sea.astype(np.float64), f) > 0.5 if f > 1 else sea
-    raw = shore.exposure(sc, cell * f, cfg['windFromDegrees'], sf['fetchMeters'], sf['windWeight'])
+    raw, vy, vx = shore.exposure(sc, cell * f, cfg['windFromDegrees'], sf['fetchMeters'], sf['windWeight'], vector=True)
     if f > 1:
-        raw = _resize(raw, sea.shape)
-    return smooth(sf['exposure'][0], sf['exposure'][1], raw)
+        raw, vy, vx = (_resize(a, sea.shape) for a in (raw, vy, vx))
+    n = np.hypot(vy, vx)
+    n = np.where(n > 1e-6, n, np.inf)
+    return smooth(sf['exposure'][0], sf['exposure'][1], raw), vy / n, vx / n
 
 
 def sea_level(t, total, sl):
@@ -1367,7 +1373,8 @@ def _plume(b, s, a, plume, sea, edge, E, creek, L, tide, cell, reach, solve_mete
 
 @njit(cache=True)
 def _sea_bed(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retreat, platform, hard_resist, thin,
-             coarse_share, sand_share, resus, settle, onshore, runup, k0, kw, passes, profile):
+             coarse_share, sand_share, resus, settle, onshore, runup, k0, kw, passes, profile,
+             wave_y, wave_x, longshore, surf):
     """The sea's work on the ground under and at the edge of the water, one
     step, in place (see `seafloor` in _level). b rock, s loose (g of it
     coarse, sa of it sand, a of it laid-down mud), plume: mud in suspension
@@ -1560,6 +1567,83 @@ def _sea_bed(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retreat,
                     s[ny, nx] += up
                     g[ny, nx] += mg
                     sa[ny, nx] += ms
+    # 4. longshore drift: waves meeting the shore at an angle drive a current
+    # along it where they break (water shallower than `surf`, and the swash on
+    # the beach face), and it carries the sand and gravel they stir, at a rate
+    # like the CERC formula's: energy * sin(2 * angle) (`longshore`: the share
+    # of a cell's sand and gravel moved a step at full energy and 45 degrees),
+    # toward the down-drift side. The shore's direction is the profile's (the
+    # bed smoothed over a few hundred metres); the waves come from where the
+    # open water is (wave_y, wave_x). A headland standing above the run-up
+    # stops it (the sand piles up against its up-drift side); where the coast
+    # turns away (a headland's end, a bay's mouth) it carries on into deeper
+    # water and builds it up until that is surf zone too: a spit grows, a bar
+    # closes a bay. All the moves are found first, then made, so the order of
+    # the sweep doesn't show. What reaches the open ocean is gone.
+    if longshore > 0.0:
+        my = np.zeros((H, W))
+        mx = np.zeros((H, W))
+        gf = np.zeros((H, W))
+        zone = np.zeros((H, W), np.bool_)
+        for y in range(H):
+            for x in range(W):
+                z = b[y, x] + s[y, x]
+                zone[y, x] = E[y, x] > 0.0 and not edge[y, x] and ((sea[y, x] and L - z < surf) or (not sea[y, x] and z < L + runup))
+        for y in range(1, H - 1):
+            for x in range(1, W - 1):
+                e = E[y, x]
+                if not zone[y, x]:
+                    continue
+                cs = g[y, x] + sa[y, x]
+                if cs <= 0.0:
+                    continue
+                py = 0.5 * (profile[y + 1, x] - profile[y - 1, x])
+                px = 0.5 * (profile[y, x + 1] - profile[y, x - 1])
+                pn = np.sqrt(py * py + px * px)
+                wn = np.sqrt(wave_y[y, x] ** 2 + wave_x[y, x] ** 2)
+                if pn < 1e-9 or wn < 1e-9:
+                    continue
+                ny_, nx_ = -py / pn, -px / pn                      # seaward
+                dy_, dx_ = -wave_y[y, x] / wn, -wave_x[y, x] / wn  # the way the waves travel
+                dn = dy_ * ny_ + dx_ * nx_
+                if dn >= 0.0:
+                    continue                                       # running off the shore, not onto it
+                ty, tx = dy_ - dn * ny_, dx_ - dn * nx_            # along the shore, |t| = sin(angle)
+                st_ = np.sqrt(ty * ty + tx * tx)
+                if st_ < 1e-9:
+                    continue
+                # the current runs along a stretch of surf zone, building from nothing at its up-drift
+                # end: a cell carries drift only where the surf zone goes on up-drift of it (a lone
+                # surf cell in a delta's pond or channel has no longshore current; moving its sand
+                # anyway, with nothing coming in, dug it into a pit)
+                uy = y - (1 if ty > 0 else -1) if abs(ty) >= abs(tx) else y
+                ux = x - (1 if tx > 0 else -1) if abs(tx) > abs(ty) else x
+                if not zone[uy, ux]:
+                    continue
+                m = min(longshore * e * 2.0 * (-dn) * st_ * cs, 0.25 * cs)
+                sh = abs(ty) + abs(tx)
+                my[y, x] = m * ty / sh
+                mx[y, x] = m * tx / sh
+                gf[y, x] = g[y, x] / cs
+        for y in range(1, H - 1):
+            for x in range(1, W - 1):
+                for k in range(2):
+                    mv = my[y, x] if k == 0 else mx[y, x]
+                    if mv == 0.0:
+                        continue
+                    yy = y + (1 if mv > 0 else -1) * (1 - k)
+                    xx = x + (1 if mv > 0 else -1) * k
+                    if not sea[yy, xx] and b[yy, xx] + s[yy, xx] >= L + runup:
+                        continue                                   # a headland: it stays up-drift
+                    amt = abs(mv)
+                    s[y, x] -= amt
+                    g[y, x] -= amt * gf[y, x]
+                    sa[y, x] -= amt * (1.0 - gf[y, x])
+                    if edge[yy, xx]:
+                        continue
+                    s[yy, xx] += amt
+                    g[yy, xx] += amt * gf[y, x]
+                    sa[yy, xx] += amt * (1.0 - gf[y, x])
     return E
 
 

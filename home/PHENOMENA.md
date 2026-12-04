@@ -324,8 +324,50 @@ metres high, cut by the waves faster than the slopes above can lay back.
 **Gap.** Lava tubes are carved (`tubes.py`, along old flow paths, kept
 near where erosion opened them: 23 caves, ~14 km in full5). Sea caves
 need sea cliffs first: the evolution's coast comes out low and
-depositional everywhere (see Sea cliffs, below, when written: why the
-waves' retreat doesn't leave cliffs standing).
+depositional everywhere (see Sea cliffs, below).
+
+---
+
+## Sea cliffs
+
+**How they form.** Waves undercut the coast at the waterline and the
+face above falls; the cliff retreats, leaving a platform below it. A
+cliff stands where the retreat outruns the slope's laying back, and its
+height is about the retreat times the slope of the land being cut into.
+Sand at the foot shields it: a beach breaks the waves before they reach
+the rock. Steep volcanic islands with narrow shelves (Madeira's north
+coast, the Azores, Nā Pali) are ringed by cliffs of hundreds of metres;
+beaches there are a minority of the coast (Kaua'i ~40%, less on Madeira
+and Hawai'i Island).
+
+**What the model gives it.** erode `_sea_bed` step 1: the land cell at
+the sea is lowered as the face is carried back `cliffRetreatMeters` a
+step at full energy (by exposure, energy at the foot, hardness). Until
+2026-12-04 it sank by a share of its own remaining height (ever slower:
+a ramp); now it loses the face's height times retreat/cell (the face
+being the highest land at the edge), a steady retreat.
+
+**What it produced (quick bakes, 2026-12-04; cliffs.py in the scratch:
+share of the coast with ground 20 m up within 60 m).** Baseline mq4 4.4%,
+with 76% of the coast under more than 0.5 m of sand and the sea bed
+under 26 m of loose material on average. Retreat ×5 (cl10): 3.9%, the
+coast only more ragged. The steady face (cf2): 4.3%. Neither rate nor
+geometry is the limit: **the coast is buried**. Where it is bare rock
+(5% of it) it stands 28 m within 150 m at the median, against 8–9 m on
+sand. The rising, eroding island floods its shelf with sediment and
+nothing takes it to deep water (real steep flanks shed it by slope
+failure and canyons). Steeper submarine flank 0.25 instead of 0.1
+(fs25): 8.6%; bed diffusion ×10 (bd10): 9.3%, sand 62%; **both
+(fsbd): 17.8%, sand 54%**, coast relief p99 within 300 m 75 → 128 m.
+Adopted. Its cost: land 1059 → 877 km² (quick bake); the aprons that
+built the coast out over the shallows are gone, the southern tip is an
+islet across a strait, the south-west bay deeper.
+
+**Gap.** Still far from a cliff-ringed island. Next suspects: the sea
+level history (one lowstand, today's level held only the last ~15% of
+the steps: a real island's highstands reoccupy the same cliff cycle
+after cycle), and the slope laying the face back at the evolution's 60
+and 30 m cells.
 
 ---
 

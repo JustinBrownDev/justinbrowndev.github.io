@@ -122,7 +122,16 @@ In flight when this was written:
   `check.py` determinism FAIL after this is spurious: a promote with a
   wrong path ran check on the old files with the new code's hash.)
   **Full bake `out/exp/full6`** (with longshore drift) running, chained
-  as before; then promote, re-shoot mud and lakes.
+  as before; then promote, re-shoot mud and lakes. Later the same day:
+  **sea caves** need cliffs and the island has none (wave band reworked
+  as time of its own at the waterline, off; PHENOMENA, Caves). **Sea
+  cliffs** (PHENOMENA): the coast is buried in sediment; adopted
+  `seafloor.flankSlope` 0.25 and `bedDiffusion` [1000, 30000] (quick
+  fsbd: cliffed coast 4.4 → 17.8%, land 1059 → 877 km², southern tip an
+  islet). full6 predates both and the steady cliff face; its 2D finished,
+  it ran out of RAM twice beside other jobs (the 2D once, the volume
+  once; the volume now rerunning alone: **run a full volume pass with nothing beside it**). Next: promote
+  full6, then full7 with the cliff settings.
 - **2026-12-04 midday:** full4 **promoted** (in the browser: 19 lakes,
   112 rivers, 15 cutoffs → 1 oxbow lake; phantom islands 0.04 km²; check:
   1 river ends on dry land). Its shots showed rivers running out over the

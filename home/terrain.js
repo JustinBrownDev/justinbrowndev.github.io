@@ -218,6 +218,20 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
         seaMaskUniforms.seaMaskMeters.value = man.sea.metersPerPixel;
         seaMaskUniforms.seaMaskOn.value = 1;
     }
+    // The sea floor's depth (sea-depth.png, metres), for the deep water past the meshed ground (main.js)
+    const seaDepthUniforms = { seaDepth: { value: null }, seaDepthSize: { value: new THREE.Vector2(1, 1) },
+        seaDepthMeters: { value: 1 }, seaDepthOn: { value: 0 } };
+    if (man.sea?.depth) {
+        const t = await new THREE.TextureLoader().loadAsync(`${cfg.baseUrl}${man.sea.depth.file}?b=${man.build}`);
+        t.colorSpace = THREE.NoColorSpace;
+        t.flipY = false;
+        t.minFilter = t.magFilter = THREE.LinearFilter;
+        t.generateMipmaps = false;
+        seaDepthUniforms.seaDepth.value = t;
+        seaDepthUniforms.seaDepthSize.value.set(...man.sea.depth.size);
+        seaDepthUniforms.seaDepthMeters.value = man.sea.depth.metersPerPixel;
+        seaDepthUniforms.seaDepthOn.value = 1;
+    }
     material.onBeforeCompile = (sh) => {
         const eco = !!ecoTex, surf = !!lit;
         Object.assign(sh.uniforms, ecoUniforms);
@@ -570,6 +584,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
         manifest: man, config: cfg, update, prime, heightAt, surfaceAt, groundAt, ecoAt,
         meshes: group.children,
         seaMask: seaMaskUniforms,   // uniforms for SEA_MASK_GLSL (the sea's surface draws only where seaAt())
+        seaDepth: seaDepthUniforms, // the sea floor's depth past the meshed ground (main.js: the deep water)
         // add shading to the ground: {key, uniforms, pars (fragment declarations), lights (code after the
         // lights, with reflectedLight, vWorldXZ and vWorldY in scope)}; e.g. forest.js's crown shadows
         addGroundShading(x) {

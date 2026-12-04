@@ -61,6 +61,7 @@ TILE_CELLS = 64
 SKIP_BELOW = -2.0  # a tile whose every sample is below this (metres) is open sea
 ECO_HEIGHT_STEP = 0.25  # metres per step of the <layer>Height channels (bake-ecology.py's encoding)
 ECO_TEXTURE_METERS = 30  # resolution of the island-wide plant images
+SEA_DEPTH_METERS = 60  # resolution of the sea floor's depth image (sea-depth.png)
 
 
 def package_light(src, ground_bytes):
@@ -291,6 +292,19 @@ def main():
     Image.fromarray(np.where(sea, 255, 0).astype(np.uint8)).save(os.path.join(OUT, 'sea.png'), optimize=True)
     manifest['sea'] = {'mask': 'sea.png', 'metersPerPixel': meta['metersPerSample'], 'size': [W, H]}
     with open(os.path.join(OUT, 'sea.png'), 'rb') as fh:
+        digest.update(fh.read())
+    # the sea floor's depth (m, 0..255; the mean over `seaDepthMeters` squares), for the deep water past
+    # the meshed ground (which stops at volume.seaFloorMeters): the browser draws it through the same
+    # water as the meshed bed, at its true depth, so the two meet where the mesh ends
+    f = max(1, int(round(SEA_DEPTH_METERS / meta['metersPerSample'])))
+    hh = np.load(os.path.join(src, 'volume.npz'))['height']
+    Hd, Wd = -(-hh.shape[0] // f), -(-hh.shape[1] // f)
+    dep = np.zeros((Hd * f, Wd * f), np.float32)
+    dep[:hh.shape[0], :hh.shape[1]] = np.where(sea, np.clip(-hh, 0, 255), 0)
+    dep = dep.reshape(Hd, f, Wd, f).mean(axis=(1, 3))
+    Image.fromarray(np.round(dep).astype(np.uint8)).save(os.path.join(OUT, 'sea-depth.png'), optimize=True)
+    manifest['sea']['depth'] = {'file': 'sea-depth.png', 'metersPerPixel': meta['metersPerSample'] * f, 'size': [Wd, Hd]}
+    with open(os.path.join(OUT, 'sea-depth.png'), 'rb') as fh:
         digest.update(fh.read())
     manifest['build'] = digest.hexdigest()[:12]
     shutil.copy(os.path.join(src, 'rivers.json'), os.path.join(OUT, 'rivers.json'))

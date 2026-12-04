@@ -77,9 +77,57 @@ const sea = new THREE.Mesh(
 );
 sea.rotation.x = -Math.PI / 2;
 scene.add(sea);
+// The deep water past the meshed ground (which stops at volume.seaFloorMeters, -30 m): the sea floor at
+// its true depth (the bake's sea-depth.png), seen through the same water as the meshed bed (terrain.js:
+// down to the bed and back up the eye's ray, each colour fading at its own rate, the water's own colour
+// scattered back), so where the mesh ends the two meet at the same shade and the floor then fades on as
+// it falls away. (A plain floor of the deep water's colour showed the mesh's edge: the bed at 30 m still
+// shows through ~20% in blue.)
 const deep = new THREE.Mesh(
     new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0x0b4f78) })
+    new THREE.ShaderMaterial({
+        fog: true,
+        uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+            seaAbsorb: { value: new THREE.Vector3(0.35, 0.09, 0.055) }, seaScatter: { value: new THREE.Color(0x0b4f78) },
+            bedColor: { value: new THREE.Color(0x6e6a5c) },
+            seaDepth: { value: null }, seaDepthSize: { value: new THREE.Vector2(1, 1) }, seaDepthMeters: { value: 1 }, seaDepthOn: { value: 0 },
+        }]),
+        vertexShader: `
+            #include <common>
+            #include <fog_pars_vertex>
+            #include <logdepthbuf_pars_vertex>
+            varying vec3 vWorld;
+            void main() {
+                vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+                vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                gl_Position = projectionMatrix * mvPosition;
+                #include <logdepthbuf_vertex>
+                #include <fog_vertex>
+            }`,
+        fragmentShader: `
+            #include <common>
+            #include <fog_pars_fragment>
+            #include <logdepthbuf_pars_fragment>
+            uniform vec3 seaAbsorb, seaScatter, bedColor;
+            uniform sampler2D seaDepth;
+            uniform vec2 seaDepthSize;
+            uniform float seaDepthMeters, seaDepthOn;
+            varying vec3 vWorld;
+            void main() {
+                #include <logdepthbuf_fragment>
+                float wd = 1000.0;   // off the map: the open ocean
+                vec2 uv = vWorld.xz / (seaDepthMeters * seaDepthSize);
+                if (seaDepthOn > 0.5 && all(greaterThanEqual(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0))))
+                    wd = texture2D(seaDepth, uv).r * 255.0;
+                wd = max(wd, 31.0);
+                vec3 r = cameraPosition - vWorld;
+                float up = r.y > 1e-3 ? wd * length(r) / r.y : length(r);
+                vec3 tDown = exp(-seaAbsorb * wd), tUp = exp(-seaAbsorb * min(up, 400.0));
+                gl_FragColor = vec4(bedColor * tDown * tUp + seaScatter * (1.0 - tUp), 1.0);
+                #include <colorspace_fragment>
+                #include <fog_fragment>
+            }`,
+    })
 );
 deep.rotation.x = -Math.PI / 2;
 deep.position.y = -31;   // just under the volume's own floor (volume.seaFloorMeters -30)
@@ -92,7 +140,9 @@ const terrain = await createTerrain({ scene, collision, renderer, lakeSurface: s
 for (const k of ['seaMask', 'seaMaskSize', 'seaMaskMeters', 'seaMaskOn']) sea.material.uniforms[k].value = terrain.seaMask[k].value;
 const vegetation = createVegetation({ scene, terrain });
 const forest = createForest({ scene, renderer, terrain });
-deep.material.color.set(terrain.config.seaScatter);   // the deep water's own colour, as the ground under the sea fades to it
+deep.material.uniforms.seaAbsorb.value.set(...terrain.config.seaAbsorb);   // the same water as over the meshed bed
+deep.material.uniforms.seaScatter.value.set(terrain.config.seaScatter);
+for (const k of ['seaDepth', 'seaDepthSize', 'seaDepthMeters', 'seaDepthOn']) deep.material.uniforms[k].value = terrain.seaDepth[k].value;
 if (terrain.manifest.lighting?.sunDirection) sun.position.set(...terrain.manifest.lighting.sunDirection);
 
 // Spawn just back from the shore of the spawn lake (the bake's choice: island.json spawnNear), looking across it;

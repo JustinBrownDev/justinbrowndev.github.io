@@ -130,8 +130,11 @@ In flight when this was written:
   fsbd: cliffed coast 4.4 → 17.8%, land 1059 → 877 km², southern tip an
   islet). full6 predates both and the steady cliff face; its 2D finished,
   it ran out of RAM twice beside other jobs (the 2D once, the volume
-  once; the volume now rerunning alone: **run a full volume pass with nothing beside it**). Next: promote
-  full6, then full7 with the cliff settings.
+  once; the volume now rerunning alone: **run a full volume pass with nothing beside it**). full6
+  **promoted** (31 lakes, 115 rivers, land −24 km², check clean; shots
+  scratch `shots18`). **full7** (cliff settings, steady face) baking;
+  quick `out/exp/ss35` tests a longer stillstand (`seaLevel.riseShare`
+  [0.55, 0.65]) for cliffs.
 - **2026-12-04 midday:** full4 **promoted** (in the browser: 19 lakes,
   112 rivers, 15 cutoffs → 1 oxbow lake; phantom islands 0.04 km²; check:
   1 river ends on dry land). Its shots showed rivers running out over the

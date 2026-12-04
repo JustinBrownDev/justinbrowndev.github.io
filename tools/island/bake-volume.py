@@ -616,6 +616,16 @@ def colours(pos, nrm, out, cfg, step, prep, attr):
         sand_v = bil(vz['sand'])
         sandy = smooth(gcfg['sandShare'][0], gcfg['sandShare'][1], sand_v / np.maximum(soil_v, 1e-6)) * (soil_v > 0.05)
         col += (hex_rgb(gcfg['sandColor']) - col) * sandy[:, None]
+        # tidal mud: below high water, mud laid down by the water (alluvium
+        # that isn't sand) settles last, in the quiet places the waves leave
+        # it, and drapes what is under it: a few tens of cm hide the sand
+        # (mud flats, mangal floors), whatever the column's average
+        if 'alluvium' in vz.files and 'mudColor' in gcfg:
+            mud_v = np.minimum(bil(vz['alluvium']), np.maximum(soil_v - coarse_v - sand_v, 0))
+            hw = cfg['seaLevel']['tideMeters']
+            mc = gcfg['mudCoverMeters']
+            muddy = smooth(mc[0], mc[1], mud_v) * (y < hw)
+            col += (hex_rgb(gcfg['mudColor']) - col) * muddy[:, None]
     # rock: where the loose layer at the vertex is too thin to cover it (the
     # one answer for the colours and what grows: ground-state.npz)
     bl = gcfg['bareLoose']

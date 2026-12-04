@@ -318,6 +318,8 @@
     "bedColorShare": 0.8,
     "screeColor": "9a9288",
     "sandColor": "d8c79c",
+    "mudColor": "6f6656",
+    "mudCoverMeters": [0.1, 0.5],
     "sandShare": [0.3, 0.7],
     "screeShare": [0.4, 0.8],
     "snowSlope": [0.4, 0.8],

@@ -93,7 +93,7 @@ traversal-web attempt is archived on `archive/worldgen`.
    `lighting`, `surface` in `ecology.json`). Previews: `view.png`,
    `fields.png`, `covers.png`, `zonation.png`, `metrics.json`.
 5. `tools/island/build-tiles.py` → `assets/island/`: `ground.bin.gz`,
-   manifest, `rivers.json`, `sea.png` (where the sea is), full-resolution data tiles of the 2D maps
+   manifest, `rivers.json`, `sea.png` (where the sea is), `sea-depth.png` (the sea floor's depth, 60 m), full-resolution data tiles of the 2D maps
    (biomes, moisture, soil, water, and the ecology's plant layers: type,
    cover, height per layer) for what grows near the player, and
    island-wide plant images at 30 m (`eco-color.png` the plants from above,
@@ -123,7 +123,8 @@ python tools/island/bake-heightmap.py && python tools/island/bake-volume.py && p
   the sky at grazing angles, drawn only where the bake's sea mask says sea,
   `sea.png`; the ground under it is drawn through its water by terrain.js,
   in linear light: `seaAbsorb`, `seaScatter`; lakes take the same surface,
-  their bed's depth read from a top-down map of the lake meshes), spawn (lookout by the lake with an
+  their bed's depth read from a top-down map of the lake meshes; past the meshed ground, which stops
+  at -30 m, the sea floor at its true depth from `sea-depth.png`, through the same water), spawn (lookout by the lake with an
   island), frame loop. `window.__world` exposes the pieces for debugging.
 - `terrain.js` — draws the baked island: loads `ground.bin.gz` once (the
   volume's surface in ~2 km pieces, lakes, rivers) and draws it as baked

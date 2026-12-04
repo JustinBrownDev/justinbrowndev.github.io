@@ -379,6 +379,25 @@ for cliffs, a deep-seated slide of the volcanic pile, distinct from the
 surface slides the evolution already has. Also still open: the slope
 laying the face back at the evolution's 60 and 30 m cells.
 
+**Flank collapse, first version (2026-12-04, `flankCollapse`, off).**
+erode.flank_collapse: a deep slab on the plane from each point down to
+the sea (the ground smoothed over 3 km), FS from friction, pore pressure
+and rock-mass cohesion, the slab no deeper than a quarter of the relief
+(else every coastal hill fails). One flank at a time (an area across a
+ridge fell to both coasts). Open to the sea, and a rest period
+(`recurrenceSteps`) after each. Without the rest period it ran away, one
+sector retrogressing at every check: fc1, four collapses of ~90 km³, a
+bay into the summit, but the coast with 50 m within 150 m went 16 →
+24%. With it (fc3–fc5) there is one collapse at step 650 (17–33 km³,
+the east flank). It takes mostly the lowland's loose apron, and the
+rivers and waves refill the scar within 150 steps: cliffed coast
+17.8 → 18–19%, no amphitheatre left. The summit face, the real driving
+relief, never fails: the slope measured to the sea is gentle up there.
+Next version: drive it by the face's own relief and steepness (the
+headwall to come), not the mean slope to the coast. Left off.
+full7's coast settings alone give 24% cliffed coast, enough to test sea
+caves on.
+
 ---
 
 ## What's being built, in order

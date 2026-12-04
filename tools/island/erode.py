@@ -735,7 +735,10 @@ def _coarsen(a, f):
     return p.reshape(p.shape[0] // f, f, p.shape[1] // f, f).mean((1, 3))
 
 
-def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc):
+_COLLAPSES = []   # (step, y m, x m, radius m) of each flank collapse this run (evolve resets it)
+
+
+def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0):
     """A flank collapse (`flankCollapse`), in place: a sector of the volcano
     slides into the sea in one event (Nuuanu and Wailau on Oahu and Molokai,
     El Golfo on El Hierro: tens to hundreds of km3), leaving an amphitheatre
@@ -748,7 +751,11 @@ def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc):
     fails, together with the ground downslope of it to the sea at its width;
     a spoon-shaped slip surface, deepest (depthShare of the sector's size)
     in its middle, takes the loose material and rock above it; the debris
-    runs out past the map (real debris avalanches run 50-200 km).
+    runs out past the map (real debris avalanches run 50-200 km). The slip
+    surface daylights offshore (the sector is open to the sea, no rim at the
+    coast). Ground that failed can't fail again for recurrenceSteps: a
+    collapse needs a trigger (a dike intrusion, a great earthquake) and it
+    unloads the flank; real flanks fail every few hundred thousand years.
     -> (km3 removed, sector km2, FS min) or None."""
     from scipy import ndimage as nd
     h = b + s
@@ -764,6 +771,10 @@ def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc):
     with np.errstate(divide='ignore', invalid='ignore'):
         FS = np.where(th > 1e-3, (c + np.cos(th) ** 2 * (1 - fc['poreRatio']) * tf) / (np.sin(th) * np.cos(th)), np.inf)
     bad = land & (FS < 1.0)
+    Y, Xg = np.mgrid[0:h.shape[0], 0:h.shape[1]]
+    for t0_, cy, cx, r in _COLLAPSES:
+        if t - t0_ < fc['recurrenceSteps']:
+            bad &= np.hypot(Y * cell - cy, Xg * cell - cx) > r
     lab, n = nd.label(bad)
     if n == 0:
         return None
@@ -803,8 +814,9 @@ def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc):
                 break
             fy, fx = fy + ny / nn, fx + nx / nn
     sector = nd.distance_transform_edt(~path) * cell <= width / 2
-    # the spoon: deepest in the middle, zero at the rim
-    din = nd.distance_transform_edt(sector) * cell
+    # the spoon: deepest in the middle, zero at the rim on land (open to the sea: the
+    # slip surface runs on out under it)
+    din = nd.distance_transform_edt(sector | sea) * cell
     depth = fc['depthShare'] * np.sqrt(sector.sum()) * cell
     d = depth * np.sqrt(np.clip(din / max(din.max(), cell), 0, 1)) * sector
     d = np.minimum(d, np.maximum(h - fc['floorMeters'], 0.0))
@@ -817,6 +829,8 @@ def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc):
     rk = d - dl
     b -= rk
     w[:] = np.maximum(w - rk, 0.0)
+    ys, xs = np.nonzero(sector)
+    _COLLAPSES.append((t, ys.mean() * cell, xs.mean() * cell, np.sqrt(sector.sum() / np.pi) * cell * 1.5))
     return float(d.sum() * cell * cell / 1e9), float(sector.sum() * cell * cell / 1e6), float(FS[src].min())
 
 
@@ -955,7 +969,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         # a flank collapse (`flankCollapse`): a sector of the volcano slides into the sea
         fcc = cfg.get('flankCollapse')
         if fcc and fcc.get('enabled') and dyn and (t + 1) % fcc['everySteps'] == 0:
-            res = flank_collapse(b, s, g, sa, a, w, fixed, L, cell, fcc)
+            res = flank_collapse(b, s, g, sa, a, w, fixed, L, cell, fcc, t)
             if res is not None:
                 log(f'    flank collapse at step {t + 1}: {res[0]:.1f} km3 from {res[1]:.0f} km2 (FS min {res[2]:.2f})')
         # landslides: loose material deeper than the slope can hold fails
@@ -1777,6 +1791,7 @@ def evolve(target, outlet, fixed, K, rain, mw, cell, cfg, log=print):
     was at b - uplift when the island started, which is where its geology
     is fixed), seaFines / seaCoarse (sediment delivered to the sea and
     lakes over the run, m over a cell, where it arrived)."""
+    _COLLAPSES.clear()
     levels = cfg['evolution']
     total = sum(l['steps'] for l in levels)
     state, t0 = None, 0

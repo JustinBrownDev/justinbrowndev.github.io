@@ -104,18 +104,22 @@ def _spikes(tag, h, t, log):
         log(f'    spikes step {t + 1}: +{n - _spk_last[0]} before {tag} (now {n})')
     _spk_last[0] = n
     if _RGH:
-        # checkerboard roughness of the shore band (-30..3 m): cells more than
-        # 1 m off their four neighbours' mean; signed change per stage, summed
-        # and logged every 50 steps
-        lap = np.abs(h - nd.convolve(h, np.array([[0, .25, 0], [.25, 0, .25], [0, .25, 0]]), mode='nearest'))
-        r = int(((lap > 1) & (h > -30) & (h < 3)).sum())
+        # grid-scale roughness in a band of height (ERODE_ROUGH=lo,hi m; 1: the
+        # shore, -30..3): cells whose four-neighbour curvature is more than
+        # 0.5 m off half their diagonal one (smooth relief has them in that
+        # ratio; a checkerboard has the four-neighbour one alone); signed
+        # change per stage, summed and logged every 50 steps
+        l4 = nd.convolve(h, np.array([[0, .25, 0], [.25, -1, .25], [0, .25, 0]]), mode='nearest')
+        ld = nd.convolve(h, np.array([[.25, 0, .25], [0, -1, 0], [.25, 0, .25]]), mode='nearest')
+        r = int(((np.abs(l4 - ld / 2) > 0.5) & (h > _RGH[0]) & (h < _RGH[1])).sum())
         if _rgh_last[0] is not None:
             _rgh_acc[tag] = _rgh_acc.get(tag, 0) + r - _rgh_last[0]
         _rgh_last[0] = r
         if tag == 'pre-slide' and (t + 1) % 50 == 0:
             log(f'    rough step {t + 1}: {r} now; since last ' + ', '.join(f'before {k} {v:+d}' for k, v in _rgh_acc.items()))
             _rgh_acc.clear()
-_RGH = bool(_os.environ.get('ERODE_ROUGH'))
+_RGH = _os.environ.get('ERODE_ROUGH')
+_RGH = None if not _RGH else ((-30.0, 3.0) if _RGH == '1' else tuple(float(v) for v in _RGH.split(',')))
 _rgh_last, _rgh_acc = [None], {}
 from numba import njit
 from scipy import ndimage as nd

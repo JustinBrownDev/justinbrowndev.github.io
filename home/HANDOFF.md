@@ -68,30 +68,90 @@ judged apart from the full-resolution steps after it. Promote a full
 chain by copying `out/next` over `out/` (keep the previous as a backup)
 before `build-tiles.py`, which writes `assets/island/`.
 
-## NOW (2026-12-04, 16:30): read this first
+## NOW (2026-12-04, ~17:30): read this first
 
-**In flight: `out/exp/full8`**, started 16:25, BelowNormal. Chain:
-`bake-heightmap.py` (full 2D, all timeline pieces on) â†’ `bake-volume.py
---workers 10` â†’ `bake-ecology.py`. Logs: `out/exp/full8/bake-run.log`
-(2D), `out/exp/full8/chain-run.log` (volume, ecology). Expected done
-~19:00â€“20:00. When `out/exp/full8/ecology.npz` exists:
+**Roadmap: no order** (ISLAND.md "The map: no order"). The built-volcano
+decision is open with Justin; don't tune the timeline's lava band toward
+vents until it's settled.
 
-1. Promote: `sh C:\Users\justi\AppData\Local\Temp\claude\s\892779213205\scratchpad/promote.sh out/exp/full8` from `tools/island`
-   (the script backs out/ up to out/prev, copies the bake in, ecology
-   outputs into out/ecology, runs build-tiles.py and check.py). If the
-   scratch dir is gone, do the same by hand. Read `out/check.log`: the new
-   `timeline` block (layers kmÂ³/kmÂ² per material, surface age north vs
+**In flight (all below-normal priority; Justin's `sim/economy.py` shares the
+machine: don't hog every core for long, no hard cap):**
+
+1. **full8** (master code, the timeline): 2D at the 30 m level at 17:30,
+   then the chain runs `bake-volume.py --workers 10` (~90 min: the notches
+   made the rock pass 5506 s in full7w) and `bake-ecology.py`. Logs
+   `out/exp/full8/bake-run.log`, `chain-run.log`. Expect ~20:00–21:00.
+   It carries the **volume frame bug** (Tech debt 1): judge its thin layers
+   (lava, reef, duricrust) knowing the weathering read them ~24 m too deep.
+   When `out/exp/full8/ecology.npz` exists, promote and judge as below.
+2. **tq2** (`out/exp/tq2`, master code, quick) and **tq2d**
+   (`out/exp/tq2d`, branch commit cf012b0, quick): the identity check for
+   the cleanup. When both are done (each writes `groundwater.npz` last):
+   `python diag/same.py out/exp/tq2 out/exp/tq2d` from the **worktree**
+   (`C:/Users/justi/jweb-debt/tools/island`; diag/same.py isn't on master
+   yet). Every array should be the same (logs differ: tq2d's has
+   `timing` lines). If not identical, find which removal changed it.
+   tq2 is also the first quick look at the timeline after the last two
+   fixes (lava on land only, duricrust from 8 m of saprolite).
+3. **fbn**: region volume (21000,40500,24840,44340: a mountain block)
+   with the branch's frame fix (`out/exp/fbn/vol.log`). Look for the
+   `offset pre-pass` and `offset left after the pre-pass` lines: the
+   leftover should be a few metres (the 8 m pre-pass matched a 4 m pass to
+   1.4 m p90, corr 0.996: `out/exp/fb4` vs `fb8`). Then run a coastal
+   region too (notches, reef limestone) and compare layer colours and
+   notch heights with master's.
+
+**The branch `island-debt`** (worktree `C:/Users/justi/jweb-debt`;
+edit pipeline code there while a chain runs on master, never under it):
+- cf012b0: stage timers in the 2D log (`<cell> m timing:` per level);
+  seafloor required (SDF coast, strip beaches, drawn-lake bowls, 18 dead
+  settings gone); browser types up to 32 (`forest.js` MAX_TYPES);
+  `check.py` hashes every pass's code and outputs (npz by array);
+  `diag/same.py`. Meant to be identical: item 2 checks it.
+- 3748873: rain recomputed from the growing island every
+  `rainEverySteps` (10); rivers and wetness read the final rain. Changes
+  outputs (bigger visible change: the windward/lee split now follows the
+  real island).
+- a7d71c0: creep and wind into the sea land on the bed (only the open
+  ocean takes them). Changes outputs.
+- 5da04a2 (WIP): the volume frame fix (Tech debt 1):
+  `volume.offsetPrepassMeters` 8, `prepass_cfg`, `rock_chunk(cx, cz,
+  waves, pre)`, E / base / sea floor / waterlines in the pass's frame,
+  one main pass (the coast's chunks once), the leftover offset reported.
+  `_karst_caves` reads depth as `E - y` (E now carries the offset).
+- Not yet written: `--quick` giving its dropped 30 m steps to the 60 m
+  level (hold until item 2 is checked: tq2/tq2d use the old quick);
+  cell counts to metres (Tech debt 5); dead volume wave band (fold into
+  the frame work, kernel signatures change).
+- Plan: verify (items 2, 3), merge into master, then one full bake carries
+  the fixes; its results are the base for whatever the map says next.
+
+**Gotchas from this session:** the Python edits that read a file in text
+mode and write it with `newline=''` turned CRLF files into LF (the docs,
+erode.py, forest.js): use the scratch helper
+`C:/Users/justi/AppData/Local/Temp/claude/s/332982554293/scratchpad/ed.py`
+(keeps endings) or check `git diff --stat` after every scripted edit;
+`sed -i` in Git Bash also strips CR. A Bash command with an inner `&` under
+`run_in_background` left duplicate bakes running: never nest `&`.
+
+**When full8 lands:**
+
+1. Promote: the old scratch `promote.sh` (`C:/Users/justi/AppData/Local/Temp/claude/s/892779213205/scratchpad/promote.sh out/exp/full8`
+   from `tools/island`) backs out/ up to out/prev, copies the bake in,
+   ecology outputs into out/ecology, runs build-tiles.py and check.py. If
+   the scratch dir is gone, do it by hand. Read `out/check.log`: the
+   `timeline` block (layers km³/km² per material, surface age north vs
    south, which **fails** if the north isn't older, beach carbonate share,
    history work by height today).
 2. Shoot (`node diag/shoot.mjs <views.json> <outdir>`, server on port
    8123): `out/views-mud.json` (Justin wants the mud views every bake),
    the reefs (east and south-west coasts), white versus black beaches,
    the old north (duricrust: rust red) versus the young south (lava: near
-   black), and drowned notches. Find notches with an overhang scan of
-   `out/ground.bin` (triangles with normal y < âˆ’0.2, by height); don't
-   trust the roof normal for the camera's seaward direction (it put the
-   camera underground); choose it from the sea around the site.
-3. Judge, then write up in PHENOMENA "The timeline â€¦ First results" and
+   black), drowned notches, and whether a lagoon opened behind the reef.
+   Find notches with an overhang scan of `out/ground.bin` (triangles with
+   normal y < −0.2, by height); choose the camera's seaward side from the
+   sea around the site, not the roof normal.
+3. Judge, then write up in PHENOMENA "The timeline … First results" and
    in the dated log below. The browser carries the latest bake even if
    it's worse (no rollback).
 

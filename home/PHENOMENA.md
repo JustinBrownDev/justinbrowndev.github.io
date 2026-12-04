@@ -363,11 +363,21 @@ Adopted. Its cost: land 1059 → 877 km² (quick bake); the aprons that
 built the coast out over the shallows are gone, the southern tip is an
 islet across a strait, the south-west bay deeper.
 
-**Gap.** Still far from a cliff-ringed island. Next suspects: the sea
-level history (one lowstand, today's level held only the last ~15% of
-the steps: a real island's highstands reoccupy the same cliff cycle
-after cycle), and the slope laying the face back at the evolution's 60
-and 30 m cells.
+A longer stillstand at today's level (`riseShare` [0.55, 0.65], quick
+ss35, with the adopted settings) gives *fewer* cliffs: 17.8 → 10.7%. With
+more time at one level, the rivers and the surf build beaches and deltas
+over the coast faster than the waves cut it. The supply wins, so the sea
+level history is not the lever; kept as it was.
+
+**Gap.** Still far from a cliff-ringed island. The giant cliffs this
+palette cites (North Molokaʻi, El Golfo on El Hierro) are not wave-cut
+from a gentle flank. They are the scarps of **flank collapses**: a
+sector of the volcano slides into the sea in one event (Nuʻuanu,
+Wailau, El Golfo: tens to hundreds of km³), and the waves then keep the
+headwall steep. The model has no flank collapse. It is the next process
+for cliffs, a deep-seated slide of the volcanic pile, distinct from the
+surface slides the evolution already has. Also still open: the slope
+laying the face back at the evolution's 60 and 30 m cells.
 
 ---
 

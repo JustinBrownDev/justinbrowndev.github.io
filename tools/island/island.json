@@ -342,7 +342,7 @@
     "baseLevel": "drainage",
     "seaFloorMeters": -90,
     "edgeMeters": 600,
-    "waves": { "meters": 40, "level": 1.5, "bandMeters": 4, "reachMeters": 100, "fromHistory": true, "metersPerWork": 0.1, "spreadMeters": 60 },
+    "waves": { "meters": 40, "bandMeters": 4, "fromHistory": true, "metersPerWork": 0.1, "spreadMeters": 60 },
     "karstCaves": { "enabled": true, "lensMeters": 300, "bandMeters": 3, "share": 0.35, "cellMeters": 6, "speedFactor": 3 },
     "collapse": { "cantileverMeters": [3, 12] },
     "simplify": { "toleranceMeters": 0.35, "maxEdgeMeters": 60, "iterations": 100, "shoreHoldMeters": null },

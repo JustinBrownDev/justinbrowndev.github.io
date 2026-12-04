@@ -25,12 +25,13 @@ shape here:
      its water reaches downstream (spreading to every lower neighbour, so
      the highest such outlet), since debris is carried off no lower than
      that (walls are not cut below the river or lake beside them).
-     Waves (`waves`): a notch cut in from the open water at the waterline,
-     layer by layer through a band around sea level (`level`,
-     `bandMeters`), a front through the rock at its own speed (weak beds and
-     open joints followed in) for `meters` (m of travel at speed 1) times
-     the exposure of the water it came from: the coast as it stands now,
-     worked through the stillstand. The collapse rule then drops a roof
+     Waves (`waves`, `fromHistory`): notches at every waterline of the run
+     (timeline.History: the waves' work on bare rock, spread over
+     `spreadMeters` of the coast's rock), each a front from the open air
+     sideways into the rock at its own speed (weak beds and open joints
+     followed in) for `metersPerWork` x the work, at most `meters`. (The old
+     band at today's waterline only, `level` and `reachMeters`, is gone.)
+     The collapse rule then drops a roof
      that reaches too far (the cliff retreats); strong rock keeps it: sea
      caves, arches. (A speed-up did nothing; extra time per column cut
      slots under roofs with no way in for the water.)
@@ -136,16 +137,6 @@ def prepare(out, cfg):
             inr = (yy * step - z) ** 2 + (xx * step - x) ** 2 <= hw * hw
             rmask[y0:y1, x0:x1] |= inr
             rsurf[y0:y1, x0:x1] = np.where(inr, np.maximum(rsurf[y0:y1, x0:x1], ys), rsurf[y0:y1, x0:x1])
-    waves = vol['waves']
-    wave = np.zeros((H, W))
-    if waves['meters'] > 0:
-        # the waves' energy at each stretch of coast, by the evolution's own measure (erode._exposure: the
-        # fetch of open water, weighted toward the wind; 0 in a sheltered bay, 1 on the open windward
-        # coast), carried inland from the nearest sea and fading over reachMeters
-        expo, _, _ = erode._exposure(sea, step, cfg, cfg['seafloor'])
-        dsea, (iy, ix) = nd.distance_transform_edt(~sea, return_indices=True)
-        # (over the sea too: the water the notch is cut from)
-        wave = expo[iy, ix] * np.exp(-dsea * step / waves['reachMeters'])
     # the slope of the bedrock surface (smoothed a little)
     gz, gx = np.gradient(nd.gaussian_filter(E, vol['slopeSmoothMeters'] / step), step)
     sec = np.sqrt(1 + gx * gx + gz * gz)
@@ -232,7 +223,7 @@ def prepare(out, cfg):
     prep = os.path.join(out, 'volume-prep')
     os.makedirs(prep, exist_ok=True)
     for name, a in (('S', S), ('cosT', 1 / sec), ('thr', thr), ('up', up), ('roof', roof),
-                    ('height', height), ('soil', soil), ('coarse', coarse), ('pile', pile), ('wave', wave),
+                    ('height', height), ('soil', soil), ('coarse', coarse), ('pile', pile),
                     ('base', base), ('E', E), ('sink', sink), ('sap', sap), ('rotted', rotted)):
         np.save(os.path.join(prep, name + '.npy'), np.asarray(a, np.float32))
     # the layers the run laid on the rock (timeline.Stack), the top STACK_K: per layer its thickness,
@@ -316,7 +307,7 @@ G = {}
 def _init(out, cfg, step, shape):
     prep = os.path.join(out, 'volume-prep')
     G.update(cfg=cfg, step=step, shape=shape, out=out,
-             **{n: np.load(os.path.join(prep, n + '.npy'), mmap_mode='r') for n in ('S', 'cosT', 'thr', 'up', 'roof', 'pile', 'wave', 'base', 'height', 'E', 'sap', 'rotted')})
+             **{n: np.load(os.path.join(prep, n + '.npy'), mmap_mode='r') for n in ('S', 'cosT', 'thr', 'up', 'roof', 'pile', 'base', 'height', 'E', 'sap', 'rotted')})
     G['P'] = geology.rock_params(cfg['geology'])
     G['cfg_pre'] = prepass_cfg(cfg)
     for k in range(STACK_K):
@@ -494,8 +485,7 @@ def rock_chunk(args):
     HW = CW = np.zeros((n, n, 1), np.float32)
     NP = np.zeros(6)
     if waves:
-        LG = np.ascontiguousarray(np.stack([wv['level'] + bias, _sample('height', X, Z, 1) + bias, bias], axis=-1))
-        WP = np.array([wv['level'], wv['bandMeters'], wv['meters']], np.float64)
+        LG = np.ascontiguousarray(np.stack([np.zeros_like(bias), _sample('height', X, Z, 1) + bias, bias], axis=-1))
         sol = R.shape[2] > 3 and bool((R[:, :, 5::3] > 1).any())
         hf = history_fields(X, Z, h, cfg, (k0 * h) - bias.max(), (k0 + ny) * h - bias.min(), sol) if wv.get('fromHistory') else None
         if hf is not None:
@@ -503,16 +493,13 @@ def rock_chunk(args):
             kc = vol.get('karstCaves') or {}
             NP = np.array([wv['metersPerWork'], wv['meters'], 1.0, y0,
                            kc.get('share', 0.0) if kc.get('enabled') else 0.0, kc.get('cellMeters', 6.0)], np.float64)
-        elif wv.get('fromHistory') and G.get('hist') is not None:
-            WP = np.array([wv['level'], wv['bandMeters'], 0.0], np.float64)   # no waterline of the run near: no notch
     else:
         LG = np.zeros((n, n, 3))
-        WP = np.array([wv['level'], wv['bandMeters'], 0.0], np.float64)
     # (the sea floor's solid fill and the base level per column, in the pass's frame; the scalar floor under all)
     base_p = np.maximum(_sample('base', X, Z, 1), sea_floor) + bias
     f, fallen = volume.weather(X, Z, S, cosT, thr, np.full((n, n), -1e9), up, folded, vj, und, opn, blk, roof, G['P'],
                                float(h), k0, ny, float(vs), float(vh), float(sea_floor + bias.min()),
-                               _sample('wave', X, Z, 1), WP, LG,
+                               LG,
                                np.array(vol['collapse']['cantileverMeters'], np.float64), base_p,
                                _sample('E', X, Z, 1) + bias, R, air, HW, CW, NP)
     if pre:
@@ -1115,14 +1102,6 @@ def main():
                     za, zb = (cz * C - M) * h - pad, ((cz + 1) * C + M + 1) * h + pad
                     a_, b_ = np.searchsorted(rec[:, 0], [za, zb])
                     if b_ > a_ and ((rec[a_:b_, 1] >= xa) & (rec[a_:b_, 1] <= xb)).any():
-                        coast.add((cx, cz))
-            elif wv['meters'] > 0:
-                wet = (np.load(os.path.join(prep, 'height.npy')) < wv['level']) & (np.load(os.path.join(prep, 'wave.npy')) > 0)
-                ii = np.cumsum(np.cumsum(np.pad(wet, ((1, 0), (1, 0))).astype(np.int64), 0), 1)
-                for cx, cz in todo:
-                    c0 = max(0, int(((cx * C - M) * h) // step) - 3); c1 = min(shape[1], int((((cx + 1) * C + M + 1) * h) // step) + 4)
-                    r0 = max(0, int(((cz * C - M) * h) // step) - 3); r1 = min(shape[0], int((((cz + 1) * C + M + 1) * h) // step) + 4)
-                    if c1 > c0 and r1 > r0 and ii[r1, c1] - ii[r0, c1] - ii[r1, c0] + ii[r0, c0] > 0:
                         coast.add((cx, cz))
             # The rock's form centred on the 2D bedrock surface: the front, coming at the rock from the side
             # too (joints, soft beds, both flanks of a crest), ends below where the 2D bake's erosion left

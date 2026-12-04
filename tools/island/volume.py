@@ -41,7 +41,7 @@ KEY_Y0 = 4096  # cell k is stored as k + KEY_Y0 in vertex keys (keys stay positi
 # ---------------------------------------------------------------- weathering
 
 @nb.njit(cache=True)
-def _speed(c, i, j, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, wave, WP, E, R):
+def _speed(c, i, j, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, E, R):
     if V[c] < 0:
         y = (k0 + k) * h
         H = geology.hardness_at(y - up[i, j], y - S[i, j], X[i, j], Z[i, j], folded[i, j], vj[i, j], und[i, j], opn[i, j], blk[i, j], roof[i, j], P)
@@ -71,87 +71,6 @@ def _speed(c, i, j, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, v
 
 
 @nb.njit(cache=True)
-def _waves(T, V, thr, wave, WP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R):
-    """The waves' notch, in place: layer by layer through the band around the
-    waterline (WP: level, band, meters; LG[i, j] = (the waterline, the 2D
-    ground surface) per column in this pass's frame, which the rock is moved
-    out of afterwards by its offset to the 2D bedrock), a front from the open
-    water sideways into the rock, at the rock's own speed V, so weak beds and
-    open joints are followed in. The water is the air above the 2D ground
-    surface where that lies below the waterline: the front passes through it
-    freely, never through the air under the ground surface (where the loose
-    material will lie: a beach shields the rock behind it). A sample is cut
-    where the front reaches it within meters x the exposure of the water it
-    came from x the band's weight at its height; cut samples get T = 0
-    (air). The roof over a notch is left to the collapse rule."""
-    reach = WP[1] * 1.7308   # the band's weight is below 0.05 past this
-    lo, hi = np.inf, -np.inf
-    for i in range(nx):
-        for j in range(nz):
-            lo = min(lo, LG[i, j, 0]); hi = max(hi, LG[i, j, 0])
-    for k in range(ny):
-        y = (k0 + k) * h
-        if y < lo - reach or y > hi + reach:
-            continue
-        D = np.full(nx * nz, np.inf)
-        Xp = np.zeros(nx * nz)           # the exposure of the water each front came from
-        hk = np.empty(nx * nz * 4 + 16)
-        hc = np.empty(nx * nz * 4 + 16, np.int64)
-        n = 0
-        for i in range(nx):
-            for j in range(nz):
-                c = (i * nz + j) * ny + k
-                if T[c] <= thr[i, j] and LG[i, j, 1] < LG[i, j, 0] and y > LG[i, j, 1] and wave[i, j] > 0:
-                    D[i * nz + j] = 0.0
-                    Xp[i * nz + j] = wave[i, j]
-                    hk[n] = 0.0; hc[n] = i * nz + j
-                    _up(hk, hc, n); n += 1
-        if n == 0:
-            continue
-        while n > 0:
-            d, q = hk[0], hc[0]
-            n -= 1
-            hk[0], hc[0] = hk[n], hc[n]
-            _down(hk, hc, n, 0)
-            if d > D[q]:
-                continue
-            i, j = q // nz, q % nz
-            for e in range(4):
-                ii, jj = i, j
-                if e == 0: ii -= 1
-                elif e == 1: ii += 1
-                elif e == 2: jj -= 1
-                else: jj += 1
-                if ii < 0 or ii >= nx or jj < 0 or jj >= nz:
-                    continue
-                cc = (ii * nz + jj) * ny + k
-                qq = ii * nz + jj
-                if T[cc] <= thr[ii, jj]:
-                    if y <= LG[ii, jj, 1]:
-                        continue   # air under the ground surface: the loose material's place, not water
-                    nd_ = d   # the water passes on freely
-                else:
-                    wgt = np.exp(-((y - LG[ii, jj, 0]) / WP[1]) ** 2)
-                    if wgt < 0.05:
-                        continue
-                    # (rock the weathering front never reached has no speed yet)
-                    nd_ = d + h / _speed(cc, ii, jj, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, wave, WP, E, R)
-                    if nd_ > WP[2] * Xp[q] * wgt:
-                        continue
-                if nd_ < D[qq]:
-                    D[qq] = nd_
-                    Xp[qq] = Xp[q]
-                    if n < hk.shape[0]:
-                        hk[n] = nd_; hc[n] = qq
-                        _up(hk, hc, n); n += 1
-        for i in range(nx):
-            for j in range(nz):
-                c = (i * nz + j) * ny + k
-                if D[i * nz + j] < np.inf and T[c] > thr[i, j]:
-                    T[c] = 0.0
-
-
-@nb.njit(cache=True)
 def _hash3(ix, iy, iz):
     """0..1, a fixed hash of a lattice point (no randomness: the same every bake)."""
     hsh = (ix * 374761393 + iy * 668265263 + iz * 2147483647) & 0xFFFFFFFF
@@ -177,7 +96,7 @@ def _noise3(x, y, z, cell):
 
 
 @nb.njit(cache=True)
-def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, wave, WP, R):
+def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R):
     """The waves' notches at every waterline of the run, in place: HW[i, j, q]
     the waves' work on bare rock per column at the height (final frame)
     NP[3] + q h (timeline.History, spread over the coast's rock); LG[i, j] =
@@ -248,7 +167,7 @@ def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj,
                 else:
                     if lim[qq] <= 0:
                         continue
-                    nd_ = d + h / _speed(cc, ii, jj, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, wave, WP, E, R)
+                    nd_ = d + h / _speed(cc, ii, jj, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, E, R)
                     if nd_ > lim[qq]:
                         continue
                 if nd_ < D[qq]:
@@ -332,7 +251,7 @@ def splat_history(Wp, r, X0, Z0, h, pc, y0, band):
 
 @nb.njit(cache=True)
 def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
-            h, k0, ny, vsoft, vhard, sea_floor, wave, WP, LG, cant, base, E, R, air, HW, CW, NP):
+            h, k0, ny, vsoft, vhard, sea_floor, LG, cant, base, E, R, air, HW, CW, NP):
     """(f, fallen): f (nx, nz, ny) float32 for the samples (i, j, k) of a
     chunk (sample k at y = (k0 + k) * h); fallen (nx, nz): metres of rock
     per column that collapsed (its debris, for the loose material).
@@ -344,11 +263,9 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
     slope, thr how long the front has run there (m of travel at speed 1;
     0 near water), Hs the soil surface (far below where there is none),
     up the uplift (rock frame b = y - up), the rest geology's x, z-only parts.
-    Speed = vsoft * (vhard / vsoft) ** hardness. The waves (wave 0..1 per
-    column, the exposure of the water there; WP level, band, meters; LG per
-    column the waterline, the 2D ground surface and the rock's offset in
-    this pass's frame) cut a notch in from the open water at the waterline
-    (_waves); or, with NP[2] = 1, at every waterline of the run (_notch:
+    Speed = vsoft * (vhard / vsoft) ** hardness. The waves (LG per column:
+    unused, the 2D ground surface and the rock's offset in this pass's frame)
+    cut notches, with NP[2] = 1, at every waterline of the run (_notch:
     HW the waves' work per column and height from NP[3] in steps of h), and
     flank-margin caves in soluble rock (_karst_caves: CW, that work spread
     inland over the lens). R: saprolite (depth, rotted, strength) and the
@@ -378,7 +295,7 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
             kS = S[i, j] / h - k0
             ks = int(np.floor(kS))
             kc = min(ny - 1, max(0, ks))
-            vS = _speed((i * nz + j) * ny + kc, i, j, kc, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, wave, WP, E, R)
+            vS = _speed((i * nz + j) * ny + kc, i, j, kc, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, E, R)
             kb = max(0, int(np.ceil(kS - 1.5)))
             for k in range(kb, ny):
                 c = (i * nz + j) * ny + k
@@ -412,7 +329,7 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
                     near = True
                 if not near:
                     continue
-                t = _solve(c, i, j, k, nx, nz, ny, T, state, h / _speed(c, i, j, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, wave, WP, E, R))
+                t = _solve(c, i, j, k, nx, nz, ny, T, state, h / _speed(c, i, j, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, E, R))
                 T[c] = t
                 state[c] = 1
                 if n == cap:
@@ -450,7 +367,7 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
             if state[cc] == 2:
                 continue
             tn = _solve(cc, ii, jj, kk, nx, nz, ny, T, state,
-                        h / _speed(cc, ii, jj, kk, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, wave, WP, E, R))
+                        h / _speed(cc, ii, jj, kk, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, E, R))
             if tn < T[cc]:
                 T[cc] = tn
                 state[cc] = 1
@@ -465,9 +382,7 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
     # the waves' notch at the waterline, from the open water in (before the
     # collapse rule, which drops a roof that reaches too far over it)
     if NP[2] > 0:
-        _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, wave, WP, R)
-    elif WP[2] > 0:
-        _waves(T, V, thr, wave, WP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R)
+        _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R)
 
     # voids that were there before the weathering (lava tubes), by depth
     # under each column's weathered rock top: air[i, j, q] at y = top + (q - nq) h
@@ -536,7 +451,7 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
                         held[i, j] = True
                         continue
                     c = (i * nz + j) * ny + k
-                    v = _speed(c, i, j, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, wave, WP, E, R)
+                    v = _speed(c, i, j, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, E, R)
                     H = min(1.0, max(0.0, np.log(v / vsoft) / lnr)) if lnr != 0 else 0.5
                     reach = cant[0] + (cant[1] - cant[0]) * H
                     held[i, j] = dist[i, j] * h <= reach

@@ -132,9 +132,14 @@ In flight when this was written:
   it ran out of RAM twice beside other jobs (the 2D once, the volume
   once; the volume now rerunning alone: **run a full volume pass with nothing beside it**). full6
   **promoted** (31 lakes, 115 rivers, land −24 km², check clean; shots
-  scratch `shots18`). **full7** (cliff settings, steady face) baking;
-  quick `out/exp/ss35` tests a longer stillstand (`seaLevel.riseShare`
-  [0.55, 0.65]) for cliffs.
+  scratch `shots18`). **full7 promoted** (cliff settings, steady face):
+  cliffed coast 6.1 → 24.0% (20 m within 60 m), land 984 → 824 km², 7
+  lakes, 88 rivers, mangrove 21 → 6 km², southern tip an islet (shots
+  scratch `shots19`). The longer stillstand (ss35) gave fewer cliffs: not
+  adopted. **Flank collapse** written (`flankCollapse`, off; PHENOMENA Sea
+  cliffs): on full6's final ground it takes the summit's east flank,
+  40 km³. Quick `fc1` (on) and `fc2` (poreRatio 0.4) test it inside the
+  evolution. **Scale-up (roadmap 9) waits for Justin.**
 - **2026-12-04 midday:** full4 **promoted** (in the browser: 19 lakes,
   112 rivers, 15 cutoffs → 1 oxbow lake; phantom islands 0.04 km²; check:
   1 river ends on dry land). Its shots showed rivers running out over the

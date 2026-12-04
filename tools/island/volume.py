@@ -312,6 +312,25 @@ def _karst_caves(T, V, thr, CW, NP, LG, E, R, h, k0, nx, nz, ny, X, Z):
 
 
 @nb.njit(cache=True)
+def splat_history(Wp, r, X0, Z0, h, pc, y0, band):
+    """Each record's work over its evolution cell's columns, its height
+    spread by the band (Gaussian), summed into Wp (N, N, nw), in place."""
+    N, nw = Wp.shape[0], Wp.shape[2]
+    rq = int(np.ceil(3 * band / h))
+    for t in range(r.shape[0]):
+        z, x, yn, wk, cm = r[t, 0], r[t, 1], r[t, 2], r[t, 3], r[t, 4]
+        half = cm / 2
+        i0 = max(0, int(np.floor((x - half - X0) / h)) + pc); i1 = min(N, int(np.ceil((x + half - X0) / h)) + pc)
+        j0 = max(0, int(np.floor((z - half - Z0) / h)) + pc); j1 = min(N, int(np.ceil((z + half - Z0) / h)) + pc)
+        qc = int(np.floor((yn - y0) / h + 0.5))
+        for q in range(max(0, qc - rq), min(nw, qc + rq + 1)):
+            w = wk * np.exp(-(((y0 + q * h) - yn) / band) ** 2)
+            for i in range(i0, i1):
+                for j in range(j0, j1):
+                    Wp[i, j, q] += w
+
+
+@nb.njit(cache=True)
 def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
             h, k0, ny, vsoft, vhard, sea_floor, wave, WP, LG, cant, base, E, R, air, HW, CW, NP):
     """(f, fallen): f (nx, nz, ny) float32 for the samples (i, j, k) of a

@@ -956,7 +956,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         if volc is not None:
             # volcanism moving south: fresh lava over the active ground (it buries the loose layer and fills
             # the valleys; the rotted rock and limestone under it are fresh rock now)
-            A = volc.activity(Z, t) * ~edge
+            A = volc.activity(Z, t) * ~fixed   # (on land: flows end at the shore)
             if A.max() > 0.01:
                 timeline.lava(b, s, g, w, stk, a, sa, A, lowpass(b + s, cell, vc['fillMeters']), vc)
                 last = np.where(A > 0.5, float(t), last)

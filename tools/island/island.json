@@ -92,7 +92,7 @@
     "_doc": "Laterite (timeline.duricrust): the top of deep saprolite hardens in place on old, stable ground: rateMeters a step at best where the rock is rotted deeper than sapMeters, the rain between rainMin and rainOpt (relative), and the ground lowered less than stableMeters that step. A layer of the stack (on the pile or its own crust); the saprolite it takes is used up.",
     "enabled": true,
     "rateMeters": 0.005,
-    "sapMeters": 15,
+    "sapMeters": 8,
     "rainMin": 0.4,
     "rainOpt": 0.8,
     "stableMeters": 0.05
@@ -395,7 +395,7 @@
     "graniteColor": "77736b",
     "bedColorShare": 0.8,
     "screeColor": "9a9288",
-    "sandColor": "d8c79c",
+    "sandColor": "d8c79c", "sandBasaltColor": "4a4744", "sandCarbonateColor": "efe6d2",
     "mudColor": "6f6656",
     "mudCoverMeters": [0.1, 0.5],
     "sandShare": [0.3, 0.7],

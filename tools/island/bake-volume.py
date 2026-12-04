@@ -309,7 +309,7 @@ def _init(out, cfg, step, shape):
             if os.path.exists(fp):
                 G[f'stk_{q}{k}'] = np.load(fp, mmap_mode='r')
     hp = os.path.join(prep, 'hist.npy')
-    G['hist'] = np.load(hp) if os.path.exists(hp) else None
+    G['hist'] = np.load(hp, mmap_mode='r') if os.path.exists(hp) else None   # (shared, not copied per worker)
     tp = os.path.join(prep, 'tubes.npz')
     G['tubes'] = list(np.load(tp).values()) if os.path.exists(tp) else []
 
@@ -351,22 +351,23 @@ def _ring(cfg):
     return 2 * int(math.ceil(vol['loose']['fissureMeters'] / (2 * vol['voxelMeters']))) + 1
 
 
-def history_fields(X, Z, h, cfg, ylo, yhi):
+def history_fields(X, Z, h, cfg, ylo, yhi, soluble):
     """The waves' work at every waterline of the run around a chunk: HW
     (n, n, nw) per column and height today (y0 + q h), each record over its
     evolution cell, its height spread by the band (Gaussian, bandMeters),
-    and dilated over spreadMeters (the rock behind the shore cell the work
-    was recorded on); CW the same dilated over the lens (karstCaves.lensMeters).
-    None where no record is near."""
+    and spread over spreadMeters as a maximum (the rock behind the shore
+    cell the work was recorded on: a square, separable max filter); CW the
+    same over the lens (karstCaves.lensMeters), only where the chunk has
+    soluble rock. float32. None where no record is near."""
     rec = G.get('hist')
     if rec is None:
         return None
     wv, kc = cfg['volume']['waves'], cfg['volume'].get('karstCaves') or {}
-    lens = kc.get('lensMeters', 0) if kc.get('enabled') else 0
+    lens = kc.get('lensMeters', 0) if (kc.get('enabled') and soluble) else 0
     pad = max(wv['spreadMeters'], lens) + 60
     x0, x1, z0, z1 = X.min() - pad, X.max() + pad, Z.min() - pad, Z.max() + pad
     a, b = np.searchsorted(rec[:, 0], [z0, z1])
-    r = rec[a:b]
+    r = np.asarray(rec[a:b])
     r = r[(r[:, 1] >= x0) & (r[:, 1] <= x1)]
     band = wv['bandMeters']
     r = r[(r[:, 2] > ylo - 3 * band) & (r[:, 2] < yhi + 3 * band)]
@@ -377,26 +378,17 @@ def history_fields(X, Z, h, cfg, ylo, yhi):
     n = X.shape[0]
     pc = int(math.ceil(pad / h))
     N = n + 2 * pc
-    Wp = np.zeros((N, N, nw))
-    X0, Z0 = X[0, 0], Z[0, 0]
-    yq = y0 + np.arange(nw) * h
-    for z, x, yn, wk, cm in r:
-        half = cm / 2
-        i0 = max(0, int(math.floor((x - half - X0) / h)) + pc); i1 = min(N, int(math.ceil((x + half - X0) / h)) + pc)
-        j0 = max(0, int(math.floor((z - half - Z0) / h)) + pc); j1 = min(N, int(math.ceil((z + half - Z0) / h)) + pc)
-        if i0 >= i1 or j0 >= j1:
-            continue
-        Wp[i0:i1, j0:j1, :] += wk * np.exp(-((yq - yn) / band) ** 2)[None, None, :]
-    rad = int(round(wv['spreadMeters'] / h))
-    fp = np.add.outer(np.arange(-rad, rad + 1) ** 2, np.arange(-rad, rad + 1) ** 2) <= rad * rad
-    HW = nd.grey_dilation(Wp, footprint=fp[:, :, None])[pc:pc + n, pc:pc + n]
-    if lens > 0:
-        rl = int(round(lens / h))
-        fl = np.add.outer(np.arange(-rl, rl + 1) ** 2, np.arange(-rl, rl + 1) ** 2) <= rl * rl
-        CW = nd.grey_dilation(Wp, footprint=fl[:, :, None])[pc:pc + n, pc:pc + n]
-    else:
-        CW = np.zeros_like(HW)
-    return np.ascontiguousarray(HW), np.ascontiguousarray(CW), float(y0)
+    Wp = np.zeros((N, N, nw), np.float32)
+    volume.splat_history(Wp, np.ascontiguousarray(r), float(X[0, 0]), float(Z[0, 0]), float(h), pc, float(y0), float(band))
+
+    def spread(rad):
+        out = nd.maximum_filter1d(Wp, 2 * rad + 1, axis=0, mode='constant')
+        out = nd.maximum_filter1d(out, 2 * rad + 1, axis=1, mode='constant')
+        return np.ascontiguousarray(out[pc:pc + n, pc:pc + n])
+    HW = spread(int(round(wv['spreadMeters'] / h)))
+    CW = spread(int(round(lens / h))) if lens > 0 else np.zeros((n, n, 1), np.float32)
+    del Wp
+    return HW, CW, float(y0)
 
 
 def rock_chunk(args):
@@ -460,7 +452,7 @@ def rock_chunk(args):
             T_[:, 1] -= nd.map_coordinates(np.asarray(G['E'], np.float64), [T_[:, 2] / G['step'], T_[:, 0] / G['step']], order=1)
             tl.append(T_)
         tubes.carve(air, tl, float(X[0, 0]), float(Z[0, 0]), -nd_, h)
-    HW = CW = np.zeros((n, n, 1))
+    HW = CW = np.zeros((n, n, 1), np.float32)
     NP = np.zeros(6)
     if waves:
         if 'bias' not in G:
@@ -468,7 +460,8 @@ def rock_chunk(args):
         bias = _sample('bias', X, Z, 1)
         LG = np.ascontiguousarray(np.stack([wv['level'] + bias, _sample('height', X, Z, 1) + bias, bias], axis=-1))
         WP = np.array([wv['level'], wv['bandMeters'], wv['meters']], np.float64)
-        hf = history_fields(X, Z, h, cfg, (k0 * h) - bias.max(), (k0 + ny) * h - bias.min()) if wv.get('fromHistory') else None
+        sol = R.shape[2] > 3 and bool((R[:, :, 5::3] > 1).any())
+        hf = history_fields(X, Z, h, cfg, (k0 * h) - bias.max(), (k0 + ny) * h - bias.min(), sol) if wv.get('fromHistory') else None
         if hf is not None:
             HW, CW, y0 = hf
             kc = vol.get('karstCaves') or {}
@@ -792,7 +785,13 @@ def colours(pos, nrm, out, cfg, step, prep, attr):
     if 'sand' in vz.files:
         sand_v = bil(vz['sand'])
         sandy = smooth(gcfg['sandShare'][0], gcfg['sandShare'][1], sand_v / np.maximum(soil_v, 1e-6)) * (soil_v > 0.05)
-        col += (hex_rgb(gcfg['sandColor']) - col) * sandy[:, None]
+        if 'carbonateShare' in vz.files and 'sandBasaltColor' in gcfg and vz['carbonateShare'].max() > 0:
+            # the beach is made of what feeds it: the reef's white carbonate, the rivers' dark basalt
+            cs = np.clip(bil(vz['carbonateShare']), 0, 1)[:, None]
+            sandc = hex_rgb(gcfg['sandBasaltColor']) + (hex_rgb(gcfg['sandCarbonateColor']) - hex_rgb(gcfg['sandBasaltColor'])) * cs
+        else:
+            sandc = hex_rgb(gcfg['sandColor'])[None, :]
+        col += (sandc - col) * sandy[:, None]
         # tidal mud: below high water, mud laid down by the water (alluvium
         # that isn't sand) settles last, in the quiet places the waves leave
         # it, and drapes what is under it: a few tens of cm hide the sand
@@ -823,6 +822,26 @@ def colours(pos, nrm, out, cfg, step, prep, attr):
     ig = np.clip((roof_v - b) / geo['intrusionContactMeters'] + 0.5, 0, 1)[:, None]
     bedc = beds[pick] * (1 - ig) + hex_rgb(gcfg['graniteColor']) * ig
     rockc = rockc + (bedc - rockc) * gcfg['bedColorShare']
+    if 'stackMat' in vz.files:
+        # the layers the run laid on the rock (timeline.Stack): their own colour where the rock is theirs
+        # (by depth under the 2D bedrock surface at the vertex)
+        import timeline
+        H_, W_ = vz['stackMat'].shape[1:]
+        r_ = np.clip(np.round(z / step).astype(np.int64), 0, H_ - 1)
+        c_ = np.clip(np.round(x / step).astype(np.int64), 0, W_ - 1)
+        E_ = bil(np.load(os.path.join(prep, 'E.npy')))
+        depth = np.maximum(E_ - y, 0.0)
+        mc = cfg.get('materials') or {}
+        mcol = np.array([[0.0, 0.0, 0.0]] + [hex_rgb((mc.get(n) or {}).get('color', '808080')) for n in timeline.MATERIALS[1:]])
+        cum = np.zeros(len(x))
+        found = np.zeros(len(x), np.int64)
+        for k in range(vz['stackMat'].shape[0]):
+            t = vz['stackThk'][k][r_, c_].astype(np.float64)
+            m = vz['stackMat'][k][r_, c_].astype(np.int64)
+            hit = (found == 0) & (m > 0) & (t > 0) & (depth < cum + t)
+            found = np.where(hit, m, found)
+            cum += np.where(m > 0, t, 0.0)
+        rockc = np.where((found > 0)[:, None], mcol[found], rockc)
     col += (rockc - col) * rock[:, None]
     # snow lies high up (cold enough), but not on steep faces
     sm = gcfg['snowMeters']

@@ -122,11 +122,19 @@ In flight when this was written:
   quick `out/exp/mq2` checks the code paths. When through: promote, check
   (`rivers end on dry land` should clear), re-shoot mud views and the
   largest lakes (views from the manifest's lakes: scratch `lakes2.json`
-  is the pattern), then the roadmap. Seen and not yet chased: a 1 ha lake
-  at −89 m in a pit 77 m below sea level near the east coast; a 20 ha lake
-  at −7.8 m in a closed hollow by the sea (in a wet climate seawater
-  seeping in would hold it nearer 0 m); faint blocky shading on the sea
-  bed (likely the −30 m fill seam).
+  is the pattern), then the roadmap. Also since: **holes in the land**
+  (bake-volume `rock_chunk` skipped a chunk as open sea when its *rock*
+  lay below the sea floor, though a delta over a deep bay stood on it as
+  land: 254 chunks, 21 km² of land and 34 km² of shallow floor never
+  meshed, showing as deep water in the browser: the straight sawtooth
+  "sand margins" were these chunk edges, not the ground data); lakes below
+  sea level (−89 m, −7.8 m) now held at sea level at least (the sea seeps
+  through the ground); the deep water past the mesh drawn at the sea
+  floor's true depth (`sea-depth.png`): no seam at −30 m. Longshore drift
+  written (erode `_sea_bed` step 4; quick bake `out/exp/mq3` vs `mq2`
+  to judge it; not committed until judged). Still seen: sea-bed sand/rock
+  patches with blocky edges (vertex colours from voxel-quantised loose
+  depth); subtle, under water.
 - **2026-12-04 morning:** quick bake `hi1` (creep fix, 7 kyr meanders,
   emergent lake beds): **3 oxbow lakes** (20 cutoffs; 17 on tidal delta
   plain), sinuosity p50 1.69; summit 4,602 m; 42 lakes, 127 rivers. High

@@ -67,6 +67,113 @@ judged apart from the full-resolution steps after it. Promote a full
 chain by copying `out/next` over `out/` (keep the previous as a backup)
 before `build-tiles.py`, which writes `assets/island/`.
 
+## NOW (2026-12-04, 16:30): read this first
+
+**In flight: `out/exp/full8`**, started 16:25, BelowNormal. Chain:
+`bake-heightmap.py` (full 2D, all timeline pieces on) â†’ `bake-volume.py
+--workers 10` â†’ `bake-ecology.py`. Logs: `out/exp/full8/bake-run.log`
+(2D), `out/exp/full8/chain-run.log` (volume, ecology). Expected done
+~19:00â€“20:00. When `out/exp/full8/ecology.npz` exists:
+
+1. Promote: `sh C:\Users\justi\AppData\Local\Temp\claude\s\892779213205\scratchpad/promote.sh out/exp/full8` from `tools/island`
+   (the script backs out/ up to out/prev, copies the bake in, ecology
+   outputs into out/ecology, runs build-tiles.py and check.py). If the
+   scratch dir is gone, do the same by hand. Read `out/check.log`: the new
+   `timeline` block (layers kmÂ³/kmÂ² per material, surface age north vs
+   south, which **fails** if the north isn't older, beach carbonate share,
+   history work by height today).
+2. Shoot (`node diag/shoot.mjs <views.json> <outdir>`, server on port
+   8123): `out/views-mud.json` (Justin wants the mud views every bake),
+   the reefs (east and south-west coasts), white versus black beaches,
+   the old north (duricrust: rust red) versus the young south (lava: near
+   black), and drowned notches. Find notches with an overhang scan of
+   `out/ground.bin` (triangles with normal y < âˆ’0.2, by height); don't
+   trust the roof normal for the camera's seaward direction (it put the
+   camera underground); choose it from the sea around the site.
+3. Judge, then write up in PHENOMENA "The timeline â€¦ First results" and
+   in the dated log below. The browser carries the latest bake even if
+   it's worse (no rollback).
+
+**What full8 carries, new since full7 (all committed):**
+
+- **The timeline** (`tools/island/timeline.py`, PHENOMENA "The
+  timeline"). One clock: the ice-age sea (âˆ’60 m low stand) plus climate
+  cooling (`timeline.coolingAtLowStand` 5 Â°C). Pieces, each its own
+  `enabled` block in island.json:
+  - `history`: the waves' work on bare rock at every waterline,
+    recorded in the rock frame (`history.npz`).
+  - `reef`: coral grows in light, warmth and clear water, up to low
+    water. Mud leaves gaps at the river mouths.
+  - `karst`: dissolution, plus a share of the rain sinking into
+    limestone.
+  - `duricrust`: laterite on old, stable ground with deep saprolite.
+  - `cement`: beach sand by source, a provenance mix of the reef's
+    carbonate and the rivers' basalt. It cements into beachrock and
+    eolianite.
+  - `volcanism`: building moves north to south, giving the same total
+    per column, timed. Subsidence follows, fresh lava covers the
+    ground, and it writes `surfaceAge`.
+- **Layer stack** (`timeline.Stack`, `materials` in island.json):
+  limestone, lava, duricrust, beachrock and eolianite as layers on the
+  rock. Each material has its own hardness, solubility and colour; add a
+  stone type by adding a material. The 2D erosion reads the top layer.
+  The volume reads the top 3 (`STACK_K`) in the weathering speed.
+  `bake-volume.colours` paints bare rock by layer and beach sand by
+  carbonate share (`ground.sandBasaltColor`/`sandCarbonateColor`).
+- **Volume**:
+  - `volume.waves.fromHistory`: notches at every waterline of the run
+    (`volume._notch`).
+  - `volume.karstCaves`: flank-margin caves in soluble rock
+    (`_karst_caves`).
+  - Solid fill at âˆ’90 m (was âˆ’30), so the low stand has room.
+  - Pass 1 runs twice: first without waves to get the offset to the 2D
+    bedrock, then again on coastal chunks only.
+  - The waves only travel through open air above the 2D ground (fix
+    a4e3f0e: they had run through phantom air below the base level and
+    left sealed tunnels in full7w).
+- **Tests**: `python tests/test_timeline.py` (19) and `python
+  tests/test_volume_timeline.py` (7), from `tools/island`, without
+  `python -I` (that hides numpy). Run them after touching timeline.py or
+  the volume kernels.
+
+**Quick bake tq1 (before the last two fixes):**
+- Age runs north 529 â†’ middle 361 â†’ south 200 steps; saprolite north
+  8.7 m against south 5.8 m.
+- Reef limestone: 1.3 kmÂ³ over 86 kmÂ², nearly all under the sea. The
+  fringe is missing at the muddy western bays.
+- Beach carbonate share: median 0.66.
+- Lava spread over 1,100 kmÂ² of sea floor. Fixed: land only now.
+- Duricrust: only 4 kmÂ². `sapMeters` lowered 15 â†’ 8.
+- Region volume on the NE coast: drowned notches at âˆ’20 to âˆ’120 m (a
+  submerged step with reef on top, a lagoon behind it and a notch at its
+  foot), about none at today's waterline.
+
+**Watch in full8 / likely next tuning (one piece at a time):**
+- Surface age is a pure latitude band; real flows come from vents. v2
+  could take vents from the tube model.
+- Carbonate share may run high.
+- Beachrock and eolianite are only a few kmÂ².
+- Lava fill rate.
+- Whether flank-margin caves show at all (count V == 2 voids in soluble
+  rock).
+- The rock pass time: coastal chunks are deeper now.
+
+**Memory (Justin: "real memory, not allocation"):**
+- Before any full run of changed per-chunk code, measure one chunk's peak
+  in-process (psutil `peak_pagefile`; a probe script like
+  `C:\Users\justi\AppData\Local\Temp\claude\s\892779213205\scratchpad/memprobe.py`) Ã— workers. Keep it well under 32 GB.
+- Now: about 1.1â€“1.3 GB per volume worker.
+- Kill runaway jobs by their own PID and their workers'
+  `parent_pid=<pid>`, never by a broad match; Justin's Python jobs share
+  the machine.
+
+**Deferred (noted in PHENOMENA):** tuff and littoral cones, columnar
+jointing, olivine sand, a real sediment tracer, glaciers on the same
+clock. Then roadmap item 5 (lakes by water balance, river channels by
+process, riparian wetness from groundwater; water through the volume) and
+the Flora track (step 2 needs the surface age, which now exists).
+**Scale-up: never without Justin.**
+
 ## Where things stand (2026-12-03 evening)
 
 Done this session (see PHENOMENA.md for the per-feature write-ups):
@@ -374,15 +481,16 @@ model could make, and a personal reference.
    *Done (full6). Then sea cliffs (PHENOMENA): coast settings in full7.*
 4. Sea caves and arches: the volume's wave band, from the evolution's wave
    energy at the coast.
-   *Mechanism done (2026-12-04, third version: open water only, final
-   frame). Notches stay rare while the coast's sediment hides the cliffs'
-   feet. Real notches and caves wait on sea cliffs whose rock meets the
-   waves (a coast-process question for the evolution, not the volume).*
+   *Done as the timeline (2026-12-04): notches at every waterline of the
+   run from the evolution's history, drowned at the low stand and carried
+   by subsidence; flank-margin caves in limestone. Judge in full8.*
 5. Step 5 rows (lakes by water balance in the evolution, river channels by
    process, riparian wetness from groundwater) and step 8 (water through
    the volume).
-6. Then the settled-direction pieces above, volcanism moving south first
-   (it gives the surface age the Flora track's step 2 needs), and the
-   Flora track (ISLAND.md; data vendored in `tools/island/flora/`).
+6. Then the settled-direction pieces above. *Volcanism moving south,
+   reefs, karst, the layer stack: first versions in full8 (the timeline).*
+   Still to come: climate and glaciers on the same clock, and the Flora
+   track (ISLAND.md; data in `tools/island/flora/`; step 2 can use
+   `surfaceAge` now).
 7. Scale-up (ISLAND.md step 9) only once the island is right at this size,
    **and only with Justin**: never started without him.

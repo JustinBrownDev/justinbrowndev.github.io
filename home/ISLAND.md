@@ -574,9 +574,13 @@ Limits, stated by the corpus and kept in view:
   seeds at runtime.
 - Its Three.js adapter was never run, and its meshes are stylised, not
   botanical.
-- Mixing Hawaiian and Mascarene stands is a worldbuilding choice
-  (`analogPreference` can keep stands regionally coherent): to settle
-  with Justin.
+- **Hawaiian and Mascarene stands (settled with Justin, 2026-12-04): each
+  keeps to its own areas, blending and mixing on the borders by the
+  model's data.** No drawn regions. In each place the two analogs' best
+  community fits (climate, substrate, age, water) are compared. The
+  comparison is smoothed over a regional scale (a setting, a few km), so
+  each analog holds coherent ground. Where the fits come out close, the
+  border's stands mix the two in proportion to their fit (step 4).
 
 Browser track, alongside: seasonal colour; a drier lee for the dry types.
 

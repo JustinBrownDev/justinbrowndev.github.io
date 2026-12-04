@@ -55,14 +55,70 @@ def _speed(c, i, j, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, v
 
 
 @nb.njit(cache=True)
-def _budget(c, i, j, k0, ny, h, thr, wave, WP):
-    """How long the front runs at sample c: thr, plus the waves' own time
-    around sea level near the coast (WP: level, band, meters)."""
-    t = thr[i, j]
-    if WP[2] > 0 and wave[i, j] > 0:
-        y = (k0 + c % ny) * h
-        t += WP[2] * wave[i, j] * np.exp(-((y - WP[0]) / WP[1]) ** 2)
-    return t
+def _waves(T, V, thr, wave, WP, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R):
+    """The waves' notch, in place: layer by layer through the band around sea
+    level (WP: level, band, meters), a front from the open water (air over
+    columns whose 2D bedrock lies below the level) sideways into the rock,
+    at the rock's own speed V, so weak beds and open joints are followed in.
+    A sample is cut where the front reaches it within meters x the exposure
+    of the water it came from x the band's weight at its height; cut samples
+    get T = 0 (air). The roof over a notch is left to the collapse rule."""
+    stride_i, stride_j = nz * ny, ny
+    for k in range(ny):
+        y = (k0 + k) * h
+        wgt = np.exp(-((y - WP[0]) / WP[1]) ** 2)
+        if wgt < 0.05:
+            continue
+        D = np.full(nx * nz, np.inf)
+        Xp = np.zeros(nx * nz)           # the exposure of the water each front came from
+        hk = np.empty(nx * nz * 4 + 16)
+        hc = np.empty(nx * nz * 4 + 16, np.int64)
+        n = 0
+        for i in range(nx):
+            for j in range(nz):
+                c = (i * nz + j) * ny + k
+                if T[c] <= thr[i, j] and E[i, j] < WP[0] and wave[i, j] > 0:
+                    D[i * nz + j] = 0.0
+                    Xp[i * nz + j] = wave[i, j]
+                    hk[n] = 0.0; hc[n] = i * nz + j
+                    _up(hk, hc, n); n += 1
+        while n > 0:
+            d, q = hk[0], hc[0]
+            n -= 1
+            hk[0], hc[0] = hk[n], hc[n]
+            _down(hk, hc, n, 0)
+            if d > D[q]:
+                continue
+            i, j = q // nz, q % nz
+            lim = WP[2] * Xp[q] * wgt
+            for e in range(4):
+                ii, jj = i, j
+                if e == 0: ii -= 1
+                elif e == 1: ii += 1
+                elif e == 2: jj -= 1
+                else: jj += 1
+                if ii < 0 or ii >= nx or jj < 0 or jj >= nz:
+                    continue
+                cc = (ii * nz + jj) * ny + k
+                qq = ii * nz + jj
+                if T[cc] <= thr[ii, jj]:
+                    nd_ = d   # air: the water passes on freely
+                else:
+                    # (rock the weathering front never reached has no speed yet)
+                    nd_ = d + h / _speed(cc, ii, jj, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, wave, WP, E, R)
+                    if nd_ > lim:
+                        continue
+                if nd_ < D[qq]:
+                    D[qq] = nd_
+                    Xp[qq] = Xp[q]
+                    if n < hk.shape[0]:
+                        hk[n] = nd_; hc[n] = qq
+                        _up(hk, hc, n); n += 1
+        for i in range(nx):
+            for j in range(nz):
+                c = (i * nz + j) * ny + k
+                if D[i * nz + j] < np.inf and T[c] > thr[i, j]:
+                    T[c] = 0.0
 
 
 @nb.njit(cache=True)
@@ -78,11 +134,9 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
     slope, thr how long the front has run there (m of travel at speed 1;
     0 near water), Hs the soil surface (far below where there is none),
     up the uplift (rock frame b = y - up), the rest geology's x, z-only parts.
-    Speed = vsoft * (vhard / vsoft) ** hardness. Where waves reach (wave
-    0..1 per column), the front runs longer around sea level: thr + WP[2] *
-    wave * exp(-((y - WP[0]) / WP[1])^2) (the time the coast has stood at
-    this level, at the rock's own speed: soft rock and open joints are cut
-    deepest).
+    Speed = vsoft * (vhard / vsoft) ** hardness. The waves (wave 0..1 per
+    column, the exposure of the water there; WP level, band, meters) cut a
+    notch in from the open water at the waterline (_waves).
     cant = (soft, hard) cantilever (m): how far rock can reach out over air
     from rock that is held up from below (0 = no collapse); rock reaching
     further falls (its debris is not kept yet). base: below it the rock
@@ -99,7 +153,7 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
     tmax = 0.0
     for i in range(nx):
         for j in range(nz):
-            tmax = max(tmax, thr[i, j] + (WP[2] * wave[i, j] if wave[i, j] > 0 else 0.0))
+            tmax = max(tmax, thr[i, j])
 
     # Known at the start: everything above the starting surface (and a
     # cell and a half into it), at its distance from it (planar estimate).
@@ -192,6 +246,11 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
                 _up(hk, hc, n)
                 n += 1
 
+    # the waves' notch at the waterline, from the open water in (before the
+    # collapse rule, which drops a roof that reaches too far over it)
+    if WP[2] > 0:
+        _waves(T, V, thr, wave, WP, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R)
+
     # voids that were there before the weathering (lava tubes), by depth
     # under each column's weathered rock top: air[i, j, q] at y = top + (q - nq) h
     nq = air.shape[2]
@@ -199,8 +258,7 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
         for j in range(nz):
             kt = -1
             for k in range(ny - 1, -1, -1):
-                c = (i * nz + j) * ny + k
-                if T[c] > _budget(c, i, j, k0, ny, h, thr, wave, WP):
+                if T[(i * nz + j) * ny + k] > thr[i, j]:
                     kt = k
                     break
             if kt < 0:
@@ -225,7 +283,7 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
             for i in range(nx):
                 for j in range(nz):
                     c = (i * nz + j) * ny + k
-                    rock = T[c] > _budget(c, i, j, k0, ny, h, thr, wave, WP)
+                    rock = T[c] > thr[i, j]
                     dist[i, j] = 0.0 if (rock and prev[i, j]) else (np.inf if rock else -1.0)
             # chamfer distance through rock (-1 = air, never passed)
             for rep_ in range(2):
@@ -280,7 +338,7 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
                 if T[c] == np.inf:
                     fr = -lim
                 else:
-                    fr = (_budget(c, i, j, k0, ny, h, thr, wave, WP) - T[c]) * (V[c] if V[c] > 0 else 1.0)
+                    fr = (thr[i, j] - T[c]) * (V[c] if V[c] > 0 else 1.0)
                 fs = y - Hs[i, j]
                 v = min(fr, fs, y - sea_floor, y - base[i, j])
                 if V[c] == 2.0 and T[c] == -1.0 and y > sea_floor:

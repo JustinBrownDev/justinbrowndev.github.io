@@ -300,7 +300,7 @@
     "baseLevel": "drainage",
     "seaFloorMeters": -30,
     "edgeMeters": 600,
-    "waves": { "meters": 0, "level": 1.5, "bandMeters": 4, "reachMeters": 100 },
+    "waves": { "meters": 40, "level": 1.5, "bandMeters": 4, "reachMeters": 100 },
     "collapse": { "cantileverMeters": [3, 12] },
     "simplify": { "toleranceMeters": 0.35, "maxEdgeMeters": 60, "iterations": 100, "shoreHoldMeters": null },
     "tileMeters": 2048,

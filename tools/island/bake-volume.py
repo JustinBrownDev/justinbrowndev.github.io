@@ -25,12 +25,15 @@ shape here:
      its water reaches downstream (spreading to every lower neighbour, so
      the highest such outlet), since debris is carried off no lower than
      that (walls are not cut below the river or lake beside them).
-     Waves (`waves`): near the coast (`reachMeters`, by its exposure) the
-     front runs on for `meters` more (m of travel at speed 1, at full
-     exposure) in a band around sea level (`level`, `bandMeters`): the
-     coast as it stands now, worked through the stillstand: notches, sea
-     caves, arches, stacks. (Speeding the front up there did nothing: the
-     front only reaches the waterline as its time runs out.)
+     Waves (`waves`): a notch cut in from the open water at the waterline,
+     layer by layer through a band around sea level (`level`,
+     `bandMeters`), a front through the rock at its own speed (weak beds and
+     open joints followed in) for `meters` (m of travel at speed 1) times
+     the exposure of the water it came from: the coast as it stands now,
+     worked through the stillstand. The collapse rule then drops a roof
+     that reaches too far (the cliff retreats); strong rock keeps it: sea
+     caves, arches. (A speed-up did nothing; extra time per column cut
+     slots under roofs with no way in for the water.)
      Saprolite: within the 2D bake's saprolite depth under E the rock is
      rotted (1 - exp(-depth / saprolite.thinMeters)) and weathers like
      rock of saprolite.strength.
@@ -140,7 +143,8 @@ def prepare(out, cfg):
         # coast), carried inland from the nearest sea and fading over reachMeters
         expo, _, _ = erode._exposure(sea, step, cfg, cfg['seafloor'])
         dsea, (iy, ix) = nd.distance_transform_edt(~sea, return_indices=True)
-        wave = expo[iy, ix] * np.exp(-dsea * step / waves['reachMeters']) * ~sea
+        # (over the sea too: the water the notch is cut from)
+        wave = expo[iy, ix] * np.exp(-dsea * step / waves['reachMeters'])
     # the slope of the bedrock surface (smoothed a little)
     gz, gx = np.gradient(nd.gaussian_filter(E, vol['slopeSmoothMeters'] / step), step)
     sec = np.sqrt(1 + gx * gx + gz * gz)

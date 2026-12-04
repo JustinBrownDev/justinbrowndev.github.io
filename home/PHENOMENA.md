@@ -520,6 +520,23 @@ ground was lower), 52 → 21 lakes (31 were sub-hectare fragments); the
 largest keep their levels and lose their dry halves (87 → 33 ha, 67 →
 38 ha), two fall 1.1–1.3 m to their outlets.
 
+**Longshore drift (2026-12-04).** Built (erode `_sea_bed` step 4): the
+waves come from where the open water is (the fetches summed as vectors,
+weighted toward the wind); in the surf zone (shallower than `surfMeters`,
+and the swash) they carry sand and gravel along the shore at
+`longshore` × energy × sin 2θ (the CERC form), down-drift; a headland
+above the run-up stops it; past a coast's turn it runs on into deeper
+water and builds it up. Quick bakes, no drift (mq2) vs drift: the 5 km
+north-west estuary fills (a bar across its mouth, then the river's delta
+plain behind it), coastline 294 → 283 km (smoother), land +11 km². A
+first version pocked delta interiors with grid-scale pits: every surf
+cell sent sand down-drift, and a lone surf cell (a pond, a channel bank)
+had nothing coming in. A longshore current builds along a stretch of
+surf zone from nothing at its up-drift end, so now a cell carries drift
+only where the surf zone goes on up-drift of it: the pits are gone
+(cut-off lagoons 104 → 88, as without drift). Not yet in a full bake
+(full5 predates it).
+
 **Caves.** Built: lava tubes along the old flows' paths, kept where erosion
 opened them: 20 caves, ~11 km, 512+ enclosed voxels per chunk where they
 run. Sea caves not yet (needs the evolution's wave energy at the coast

@@ -958,7 +958,10 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     # on the real surface.
     rr = cfg['routeRough']
     rough = rr['meters'] * geology.fbm2(X, Z, rr['longestMeters'], max(rr['shortestMeters'], 2 * cell), 0.5, 91)         if rr['meters'] > 0 else 0.0
-    rho = rho8_field(target.shape) if cfg['routeRho8'] else None
+    rho = rho8_field(target.shape, cell) if cfg['routeRho8'] else None
+    # slumping is quick next to a step: talusReachMeters is how far a slump's effect spreads in one
+    # step, so a finer grid takes more passes (in cells, the passes were the same at every level)
+    talus_passes = max(1, int(round(cfg['talusReachMeters'] / cell)))
     ef, eg = np.zeros(target.size), np.zeros(target.size)
     slide_f, slide_g = np.zeros(target.size), np.zeros(target.size)
     Gc = cfg['sedimentDeposition'] * co['settling']
@@ -1170,7 +1173,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         # (under the sea too: the fronts of deltas and shelves slump at their repose)
         _DBG and it < 6 and log(f'    dbg pre-talus: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
         _SPK and cell <= _SPK_CELL and _spikes('pre-talus', b + s, t, log)
-        _talus(b, s, g, edge, stand * cell, cfg['talusIterations'])
+        _talus(b, s, g, edge, stand * cell, talus_passes)
         tm('talus')
         # wind: abrade exposed crests (fines, and slowly rock), drop it downwind
         h = b + s
@@ -1963,19 +1966,20 @@ def evolve(target, outlet, fixed, K, rain, mw, cell, cfg, log=print):
             'stack': stk}
 
 
-def rho8_field(shape):
-    """Fixed per-cell values 0 .. 1 for Rho8 routing (a hash of the cell)."""
+def rho8_field(shape, cell):
+    """Fixed per-cell values 0 .. 1 for Rho8 routing: a hash of the cell centre's position in metres (a
+    fixed function of the world, not of the grid's indices)."""
     iy, ix = np.mgrid[0:shape[0], 0:shape[1]]
-    return (geology.hash01(ix, iy, 92) + 1) / 2
+    return (geology.hash01(((ix + 0.5) * cell).astype(np.int64), ((iy + 0.5) * cell).astype(np.int64), 92) + 1) / 2
 
 
-def rivers(h, outlet, lakes, rain, cell, min_area, rho8=False):
+def rivers(h, outlet, lakes, rain, cell, min_area, rho8=False, stub_meters=90.0):
     """River network of `h`: cells draining >= min_area (m^2 of average
     rainfall), not in lakes or the sea. Returns a list of (cells (y, x) int
     array, drainage per cell), each traced from a head (no upstream river cell)
     down to the sea, a lake, or the river it joins (that junction included)."""
     f, order = hydro.route(h, outlet)
-    recv, dist = hydro.receivers_rho8(f, outlet, rho8_field(h.shape)) if rho8 else hydro.receivers(f, outlet)
+    recv, dist = hydro.receivers_rho8(f, outlet, rho8_field(h.shape, cell)) if rho8 else hydro.receivers(f, outlet)
     A = hydro.accumulate(order, recv, (rain * cell * cell).ravel())
     H, W = h.shape
     water = (outlet | lakes).ravel()
@@ -2000,7 +2004,7 @@ def rivers(h, outlet, lakes, rain, cell, min_area, rho8=False):
             i = recv[i]
         if i >= 0 and water[i]:
             path.append(i)  # end in the lake / sea
-        if len(path) < 3 and not (lake_next[hd]):
+        if len(path) * cell < stub_meters and not (lake_next[hd]):
             continue  # (a short stub, unless it is a lake's outlet: a lagoon draining to the sea)
         p = np.array(path)
         out.append((np.c_[p // W, p % W], A[p]))

@@ -611,7 +611,7 @@ def main():
         rb = height[sl] - soil[sl] - up_f[sl]
         hardness[sl] = erode.hardness(rb, X, Z, roof_f[sl], erode.intact(frame), geo)  # (no open joints; dikes kept)
     he_route = np.where(lakes_e, np.nan_to_num(level)[lab_e], he)
-    net, _ = erode.rivers(he_route, sea_e, lakes_e, rain, ecell, cfg['riverMinDrainageKm2'] * 1e6, cfg['routeRho8'])
+    net, _ = erode.rivers(he_route, sea_e, lakes_e, rain, ecell, cfg['riverMinDrainageKm2'] * 1e6, cfg['routeRho8'], cfg['riverStubMeters'])
     river_courses = []
     for cells, area in net:
         width = np.clip(cfg['riverWidthPerSqrtKm2'] * np.sqrt(area / 1e6), cfg['riverMinWidth'], cfg['riverMaxWidth'])
@@ -771,7 +771,7 @@ def main():
     # the visible shoreline is the smooth line where water meets terrain.
     if has_water.any():
         dd, (wy, wx) = nd.distance_transform_edt(~has_water, return_indices=True)
-        near = (dd > 0) & (dd <= cfg['waterUnderBankCells'])
+        near = (dd > 0) & (dd * step <= cfg['waterUnderBankMeters'])
         ext = water[wy, wx]
         hidden = near & (height >= ext) & ~sea
         water = np.where(hidden, ext, water); has_water |= hidden

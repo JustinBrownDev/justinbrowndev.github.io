@@ -1140,7 +1140,7 @@ def main():
                         add(P_, res)
                 bias = offset(P_)
                 print(f'offset pre-pass ({hp_} m voxels, {len(tp)} chunks): {time.time() - t1:.0f} s; offset p10/50/90 '
-                      f'{np.percentile(bias[land_], [10, 50, 90]).round(1)} m')
+                      f'{np.percentile(bias[land_ & (P_["Rn"] > 0)], [10, 50, 90]).round(1)} m')
             else:
                 bias = np.zeros(shape)
             np.save(os.path.join(prep, 'bias.npy'), bias.astype(np.float32))
@@ -1160,7 +1160,7 @@ def main():
             for name, a in (('Rmin', Rmin), ('Rmean', Rmean), ('fallen', Fall)):   # (bias saved above)
                 np.save(os.path.join(prep, name + '.npy'), a.astype(np.float32))
             print(f'rock: {time.time() - tv:.0f} s, {cells / 1e6:.0f} M voxels; offset to the 2D bedrock '
-                  f'p10/50/90 {np.percentile(bias[land_], [10, 50, 90]).round(1)} m; '
+                  f'p10/50/90 {np.percentile(bias[land_ & (Rn > 0)], [10, 50, 90]).round(1)} m; '
                   f'collapsed {Fall[land_].sum() * step * step / 1e9:.3f} km3')
         # pass 2: the loose material settles on it
         Rmin = np.load(os.path.join(prep, 'Rmin.npy')).astype(np.float64)

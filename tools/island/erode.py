@@ -1429,23 +1429,33 @@ def _sea_bed(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retreat,
                 lg += rk * coarse_share
                 lf += rk * (1.0 - coarse_share)
                 lsand += rk * (1.0 - coarse_share) * sand_share
-                # it falls into the deepest water at its foot
-                ty, tx, best = -1, -1, 1e18
+                # it falls along its foot: shared among the sea cells beside it
+                # by how deep the water is over each (an apron of blocks; all of
+                # it into the one deepest cell heaped a pile there every step)
+                wsum = 0.0
                 for dy in range(-1, 2):
                     for dx in range(-1, 2):
                         yy, xx = y + dy, x + dx
                         if (dy or dx) and 0 <= yy < H and 0 <= xx < W and sea[yy, xx]:
-                            zz = b[yy, xx] + s[yy, xx]
-                            if zz < best:
-                                best, ty, tx = zz, yy, xx
-                if ty < 0:
+                            wsum += max(L - b[yy, xx] - s[yy, xx], 0.0) + 0.01
+                if wsum <= 0.0:
                     continue
-            if edge[ty, tx]:
+                for dy in range(-1, 2):
+                    for dx in range(-1, 2):
+                        yy, xx = y + dy, x + dx
+                        if (dy or dx) and 0 <= yy < H and 0 <= xx < W and sea[yy, xx] and not edge[yy, xx]:
+                            w = (max(L - b[yy, xx] - s[yy, xx], 0.0) + 0.01) / wsum
+                            s[yy, xx] += (lg + lsand) * w
+                            g[yy, xx] += lg * w
+                            sa[yy, xx] += lsand * w
+                            plume[yy, xx] += (lf - lsand) * w
                 continue
-            s[ty, tx] += lg + lsand
-            g[ty, tx] += lg
-            sa[ty, tx] += lsand
-            plume[ty, tx] += lf - lsand
+            if edge[y, x]:
+                continue
+            s[y, x] += lg + lsand
+            g[y, x] += lg
+            sa[y, x] += lsand
+            plume[y, x] += lf - lsand
     # 2. sorting: the waves stir the mud up (the bed's fines that aren't
     # sand) into the water, under the sea and on the wet foreshore; it
     # settles again only where the water is quiet (deep, or sheltered)

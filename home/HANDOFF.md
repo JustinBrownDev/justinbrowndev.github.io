@@ -105,6 +105,24 @@ In flight when this was written:
   land ~1120 km²; dunes sane (max 8–13 m); flats below 2.5 m ~32 km² but
   **almost none of it mud** (0.5–1.6 km²), while **~15 km³ of mud stays in
   the water** and grows through the stillstand. `lateral.rate` set to 0.05.
+- **2026-12-03 small hours:** **full3 promoted** (slump + swash + mouth
+  bar + cliff apron; previous in `out/prev`). vs full2: cells >1 m off
+  their neighbours at the waterline (−5..3 m) 15.1% → 11.2%, coast land
+  (3..50 m) 6.1% → 4.5%, −30..−5 m flat (8.1 → 8.5%); intertidal 37 →
+  60 km², mud on it 25 → 46 km²; gentle floodplain reaches 31 → 59 km
+  (the mouth bars build delta plain); land +29 km², rivers 129, lakes 29,
+  spikes >20 m 7 (0 >100 m); top 4,423 m. Still 0 oxbows. Shots
+  (`out/views-mud.json`, scratch shots6): the fixed view points now frame
+  forest coast (the coast moved under them); a mud band along a river
+  mouth's beach; again a flat hard-edged pale-blue sheet on the sea at
+  the top left (lake drawn over sea: see lagoons below). The
+  `ERODE_ROUGH=1` tally (indented `rough step` lines in
+  `out/exp/full3/bake-run.log`, 30 m level) per 50 steps: deposit −115k,
+  lift/edge −41k, slide −29k smooth; **creep +98k**, talus +45k,
+  seabed +28k, incision +16k roughen. Creep is diffusion and should only
+  smooth: traced to the pass split (PHENOMENA "Beaches"); fixed; paired
+  quick bakes `out/exp/crp0` (HEAD before the fix, run from a scratch
+  worktree) vs `crp1` (fix) running with the tally on.
 - **2026-12-03 late night:** **full2 promoted** (slump + swash + mud colour):
   shallow roughness (cells >1 m off neighbours) −30..−5 m 31% → 8%,
   −5..3 m 36% → 15%; intertidal 25.5 → 37 km², mud on it 14 → 25 km²;
@@ -128,7 +146,7 @@ In flight when this was written:
   full2 gets it) and the mouth bar spread (`seafloor.mouthSpreadMeters`,
   2D, quick bake `out/exp/mouth` verifying; the deposit stage was the
   largest remaining source of shallow roughness, `ERODE_ROUGH=1` tally).
-  Mouth verified (mud flats +5 km², deposit stage now smooths). Cliff falls now spread along the foot too. **Full bake `out/exp/full3`** carries all four fixes (slump, swash, mouth bar, cliff apron; log `out/exp/full3/bake-run.log`, with `ERODE_SPIKES=30 ERODE_ROUGH=1` tallies). full2 → volume/ecology runs automatically; promote full2, then full3 when it is through its chain.
+  Mouth verified (mud flats +5 km², deposit stage now smooths). Cliff falls now spread along the foot too. **Full bake `out/exp/full3`** carries all four fixes (slump, swash, mouth bar, cliff apron; log `out/exp/full3/bake-run.log`, with `ERODE_SPIKES=30 ERODE_ROUGH=1` tallies). Both promoted since, in turn.
 - **2026-12-03 evening:** the plume full bake is **promoted** (`out/`,
   previous in `out/prev`; ecology outputs belong in `out/ecology/`, which
   is what `build-tiles` reads), tiles built, check clean. Land 1,062 →

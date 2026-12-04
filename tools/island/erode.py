@@ -781,8 +781,14 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     # rain's wash of loose material, and litter adds organic soil. Bounded
     # 0..1 so it can't run away.
     vg = cfg.get('vegetation')
-    # explicit creep is stable below 0.25 per pass: split each step into passes
-    creep_passes = max(1, int(np.ceil(kd.max() / 0.2)))
+    # explicit creep is stable below 0.25 per pass: split each step into passes.
+    # The rate that matters is the nonlinear one: near the critical slope the
+    # flux runs up to 1 / (1 - 0.95^2) ~ 10x the linear rate (`_q`), and
+    # splitting only by the linear rate let a steep cell hand a neighbour
+    # up to twice the drop between them in one pass at 30 m cells: it
+    # overshot and the two swapped places, a checkerboard on every beach
+    # face and cliff foot (`ERODE_ROUGH=1`: creep was the roughest stage).
+    creep_passes = max(1, int(np.ceil(kd.max() / (1 - 0.95 ** 2) / 0.2)))
     kd = kd / creep_passes
     # (faster under the high core, as a volcanic island builds fastest at its
     # centre: the broad height times 1 + height / upliftCoreMeters; 0: even)

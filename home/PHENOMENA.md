@@ -323,8 +323,25 @@ metres high, cut by the waves faster than the slopes above can lay back.
 
 **Gap.** Lava tubes are carved (`tubes.py`, along old flow paths, kept
 near where erosion opened them: 23 caves, ~14 km in full5). Sea caves
-need sea cliffs first: the evolution's coast comes out low and
+needed sea cliffs first: the evolution's coast came out low and
 depositional everywhere (see Sea cliffs, below).
+
+**Sea notches, second version (2026-12-04, on at `meters` 40).** With
+full7's cliffs (24% of the coast), tried on its 45–55 m cliffs facing the
+southern islet. The extra time per column cut 4–8 m slots 100–300 m long
+through low benches, under roofs with no way in for the water. That is
+impossible, so it was replaced. Now `volume._waves` runs a front per
+layer of the band around sea level. It starts from the open water (air
+over ground below the level, carrying that water's exposure) and goes
+sideways into the rock at the rock's own speed, so it follows soft beds
+and open joints. The collapse rule then drops roofs that reach further
+than the rock can hold: notch, fall, retreat. At 20 almost nothing is
+roofed (0.008 M m³ over ~5 km² of coast). At 40, 0.9 M m³ is cut and
+0.1 M m³ of it is under ≥ 8 m of roof; 11% of the triangles overhang (from
+1%); notches reach ~50 m into soft rock. At 80 they run 100–250 m in and
+roofs fall over 3 M m³, too deep for notches (real ones: metres; sea
+caves tens of metres). Full run of full7's volume at 40 (full7w) to judge
+in the browser.
 
 ---
 

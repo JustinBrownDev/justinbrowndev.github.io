@@ -113,10 +113,10 @@ In flight when this was written:
   full2 15 km², full3 12 km² of straight-edged land in the sea, mesh
   typically 25–30 m up, forested by the ecology. Now 0.14 km² (shore
   jitter). Mesh 47.2 → 40.7 MB raw. **The "ruled shores" were these, not
-  the simplifier**: the shore hold (`shoreHoldMeters`, +9% triangles) is
-  under test against no hold (`out/exp/full3` re-meshing with it off;
-  `out/` has it on; metric scratch `shoremis.py`). full3 with the fix and
-  the hold is **promoted**. The old mud2 view's "forest coast" was
+  the simplifier**: the shore hold (`shoreHoldMeters`) made no visible
+  difference (same views, +6% triangles once the phantoms were gone), so it
+  is off (null). full3 with the fix, no hold, is **promoted** (3.34 M ground
+  triangles). A sawtooth sand margin in mud2 is in the ground data itself. The old mud2 view's "forest coast" was
   phantom: now a sand bar, mud flats behind, the river crossing.
   Quick bake `out/exp/hi1` (creep fix + 7 kyr meanders + lake beds;
   `ERODE_ROUGH=500,4800`) running: grid noise on high bare rock, oxbows.

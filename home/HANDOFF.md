@@ -105,6 +105,19 @@ In flight when this was written:
   land ~1120 km²; dunes sane (max 8–13 m); flats below 2.5 m ~32 km² but
   **almost none of it mud** (0.5–1.6 km²), while **~15 km³ of mud stays in
   the water** and grows through the stillstand. `lateral.rate` set to 0.05.
+- **2026-12-04 late afternoon:** full7w (full7's volume, notches on at
+  40) **promoted**, ~14:35. Land, rivers and lakes are the same as full7.
+  It had **no notch at any waterline**: its new overhang was a sealed
+  tunnel at 33–48 m, ~150 m inland, made by a wave front that ran through
+  phantom air (the weathering front's arrival times below the base level).
+  Fixed (a4e3f0e, PHENOMENA "Sea notches", third version): the water is
+  only the air above the 2D ground surface below the waterline. The notch
+  is cut in the final frame: the rock pass runs again on the coast's
+  chunks, after the offset is known. Cliff region: 0.018 M m³ cut, at the
+  waterline. Little, because beaches shield almost every cliff. **full7n**
+  (full7's volume plus ecology with the fix) running since 14:57.
+  Rule from Justin: speedups only if the outputs are identical; slow is
+  fine when it buys a better result.
 - **2026-12-04 afternoon:** full5 **promoted** (10 oxbow lakes carved,
   20 lakes, 112 rivers, 0 fed without outlet; river course over the sea
   1.5 km, 0 crossings). Its lagoon shots still had the sawtooth edge:
@@ -361,8 +374,10 @@ model could make, and a personal reference.
    *Done (full6). Then sea cliffs (PHENOMENA): coast settings in full7.*
 4. Sea caves and arches: the volume's wave band, from the evolution's wave
    energy at the coast.
-   *In progress (2026-12-04): notches cut in from the open water, on at
-   `volume.waves.meters` 40; full7w (full7's volume at 40) to judge.*
+   *Mechanism done (2026-12-04, third version: open water only, final
+   frame). Notches stay rare while the coast's sediment hides the cliffs'
+   feet. Real notches and caves wait on sea cliffs whose rock meets the
+   waves (a coast-process question for the evolution, not the volume).*
 5. Step 5 rows (lakes by water balance in the evolution, river channels by
    process, riparian wetness from groundwater) and step 8 (water through
    the volume).

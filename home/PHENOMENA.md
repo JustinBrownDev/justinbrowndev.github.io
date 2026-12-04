@@ -343,6 +343,28 @@ roofs fall over 3 M m³, too deep for notches (real ones: metres; sea
 caves tens of metres). Full run of full7's volume at 40 (full7w) to judge
 in the browser.
 
+**What full7w showed, and the third version (2026-12-04).** No notch at
+any waterline. The 17,400 m² of new overhang on the islet cliffs was one
+sealed tunnel, ~12 m high at 33–48 m, running ~1 km along the coast
+~150 m inland under ~20 m of ground, with no way out. The front had
+passed freely through every "air" sample of the weathering front's
+arrival times, including rock below the base level that the field later
+turns back to solid, and the space the loose material fills. So it ran
+inland 60 m under the hill. The collapse rule stoped up from it, and the
+base clamp refilled the bottom. The "cut" measured before (0.7–0.9 M m³)
+was almost all of this. The rock pass also tripled (92 min), all of it
+in that phantom flooding. Now the water is only the air above the 2D
+ground surface where that lies below the waterline, so a beach or talus
+apron shields the rock behind it. The notch is cut in the final frame:
+the rock pass runs first without waves (for the offset to the 2D
+bedrock), then again on the coast's chunks with the waterline and ground
+moved into the pass's frame. Inland chunks have no water to start from,
+so they come out the same. On the same cliffs: 0.018 M m³ cut, all at
+−4–0 m. Little, because the sea meets bare rock almost nowhere: the
+evolution's coast is 76% sand, and its cliffs stand behind beaches and
+talus. Real notches need the waves on the rock, so this waits on the
+cliffs (see Sea cliffs: the coast's sediment).
+
 ---
 
 ## Sea cliffs

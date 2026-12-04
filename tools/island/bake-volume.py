@@ -315,8 +315,12 @@ def _ring(cfg):
 def rock_chunk(args):
     """Pass 1: the rock of one chunk, weathered (volume.weather), with no
     loose material on it. Its field (core columns and a ring of one) is
-    cached as int8; returns the rock's top per core column."""
-    cx, cz, NX, NZ = args
+    cached as int8; returns the rock's top per core column. With waves, the
+    waves' notch too: the waterline and the 2D ground surface are put in
+    the pass's frame by the rock's offset to the 2D bedrock (bias, from the
+    pass without waves), so the notch lands at the waterline once the rock
+    is moved onto the 2D bedrock."""
+    cx, cz, NX, NZ, waves = args
     cfg = G['cfg']
     vol, geo = cfg['volume'], cfg['geology']
     h, C, M = chunk_cells(cfg)
@@ -358,9 +362,18 @@ def rock_chunk(args):
             T_[:, 1] -= nd.map_coordinates(np.asarray(G['E'], np.float64), [T_[:, 2] / G['step'], T_[:, 0] / G['step']], order=1)
             tl.append(T_)
         tubes.carve(air, tl, float(X[0, 0]), float(Z[0, 0]), -nd_, h)
+    if waves:
+        if 'bias' not in G:
+            G['bias'] = np.load(os.path.join(G['out'], 'volume-prep', 'bias.npy'), mmap_mode='r')
+        bias = _sample('bias', X, Z, 1)
+        LG = np.ascontiguousarray(np.stack([wv['level'] + bias, _sample('height', X, Z, 1) + bias], axis=-1))
+        WP = np.array([wv['level'], wv['bandMeters'], wv['meters']], np.float64)
+    else:
+        LG = np.zeros((n, n, 2))
+        WP = np.array([wv['level'], wv['bandMeters'], 0.0], np.float64)
     f, fallen = volume.weather(X, Z, S, cosT, thr, np.full((n, n), -1e9), up, folded, vj, und, opn, blk, roof, G['P'],
                                float(h), k0, ny, float(vs), float(vh), float(sea_floor),
-                               _sample('wave', X, Z, 1), np.array([wv['level'], wv['bandMeters'], wv['meters']], np.float64),
+                               _sample('wave', X, Z, 1), WP, LG,
                                np.array(vol['collapse']['cantileverMeters'], np.float64), _sample('base', X, Z, 1),
                                _sample('E', X, Z, 1), R, air)
     r = _ring(cfg)
@@ -898,27 +911,49 @@ def main():
                     os.remove(os.path.join(cache, fn))
             os.makedirs(cache, exist_ok=True)
             E = np.load(os.path.join(prep, 'E.npy')).astype(np.float64)
-            Rmin, Rsum, Rn = E.copy(), np.zeros(shape), np.zeros(shape)
-            Fall = np.zeros(shape)
-            first = np.ones(shape, bool)
-            cells = 0
-            for res in pool.imap(rock_chunk, [(cx, cz, NX, NZ) for cx, cz in todo], chunksize=2):
-                if res is None:
-                    continue
+
+            def tops():
+                return dict(Rmin=E.copy(), Rsum=np.zeros(shape), Rn=np.zeros(shape), Fall=np.zeros(shape),
+                            first=np.ones(shape, bool))
+
+            def add(A, res):
                 xs, zs, top, ncell, fallen = res
-                cells += ncell
                 r = np.clip(np.round(zs / step).astype(np.int64), 0, shape[0] - 1)
                 c = np.clip(np.round(xs / step).astype(np.int64), 0, shape[1] - 1)
-                np.add.at(Fall.ravel(), r * shape[1] + c, fallen * (h * h) / (step * step))
+                np.add.at(A['Fall'].ravel(), r * shape[1] + c, fallen * (h * h) / (step * step))
                 ok = top > -1e8
                 r, c, top = r[ok], c[ok], top[ok]
                 idx = r * shape[1] + c
-                fresh = first.ravel()[idx]
-                Rmin.ravel()[idx[fresh]] = np.inf
-                first.ravel()[idx] = False
-                np.minimum.at(Rmin.ravel(), idx, top)
-                np.add.at(Rsum.ravel(), idx, top)
-                np.add.at(Rn.ravel(), idx, 1)
+                fresh = A['first'].ravel()[idx]
+                A['Rmin'].ravel()[idx[fresh]] = np.inf
+                A['first'].ravel()[idx] = False
+                np.minimum.at(A['Rmin'].ravel(), idx, top)
+                np.add.at(A['Rsum'].ravel(), idx, top)
+                np.add.at(A['Rn'].ravel(), idx, 1)
+
+            # the chunks with water in reach of the waves (2D ground below the waterline, in the chunk or its
+            # margin, a few cells to spare): only they are weathered again with the waves; elsewhere the
+            # waves' front has nowhere to start and the rock comes out the same
+            wv = vol['waves']
+            coast = set()
+            if wv['meters'] > 0:
+                wet = (np.load(os.path.join(prep, 'height.npy')) < wv['level']) & (np.load(os.path.join(prep, 'wave.npy')) > 0)
+                ii = np.cumsum(np.cumsum(np.pad(wet, ((1, 0), (1, 0))).astype(np.int64), 0), 1)
+                for cx, cz in todo:
+                    c0 = max(0, int(((cx * C - M) * h) // step) - 3); c1 = min(shape[1], int((((cx + 1) * C + M + 1) * h) // step) + 4)
+                    r0 = max(0, int(((cz * C - M) * h) // step) - 3); r1 = min(shape[0], int((((cz + 1) * C + M + 1) * h) // step) + 4)
+                    if c1 > c0 and r1 > r0 and ii[r1, c1] - ii[r0, c1] - ii[r1, c0] + ii[r0, c0] > 0:
+                        coast.add((cx, cz))
+            A, B = tops(), tops()   # all chunks without the waves (for the offset); the final rock
+            cells = 0
+            for (cx, cz), res in zip(todo, pool.imap(rock_chunk, [(cx, cz, NX, NZ, False) for cx, cz in todo], chunksize=2)):
+                if res is None:
+                    continue
+                cells += res[3]
+                add(A, res)
+                if (cx, cz) not in coast:
+                    add(B, res)
+            Rmin, Rsum, Rn, Fall = A['Rmin'], A['Rsum'], A['Rn'], A['Fall']
             Rmean = np.where(Rn > 0, Rsum / np.maximum(Rn, 1), E)
             # The rock's form centred on the 2D bedrock surface: the front, coming at the rock from the side
             # too (joints, soft beds, both flanks of a crest), ends below where the 2D bake's erosion left
@@ -932,8 +967,19 @@ def main():
             bias = rock_offset(E, Rmean, (Rn > 0) & land_ & (Rmin > base_ + h), step, vol['biasSmoothMeters'])
             room = nd.gaussian_filter(np.maximum(E - Rmean, 0.0), 2 * h / step + 1)
             bias = np.where(bias < 0, -np.minimum(-bias, room), bias)
+            np.save(os.path.join(prep, 'bias.npy'), bias.astype(np.float32))
+            if coast:
+                # the waves' notch, in the frame the offset gives (the coast's chunks again, cache overwritten)
+                t1 = time.time()
+                ck = [k for k in todo if k in coast]
+                for res in pool.imap(rock_chunk, [(cx, cz, NX, NZ, True) for cx, cz in ck], chunksize=1):
+                    if res is not None:
+                        add(B, res)
+                Rmin, Rsum, Rn, Fall = B['Rmin'], B['Rsum'], B['Rn'], B['Fall']
+                Rmean = np.where(Rn > 0, Rsum / np.maximum(Rn, 1), E)
+                print(f'waves: {len(ck)} chunks on the coast again, {time.time() - t1:.0f} s')
             Rmin, Rmean = Rmin - bias, Rmean - bias
-            for name, a in (('Rmin', Rmin), ('Rmean', Rmean), ('bias', bias), ('fallen', Fall)):
+            for name, a in (('Rmin', Rmin), ('Rmean', Rmean), ('fallen', Fall)):   # (bias saved above)
                 np.save(os.path.join(prep, name + '.npy'), a.astype(np.float32))
             print(f'rock: {time.time() - tv:.0f} s, {cells / 1e6:.0f} M voxels; offset to the 2D bedrock '
                   f'p10/50/90 {np.percentile(bias[land_], [10, 50, 90]).round(1)} m; '

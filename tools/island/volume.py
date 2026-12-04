@@ -55,19 +55,27 @@ def _speed(c, i, j, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, v
 
 
 @nb.njit(cache=True)
-def _waves(T, V, thr, wave, WP, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R):
-    """The waves' notch, in place: layer by layer through the band around sea
-    level (WP: level, band, meters), a front from the open water (air over
-    columns whose 2D bedrock lies below the level) sideways into the rock,
-    at the rock's own speed V, so weak beds and open joints are followed in.
-    A sample is cut where the front reaches it within meters x the exposure
-    of the water it came from x the band's weight at its height; cut samples
-    get T = 0 (air). The roof over a notch is left to the collapse rule."""
-    stride_i, stride_j = nz * ny, ny
+def _waves(T, V, thr, wave, WP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R):
+    """The waves' notch, in place: layer by layer through the band around the
+    waterline (WP: level, band, meters; LG[i, j] = (the waterline, the 2D
+    ground surface) per column in this pass's frame, which the rock is moved
+    out of afterwards by its offset to the 2D bedrock), a front from the open
+    water sideways into the rock, at the rock's own speed V, so weak beds and
+    open joints are followed in. The water is the air above the 2D ground
+    surface where that lies below the waterline: the front passes through it
+    freely, never through the air under the ground surface (where the loose
+    material will lie: a beach shields the rock behind it). A sample is cut
+    where the front reaches it within meters x the exposure of the water it
+    came from x the band's weight at its height; cut samples get T = 0
+    (air). The roof over a notch is left to the collapse rule."""
+    reach = WP[1] * 1.7308   # the band's weight is below 0.05 past this
+    lo, hi = np.inf, -np.inf
+    for i in range(nx):
+        for j in range(nz):
+            lo = min(lo, LG[i, j, 0]); hi = max(hi, LG[i, j, 0])
     for k in range(ny):
         y = (k0 + k) * h
-        wgt = np.exp(-((y - WP[0]) / WP[1]) ** 2)
-        if wgt < 0.05:
+        if y < lo - reach or y > hi + reach:
             continue
         D = np.full(nx * nz, np.inf)
         Xp = np.zeros(nx * nz)           # the exposure of the water each front came from
@@ -77,11 +85,13 @@ def _waves(T, V, thr, wave, WP, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, u
         for i in range(nx):
             for j in range(nz):
                 c = (i * nz + j) * ny + k
-                if T[c] <= thr[i, j] and E[i, j] < WP[0] and wave[i, j] > 0:
+                if T[c] <= thr[i, j] and LG[i, j, 1] < LG[i, j, 0] and y > LG[i, j, 1] and wave[i, j] > 0:
                     D[i * nz + j] = 0.0
                     Xp[i * nz + j] = wave[i, j]
                     hk[n] = 0.0; hc[n] = i * nz + j
                     _up(hk, hc, n); n += 1
+        if n == 0:
+            continue
         while n > 0:
             d, q = hk[0], hc[0]
             n -= 1
@@ -90,7 +100,6 @@ def _waves(T, V, thr, wave, WP, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, u
             if d > D[q]:
                 continue
             i, j = q // nz, q % nz
-            lim = WP[2] * Xp[q] * wgt
             for e in range(4):
                 ii, jj = i, j
                 if e == 0: ii -= 1
@@ -102,11 +111,16 @@ def _waves(T, V, thr, wave, WP, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, u
                 cc = (ii * nz + jj) * ny + k
                 qq = ii * nz + jj
                 if T[cc] <= thr[ii, jj]:
-                    nd_ = d   # air: the water passes on freely
+                    if y <= LG[ii, jj, 1]:
+                        continue   # air under the ground surface: the loose material's place, not water
+                    nd_ = d   # the water passes on freely
                 else:
+                    wgt = np.exp(-((y - LG[ii, jj, 0]) / WP[1]) ** 2)
+                    if wgt < 0.05:
+                        continue
                     # (rock the weathering front never reached has no speed yet)
                     nd_ = d + h / _speed(cc, ii, jj, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, wave, WP, E, R)
-                    if nd_ > lim:
+                    if nd_ > WP[2] * Xp[q] * wgt:
                         continue
                 if nd_ < D[qq]:
                     D[qq] = nd_
@@ -123,7 +137,7 @@ def _waves(T, V, thr, wave, WP, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, u
 
 @nb.njit(cache=True)
 def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
-            h, k0, ny, vsoft, vhard, sea_floor, wave, WP, cant, base, E, R, air):
+            h, k0, ny, vsoft, vhard, sea_floor, wave, WP, LG, cant, base, E, R, air):
     """(f, fallen): f (nx, nz, ny) float32 for the samples (i, j, k) of a
     chunk (sample k at y = (k0 + k) * h); fallen (nx, nz): metres of rock
     per column that collapsed (its debris, for the loose material).
@@ -135,8 +149,9 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
     0 near water), Hs the soil surface (far below where there is none),
     up the uplift (rock frame b = y - up), the rest geology's x, z-only parts.
     Speed = vsoft * (vhard / vsoft) ** hardness. The waves (wave 0..1 per
-    column, the exposure of the water there; WP level, band, meters) cut a
-    notch in from the open water at the waterline (_waves).
+    column, the exposure of the water there; WP level, band, meters; LG per
+    column the waterline and the 2D ground surface in this pass's frame) cut
+    a notch in from the open water at the waterline (_waves).
     cant = (soft, hard) cantilever (m): how far rock can reach out over air
     from rock that is held up from below (0 = no collapse); rock reaching
     further falls (its debris is not kept yet). base: below it the rock
@@ -249,7 +264,7 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
     # the waves' notch at the waterline, from the open water in (before the
     # collapse rule, which drops a roof that reaches too far over it)
     if WP[2] > 0:
-        _waves(T, V, thr, wave, WP, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R)
+        _waves(T, V, thr, wave, WP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R)
 
     # voids that were there before the weathering (lava tubes), by depth
     # under each column's weathered rock top: air[i, j, q] at y = top + (q - nq) h

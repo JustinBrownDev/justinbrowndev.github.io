@@ -105,6 +105,21 @@ In flight when this was written:
   land ~1120 km²; dunes sane (max 8–13 m); flats below 2.5 m ~32 km² but
   **almost none of it mud** (0.5–1.6 km²), while **~15 km³ of mud stays in
   the water** and grows through the stillstand. `lateral.rate` set to 0.05.
+- **2026-12-04 early:** **phantom islands** found and fixed (bake-volume
+  `settle_loose`): below `seaFloorMeters` (−30 m) the volume is solid fill
+  with the rock top held there, but the 2D bake's whole loose layer was
+  poured on it, so deep basins full of sediment stood as land (a basin at
+  −48 m, 80 m of sediment over bedrock at −129 m: +50 m). In every bake:
+  full2 15 km², full3 12 km² of straight-edged land in the sea, mesh
+  typically 25–30 m up, forested by the ecology. Now 0.14 km² (shore
+  jitter). Mesh 47.2 → 40.7 MB raw. **The "ruled shores" were these, not
+  the simplifier**: the shore hold (`shoreHoldMeters`, +9% triangles) is
+  under test against no hold (`out/exp/full3` re-meshing with it off;
+  `out/` has it on; metric scratch `shoremis.py`). full3 with the fix and
+  the hold is **promoted**. The old mud2 view's "forest coast" was
+  phantom: now a sand bar, mud flats behind, the river crossing.
+  Quick bake `out/exp/hi1` (creep fix + 7 kyr meanders + lake beds;
+  `ERODE_ROUGH=500,4800`) running: grid noise on high bare rock, oxbows.
 - **2026-12-03 small hours, browser water:** the "pale sheet on the sea"
   was not a lake: the bed tint ran after the output encoding, so the bed
   faded to a much darker blue than the deep-water plane at −31 m and the

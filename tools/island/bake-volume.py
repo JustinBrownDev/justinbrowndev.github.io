@@ -430,7 +430,7 @@ def surface_chunk(args):
     gi, gj = keys % NX, (keys // NX) % NZ
     edge = lambda g, c: (g == c * C - 1) | (g == c * C + C - 1)
     sim = vol['simplify']
-    locked = edge(gi, cx) | edge(gj, cz) | waterline(pos, tris, gi, gj, sim['shoreHoldMeters'] / vol['voxelMeters'])
+    locked = edge(gi, cx) | edge(gj, cz) | waterline(pos, tris, gi, gj, (sim.get('shoreHoldMeters') or 0) / vol['voxelMeters'])
     tris = volume.decimate(pos, tris, locked, sim['toleranceMeters'], sim['maxEdgeMeters'], vol['seaFloorMeters'] + 0.5, sim['iterations'])
     return compact(keys, pos, tris, attr) + (f.size,)
 
@@ -558,6 +558,8 @@ def waterline(pos, tris, gi, gj, every):
     across a plane is straight: the shore ran in ruled lines hundreds of metres long
     wherever it crossed a flat. (Holding every crossing kept the shore at the voxels'
     4 m: +18% triangles.)"""
+    if not every:
+        return np.zeros(len(pos), bool)
     k = max(int(round(every)), 1)
     lattice = (gi % k == 0) | (gj % k == 0)
     held = np.zeros(len(pos), bool)
@@ -599,7 +601,7 @@ def merge_group(args):
     locked = np.zeros(len(keys), bool) if top else ((gi + 1) % G_cells == 0) | ((gj + 1) % G_cells == 0)
     vol = cfg['volume']
     sim = vol['simplify']
-    locked |= waterline(pos, tris, gi, gj, sim['shoreHoldMeters'] / vol['voxelMeters'])
+    locked |= waterline(pos, tris, gi, gj, (sim.get('shoreHoldMeters') or 0) / vol['voxelMeters'])
     tris = volume.decimate(pos, tris, locked, sim['toleranceMeters'], sim['maxEdgeMeters'],
                            vol['seaFloorMeters'] + 0.5, sim['iterations'])
     return compact(keys, pos, tris, attr)

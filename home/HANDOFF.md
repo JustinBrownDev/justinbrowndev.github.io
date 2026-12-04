@@ -110,8 +110,11 @@ In flight when this was written:
   −5..3 m 36% → 15%; intertidal 25.5 → 37 km², mud on it 14 → 25 km²;
   spikes 0. Shots (`out/views-mud.json`): shallows now smooth gradients,
   mud flats grey-brown beside pale sand spits. New oddities: a flat blue
-  triangle on the open sea (a lake surface mesh? lakes 23 → 44, 26 with no
-  rivers) — trace next. full3 (adds mouth bar + cliff apron) running.
+  triangle by the sea: traced, a **coastal lagoon** (ground at −0.3 m cut
+  off from the sea behind a new sand spit; 12 of 48 lakes are lagoons with
+  a surface under 2 m, 2 km²). Real; but lakes draw as flat opaque water
+  and the sea as see-through, so a lagoon reads as a dark hard-edged sheet
+  beside the sea: draw lagoons (lakes at ~sea level) like the sea. full3 (adds mouth bar + cliff apron) running.
 - **2026-12-03 night:** the slump fix verified (`out/exp/talus`, spikes
   >100 m 914 → 0); the stair-stepped shallows traced to the swash
   (PHENOMENA "Beaches") and fixed (`seafloor.onshoreProfileMeters`), quick

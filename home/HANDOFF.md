@@ -115,7 +115,7 @@ In flight when this was written:
   is cut in the final frame: the rock pass runs again on the coast's
   chunks, after the offset is known. Cliff region: 0.018 M m³ cut, at the
   waterline. Little, because beaches shield almost every cliff. **full7n**
-  (full7's volume plus ecology with the fix) running since 14:57.
+  (full7's volume plus ecology with the fix) started 14:57, cut at 15:30: it only removed invisible tunnels, and the timeline pass (PHENOMENA "The timeline") replaces its volume; the browser keeps full7w.
   Rule from Justin: speedups only if the outputs are identical; slow is
   fine when it buys a better result.
 - **2026-12-04 afternoon:** full5 **promoted** (10 oxbow lakes carved,

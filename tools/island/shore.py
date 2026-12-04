@@ -5,22 +5,9 @@ and what the waves do with it.
      (open water before land) in eight directions, weighted toward the
      prevailing wind (waves come mostly with it). Headlands facing the wind
      are exposed; bays and the lee are sheltered.
-  beaches(): the sand and gravel on the shore.
-     - supply: the sediment the rivers delivered to the sea over the
-       evolution (erode: seaFines / seaCoarse, where it arrived), its sand
-       share (`sandShare` of the fines; the coarse load wears to gravel),
-       spread along the coast by longshore drift (`driftMeters`), of which
-       the shore keeps `retainShare` (the rest goes to deeper water);
-     - the waves sort it: where the coast is exposed the sand is carried
-       off (to deeper water) and only gravel and boulders stay (`exposure`
-       sand .. gravel); sheltered stretches keep their sand; the most
-       sheltered ground, where the tide stands still, keeps mud instead
-       (the alluvium: salt marsh and mangal);
-     - it is laid as a beach on low, gentle ground along the shore: a berm
-       up to `bermMeters` thick at the water's edge, thinning inland over
-       `widthMeters` (more sand, wider beach), never on steep ground
-       (`maxSlope`: cliffs keep their foot bare or bouldery).
-Nothing random. Returns sand and gravel depth (m) on the full grid.
+  dunes(): the onshore wind lifts dry beach sand and carries it inland.
+(The beaches themselves are the evolution's: erode._sea_bed.)
+Nothing random.
 """
 import numpy as np
 from scipy import ndimage as nd
@@ -68,52 +55,6 @@ def exposure(sea, cell, wind_from_deg, reach_m, wind_weight, vector=False):
     if vector:
         return total / wsum, vy / wsum, vx / wsum
     return total / wsum
-
-
-def beaches(height, sea, sea_f, sea_g, step, scell, wind_from_deg, sc, log=print):
-    """Sand and gravel depth (m) on the full grid (height, sea: H x W at
-    `step` m; sea_f, sea_g: the sediment record on its own grid of `scell` m)."""
-    H, W = height.shape
-    # 1. supply along the coast: what the rivers delivered, spread by drift
-    zf = (H / sea_f.shape[0], W / sea_f.shape[1])
-    sand_in = nd.zoom(np.nan_to_num(sea_f) * sc['sandShare'], zf, order=1)[:H, :W]
-    grav_in = nd.zoom(np.nan_to_num(sea_g), zf, order=1)[:H, :W]
-    sig = sc['driftMeters'] / step
-    land = ~sea
-    near = nd.distance_transform_edt(sea) * step <= sc['bandMeters']      # sea within reach of the shore
-    norm = nd.gaussian_filter(near.astype(float), sig) + 1e-9
-    sand = nd.gaussian_filter(np.where(near, sand_in, 0.0), sig) / norm
-    grav = nd.gaussian_filter(np.where(near, grav_in, 0.0), sig) / norm
-    # 2. the waves: exposure on a coarse grid
-    f = max(1, int(round(sc['exposureCellMeters'] / step)))
-    sea_c = sea[::f, ::f]
-    ex = exposure(sea_c, step * f, wind_from_deg, sc['fetchMeters'], sc['windWeight'])
-    ex = nd.zoom(nd.grey_dilation(ex, size=3), (H / ex.shape[0], W / ex.shape[1]), order=1)[:H, :W]
-    e0, e1 = sc['exposure']
-    keep_sand = 1 - smooth(e0, e1, ex)
-    mud = 1 - smooth(sc['mudExposure'][0], sc['mudExposure'][1], ex)     # too still for sand: mud
-    # the shore keeps `retainShare` of what reaches it (the rest goes on to
-    # deeper water), up to a full berm: beaches saturate near the river
-    # mouths and thin away from them along the drift
-    rs = sc['retainShare']
-    s_shore = np.minimum(sand * rs, sc['bermMeters']) * keep_sand * (1 - mud)
-    g_shore = np.minimum(grav * rs, sc['bermMeters']) * smooth(e0, e1, ex)
-    # 3. laid on the land along the shore: thick at the water, thinning inland
-    dist = nd.distance_transform_edt(land) * step
-    # each land cell takes the shore values of the nearest sea cell
-    _, (sy, sx) = nd.distance_transform_edt(~sea | ~near, return_indices=True)
-    s0, g0 = s_shore[sy, sx], g_shore[sy, sx]
-    gy, gx = np.gradient(nd.gaussian_filter(height, 1.0), step)
-    gentle = 1 - smooth(sc['maxSlope'] * 0.5, sc['maxSlope'], np.hypot(gx, gy))
-    width = sc['widthMeters'] * (0.3 + 0.7 * np.clip(s0 / max(sc['bermMeters'], 1e-6), 0, 1))
-    fall = np.exp(-dist / np.maximum(width, 1.0)) * land * gentle * (height < sc['maxHeightMeters'])
-    sand_d = s0 * fall
-    grav_d = g0 * np.exp(-dist / (sc['widthMeters'] * 0.3)) * land * (height < sc['maxHeightMeters'])
-    coast = land & (dist < 2 * step)
-    log(f'shore: {coast.sum() * step / 1000:.0f} km of shore cells; sand on {(sand_d[coast] > 0.3).mean() * 100:.0f}%, '
-        f'gravel {(grav_d[coast] > 0.3).mean() * 100:.0f}%, mud (sheltered) {(mud[coast] > 0.5).mean() * 100:.0f}%; '
-        f'exposure p10/50/90 {np.percentile(ex[coast], [10, 50, 90]).round(2)}')
-    return sand_d, grav_d, ex
 
 
 def dunes(height, sea, sand, rain_rel, step, wind_from_deg, dc, log=print):

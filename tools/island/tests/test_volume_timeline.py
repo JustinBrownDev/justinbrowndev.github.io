@@ -35,7 +35,7 @@ def _notch(T, thr, V, LG, HW, NP, z2, X, Z, E=None):
     R = np.zeros((nx, nz, 3))
     P = np.zeros(64)
     volume._notch(T, V, thr, HW, NP, LG, z2 if E is None else E, h, k0, nx, nz, ny, X, Z, z2, z2,
-                  z2.astype(np.bool_), z2, z2, z2, z2, z2, P, 1.0, 1.0, z2, np.zeros(3), R)
+                  z2.astype(np.bool_), z2, z2, z2, z2, z2, P, 1.0, 1.0, R)
 
 
 def cut_at(T, i, j, k):
@@ -125,7 +125,7 @@ def test_speed_reads_the_stack():
     import json
     import geology
     P = geology.rock_params(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'island.json')))['geology'])
-    v = volume._speed(0, 0, 0, 0, 0, 1.0, X, Z, z, z, z.astype(np.bool_), z, z, z, z, z, P, 1.0, 10.0, V, z, np.zeros(3), E, R)
+    v = volume._speed(0, 0, 0, 0, 0, 1.0, X, Z, z, z, z.astype(np.bool_), z, z, z, z, z, P, 1.0, 10.0, V, E, R)
     assert abs(v - 2.0) < 1e-9, v
 
 

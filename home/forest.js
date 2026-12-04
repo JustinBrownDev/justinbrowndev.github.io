@@ -185,12 +185,14 @@ function renderTopView(renderer, meshes, man, cfg) {
 // Shared by the crowns (vertex shader) and the ground (their shadows): where
 // the crown of a ring's cell stands and how big it is. The same function on
 // both sides, so every shadow belongs to a crown.
+// plant types the shaders can tell apart (the ecology's type index; 255: none)
+const MAX_TYPES = 32;   // (two uniform arrays of it in the shrub shader: well inside WebGL2's 256 vertex vectors)
 const CROWN_COMMON = `
 uniform sampler2D topH, topL, fTrees, fCover;
 uniform vec2 topSize, topExtent, fEcoSize;
 uniform float fEcoMeters, fEcoHeight, useTopTrees;
 uniform float minTrees, sink, sizeJitter, fill;
-uniform vec4 typeShape[16];
+uniform vec4 typeShape[${MAX_TYPES}];
 uint fHash(uvec3 v) {
     uint h = v.x * 0x9E3779B1u ^ v.y * 0x85EBCA77u ^ v.z * 0xC2B2AE3Du;
     h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15;
@@ -231,7 +233,7 @@ Crown crownAt(vec2 cell, vec4 ring, vec4 fade, vec2 viewer) {
     if (height < 1.0) c.grow = 0.0;
     c.tint = texelFetch(fTrees, clamp(ivec2(floor(c.xz / fEcoMeters + 0.5)), ivec2(0), ivec2(fEcoSize) - 1), 0);
     int type = int(c.tint.a * 255.0 + 0.5);
-    vec4 shape = typeShape[type >= 16 ? 0 : type];
+    vec4 shape = typeShape[type >= ${MAX_TYPES} ? 0 : type];
     c.leader = shape.z;
     // crowns spread into the room they have: in a dense stand they fill the gaps (as real crowns do),
     // in an open one they keep their own shape
@@ -510,7 +512,7 @@ varying vec2 vLight;
 #ifdef SHRUBS
 uniform sampler2D fShrubs;
 uniform float shrubHeight, shrubWidth, treeShade;
-uniform vec3 typeColor[16];
+uniform vec3 typeColor[${MAX_TYPES}];
 // a shrub at a spot of the shrub grid (ringParams.x apart), from the ecology's shrub layer
 Crown shrubAt(vec2 cell) {
     Crown c;
@@ -521,8 +523,8 @@ Crown shrubAt(vec2 cell) {
     float height = sl.g * shrubHeight * (1.0 + sizeJitter * (fRand(cell, 904.0) - 0.5));
     // as for the trees' crowns: they cover as much ground as the layer's cover says (present at sqrt(cover)
     // of the spots, each spreading to ~spacing * cover^0.25), but never flatter than a quarter as tall as wide
-    c.grow = (type < 16 && fRand(cell, 902.0) < sqrt(sl.r) && height > 0.2) ? 1.0 : 0.0;
-    c.tint = vec4(typeColor[type < 16 ? type : 0], 1.0);
+    c.grow = (type < ${MAX_TYPES} && fRand(cell, 902.0) < sqrt(sl.r) && height > 0.2) ? 1.0 : 0.0;
+    c.tint = vec4(typeColor[type < ${MAX_TYPES} ? type : 0], 1.0);
     c.light = texture2D(topL, c.xz / topExtent);
     if (c.light.a < 0.5) c.grow = 0.0;   // not on water
     float trees = texture2D(fCover, uv).g;
@@ -733,8 +735,10 @@ export function createForest({ scene, renderer, terrain, overrides = {} }) {
     };
     const fTrees = load(tex.trees), fCover = load(tex.cover);
     fTrees.minFilter = fTrees.magFilter = THREE.NearestFilter;
-    const typeShape = Array.from({ length: 16 }, (_, i) => {
+    if (eco.types.length > MAX_TYPES) console.warn(`forest: ${eco.types.length} plant types, the shaders tell ${MAX_TYPES} apart`);
+    const typeShape = Array.from({ length: MAX_TYPES }, (_, i) => {
         const t = eco.types[i];
+        if (t && t.layer === 'tree' && !cfg.types[t.name]) console.warn(`forest: no crown shape for plant type ${t.name}: the default`);
         const s = (t && cfg.types[t.name]) ?? cfg.defaultType;
         return new THREE.Vector4(s.width, s.depth, s.leader ? 1 : 0, 0);
     });
@@ -888,7 +892,7 @@ export function createForest({ scene, renderer, terrain, overrides = {} }) {
     if (tex.shrubs && cfg.shrubs) {
         const sc = cfg.shrubs;
         const fShrubs = load(tex.shrubs);
-        const typeColor = Array.from({ length: 16 }, (_, i) => {
+        const typeColor = Array.from({ length: MAX_TYPES }, (_, i) => {
             const c = eco.types[i]?.color ?? '808080';
             return new THREE.Vector3(...[0, 2, 4].map(k => parseInt(c.slice(k, k + 2), 16) / 255));
         });

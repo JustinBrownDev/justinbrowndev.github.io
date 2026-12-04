@@ -143,8 +143,15 @@ Known problems and open questions (diagnose with A/B/C before tuning):
   it looks like water. Open: a colour/lighting question, not a model one
   (diag: `shoot.mjs` views now take `pre`/`post` JS to hide layers);
   (2) stair-stepped blocky shallows (120 m exposure grid, or tile
-  resolution?); (3) a hard-edged tan rectangle through the water (tile
-  seam / hole in the sea surface); (4) mud has no look of its own under
+  resolution? Not the 2D grid: no 4- or 8-cell periodicity in shallow
+  height jumps; mesh edges under the sea are uncapped by `maxEdgeMeters`
+  — next suspect); (3) ~~a hard-edged tan rectangle through the water~~:
+  traced, the world's **east edge**. The drawn land comes within 2.2 km of
+  the east border, so the held open-ocean ring there (flank slope 0.1 from
+  the drawn coast) is only 10–55 m deep (−9.31 m at the last column;
+  elsewhere −300) and the mesh stops at it, with only the −31 m deep
+  plane beyond. A framing question: give the drawing frame a wider ocean
+  margin on the east (a world-size change), not a model fix; (4) mud has no look of its own under
   water (reads as sand). Views: `out/views-mud.json` (re-shoot on each bake).
 
 - **Top height ~4030 m, ~330 km² of drawn sea built out**: settled with

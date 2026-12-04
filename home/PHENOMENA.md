@@ -473,6 +473,53 @@ other 17 loops lie on delta plain below ~0.8 m, flooded at every high tide
 (tide 1.5 m), kept as tidal creeks, not lakes. Full bake `out/exp/full4`
 carries it.
 
+**full4 in the browser (2026-12-04): rivers over the sea and across each
+other.** Measured on its rivers.json against the bake's sea: 12.4 km of
+course over the sea (2.7 the bake before), 11 crossings between courses
+(1), 5 courses crossing themselves (0). Three faults, all in the process:
+(1) **the bank check looked at the wrong bank**: points move by
+`n * move`, so the bank a bend cuts into is at `+sign(move) n w`; the
+code took `-`, the inner bank. The valley-wall rule has never looked at
+the wall the bend was moving into, and the loops ran free: across the sea
+(no ground there to slow them) and, curling on themselves, into the tight
+spirals most of the "oxbows" were. (2) Each reach migrated alone: it saw
+neither the rest of its own course nor any other river, so a bend swept
+across a neighbour, and (3) a tributary's confluence stayed where the
+main river used to be. Now (`meander.py`): all of a course's reaches
+migrate together on the whole course; a bank needs ground to cut (where
+the bank ahead is the sea the bend doesn't move: a mouth builds out as a
+delta, much more slowly, not modelled); a neck anywhere on the course is a
+cutoff; courses go largest first, and a bend reaching a larger river is
+captured (it flows in there; its lower channel is abandoned); before it
+migrates a course joins the larger rivers as they now lie (it ends at its
+first contact with one: a bend swept over its lower course). Offline on a
+quick bake's meander inputs: over the sea 0.9 km (0.9 before meandering,
+7.9 with the old code), crossings 0 (12), self-crossings 2 (both from the
+valley-floor snap, there before meandering), sinuosity p50 1.69, 12
+courses joined earlier (11.6 km of lower course: the main river's belt
+swept over it), 5 captures, **4 cutoffs, 1 on land** (the old code's 20
+were mostly spirals and loops over the sea). Honest: a handful of oxbows
+is what this island's few floodplains give. Full bake `out/exp/full5`.
+
+**Lakes stood above their rims (2026-12-04).** In full4 most lakes'
+water stood higher than the lowest point of the ground around them (a
+64 ha lake at 7.3 m with its rim at 4.3 m; one at 13.6 m with its rim at
+10.0) and about half of each lake's floor was above its water. The
+cause: each lake's extent and level were taken from the ground right
+after the evolution (level from the 120 m grid); after that the coast was
+shaped, beaches laid and river channels cut through the rims, and the
+lakes were never looked at again. Now the lakes settle on the ground as
+it finally lies (`hydro.settle_levels`): over the ground (raised to the
+river's water surface where a channel runs; the sea's surface is 0 m)
+each lake falls to the spill level of the hollow at its deepest point
+(never rises: one held below its rim by evaporation stays) and covers the
+ground below that level connected to it; no hollow, no lake. On full4's
+ground: lake water 4.8 → 1.6 km² (most of the loss was ground that was
+never under water: the browser already showed water only where the
+ground was lower), 52 → 21 lakes (31 were sub-hectare fragments); the
+largest keep their levels and lose their dry halves (87 → 33 ha, 67 →
+38 ha), two fall 1.1–1.3 m to their outlets.
+
 **Caves.** Built: lava tubes along the old flows' paths, kept where erosion
 opened them: 20 caves, ~11 km, 512+ enclosed voxels per chunk where they
 run. Sea caves not yet (needs the evolution's wave energy at the coast

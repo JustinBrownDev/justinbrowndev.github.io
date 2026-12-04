@@ -105,6 +105,28 @@ In flight when this was written:
   land ~1120 km²; dunes sane (max 8–13 m); flats below 2.5 m ~32 km² but
   **almost none of it mud** (0.5–1.6 km²), while **~15 km³ of mud stays in
   the water** and grows through the stillstand. `lateral.rate` set to 0.05.
+- **2026-12-04 midday:** full4 **promoted** (in the browser: 19 lakes,
+  112 rivers, 15 cutoffs → 1 oxbow lake; phantom islands 0.04 km²; check:
+  1 river ends on dry land). Its shots showed rivers running out over the
+  sea and crossing each other: **meander.py's bank check looked at the
+  wrong bank** (inner, not the one the bend moves into) since it was
+  written, and reaches migrated blind to every other channel. Rewritten
+  (PHENOMENA, Oxbow lakes): whole-course migration, no bank to cut in the
+  sea, cutoffs anywhere on the course, capture by larger rivers, confluences
+  follow the river they join. And **lakes stood above their own rims**
+  (levels from the evolution grid, never revisited after the coast,
+  beaches and channels changed the ground): now `hydro.settle_levels`
+  re-levels them on the final ground. Bake-heightmap can dump the meander
+  stage's inputs (`MEANDER_DUMP=1` → `meander-in.pkl`) for offline work.
+  **Full bake `out/exp/full5`** (both fixes) running, chained as full4;
+  quick `out/exp/mq2` checks the code paths. When through: promote, check
+  (`rivers end on dry land` should clear), re-shoot mud views and the
+  largest lakes (views from the manifest's lakes: scratch `lakes2.json`
+  is the pattern), then the roadmap. Seen and not yet chased: a 1 ha lake
+  at −89 m in a pit 77 m below sea level near the east coast; a 20 ha lake
+  at −7.8 m in a closed hollow by the sea (in a wet climate seawater
+  seeping in would hold it nearer 0 m); faint blocky shading on the sea
+  bed (likely the −30 m fill seam).
 - **2026-12-04 morning:** quick bake `hi1` (creep fix, 7 kyr meanders,
   emergent lake beds): **3 oxbow lakes** (20 cutoffs; 17 on tidal delta
   plain), sinuosity p50 1.69; summit 4,602 m; 42 lakes, 127 rivers. High

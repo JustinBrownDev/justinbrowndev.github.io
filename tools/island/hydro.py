@@ -59,6 +59,50 @@ def route(h, outlet, eps=1e-3):
     return _route(np.ascontiguousarray(h, np.float64), np.ascontiguousarray(outlet), eps)
 
 
+def settle_levels(top, outlet, labels, levels, margin=24):
+    """Lakes on the ground as it finally lies. top: the ground, raised to the
+    water's surface where a river runs (water stands in a channel at the
+    river's surface, not at its bed); outlet: the sea. labels: lake per cell
+    (0 none); levels[i]: each lake's level so far. Water can't stand higher
+    than the lowest point of the rim around it: each lake falls to the spill
+    level of the hollow at its deepest point (never rises: a lake lower than
+    its rim is one that evaporation keeps down) and covers the ground below
+    that level connected to that point. -> (labels, levels; NaN: no hollow,
+    no lake)."""
+    from scipy import ndimage as nd
+    filled, _ = route(top, outlet, 0.0)
+    H, W = top.shape
+    out = np.zeros((H, W), np.int32)
+    new = np.array(levels, np.float64).copy()
+    for i in range(1, len(new)):
+        m = labels == i
+        if np.isnan(new[i]) or not m.any():
+            new[i] = np.nan
+            continue
+        ys, xs = np.nonzero(m)
+        ky, kx = np.unravel_index(np.argmin(np.where(m, top, np.inf)), m.shape)
+        lev = min(new[i], filled[ky, kx])
+        if not top[ky, kx] < lev:
+            new[i] = np.nan
+            continue
+        g = margin
+        while True:   # a box round the lake, grown until the water at that level stays inside it
+            y0, y1 = max(0, ys.min() - g), min(H, ys.max() + g + 1)
+            x0, x1 = max(0, xs.min() - g), min(W, xs.max() + g + 1)
+            sub = top[y0:y1, x0:x1]
+            k = (ky - y0, kx - x0)
+            comps, _ = nd.label(sub < lev)
+            c = comps == comps[k]
+            edge = c[0].any() or c[-1].any() or c[:, 0].any() or c[:, -1].any()
+            if not edge or (y0 == 0 and x0 == 0 and y1 == H and x1 == W):
+                break
+            g *= 2
+        put = c & (out[y0:y1, x0:x1] == 0)
+        out[y0:y1, x0:x1][put] = i
+        new[i] = lev
+    return out, new
+
+
 @njit(cache=True)
 def receivers(f, outlet):
     """Steepest-descent neighbour on the filled surface (-1 for outlets),

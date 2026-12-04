@@ -718,15 +718,8 @@ def main():
     water = np.zeros((H, W), np.float32)  # surface height; 0 = none
     has_water = np.zeros((H, W), bool)
 
-    lake_info = []
-    surf_of = np.full(nl + 1, np.nan)
-    for i in range(1, nl + 1):
-        m = ll == i
-        if np.isnan(level[i]) or not m.any():
-            continue  # becomes plain ground (its biome already took the land around it)
+    def describe_lake(m, s):
         filled = nd.binary_fill_holes(m)
-        s = float(level[i]) - cfg['lakeBelowShore']  # settled: the land holds it there (see settle_lakes)
-        surf_of[i] = s
         # Lookout: a spot a little back from the shore, as close as possible to
         # the lake's island (or its middle), for looking across the water.
         island = filled & ~m
@@ -734,13 +727,19 @@ def main():
         band = nd.binary_dilation(filled, iterations=6) & ~nd.binary_dilation(filled, iterations=3) & ~sea
         by, bx = np.nonzero(band)
         j = np.argmin((by - cy) ** 2 + (bx - cx) ** 2)
-        lake_info.append({
+        return {
             'surface': s,
             'hasIsland': bool(island.any()),
             'lookAt': [float(cx * step), float(cy * step)],
             'lookout': [float(bx[j] * step), float(by[j] * step)],
             'areaM2': float(m.sum() * step * step),
-        })
+        }
+
+    surf_of = np.full(nl + 1, np.nan)
+    for i in range(1, nl + 1):
+        if np.isnan(level[i]) or not (ll == i).any():
+            continue  # becomes plain ground (its biome already took the land around it)
+        surf_of[i] = float(level[i]) - cfg['lakeBelowShore']  # settled: the land holds it there (see settle_lakes)
     real = (ll > 0) & ~np.isnan(surf_of[ll])
     if real.any():
         _, (ly, lx) = nd.distance_transform_edt(~real, return_indices=True)
@@ -766,7 +765,11 @@ def main():
     # Meanders (meander.py): on gentle floodplain reaches the courses migrate
     # by their curvature; loops cut off at the neck are oxbow lakes
     import meander
-    river_courses, oxbows = meander.run(river_courses, height, step, cfg.get('meander'), log=print)
+    if os.environ.get('MEANDER_DUMP'):   # the meander stage's inputs, for working on meander.py alone
+        import pickle
+        with open(os.path.join(args.out, 'meander-in.pkl'), 'wb') as f:
+            pickle.dump({'courses': river_courses, 'height': height, 'sea': sea, 'step': step}, f)
+    river_courses, oxbows = meander.run(river_courses, height, step, cfg.get('meander'), sea=sea, log=print)
 
     # Rivers: water surface follows the ground but never rises downstream.
     # The water itself is drawn at runtime as a smooth ribbon along the course
@@ -811,9 +814,32 @@ def main():
         height[cy[ok], cx[ok]] = np.minimum(height[cy[ok], cx[ok]], target[ok])
         in_river = np.zeros((H, W), bool)
         in_river[cy[d < half], cx[d < half]] = True
+        wet_ch = d < half + clear   # (the water's surface over the channel, for the lakes below)
+        river_top = (cy[wet_ch], cx[wet_ch], surf[wet_ch])
 
     if oxbows:
         print(f'oxbow lakes: {meander.carve_oxbows(height, water, has_water, sea, oxbows, step, cfg["meander"])} carved')
+
+    # Lakes on the ground as it finally lies (hydro.settle_levels). Each lake's
+    # extent was taken from the ground right after the evolution; since then the
+    # coast was shaped, beaches laid and channels cut through rims, and water
+    # can't stand higher than its rim: each lake falls to the spill level of its
+    # hollow and covers the ground below that level. Over a channel the rim is
+    # the river's water surface, and the sea's is 0 m.
+    if real.any():
+        top = np.where(sea, 0.0, height)
+        if river_courses:
+            ry, rx, rs = river_top
+            top[ry, rx] = np.maximum(top[ry, rx], rs)
+        before = real.sum()
+        ll, surf_of = hydro.settle_levels(top, sea, np.where(real, ll, 0), surf_of)
+        water = np.where(real, 0.0, water); has_water &= ~real
+        real = ll > 0
+        water = np.where(real, surf_of[ll], water).astype(np.float32); has_water |= real
+        print(f'lakes on the final ground: {before * step * step / 1e6:.2f} -> {real.sum() * step * step / 1e6:.2f} km2, '
+              f'{np.isfinite(surf_of[1:]).sum()} lakes')
+    lake_info = [describe_lake(ll == i, float(surf_of[i])) for i in range(1, len(surf_of))
+                 if np.isfinite(surf_of[i]) and (ll == i).any()]
 
     # Extend water a little under the banks (where it is hidden by ground), so
     # the visible shoreline is the smooth line where water meets terrain.

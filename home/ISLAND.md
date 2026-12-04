@@ -528,10 +528,12 @@ How it comes in. The corpus supplies parameters and plants, never
 placement: its communities have elevation windows for its own 4000 m
 reference island, and placing by them would be drawing by elevation.
 1. **Vendor the data** (the JSON and `geometry-core.mjs`, not the
-   preview) under `tools/island/flora/`; the bake reads it.
+   preview) under `tools/island/flora/`; the bake reads it. *Done
+   2026-12-04 (tests pass in place).*
 2. **Surface age and substrate.** A surface-age field from the
    geology's flows (older north, younger south: settled, but not yet a
-   field anything reads), and each cell's substrate from the volume's
+   field anything reads; it comes from "volcanism moving south through the
+   run", HANDOFF's settled direction, so this step waits for it), and each cell's substrate from the volume's
    ground state plus that age. Bare lava and cinder on young flows;
    andisol aging to leached oldsoil (the Hawaiian chronosequence's
    N → P limitation); colluvium, alluvial, sand, tidal sand, mud, fresh

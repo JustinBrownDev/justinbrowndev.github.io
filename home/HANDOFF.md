@@ -354,12 +354,20 @@ model could make, and a personal reference.
 ## Next on the roadmap (in order, after the in-flight work)
 
 1. Finish lateral erosion → meanders → oxbows (PHENOMENA "Oxbow lakes").
+   *Done: 10 oxbow lakes in full5; fewer since full7 shrank the lowlands.*
 2. Mud flats and swamps from the full bake: measure flats, mangal; tidal
    creeks reading in the browser.
 3. Longshore drift in `_sea_bed` (spits, barrier beaches, bay-mouth bars).
+   *Done (full6). Then sea cliffs (PHENOMENA): coast settings in full7.*
 4. Sea caves and arches: the volume's wave band, from the evolution's wave
    energy at the coast.
+   *In progress (2026-12-04): notches cut in from the open water, on at
+   `volume.waves.meters` 40; full7w (full7's volume at 40) to judge.*
 5. Step 5 rows (lakes by water balance in the evolution, river channels by
    process, riparian wetness from groundwater) and step 8 (water through
    the volume).
-6. Scale-up (ISLAND.md step 9) only once the island is right at this size.
+6. Then the settled-direction pieces above, volcanism moving south first
+   (it gives the surface age the Flora track's step 2 needs), and the
+   Flora track (ISLAND.md; data vendored in `tools/island/flora/`).
+7. Scale-up (ISLAND.md step 9) only once the island is right at this size,
+   **and only with Justin**: never started without him.

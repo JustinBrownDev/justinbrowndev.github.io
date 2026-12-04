@@ -538,7 +538,7 @@ def main():
     target = np.where(sea_e, np.maximum(np.minimum(sd_e, 0) * sfc['flankSlope'], -sfc['maxDepthMeters']), target)
     edge_e = ocean_edge((Ey, Ex), ecell)
     K = np.full((Ey, Ex), cfg['erosionK'])
-    rain = erode.rainfall(target, sea_e, ecell, cfg)
+    rain = erode.rainfall(target, sea_e, ecell, cfg)   # (the start's: the evolution finds it again as the island grows)
     # Where the hard intrusion lies: under the drawn mountains.
     geo = cfg['geology']
     mb = [B[n] for n in geo['intrusionBiomes']]
@@ -564,6 +564,8 @@ def main():
     sea_e = erode.drowned(he, edge_e, 0.0) | edge_e     # the sea as the evolution left it
     print(f'coast: {(sea_e & ~drawn_sea_e).sum() * ecell * ecell / 1e6:.1f} km2 of drawn land now sea, '
           f'{(~sea_e & drawn_sea_e).sum() * ecell * ecell / 1e6:.1f} km2 of drawn sea now land')
+    # the rain on the land as it ended up (relative, land mean 1): the rivers, wetness, dunes and plants
+    rain = erode.rainfall(np.where(sea_e, 0.0, he), sea_e, ecell, cfg)
     lab_e, level = settle_lakes(he, sea_e, ecell, cfg)
     coarse_e = np.minimum(ev['coarse'], soil_e)
     sap_e = ev['saprolite']
@@ -649,7 +651,7 @@ def main():
     print(f'shore: sand >0.5 m on {(sand[nd.binary_dilation(sea, iterations=2) & ~sea] > 0.5).mean() * 100:.0f}% of the coast, '
           f'{(sand > 0.5).sum() * step * step / 1e6:.1f} km2 of sand deeper than 0.5 m')
     if cfg.get('dunes'):
-        rain_sh = np.maximum(nd.zoom(erode.rainfall(np.where(sea_e, 0.0, he), sea_e, ecell, cfg), (H / he.shape[0], W / he.shape[1]), order=1)[:H, :W], 0)
+        rain_sh = np.maximum(nd.zoom(rain, (H / he.shape[0], W / he.shape[1]), order=1)[:H, :W], 0)
         dd = shore.dunes(height, sea, sand, rain_sh, step, cfg['windFromDegrees'], cfg['dunes'], log=print)
         dd = np.maximum(dd, -sand)
         sand, height, soil = sand + dd, height + dd, soil + dd
@@ -806,10 +808,7 @@ def main():
     Image.fromarray(np.round(np.clip(hardness, 0, 1) * 255).astype(np.uint8)).save(os.path.join(args.out, 'hardness.png'))
     json.dump(rivers_out, open(os.path.join(args.out, 'rivers.json'), 'w'), separators=(',', ':'))
     f32 = lambda a: np.asarray(a, np.float32)
-    # rain on the land as it ended up (relative, land mean 1; the evolution
-    # used the same model on the land as it grew), for what grows
-    rain_now = erode.rainfall(np.where(sea_e, 0.0, he), sea_e, ecell, cfg)
-    rain_f = np.maximum(nd.zoom(rain_now, (H / Ey, W / Ex), order=1)[:H, :W], 0)
+    rain_f = np.maximum(nd.zoom(rain, (H / Ey, W / Ex), order=1)[:H, :W], 0)   # (for what grows)
     np.savez(os.path.join(args.out, 'sediment.npz'), fines=f32(ev['seaFines']), coarse=f32(ev['seaCoarse']),
              cellMeters=ecell)
     lime_f = np.maximum(full(ev['lime']), 0) if 'lime' in ev else np.zeros_like(height)

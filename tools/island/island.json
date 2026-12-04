@@ -148,6 +148,7 @@
   "rainMinimum": 0.03,
   "rainMaritime": 0.06,
   "rainDriftMeters": 500,
+  "rainEverySteps": 10,
   "inversion": { "meters": 1500, "decayMeters": 400 },
   "seaMaxDepth": 80,
   "lakeBelowShore": 0.5,

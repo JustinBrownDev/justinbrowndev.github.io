@@ -902,7 +902,6 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     fixedf = fixed.ravel()
     m = cfg['erosionAreaExponent']
     D = cfg['creepDiffusivity']  # m^2 per step: [base, extra per unit rain]
-    kd = (D[0] + D[1] * rain) / (cell * cell) * ~fixed
     # plants (`vegetation`, roadmap step 6): a cover from the climate (rain
     # and warmth) and the soil it can root in, found anew each step. Roots
     # bind the soil (slides need a deeper failure), cover slows creep and the
@@ -916,8 +915,14 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     # up to twice the drop between them in one pass at 30 m cells: it
     # overshot and the two swapped places, a checkerboard on every beach
     # face and cliff foot (`ERODE_ROUGH=1`: creep was the roughest stage).
-    creep_passes = max(1, int(np.ceil(kd.max() / (1 - 0.95 ** 2) / 0.2)))
-    kd = kd / creep_passes
+    def rain_fields(rain):
+        kd = (D[0] + D[1] * rain) / (cell * cell) * ~edge
+        n = max(1, int(np.ceil(kd.max() / (1 - 0.95 ** 2) / 0.2)))
+        return kd / n, n, (rain * cell * cell).ravel(), cfg['windAbrasion'] / (1 + rain) * ~edge
+    # the rain falls on the island as it is: found again from the ground and
+    # the sea every rainEverySteps (the wind is pushed up the slopes there now,
+    # and rains out on them), not once from the drawing
+    rain_every = cfg['rainEverySteps']
     # (faster under the high core, as a volcanic island builds fastest at its
     # centre: the broad height times 1 + height / upliftCoreMeters; 0: even)
     lp = np.maximum(lowpass(np.maximum(target, 0), cell, cfg['upliftSmoothMeters']), 0)
@@ -930,7 +935,6 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     # there displaces water, a lighter load), so a filling bay sinks less
     # than it fills
     iso = cfg['isostasy']
-    runoff = (rain * cell * cell).ravel()
     # the timeline's pieces (timeline.py), each off without its block
     vc = cfg.get('volcanism') if (cfg.get('volcanism') or {}).get('enabled') else None
     rc = cfg.get('reef') if (cfg.get('reef') or {}).get('enabled') else None
@@ -946,7 +950,6 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     cshare = np.zeros_like(target)         # the carbonate share of the sand (timeline.provenance)
     vy, vx = wind_vector(cfg)
     carry = cfg['windCarryMeters'] / cell
-    wind_k = cfg['windAbrasion'] / (1 + rain) * ~fixed
     # the ground is never perfectly even: water picks its way by small
     # irregularities of surface and substrate, so on even slopes channels
     # wander instead of running dead straight along the grid's eight
@@ -966,6 +969,10 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     for it in range(steps):
         t = t0 + it
         tm.last = _time.perf_counter()
+        if it % rain_every == 0:
+            sea_now = drowned(b + s, edge, sea_level(t, total, cfg['seaLevel'])) | edge
+            rain = rainfall(np.where(sea_now, 0.0, b + s), sea_now, cell, cfg)
+            kd, creep_passes, runoff, wind_k = rain_fields(rain)
         # chemical weathering is fastest where it is wet and warm (low)
         climate = (1 - cfg['weatheringRainShare'] + cfg['weatheringRainShare'] * rain) * \
             np.exp(-np.maximum(b + s, 0) / cfg['weatheringColdMeters'])

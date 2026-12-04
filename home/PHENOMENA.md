@@ -424,7 +424,7 @@ into single cells against the bed's diffusion (synthetic shoreface:
 5 cm noise held for 400 steps with swash, gone in 100 without). Real
 swash runs up the beach profile. Now shoreward is up the bed smoothed
 over `onshoreProfileMeters` (300 m): the same test smooths and still
-banks the sand at the shore. Quick bakes, same code otherwise: cells >1 m off their neighbours −30..−5 m 19.5% → 8.0%, −5..3 m 12.7% → 8.2% (land above 3 m unchanged), median 0.12 → 0.03 m; intertidal ground 37 → 47 km², mud on it 30 → 34 km². The rest: still to trace.
+banks the sand at the shore. Quick bakes, same code otherwise: cells >1 m off their neighbours −30..−5 m 19.5% → 8.0%, −5..3 m 12.7% → 8.2% (land above 3 m unchanged), median 0.12 → 0.03 m; intertidal ground 37 → 47 km², mud on it 30 → 34 km². The largest source left was the river mouths (`ERODE_ROUGH=1` tally: the deposit stage): all of a river's sand and gravel dropped in the mouth's one cell and was pushed cell by cell to the deepest neighbour, building a one-cell finger at sea level out into deep water every step. Now it lays a mouth bar, spread over `mouthSpreadMeters` (150 m) of the water around the mouth, each cell filling to sea level (quick bake `out/exp/mouth`: the deposit stage turns from roughening to smoothing; mud on the flats 34 → 38.5 km²; roughness 60–400 m offshore unchanged). What remains is at the waterline itself (40% of sea cells within 60 m of land, part of it real beach-face curvature: berm and step) and below cliffs (80%, a few hundred cells: falls still land in the one deepest cell at the foot).
 
 **Dunes.** Two errors fixed. The sand was rescaled 16× too much (an old
 bug, hidden while beaches were thin). The wind also took 60% of the whole

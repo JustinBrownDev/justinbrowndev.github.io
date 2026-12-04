@@ -77,7 +77,7 @@ randomness: the same drawing always bakes to the same island.
      smooth curve; water surfaces extend a little under the banks.
 
 Usage: python tools/island/bake-heightmap.py [--out DIR] [--quick]
-  --quick skips the finest evolution level (for tuning; writes to out/quick,
+  --quick runs the finest evolution level's steps on the next one (for tuning; writes to out/quick,
   check it with: python tools/island/check.py --out tools/island/out/quick)
 """
 import argparse, json, os
@@ -346,7 +346,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default=None)
     ap.add_argument('--quick', action='store_true',
-                    help='skip the finest evolution level (about 2.5x faster); writes to out/quick')
+                    help='skip the finest evolution level, giving its steps to the next (about 2x faster); writes to out/quick')
     ap.add_argument('--set', action='append', default=[], metavar='KEY=JSON',
                     help='override a setting for this bake (dots reach into objects: geology.jointWeakness=0.4)')
     args = ap.parse_args()
@@ -354,7 +354,11 @@ def main():
     if args.out is None:
         args.out = os.path.join(HERE, 'out', 'quick') if args.quick else os.path.join(HERE, 'out')
     if args.quick:
-        cfg['evolution'] = cfg['evolution'][:-1]
+        # a coarser run, not a shorter one: the finest level's steps go to the level above it, so the
+        # run's clocks (uplift, sea level, volcanism, the timeline) are the full bake's and quick predicts it
+        ev = [dict(l) for l in cfg['evolution']]
+        ev[-2]['steps'] += ev[-1]['steps']
+        cfg['evolution'] = ev[:-1]
     for kv in args.set:
         key, val = kv.split('=', 1)
         *path, last = key.split('.')

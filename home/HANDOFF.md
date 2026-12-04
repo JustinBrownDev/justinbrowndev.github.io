@@ -105,6 +105,13 @@ In flight when this was written:
   land ~1120 km²; dunes sane (max 8–13 m); flats below 2.5 m ~32 km² but
   **almost none of it mud** (0.5–1.6 km²), while **~15 km³ of mud stays in
   the water** and grows through the stillstand. `lateral.rate` set to 0.05.
+- **2026-12-03 late night:** **full2 promoted** (slump + swash + mud colour):
+  shallow roughness (cells >1 m off neighbours) −30..−5 m 31% → 8%,
+  −5..3 m 36% → 15%; intertidal 25.5 → 37 km², mud on it 14 → 25 km²;
+  spikes 0. Shots (`out/views-mud.json`): shallows now smooth gradients,
+  mud flats grey-brown beside pale sand spits. New oddities: a flat blue
+  triangle on the open sea (a lake surface mesh? lakes 23 → 44, 26 with no
+  rivers) — trace next. full3 (adds mouth bar + cliff apron) running.
 - **2026-12-03 night:** the slump fix verified (`out/exp/talus`, spikes
   >100 m 914 → 0); the stair-stepped shallows traced to the swash
   (PHENOMENA "Beaches") and fixed (`seafloor.onshoreProfileMeters`), quick
@@ -165,8 +172,7 @@ Known problems and open questions (diagnose with A/B/C before tuning):
   the drawn coast) is only 10–55 m deep (−9.31 m at the last column;
   elsewhere −300) and the mesh stops at it, with only the −31 m deep
   plane beyond. A framing question: give the drawing frame a wider ocean
-  margin on the east (a world-size change), not a model fix; (4) mud has no look of its own under
-  water (reads as sand). Views: `out/views-mud.json` (re-shoot on each bake).
+  margin on the east (a world-size change), not a model fix; (4) ~~mud has no look of its own~~: fixed, `ground.mudColor` drapes laid-down mud below high water. Views: `out/views-mud.json` (re-shoot on each bake).
 
 - **Top height ~4030 m, ~330 km² of drawn sea built out**: settled with
   Justin (2026-12-03): heights and coast go where the model takes them; no

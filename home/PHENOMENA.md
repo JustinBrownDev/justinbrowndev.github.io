@@ -304,13 +304,27 @@ sea caves.
 paleo-surface, and roof collapse. Sea caves: wave attack at the waterline,
 weak beds and joints, and the coast's own retreat.
 
-**What we have.** The volume can carry voids and overhangs, and it
-already has a wave band that weathers faster around sea level, though
-its `boost` is set to 0, so it's off. The geology has lava formations.
+**What we have.** The volume can carry voids and overhangs. The geology
+has lava formations. The wave band (`volume.waves`): near the coast, by
+its exposure, the weathering front runs on for `meters` more (m of
+travel at speed 1) in a band around sea level, at the rock's own speed,
+so soft rock and open joints are cut deepest. It was a speed-up (`boost`)
+until 2026-12-04, and that could never cut anything: the rock pass
+starts each column's front above the 2D bedrock and runs it just long
+enough to reach it, so the front gets to the waterline as its time runs
+out, and a faster speed times no time is nothing (boost 2: 0.06 M m³
+over 6 km² of coast, sub-voxel). Set to 0 (off) for now: tried at the
+southern tip (8: 0.05 M m³; 40: 0.3 M m³), it only shaves a 4–8 m sheet
+off the foot of a gentle slope, because **the island has no sea cliffs
+to cut into**: within 60 m of the sea the ground stands at most 14 m
+(99.9th percentile), within 120 m 35 m. Real volcanic islands of this
+age (Madeira, the Azores, Nā Pali) are ringed by cliffs hundreds of
+metres high, cut by the waves faster than the slopes above can lay back.
 
 **Gap.** Lava tubes don't exist as a feature of the geology. Sea caves
-need the waves, which only make sense once the coast is wave-cut in the
-evolution (see below).
+need sea cliffs first: the evolution's coast comes out low and
+depositional everywhere (see Sea cliffs, below, when written: why the
+waves' retreat doesn't leave cliffs standing).
 
 ---
 

@@ -25,9 +25,12 @@ shape here:
      its water reaches downstream (spreading to every lower neighbour, so
      the highest such outlet), since debris is carried off no lower than
      that (walls are not cut below the river or lake beside them).
-     Waves (`waves`): near the coast (`reachMeters`) the rock weathers
-     faster in a band around sea level (`level`, `bandMeters`, `boost`):
-     notches, sea caves, arches, stacks.
+     Waves (`waves`): near the coast (`reachMeters`, by its exposure) the
+     front runs on for `meters` more (m of travel at speed 1, at full
+     exposure) in a band around sea level (`level`, `bandMeters`): the
+     coast as it stands now, worked through the stillstand: notches, sea
+     caves, arches, stacks. (Speeding the front up there did nothing: the
+     front only reaches the waterline as its time runs out.)
      Saprolite: within the 2D bake's saprolite depth under E the rock is
      rotted (1 - exp(-depth / saprolite.thinMeters)) and weathers like
      rock of saprolite.strength.
@@ -131,7 +134,7 @@ def prepare(out, cfg):
             rsurf[y0:y1, x0:x1] = np.where(inr, np.maximum(rsurf[y0:y1, x0:x1], ys), rsurf[y0:y1, x0:x1])
     waves = vol['waves']
     wave = np.zeros((H, W))
-    if waves['boost'] > 0:
+    if waves['meters'] > 0:
         # the waves' energy at each stretch of coast, by the evolution's own measure (erode._exposure: the
         # fetch of open water, weighted toward the wind; 0 in a sheltered bay, 1 on the open windward
         # coast), carried inland from the nearest sea and fading over reachMeters
@@ -289,7 +292,7 @@ def _sample(name, X, Z, order):
 def chunk_cells(cfg):
     vol = cfg['volume']
     h = vol['voxelMeters']
-    margin = int(math.ceil(vol['weatherMeters'] * vol['weatherSpeed'][0] * (1 + vol['waves']['boost']) / h)) + 3
+    margin = int(math.ceil((vol['weatherMeters'] + vol['waves']['meters']) * vol['weatherSpeed'][0] / h)) + 3
     return h, vol['chunkCells'], margin
 
 
@@ -329,7 +332,7 @@ def rock_chunk(args):
     up, roof = _sample('up', X, Z, 1), _sample('roof', X, Z, 1)
     vs, vh = vol['weatherSpeed']
     wv = vol['waves']
-    lo = (S - thr.max() * vs * (1 + wv['boost']) / cosT).min()
+    lo = (S - (thr.max() + wv['meters']) * vs / cosT).min()
     lo = max(lo, sea_floor) - 3 * h
     # room above for the loose material (its surface can stand above the rock it rests on)
     hi = max(_sample('height', X, Z, 1).max(), S.max()) + vol['loose']['headroomMeters'] + 3 * h
@@ -353,7 +356,7 @@ def rock_chunk(args):
         tubes.carve(air, tl, float(X[0, 0]), float(Z[0, 0]), -nd_, h)
     f, fallen = volume.weather(X, Z, S, cosT, thr, np.full((n, n), -1e9), up, folded, vj, und, opn, blk, roof, G['P'],
                                float(h), k0, ny, float(vs), float(vh), float(sea_floor),
-                               _sample('wave', X, Z, 1), np.array([wv['level'], wv['bandMeters'], wv['boost']], np.float64),
+                               _sample('wave', X, Z, 1), np.array([wv['level'], wv['bandMeters'], wv['meters']], np.float64),
                                np.array(vol['collapse']['cantileverMeters'], np.float64), _sample('base', X, Z, 1),
                                _sample('E', X, Z, 1), R, air)
     r = _ring(cfg)

@@ -938,7 +938,9 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             # what the rivers and slides brought to the sea this step lands at
             # the mouth: blocks and gravel, and the sand share of the fines, on
             # the bed there; the mud stays in the water (sea_f: the plume)
-            _land_at_mouth(b, s, g, sa, fixed, edge, float(L), arr_g, arr_f * sf['sandShare'], sea_f)
+            arr_g, arr_s = _spread_mouth(b, s, g, sa, fixed, edge, float(L), arr_g, arr_f * sf['sandShare'],
+                                         cell, sf.get('mouthSpreadMeters', 0), sf.get('plumeRounds', 3))
+            _land_at_mouth(b, s, g, sa, fixed, edge, float(L), arr_g, arr_s, sea_f)
             wpass = max(1, int(np.ceil((sf['bedDiffusion'][0] + sf['bedDiffusion'][1]) / (cell * cell) / 0.2)))
             _DBG and it < 6 and log(f'    dbg pre-seabed: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
             _SPK and cell <= _SPK_CELL and _spikes('pre-seabed', b + s, t, log)
@@ -1229,6 +1231,43 @@ def _land_at_mouth(b, s, g, sa, sea, edge, L, arr_g, arr_s, plume):
                         plume[y, x] += lg + ls
                         break
                 y, x = ty, tx
+
+
+def _spread_mouth(b, s, g, sa, sea, edge, L, arr_g, arr_s, cell, reach, rounds):
+    """The bed load a river brings to the sea (arr_g blocks and gravel, arr_s
+    sand; m over a cell) doesn't drop in the mouth's one cell: the jet slows
+    over a few channel widths and lays a mouth bar there. Spread over the
+    water near the mouth (a Gaussian of `reach`, normalised to the water it
+    falls on, so nothing is lost or made), each cell filling up to sea level
+    (gravel first); what doesn't fit spreads again from where it is
+    (`rounds`). What reaches the open ocean is gone. Returns what is left
+    (for _land_at_mouth, which carries it on to deeper water). In place.
+    (Dropping it all in one cell and pushing the rest cell by cell to the
+    deepest neighbour built one-cell fingers at sea level out into deep
+    water every step: the rough, stepped shallows.)"""
+    if reach <= 0:
+        return arr_g, arr_s
+    sig = reach / cell
+    wet = sea.astype(np.float64)
+    norm = nd.gaussian_filter(wet, sig, mode='constant')
+    keep = sea & ~edge
+    for _ in range(rounds):
+        if arr_g.sum() + arr_s.sum() <= 0.0:
+            break
+        spread = lambda q: wet * nd.gaussian_filter(np.where(norm > 1e-9, q / np.maximum(norm, 1e-9), 0.0), sig, mode='constant')
+        # (a source with no water within reach keeps its load for _land_at_mouth)
+        stuck = norm <= 1e-9
+        dg, ds = spread(np.where(stuck, 0.0, arr_g)), spread(np.where(stuck, 0.0, arr_s))
+        dg, ds = np.where(keep, dg, 0.0), np.where(keep, ds, 0.0)   # into the open ocean: gone
+        room = np.where(keep, np.maximum(L - (b + s), 0.0), 0.0)
+        pg = np.minimum(dg, room)
+        ps = np.minimum(ds, room - pg)
+        s += pg + ps
+        g += pg
+        sa += ps
+        arr_g = np.where(stuck, arr_g, 0.0) + (dg - pg)
+        arr_s = np.where(stuck, arr_s, 0.0) + (ds - ps)
+    return arr_g, arr_s
 
 
 def _plume(b, s, a, plume, sea, edge, E, creek, L, tide, cell, reach, solve_meters, rounds):

@@ -1428,7 +1428,17 @@ def _sea_bed(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retreat,
             else:
                 z = b[y, x] + s[y, x]
                 f = min(0.5, retreat / cell * e * res)
-                dz = f * max(z - (L - 0.5), 0.0)
+                # the face is carried back `retreat` m a step: the cell loses the face's
+                # height times that share of its width, the face being the highest ground
+                # at the edge (itself or the land beside it; as its own height, the cell
+                # sank by a share of what was left of it, ever slower: ramps, not cliffs)
+                face = z
+                for dy in range(-1, 2):
+                    for dx in range(-1, 2):
+                        yy, xx = y + dy, x + dx
+                        if 0 <= yy < H and 0 <= xx < W and not sea[yy, xx]:
+                            face = max(face, b[yy, xx] + s[yy, xx])
+                dz = min(max(z - (L - 0.5), 0.0), f * max(face - (L - 0.5), 0.0))
                 if dz <= 0.0:
                     continue
                 # the loose ground goes first (with what it is made of), then rock

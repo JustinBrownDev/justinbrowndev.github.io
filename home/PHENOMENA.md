@@ -321,7 +321,8 @@ to cut into**: within 60 m of the sea the ground stands at most 14 m
 age (Madeira, the Azores, Nā Pali) are ringed by cliffs hundreds of
 metres high, cut by the waves faster than the slopes above can lay back.
 
-**Gap.** Lava tubes don't exist as a feature of the geology. Sea caves
+**Gap.** Lava tubes are carved (`tubes.py`, along old flow paths, kept
+near where erosion opened them: 23 caves, ~14 km in full5). Sea caves
 need sea cliffs first: the evolution's coast comes out low and
 depositional everywhere (see Sea cliffs, below, when written: why the
 waves' retreat doesn't leave cliffs standing).

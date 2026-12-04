@@ -159,7 +159,27 @@ def prepare(out, cfg):
         X, Z = np.broadcast_to(xs, (sl.stop - sl.start, W)), np.broadcast_to(zs, (sl.stop - sl.start, W))
         fr = erode.rock_frame(X, Z, geo, pile[sl])
         Hint[sl] = erode.hardness(E[sl] - up[sl], X, Z, roof[sl], erode.intact(fr), geo)
-    vref = nd.gaussian_filter(vs * (vh / vs) ** Hint, vol['weatherRefMeters'] / step)
+    # the saprolite under the 2D bedrock surface: depth, how fully rotted
+    # (as in the landform model: 1 - exp(-depth / thinMeters)), its strength
+    sp = cfg['saprolite']
+    sap = np.maximum(d['saprolite'].astype(np.float64), 0) if 'saprolite' in d else np.zeros((H, W))
+    rotted = 1 - np.exp(-sap / sp['thinMeters'])
+    # The speed the front starts with is the speed volume._speed gives the rock at E: the top layer of
+    # the stack (its hardness and speed factor) where the run laid one, rotted where there is saprolite.
+    # (The rock above E is weathered as that top material; with the intact rock's speed here, the front
+    # crossed reef limestone or saprolite up to 3x faster than S assumed and spent the rest of its time
+    # below E: an offset of tens of metres that grew with the frame meant to take it out.)
+    fac = np.ones((H, W))
+    if 'stackMat' in d and d['stackThk'][0].max() > 0:
+        import timeline
+        kc = vol.get('karstCaves') or {}
+        m0 = d['stackMat'][0]
+        top = (m0 > 0) & (d['stackThk'][0] > 0)
+        Hint = np.where(top, timeline.material_values(cfg, 'hardness', 0.5)[m0], Hint)
+        fac = np.where(top & (timeline.material_values(cfg, 'soluble', 0.0)[m0] > 0),
+                       kc.get('speedFactor', 1.0) if kc.get('enabled') else 1.0, 1.0)
+    Hint = np.where(rotted > 0, Hint * (1 - (1 - sp['strength']) * rotted), Hint)
+    vref = nd.gaussian_filter(vs * (vh / vs) ** Hint * fac, vol['weatherRefMeters'] / step)
     # The rock weathers everywhere, under soil too (that is how saprolite
     # forms): the front runs weatherMeters of travel in every column. Whether
     # what it loosens stays (gentle ground: regolith) or goes (steep ground) is
@@ -169,11 +189,6 @@ def prepare(out, cfg):
     A = vol['weatherMeters']
     thr = np.full((H, W), float(A))
     S = E + thr * vref * sec
-    # the saprolite under the 2D bedrock surface: depth, how fully rotted
-    # (as in the landform model: 1 - exp(-depth / thinMeters)), its strength
-    sp = cfg['saprolite']
-    sap = np.maximum(d['saprolite'].astype(np.float64), 0) if 'saprolite' in d else np.zeros((H, W))
-    rotted = 1 - np.exp(-sap / sp['thinMeters'])
     # Base level: weathering loosens rock, but it is gone only where its debris is carried off, and
     # nothing is carried below the channel the ground drains into. So each cell's rock weathers down at
     # most to the surface of the first channel (channelMinAreaKm2 draining through, or less on steep ground: as in the landform

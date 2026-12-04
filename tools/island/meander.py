@@ -19,7 +19,8 @@ Here: every course is cut into reaches where the valley is gentle
 (`maxSlope` over `slopeWindowMeters`) and the floor is a floodplain (ground
 within `floodplainMeters` of the channel for at least `minFloorWidths`
 channel widths to either side). Each reach's centreline migrates for
-`iterations` steps; a bank moving into ground higher than the floodplain
+`years` (at today's base level, in steps of `yearsPerStep`; `rateWidths` is per
+year); a bank moving into ground higher than the floodplain
 (the valley wall) slows by exp(-excess / wallMeters), so meanders stay on
 the valley floor. Ends are held. Necks narrower than `cutoffWidths`
 channel widths are cut and the loop kept as an oxbow lake.
@@ -60,7 +61,9 @@ def _migrate(P, w, ground, level_of, cfg, step):
     oxbows = []
     H, W = ground.shape
     at = lambda Q: nd.map_coordinates(ground, [np.clip(Q[:, 1] / step, 0, H - 1), np.clip(Q[:, 0] / step, 0, W - 1)], order=1)
-    for it in range(cfg['iterations']):
+    # time: `years` at today's base level in steps of `yearsPerStep` (rateWidths is per year)
+    dt = cfg['yearsPerStep']
+    for it in range(int(round(cfg['years'] / dt))):
         C, n = _curvature(P)
         C = nd.gaussian_filter1d(C, cfg['smoothPoints'], mode='nearest')
         # the near-bank velocity: here and upstream (an exponential memory)
@@ -71,7 +74,7 @@ def _migrate(P, w, ground, level_of, cfg, step):
             I[i] = acc
         R = cfg['omega'] * C + cfg['gamma'] * I
         # the outer bank moves out (away from the centre of curvature)
-        move = -cfg['rateWidths'] * w * w * R
+        move = -cfg['rateWidths'] * dt * w * w * R
         # the valley wall resists: ground beyond the bank higher than the floodplain
         side = P - np.sign(move)[:, None] * n * w
         lvl = level_of(P)
@@ -81,7 +84,12 @@ def _migrate(P, w, ground, level_of, cfg, step):
         move[:2] = 0
         move[-2:] = 0
         P = P + n * move[:, None]
-        P = _resample(P, ds)
+        # re-spaced only once the spacing has drifted: every re-spacing (linear between the old
+        # points) shaves the bends a little, and done every step it damped their growth by the
+        # number of steps (a finer time step grew fewer loops)
+        seg = np.hypot(*np.diff(P, axis=0).T)
+        if seg.max() > 1.5 * ds or seg.min() < 0.5 * ds:
+            P = _resample(P, ds)
         # neck cutoffs
         tree = cKDTree(P)
         gap = int(np.ceil(cfg['minLoopWidths'] * w / ds))

@@ -364,7 +364,7 @@
     "maxShare": 0.2
   },
   "meander": {
-    "_doc": "Meandering (meander.py): reaches gentler than maxSlope (over slopeWindowMeters) whose ground stays within floodplainMeters of the channel for minFloorWidths channel widths to both sides, at least minReachWidths long, migrate for iterations steps (bank moves rateWidths * w^2 * R a step, R = omega C + gamma * upstream C over memoryWidths; at most maxStepShare of the point spacing spacingWidths * w; curvature smoothed over smoothPoints; slowed by exp(-excess / wallMeters) where the ground beyond the outer bank stands above the floodplain). Necks narrower than cutoffWidths widths (loops longer than minLoopWidths) are cut; the loops are oxbow lakes (oxbowDepthMeters of water, surface oxbowSurfaceBelowMeters under the loop's low ground, banks oxbowBankMeters at oxbowBankSlope).",
+    "_doc": "Meandering (meander.py): reaches gentler than maxSlope (over slopeWindowMeters) whose ground stays within floodplainMeters of the channel for minFloorWidths channel widths to both sides, at least minReachWidths long, migrate for `years` (the time at today's base level: ~7 kyr since the post-glacial rise slowed) in steps of yearsPerStep (bank moves rateWidths * w^2 * R a year: 0.02 gives a bend of radius 2.5 widths ~1% of its width a year, as measured (Hickin & Nanson 1984), R = omega C + gamma * upstream C over memoryWidths; at most maxStepShare of the point spacing spacingWidths * w; curvature smoothed over smoothPoints; slowed by exp(-excess / wallMeters) where the ground beyond the outer bank stands above the floodplain). Necks narrower than cutoffWidths widths (loops longer than minLoopWidths) are cut; the loops are oxbow lakes (oxbowDepthMeters of water, surface oxbowSurfaceBelowMeters under the loop's low ground, banks oxbowBankMeters at oxbowBankSlope).",
     "enabled": true,
     "maxSlope": 0.005,
     "slopeWindowMeters": 1000,
@@ -377,9 +377,10 @@
     "omega": -1.0,
     "gamma": 2.5,
     "rateWidths": 0.02,
+    "years": 7000,
+    "yearsPerStep": 2.5,
     "wallMeters": 2.0,
     "maxStepShare": 0.15,
-    "iterations": 300,
     "cutoffWidths": 1.2,
     "minLoopWidths": 6,
     "oxbowDepthMeters": 2.0,

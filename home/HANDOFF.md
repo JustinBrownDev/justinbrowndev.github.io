@@ -105,6 +105,16 @@ In flight when this was written:
   land ~1120 km²; dunes sane (max 8–13 m); flats below 2.5 m ~32 km² but
   **almost none of it mud** (0.5–1.6 km²), while **~15 km³ of mud stays in
   the water** and grows through the stillstand. `lateral.rate` set to 0.05.
+- **2026-12-04 morning:** quick bake `hi1` (creep fix, 7 kyr meanders,
+  emergent lake beds): **3 oxbow lakes** (20 cutoffs; 17 on tidal delta
+  plain), sinuosity p50 1.69; summit 4,602 m; 42 lakes, 127 rivers. High
+  rock grid noise traced by stage (`ERODE_ROUGH=500,4800`): slides,
+  incision and deposition roughen about equally, creep smooths; mostly
+  one-cell gullies and scars at 60 m, no faulty stage: judge by eye.
+  **Full bake `out/exp/full4`** with everything (log
+  `out/exp/full4/bake-run.log`, then volume + ecology chained into
+  `chain-run.log`): when through, promote (scratch `promote.sh`), re-shoot
+  `out/views-mud.json` and lakes, check oxbows in the browser.
 - **2026-12-04 early:** **phantom islands** found and fixed (bake-volume
   `settle_loose`): below `seaFloorMeters` (−30 m) the volume is solid fill
   with the rock top held there, but the 2D bake's whole loose layer was

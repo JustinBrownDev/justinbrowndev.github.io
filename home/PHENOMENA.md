@@ -466,7 +466,11 @@ shaves bends, so a finer step grew fewer loops (median sinuosity 1.95 at
 5 years, 1.62 at 1). Re-spaced only once spacing drifts, the result
 converges: sinuosity p50 2.05 at 5 / 2.5 / 1-year steps, **5–7 oxbows**
 (loops 450–1,130 m) on the 15 km of floodplain reaches the offline test
-finds on the final carved ground (the bake finds ~60 km). Next full bake
+finds on the final carved ground (the bake finds ~60 km). **In the
+pipeline** (quick bake `out/exp/hi1`): 54 km of floodplain reaches,
+sinuosity p10/50/90 1.35 / 1.69 / 2.34, **20 cutoffs, 3 oxbow lakes**: the
+other 17 loops lie on delta plain below ~0.8 m, flooded at every high tide
+(tide 1.5 m), kept as tidal creeks, not lakes. Full bake `out/exp/full4`
 carries it.
 
 **Caves.** Built: lava tubes along the old flows' paths, kept where erosion

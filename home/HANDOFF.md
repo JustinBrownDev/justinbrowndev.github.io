@@ -112,8 +112,13 @@ In flight when this was written:
   `out/exp/full2/bake-run.log`). When it finishes: volume → ecology
   (`--src/--out out/exp/full2`), back up `out/` to `out/prev`, copy in
   (ecology outputs into `out/ecology/`), tiles, check, re-shoot
-  `out/views-mud.json`. `out/exp/talus` is superseded by it (promote it
-  only if full2 fails).
+  `out/views-mud.json`. Meanwhile `out/exp/talus` (slump fix only) **is
+  promoted** (spikes 0; previous in `out/prev`). Also in since full2
+  started: the mud colour (`ground.mudColor`, applies at bake-volume, so
+  full2 gets it) and the mouth bar spread (`seafloor.mouthSpreadMeters`,
+  2D, quick bake `out/exp/mouth` verifying; the deposit stage was the
+  largest remaining source of shallow roughness, `ERODE_ROUGH=1` tally).
+  If mouth verifies, the next full bake carries all four.
 - **2026-12-03 evening:** the plume full bake is **promoted** (`out/`,
   previous in `out/prev`; ecology outputs belong in `out/ecology/`, which
   is what `build-tiles` reads), tiles built, check clean. Land 1,062 →

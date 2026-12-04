@@ -303,6 +303,7 @@ def _init(out, cfg, step, shape):
     G.update(cfg=cfg, step=step, shape=shape, out=out,
              **{n: np.load(os.path.join(prep, n + '.npy'), mmap_mode='r') for n in ('S', 'cosT', 'thr', 'up', 'roof', 'pile', 'wave', 'base', 'height', 'E', 'sap', 'rotted')})
     G['P'] = geology.rock_params(cfg['geology'])
+    G['cfg_pre'] = prepass_cfg(cfg)
     for k in range(STACK_K):
         for q in 'thf':
             fp = os.path.join(prep, f'stk_{q}{k}.npy')
@@ -337,6 +338,20 @@ def chunk_cells(cfg):
     h = vol['voxelMeters']
     margin = int(math.ceil((vol['weatherMeters'] + vol['waves']['meters']) * vol['weatherSpeed'][0] / h)) + 3
     return h, vol['chunkCells'], margin
+
+
+def prepass_cfg(cfg):
+    """The settings of the offset pre-pass (`volume.offsetPrepassMeters`: its
+    voxel size; chunks as wide in metres as the main pass's), or None."""
+    pm = cfg['volume'].get('offsetPrepassMeters')
+    if not pm:
+        return None
+    import copy
+    c = copy.deepcopy(cfg)
+    v = c['volume']
+    v['chunkCells'] = max(8, int(round(v['chunkCells'] * v['voxelMeters'] / pm)))
+    v['voxelMeters'] = pm
+    return c
 
 
 def _cache(out, cx, cz):
@@ -394,13 +409,16 @@ def history_fields(X, Z, h, cfg, ylo, yhi, soluble):
 def rock_chunk(args):
     """Pass 1: the rock of one chunk, weathered (volume.weather), with no
     loose material on it. Its field (core columns and a ring of one) is
-    cached as int8; returns the rock's top per core column. With waves, the
-    waves' notch too: the waterline and the 2D ground surface are put in
-    the pass's frame by the rock's offset to the 2D bedrock (bias, from the
-    pass without waves), so the notch lands at the waterline once the rock
-    is moved onto the 2D bedrock."""
-    cx, cz, NX, NZ, waves = args
-    cfg = G['cfg']
+    cached as int8; returns the rock's top per core column. The pass runs in
+    its own frame: the front, attacking from the sides too, ends below the
+    2D bedrock by the rock's offset (bias, from the pre-pass), and the rock
+    is moved up by it afterwards (shift_columns). So everything the pass
+    compares heights with is put in that frame first: the 2D bedrock (the
+    layers and saprolite under it), the base level, the sea floor, the
+    waterlines and the 2D ground (the waves' notch). With pre (the offset
+    pre-pass, coarser voxels): no offset yet, no waves, nothing cached."""
+    cx, cz, waves, pre = args
+    cfg = G['cfg_pre'] if pre else G['cfg']
     vol, geo = cfg['volume'], cfg['geology']
     h, C, M = chunk_cells(cfg)
     i0, j0 = cx * C - M, cz * C - M
@@ -409,6 +427,12 @@ def rock_chunk(args):
     Z = np.broadcast_to(((j0 + np.arange(n)) * h)[None, :], (n, n)).copy()
     S = _sample('S', X, Z, 3)
     sea_floor = vol['seaFloorMeters']
+    if pre:
+        bias = np.zeros_like(S)
+    else:
+        if 'bias' not in G:
+            G['bias'] = np.load(os.path.join(G['out'], 'volume-prep', 'bias.npy'), mmap_mode='r')
+        bias = _sample('bias', X, Z, 1)
     if S.max() < sea_floor and _sample('height', X, Z, 1).max() < sea_floor:
         # open sea: nothing but the sea floor, hidden under the sea. (The ground, not just the rock: a delta
         # built out over a deep bay stands as land on rock far below the sea floor, and with the rock alone
@@ -428,7 +452,7 @@ def rock_chunk(args):
         loc = loc[(loc[:, 1] >= X.min() - 400) & (loc[:, 1] <= X.max() + 400)]
         if len(loc):
             lo = min(lo, loc[:, 2].min() - 3 * wv['bandMeters'] - 60)
-    lo = max(lo, sea_floor) - 3 * h
+    lo = max(lo, sea_floor + bias.min()) - 3 * h
     # room above for the loose material (its surface can stand above the rock it rests on)
     hi = max(_sample('height', X, Z, 1).max(), S.max()) + vol['loose']['headroomMeters'] + 3 * h
     k0 = int(math.floor(lo / h))
@@ -455,9 +479,6 @@ def rock_chunk(args):
     HW = CW = np.zeros((n, n, 1), np.float32)
     NP = np.zeros(6)
     if waves:
-        if 'bias' not in G:
-            G['bias'] = np.load(os.path.join(G['out'], 'volume-prep', 'bias.npy'), mmap_mode='r')
-        bias = _sample('bias', X, Z, 1)
         LG = np.ascontiguousarray(np.stack([wv['level'] + bias, _sample('height', X, Z, 1) + bias, bias], axis=-1))
         WP = np.array([wv['level'], wv['bandMeters'], wv['meters']], np.float64)
         sol = R.shape[2] > 3 and bool((R[:, :, 5::3] > 1).any())
@@ -472,11 +493,17 @@ def rock_chunk(args):
     else:
         LG = np.zeros((n, n, 3))
         WP = np.array([wv['level'], wv['bandMeters'], 0.0], np.float64)
+    # (the sea floor's solid fill and the base level per column, in the pass's frame; the scalar floor under all)
+    base_p = np.maximum(_sample('base', X, Z, 1), sea_floor) + bias
     f, fallen = volume.weather(X, Z, S, cosT, thr, np.full((n, n), -1e9), up, folded, vj, und, opn, blk, roof, G['P'],
-                               float(h), k0, ny, float(vs), float(vh), float(sea_floor),
+                               float(h), k0, ny, float(vs), float(vh), float(sea_floor + bias.min()),
                                _sample('wave', X, Z, 1), WP, LG,
-                               np.array(vol['collapse']['cantileverMeters'], np.float64), _sample('base', X, Z, 1),
-                               _sample('E', X, Z, 1), R, air, HW, CW, NP)
+                               np.array(vol['collapse']['cantileverMeters'], np.float64), base_p,
+                               _sample('E', X, Z, 1) + bias, R, air, HW, CW, NP)
+    if pre:
+        top = volume.rock_top(np.ascontiguousarray(f), k0, h)[M:M + C, M:M + C]
+        return (X[M:M + C, M:M + C].ravel(), Z[M:M + C, M:M + C].ravel(), top.ravel(), f.size,
+                fallen[M:M + C, M:M + C].ravel())
     r = _ring(cfg)
     core = f[M - r:M + C + r + 1, M - r:M + C + r + 1]
     lim = 2 * h
@@ -1082,40 +1109,53 @@ def main():
                     r0 = max(0, int(((cz * C - M) * h) // step) - 3); r1 = min(shape[0], int((((cz + 1) * C + M + 1) * h) // step) + 4)
                     if c1 > c0 and r1 > r0 and ii[r1, c1] - ii[r0, c1] - ii[r1, c0] + ii[r0, c0] > 0:
                         coast.add((cx, cz))
-            A, B = tops(), tops()   # all chunks without the waves (for the offset); the final rock
-            cells = 0
-            for (cx, cz), res in zip(todo, pool.imap(rock_chunk, [(cx, cz, NX, NZ, False) for cx, cz in todo], chunksize=2)):
-                if res is None:
-                    continue
-                cells += res[3]
-                add(A, res)
-                if (cx, cz) not in coast:
-                    add(B, res)
-            Rmin, Rsum, Rn, Fall = A['Rmin'], A['Rsum'], A['Rn'], A['Fall']
-            Rmean = np.where(Rn > 0, Rsum / np.maximum(Rn, 1), E)
             # The rock's form centred on the 2D bedrock surface: the front, coming at the rock from the side
             # too (joints, soft beds, both flanks of a crest), ends below where the 2D bake's erosion left
             # the rock. That offset, over biasSmoothMeters, is taken out of every column (the rock moves as a
             # whole, its ledges and overhangs kept): the 2D bake decides how much rock is gone, the volume
-            # its shape.
+            # its shape. It is measured first, by a pre-pass on coarser voxels (offsetPrepassMeters), so the
+            # main pass can put everything it compares heights with in its own frame.
             land_ = np.load(os.path.join(prep, 'height.npy')) > 0
-            # (measured where the front ran free, not where the base level held it; and never lifting rock
-            # above the 2D bedrock surface: a channel bed the base level held stays where it is)
             base_ = np.load(os.path.join(prep, 'base.npy')).astype(np.float64)
-            bias = rock_offset(E, Rmean, (Rn > 0) & land_ & (Rmin > base_ + h), step, vol['biasSmoothMeters'])
-            room = nd.gaussian_filter(np.maximum(E - Rmean, 0.0), 2 * h / step + 1)
-            bias = np.where(bias < 0, -np.minimum(-bias, room), bias)
-            np.save(os.path.join(prep, 'bias.npy'), bias.astype(np.float32))
-            if coast:
-                # the waves' notch, in the frame the offset gives (the coast's chunks again, cache overwritten)
+
+            def offset(A):
+                Rmean_ = np.where(A['Rn'] > 0, A['Rsum'] / np.maximum(A['Rn'], 1), E)
+                # (measured where the front ran free, not where the base level held it; and never lifting rock
+                # above the 2D bedrock surface: a channel bed the base level held stays where it is)
+                b_ = rock_offset(E, Rmean_, (A['Rn'] > 0) & land_ & (A['Rmin'] > base_ + h), step, vol['biasSmoothMeters'])
+                room = nd.gaussian_filter(np.maximum(E - Rmean_, 0.0), 2 * h / step + 1)
+                return np.where(b_ < 0, -np.minimum(-b_, room), b_)
+
+            cpre = prepass_cfg(cfg)
+            if cpre is not None:
                 t1 = time.time()
-                ck = [k for k in todo if k in coast]
-                for res in pool.imap(rock_chunk, [(cx, cz, NX, NZ, True) for cx, cz in ck], chunksize=1):
+                hp_, Cp, _ = chunk_cells(cpre)
+                tp = [(cx, cz) for cz in range(int(math.ceil(NZ * h / (Cp * hp_)))) for cx in range(int(math.ceil(NX * h / (Cp * hp_))))]
+                if args.region:
+                    tp = [(cx, cz) for cx, cz in tp
+                          if (cx + 1) * Cp * hp_ > x0 and cx * Cp * hp_ < x1 and (cz + 1) * Cp * hp_ > z0 and cz * Cp * hp_ < z1]
+                P_ = tops()
+                for res in pool.imap(rock_chunk, [(cx, cz, False, True) for cx, cz in tp], chunksize=2):
                     if res is not None:
-                        add(B, res)
-                Rmin, Rsum, Rn, Fall = B['Rmin'], B['Rsum'], B['Rn'], B['Fall']
-                Rmean = np.where(Rn > 0, Rsum / np.maximum(Rn, 1), E)
-                print(f'waves: {len(ck)} chunks on the coast again, {time.time() - t1:.0f} s')
+                        add(P_, res)
+                bias = offset(P_)
+                print(f'offset pre-pass ({hp_} m voxels, {len(tp)} chunks): {time.time() - t1:.0f} s; offset p10/50/90 '
+                      f'{np.percentile(bias[land_], [10, 50, 90]).round(1)} m')
+            else:
+                bias = np.zeros(shape)
+            np.save(os.path.join(prep, 'bias.npy'), bias.astype(np.float32))
+            B = tops()
+            cells = 0
+            for res in pool.imap(rock_chunk, [(cx, cz, (cx, cz) in coast, False) for cx, cz in todo], chunksize=2):
+                if res is None:
+                    continue
+                cells += res[3]
+                add(B, res)
+            Rmin, Rsum, Rn, Fall = B['Rmin'], B['Rsum'], B['Rn'], B['Fall']
+            Rmean = np.where(Rn > 0, Rsum / np.maximum(Rn, 1), E)
+            # what the pre-pass missed: the main pass's own offset beyond it (reported, not taken out)
+            resid = offset({**B, 'Rsum': Rsum - bias * Rn, 'Rmin': Rmin - bias})
+            print(f'offset left after the pre-pass p10/50/90 {np.percentile(resid[land_ & (Rn > 0)], [10, 50, 90]).round(1)} m')
             Rmin, Rmean = Rmin - bias, Rmean - bias
             for name, a in (('Rmin', Rmin), ('Rmean', Rmean), ('fallen', Fall)):   # (bias saved above)
                 np.save(os.path.join(prep, name + '.npy'), a.astype(np.float32))

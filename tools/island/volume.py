@@ -289,8 +289,8 @@ def _karst_caves(T, V, thr, CW, NP, LG, E, R, h, k0, nx, nz, ny, X, Z):
                 q = int(np.floor((yf - NP[3]) / h + 0.5))
                 if q < 0 or q >= nw or CW[i, j, q] <= 0:
                     continue
-                # the layer at this depth under the 2D bedrock: soluble?
-                depth = max(E[i, j] - yf, 0.0)
+                # the layer at this depth under the 2D bedrock (E in this pass's frame, as y): soluble?
+                depth = max(E[i, j] - y, 0.0)
                 cum = 0.0
                 sol = False
                 for kk in range(K):
@@ -336,7 +336,8 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
     """(f, fallen): f (nx, nz, ny) float32 for the samples (i, j, k) of a
     chunk (sample k at y = (k0 + k) * h); fallen (nx, nz): metres of rock
     per column that collapsed (its debris, for the loose material).
-    E the 2D bedrock surface and R the saprolite under it (depth, how fully
+    E the 2D bedrock surface (in this pass's frame: plus the rock's offset,
+    LG[..., 2]) and R the saprolite under it (depth, how fully
     rotted, the rotted rock's strength share) per column: rotted rock
     weathers like soft rock. Per column (nx, nz): S where the front starts
     (the rock's surface before it weathered back), cosT the cosine of its

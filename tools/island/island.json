@@ -336,6 +336,7 @@
     "weatherRefMeters": 600,
     "slopeSmoothMeters": 30,
     "biasSmoothMeters": 300,
+    "offsetPrepassMeters": 8,
     "loose": { "keepSlope": [0.3, 0.8], "fissureMeters": 16, "headroomMeters": 40, "maxMovesPerCell": 40, "shedFall": 0.6 },
     "baseLevel": "drainage",
     "seaFloorMeters": -90,

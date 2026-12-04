@@ -117,18 +117,24 @@ float lakeSurfaceAt(vec2 xz) {
 `;
 
 // Whether (x, z) is sea (the bake's mask, manifest.sea: flooded from the ocean at 0 m; ground below 0 m
-// behind a rim is land or a lake). Off the mask, or with none (seaMaskOn 0): sea. Any of the four nearest
-// samples, so the sea reaches a sample past its shore, where the ground stands above it anyway.
+// behind a rim is land or a lake). Off the mask, or with none (seaMaskOn 0): sea. The mask's samples lie at
+// multiples of seaMaskMeters; between them their coverage is blended and cut at a quarter, so the shore
+// runs smoothly, three quarters of the way from a sea sample to a land one (past a true shore the ground
+// stands above 0 m anyway; short of it, the sea would leave a dry strip below its level). (Any of the four nearest was taken as sea: where ground
+// behind the shore lay below 0 m, the sea and its tint ended in 15 m steps.)
 export const SEA_MASK_GLSL = `
 uniform sampler2D seaMask;
 uniform vec2 seaMaskSize;
 uniform float seaMaskMeters, seaMaskOn;
 bool seaAt(vec2 xz) {
     if (seaMaskOn < 0.5) return true;
-    ivec2 i = ivec2(floor(xz / seaMaskMeters)), n = ivec2(seaMaskSize);
+    vec2 p = xz / seaMaskMeters;
+    ivec2 i = ivec2(floor(p)), n = ivec2(seaMaskSize);
     if (i.x < 0 || i.y < 0 || i.x + 1 >= n.x || i.y + 1 >= n.y) return true;
-    return max(max(texelFetch(seaMask, i, 0).r, texelFetch(seaMask, i + ivec2(1, 0), 0).r),
-               max(texelFetch(seaMask, i + ivec2(0, 1), 0).r, texelFetch(seaMask, i + ivec2(1, 1), 0).r)) > 0.5;
+    vec2 f = p - floor(p);
+    float c = mix(mix(texelFetch(seaMask, i, 0).r, texelFetch(seaMask, i + ivec2(1, 0), 0).r, f.x),
+                  mix(texelFetch(seaMask, i + ivec2(0, 1), 0).r, texelFetch(seaMask, i + ivec2(1, 1), 0).r, f.x), f.y);
+    return c >= 0.25;
 }
 `;
 

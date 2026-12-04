@@ -1155,7 +1155,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         _DBG and it < 6 and log(f'    dbg pre-creep: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
         _SPK and cell <= _SPK_CELL and _spikes('pre-creep', b + s, t, log)
         for _ in range(creep_passes):
-            _creep(b, s, g, kdv, fixed, cfg['soilCriticalSlope'] * cell, co['creep'])
+            # (what creeps over the shore lands on the bed: only the open ocean takes it)
+            _creep(b, s, g, kdv, edge, cfg['soilCriticalSlope'] * cell, co['creep'])
         if vg:
             s = s + vg['organicMeters'] * cover   # litter and roots: organic soil (fines)
         tm('creep')
@@ -1178,7 +1179,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         cs = np.minimum(cut, s - g)
         cb = (cut - cs) * cfg['windRockFactor']
         drop = nd.gaussian_filter(nd.shift(cs + cb, (vy * carry, vx * carry), order=1, mode='constant'), carry / 2)
-        s = s - cs + np.where(fixed, 0, drop)
+        s = s - cs + np.where(edge, 0, drop)   # (what falls in the water settles on the bed)
         _DBG and it < 6 and log(f'    dbg pre-windb: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
         _SPK and cell <= _SPK_CELL and _spikes('pre-windb', b + s, t, log)
         b = b - cb

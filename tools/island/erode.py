@@ -735,6 +735,91 @@ def _coarsen(a, f):
     return p.reshape(p.shape[0] // f, f, p.shape[1] // f, f).mean((1, 3))
 
 
+def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc):
+    """A flank collapse (`flankCollapse`), in place: a sector of the volcano
+    slides into the sea in one event (Nuuanu and Wailau on Oahu and Molokai,
+    El Golfo on El Hierro: tens to hundreds of km3), leaving an amphitheatre
+    headwall that the waves then keep steep: the giant sea cliffs. A deep
+    slab (depthMeters) on the plane from each point down to the sea (the
+    ground smoothed over smoothMeters; its slope the drop to sea level over
+    the distance to the sea) is stable while
+      FS = (c / (rho g H) + cos^2 t (1 - poreRatio) tan(frictionDeg)) / (sin t cos t)
+    stays above 1 (H no more than reliefShare of the relief above the sea). The worst connected area below 1 (at least minAreaKm2)
+    fails, together with the ground downslope of it to the sea at its width;
+    a spoon-shaped slip surface, deepest (depthShare of the sector's size)
+    in its middle, takes the loose material and rock above it; the debris
+    runs out past the map (real debris avalanches run 50-200 km).
+    -> (km3 removed, sector km2, FS min) or None."""
+    from scipy import ndimage as nd
+    h = b + s
+    sm = nd.gaussian_filter(h, fc['smoothMeters'] / cell / 2)
+    dsea = nd.distance_transform_edt(~sea) * cell
+    land = ~sea
+    th = np.arctan(np.maximum(sm - L, 0.0) / np.maximum(dsea, cell))
+    # the slab can be no deeper than a share of the relief above the sea (a coastal hill
+    # 300 m from the sea is steep, but no deep slide fits under it: its cohesion holds)
+    H = np.clip(fc['reliefShare'] * (sm - L), 1.0, fc['depthMeters'])
+    tf = np.tan(np.radians(fc['frictionDeg']))
+    c = fc['cohesionMPa'] * 1e6 / (2500.0 * 9.81 * H)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        FS = np.where(th > 1e-3, (c + np.cos(th) ** 2 * (1 - fc['poreRatio']) * tf) / (np.sin(th) * np.cos(th)), np.inf)
+    bad = land & (FS < 1.0)
+    lab, n = nd.label(bad)
+    if n == 0:
+        return None
+    excess = nd.sum(np.where(bad, 1.0 - FS, 0.0), lab, np.arange(1, n + 1)) * cell * cell
+    area = nd.sum(bad, lab, np.arange(1, n + 1)) * cell * cell
+    ok = area >= fc['minAreaKm2'] * 1e6
+    if not ok.any():
+        return None
+    k = int(np.argmax(np.where(ok, excess, -1.0))) + 1
+    src = lab == k
+    # one flank slides one way: of the area, the part facing the sea the same way as
+    # its weakest point (within 60 degrees; an area across a ridge would fall to both
+    # coasts at once), and of that the piece joined to the weakest point
+    gy, gx = np.gradient(dsea)
+    nrm = np.maximum(np.hypot(gy, gx), 1e-9)
+    ky, kx = np.unravel_index(np.argmin(np.where(src, FS, np.inf)), FS.shape)
+    facing = (gy * gy[ky, kx] + gx * gx[ky, kx]) / (nrm * nrm[ky, kx]) >= 0.5
+    sl_, _ = nd.label(src & facing)
+    src = sl_ == sl_[ky, kx]
+    if src.sum() * cell * cell < fc['minAreaKm2'] * 1e6:
+        return None
+    # downslope of it to the sea: the descent of the smoothed ground (to the
+    # nearest sea, by the distance field's gradient), widened to its width
+    width = np.sqrt(src.sum()) * cell
+    path = src.copy()
+    ys, xs = np.nonzero(src)
+    for y, x in zip(ys[::max(1, len(ys) // 400)], xs[::max(1, len(xs) // 400)]):
+        fy, fx = float(y), float(x)
+        for _ in range(int(4 * dsea.max() / cell) + 2):
+            iy, ix = int(round(fy)), int(round(fx))
+            if not (0 <= iy < h.shape[0] and 0 <= ix < h.shape[1]) or sea[iy, ix]:
+                break
+            path[iy, ix] = True
+            ny, nx = -gy[iy, ix], -gx[iy, ix]
+            nn = np.hypot(ny, nx)
+            if nn < 1e-9:
+                break
+            fy, fx = fy + ny / nn, fx + nx / nn
+    sector = nd.distance_transform_edt(~path) * cell <= width / 2
+    # the spoon: deepest in the middle, zero at the rim
+    din = nd.distance_transform_edt(sector) * cell
+    depth = fc['depthShare'] * np.sqrt(sector.sum()) * cell
+    d = depth * np.sqrt(np.clip(din / max(din.max(), cell), 0, 1)) * sector
+    d = np.minimum(d, np.maximum(h - fc['floorMeters'], 0.0))
+    dl = np.minimum(d, s)
+    fr = np.where(s > 0, dl / np.maximum(s, 1e-12), 0.0)
+    g -= g * fr
+    sa -= sa * fr
+    a -= a * fr
+    s -= dl
+    rk = d - dl
+    b -= rk
+    w[:] = np.maximum(w - rk, 0.0)
+    return float(d.sum() * cell * cell / 1e9), float(sector.sum() * cell * cell / 1e6), float(FS[src].min())
+
+
 def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, state, log):
     """Run `steps` steps of landscape evolution on one grid (see module doc).
     state: (rock b, loose s, coarse g, saprolite w, cumulative uplift,
@@ -867,6 +952,12 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         rotted = 1 - np.exp(-w / sp['thinMeters'])
         hs = hard * (1 - (1 - sp['strength']) * rotted)
         Kb = K * cfg['bedrockErodibility'] * (1 - (1 - geo['hardErodibility']) * hs)
+        # a flank collapse (`flankCollapse`): a sector of the volcano slides into the sea
+        fcc = cfg.get('flankCollapse')
+        if fcc and fcc.get('enabled') and dyn and (t + 1) % fcc['everySteps'] == 0:
+            res = flank_collapse(b, s, g, sa, a, w, fixed, L, cell, fcc)
+            if res is not None:
+                log(f'    flank collapse at step {t + 1}: {res[0]:.1f} km3 from {res[1]:.0f} km2 (FS min {res[2]:.2f})')
         # landslides: loose material deeper than the slope can hold fails
         # and runs out as a debris flow (to a fan, a valley floor, a river,
         # the sea)

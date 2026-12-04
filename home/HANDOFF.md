@@ -105,6 +105,15 @@ In flight when this was written:
   land ~1120 km²; dunes sane (max 8–13 m); flats below 2.5 m ~32 km² but
   **almost none of it mud** (0.5–1.6 km²), while **~15 km³ of mud stays in
   the water** and grows through the stillstand. `lateral.rate` set to 0.05.
+- **2026-12-03 night:** the slump fix verified (`out/exp/talus`, spikes
+  >100 m 914 → 0); the stair-stepped shallows traced to the swash
+  (PHENOMENA "Beaches") and fixed (`seafloor.onshoreProfileMeters`), quick
+  bake confirms. Full bake with both fixes: `out/exp/full2` (log
+  `out/exp/full2/bake-run.log`). When it finishes: volume → ecology
+  (`--src/--out out/exp/full2`), back up `out/` to `out/prev`, copy in
+  (ecology outputs into `out/ecology/`), tiles, check, re-shoot
+  `out/views-mud.json`. `out/exp/talus` is superseded by it (promote it
+  only if full2 fails).
 - **2026-12-03 evening:** the plume full bake is **promoted** (`out/`,
   previous in `out/prev`; ecology outputs belong in `out/ecology/`, which
   is what `build-tiles` reads), tiles built, check clean. Land 1,062 →

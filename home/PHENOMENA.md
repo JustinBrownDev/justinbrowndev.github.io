@@ -253,7 +253,7 @@ of the plume bake). Falling material fills a hollow up to its rim, it
 does not heap above its source. Fix: a cell takes in at most half its
 smallest gap to the cells feeding it, and each feeder sheds only what its
 receivers take (same pit: fills to ~385 m against walls easing to ~460 m).
-Full bake `out/exp/talus` verifying.
+Full bake `out/exp/talus`: spikes over 100 m 914 → 0, over 20 m 1,766 → 11, loose max 718 → 376 m. (The top moved 1.6 km and rose 4,194 → 4,416 m with the same slope spread above 2,500 m: a different history once the summit area stopped cycling spikes; watch it.)
 
 ## Oxbow lakes
 
@@ -424,7 +424,7 @@ into single cells against the bed's diffusion (synthetic shoreface:
 5 cm noise held for 400 steps with swash, gone in 100 without). Real
 swash runs up the beach profile. Now shoreward is up the bed smoothed
 over `onshoreProfileMeters` (300 m): the same test smooths and still
-banks the sand at the shore. Quick bake `out/exp/swash` verifying.
+banks the sand at the shore. Quick bakes, same code otherwise: cells >1 m off their neighbours −30..−5 m 19.5% → 8.0%, −5..3 m 12.7% → 8.2% (land above 3 m unchanged), median 0.12 → 0.03 m; intertidal ground 37 → 47 km², mud on it 30 → 34 km². The rest: still to trace.
 
 **Dunes.** Two errors fixed. The sand was rescaled 16× too much (an old
 bug, hidden while beaches were thin). The wind also took 60% of the whole

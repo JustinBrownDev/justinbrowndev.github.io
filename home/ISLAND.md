@@ -501,12 +501,84 @@ and measurements of the bake, and a read of the code.
 9. **Scale up** (~2× linear, peaks 3–3.7 km, Tenerife / Mallorca scale)
    once the island is right at this size; bake speed becomes a task.
 
-Browser track, alongside (doesn't wait on the model): foliage by species
-(each plant type its own build and leaves: Canary pine plates on a leader,
-laurel domes, tree heath, dragon tree and palm rosettes, spurge
-candelabras, cistus / broom bushes, salt scrub cushions; reeds, ferns and
-grass where they read; tens of triangles per plant); the second-most-common
-type in a stand; seasonal colour; a drier lee for the dry types.
+Flora track, alongside (added 2026-12-04; doesn't wait on the model
+except where noted): **the tropical high-island flora corpus** (Justin's
+`island-flora-corpus-v2.zip`, v0.2). It holds 170 species-inspired
+records (Hawaiian 110, Mascarene 44, Indo-Pacific tidal and marine 16),
+each with:
+- niche windows: elevation, rain, substrate, light, salinity,
+  waterlogging, pH and rootable depth;
+- root architecture and strength priors, and litter class;
+- a deterministic stylised mesh generator at four LODs.
+
+Beside the records: 40 stand types (communities) with strata,
+member weights and density, and patch lengths; 17 substrates;
+contextual rules; succession pathways; and 32 sources. Its tests pass.
+Why it fits: since 2026-12-03 the island is tropical (~20°, Hawaiʻi /
+Réunion) with a 4+ km summit, mangroves and a cloud belt. The ecology
+still runs the 16 Canary / Madeira types chosen when the island was
+Canarian (laurel, Canary pine, cistus, broom). The corpus covers this
+setting end to end: lagoon and seagrass, three mangrove zones, strand,
+dry lowland, mesic, wet and cloud forest, bog (Alakaʻi), subalpine
+māmane–naio, alpine cinder and summit cryptogams, which are the very
+places PHENOMENA cites.
+How it comes in. The corpus supplies parameters and plants, never
+placement: its communities have elevation windows for its own 4000 m
+reference island, and placing by them would be drawing by elevation.
+1. **Vendor the data** (the JSON and `geometry-core.mjs`, not the
+   preview) under `tools/island/flora/`; the bake reads it.
+2. **Surface age and substrate.** A surface-age field from the
+   geology's flows (older north, younger south: settled, but not yet a
+   field anything reads), and each cell's substrate from the volume's
+   ground state plus that age. Bare lava and cinder on young flows;
+   andisol aging to leached oldsoil (the Hawaiian chronosequence's
+   N → P limitation); colluvium, alluvial, sand, tidal sand, mud, fresh
+   muck and bog from the ground and the water; coral rubble once reefs
+   exist.
+3. **New plant types for the ecology.** About 20–25 functional types
+   drawn from the corpus's community dominants replace the Canary 16, in
+   the same competition model (`ecology.json` pfts: trapezoid windows,
+   three layers, light). The windows are converted, not copied:
+   - elevation becomes temperature through the ecology's own lapse rate,
+     so the ice-age climate shifts the belts;
+   - rain is used as is;
+   - substrate is read from step 2;
+   - salt, flood and light come from the fields we already have.
+   Judged against the real zonation: Mauna Kea's treeline ~2800–3000 m
+   and alpine cinder above, the cloud forest band, Kauaʻi's
+   bog-on-plateau.
+4. **Stands.** Each cell's dominant type picks the corpus community
+   that fits it best, and the community gives each stratum's species
+   mix, density and patch length. Its patch mosaics come from hash noise
+   (principle 1), not white noise. This closes "the second-most-common
+   type in a stand".
+5. **Roots into the soil (roadmap 6).** Per-type root cohesion from the
+   corpus's bounded mixture (`mixedRootCohesionKPa`, root depth against
+   rootable depth) replaces the one `rootCohesionMeters`. Litter class
+   sets `organicMeters`, and ground cover sets the wash reduction.
+6. **Plants in the browser.** The corpus meshes at LOD 2–3 (28–296 /
+   8–22 triangles) as fixed prototypes: a few per taxon, chosen by a
+   position hash, deterministic. LOD 0–1 only within tens of metres
+   (LOD 0 reaches 44k triangles). Far views stay colour plus
+   `forest.js` crowns, sized and coloured from the communities'
+   `landscapeLOD` height, cover and colour. This replaces the
+   Canary-species foliage plan.
+7. **Marine stands** (seagrass in lagoons by light at the bottom: the sea
+   depth and the bed optics are in place), after reefs.
+Limits, stated by the corpus and kept in view:
+- Every number is an uncalibrated design prior, so it is a starting
+  point and never a target to tune toward. Nutrient indices (N/P/K) stay
+  out until something measures them.
+- The species mesh generator takes a fixed seed. That is deterministic,
+  but prototypes are baked once and chosen by hash, not generated with
+  seeds at runtime.
+- Its Three.js adapter was never run, and its meshes are stylised, not
+  botanical.
+- Mixing Hawaiian and Mascarene stands is a worldbuilding choice
+  (`analogPreference` can keep stands regionally coherent): to settle
+  with Justin.
+
+Browser track, alongside: seasonal colour; a drier lee for the dry types.
 
 Not yet: features (buildings, paths, …).
 

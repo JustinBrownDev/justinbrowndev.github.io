@@ -95,9 +95,13 @@ southern valleys and the floodplains); trace that with the frames
 Tidal-plain oxbows don't count as lakes (they stay creeks).
 
 
-**Roadmap: no order** (ISLAND.md "The map: no order"). The built-volcano
-decision is open with Justin; don't tune the timeline's lava band toward
-vents until it's settled.
+**Roadmap: no order** (ISLAND.md "The map: no order"). **Decided
+2026-12-05: the volcano is built** (ISLAND.md step 10, Construction), and
+the drawing is only a seed and a general idea, never a constraint (Justin:
+"we can toss it now, and just use it as a general idea. I think the png is
+holding us back"; "its fine for a seed, not constraints"). The uplift
+field, the drawn starting heights, the spine, the drawn intrusions and
+pile, and the sheet-lava band are replaced, not tuned.
 
 **The branch `island-debt` is merged into master (74404e7)**, verified:
 - tq2 (master) vs tq2d (cf012b0): every array identical (`diag/same.py`).
@@ -233,8 +237,8 @@ erode.py, forest.js): use the scratch helper
   foot), about none at today's waterline.
 
 **Watch in full8 / likely next tuning (one piece at a time):**
-- Surface age is a pure latitude band; real flows come from vents. v2
-  could take vents from the tube model.
+- Surface age is a pure latitude band; real flows come from vents.
+  Superseded: construction (ISLAND.md step 10) dates every flow.
 - Carbonate share may run high.
 - Beachrock and eolianite are only a few kmÂ².
 - Lava fill rate.
@@ -665,9 +669,9 @@ model could make, and a personal reference.
 
 ## Roadmap: a map, not a queue (2026-12-04)
 
-There is no ordering. Read ISLAND.md "The map: no order" (what is sound,
-what is at risk, what has no home, and the open decision upstream of it:
-is the volcano built?), choose the best piece for the state you find, and
+There is no ordering. Read ISLAND.md "The map: no order" (what stands,
+what sits on construction, what has no home; the volcano is built since
+2026-12-05), choose the best piece for the state you find, and
 say why. Done so far from the old list: oxbows (10 in full5), mud flats
 and swamps measured, longshore drift (full6), sea cliffs (full7), notches
 and flank-margin caves as the timeline (full8). Snow on the summit is not

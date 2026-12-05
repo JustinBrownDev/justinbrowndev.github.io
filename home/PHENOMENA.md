@@ -106,8 +106,10 @@ lava and ash beds, dikes, joints), and weathering in 3D in the volume.
 This works, and it's what the island does best.
 
 **Gap.** No volcanic construction (cones, flows filling valleys,
-calderas) and no giant flank collapses. These are optional (the
-tectonic-style uplift reads as mountains), and are noted for later.
+calderas) and no giant flank collapses. **Decided 2026-12-05: the volcano
+is built** (ISLAND.md roadmap step 10): the uplift from the drawing's
+heights is replaced by shields of flows from vents and rifts, sinking
+under their load, carved as they grow.
 
 ## Highlands (plateaus)
 
@@ -456,7 +458,8 @@ in `check.py` (`timeline`):
   provenance model, not a tracer: white coral beaches beside black basalt
   ones). Carbonate sand cements to beachrock between the tides and to
   eolianite in dunes above the sea's reach.
-- **Volcanism moving south** (`volcanism`). The front of volcanic
+- **Volcanism moving south** (`volcanism`; to be replaced by
+  construction, ISLAND.md step 10, decided 2026-12-05). The front of volcanic
   building passes from the north edge to the south through the run; each
   column gets the same total construction as before, timed by the front
   (old north, young south). After it passes, the ground subsides (the

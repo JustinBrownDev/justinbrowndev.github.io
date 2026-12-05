@@ -4,6 +4,9 @@ The homepage (`/`) is an island, 60 km tip to tip, baked as one solid volume
 and drawn as its surface mesh: a hand drawing grown into a landscape by simulation (uplift, erosion, soil,
 water). No randomness: the same inputs always bake to the same island.
 **Vision, principles and roadmap: `home/ISLAND.md` (read it first).**
+(2026-12-05: the volcano is to be built, ISLAND.md step 10; the drawing
+becomes only a seed. The pipeline below describes the uplift model until
+construction lands.)
 The old city lives at `/world/`, untouched. The earlier procedural
 traversal-web attempt is archived on `archive/worldgen`.
 

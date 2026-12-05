@@ -51,9 +51,13 @@ is grown into a landscape by simulation.
    never periodic (sine waves and regular spacings show up as stripes,
    waves and crosshatches). The same inputs always bake to byte-identical
    outputs (checked).
-2. **Simulate rather than place.** The drawing is the starting intent
-   (where land is, where it's high, broad climate), taken once: nothing
-   pulls the result back toward it afterwards (2026-12-02). The simulation
+2. **Simulate rather than place.** The drawing is a seed and a general
+   idea, never a constraint (2026-12-05, Justin: "we can toss it now, and
+   just use it as a general idea. I think the png is holding us back";
+   "its fine for a seed, not constraints"). It seeds where the
+   volcanoes start (the hotspot's track and the first summits), taken
+   once; the outline, the heights, the coast and the climate are the
+   model's, and nothing pulls the result back toward the drawing. The simulation
    decides the actual shape. When the output looks wrong, improve or add
    the process that should make it right; never shape the output toward
    the look we want. Wherever a feature can come from a process (rivers,
@@ -97,6 +101,11 @@ minutes, the volume longer; bakes may take as long as they need.)
   overrides a setting for one bake.
 - `python tools/island/experiment.py NAME "key=json ..." NAME "..."` bakes
   variants in parallel (quick) into `out/exp/NAME` and tabulates them.
+
+*Steps 1, 3 and 4 below describe the uplift model; step 10 of the roadmap
+(construction, decided 2026-12-05) replaces the drawing's heights, the
+uplift field and the drawn pile with a built volcano. Kept here as the
+record of what runs until it lands.*
 
 1. **Drawing → intent.** Colours are classified into biomes (sand, sandy
    grass, jungle, forest, dense forest, sparse woods, rocky grassland, rock,
@@ -311,9 +320,11 @@ and measurements of the bake, and a read of the code.
 
 ### How we work from here
 
-- **The drawing seeds, it doesn't steer.** It sets where the land is, the
-  broad uplift and the climate, once. Nothing pulls the result back toward
-  it afterwards.
+- **The drawing seeds, it doesn't steer.** Since 2026-12-05 it is only a
+  general idea: it seeds the hotspot's track and the first summits, once.
+  Where land ends up, how high, and the climate come from the built
+  volcano and the processes on it. Nothing pulls the result back toward
+  it.
 - **Improve the process, never shape the output.** When something looks
   wrong, find the process that should make the right thing and improve or
   add it. Geometric edits, placement rules and thresholds tuned to hit a
@@ -340,16 +351,15 @@ rule: never without Justin.
 The map lays every phenomenon the island is missing (from a process view)
 over the roadmap, so nothing gets built on the wrong foundation.
 
-**One open decision sits upstream of much of it: is the volcano built?**
-Today the rock rises as uplift, a rate field from the drawing (step 3),
-eroded as it rises, like a range of crust; the timeline's `volcanism`
-only lays sheets of lava in a band sweeping south. A real high island is
-constructional: a shield of flows from vents along rift zones around a
-summit caldera, then eroded (Mauna Loa built, Kauaʻi carved). Built, the
-drawing's role becomes where the vents and rifts are. To be settled with
-Justin; until then nothing downstream of it should harden around the band.
+**Decided (Justin, 2026-12-05): the volcano is built** (step 10,
+Construction). A real high island is constructional: shields of lava
+flows from vents along rift zones around summit calderas, sinking under
+their own load, then carved (Mauna Loa built, Kauaʻi carved). The uplift
+rate field (step 3) and the timeline's sheet-lava band (`volcanism`) are
+replaced, not tuned. The drawing only seeds the hotspot's track and the
+first summits; it constrains nothing (principle 2).
 
-**Sound whatever the decision** (foundations):
+**Foundations that stand under construction:**
 - The tech-debt fixes (HANDOFF "Tech debt"): the volume's frame, rain
   following the island, mass at the coast, quick bakes on the full clock,
   metres not cells, `check.py` as a gate.
@@ -359,17 +369,15 @@ Justin; until then nothing downstream of it should harden around the band.
   climate and water windows don't care how the ground was made.
 - Riparian wetness from groundwater (step 5); seasonal colour.
 
-**At risk of building the wrong thing** (what to watch if you take them):
-- *Timeline volcanism tuning* (surface age from vents instead of a band):
-  a halfway house to a built volcano; if the shield is built, the
-  sheet-lava code (`timeline.Volcanism`, `timeline.lava`) is replaced, not
-  tuned. Its consumers stay (layer stack, subsidence, `surfaceAge`).
-- *Uplift as a rate field* (step 3, done): what construction would replace
-  or share; every setting tuned to it would move.
-- *Flora 2* (substrate and age): bare ʻaʻā, pāhoehoe, cinder and ash need
-  flows and cones to come from; age from a band changes smoothly, never at
-  a flow edge. Write it against an age field and a substrate field, not
-  around the band.
+**Downstream of construction** (build these on the flows, not around the
+old band or the uplift):
+- *The sheet-lava band and the uplift field* (`timeline.Volcanism`,
+  `timeline.lava`, `upliftGain` & co.): retired by construction, not
+  tuned. Their consumers stay (layer stack, subsidence, `surfaceAge`),
+  fed by the flows. Every setting tuned against uplift will move.
+- *Flora 2* (substrate and age): bare ʻaʻā, pāhoehoe, cinder and ash come
+  from the flows and cones; age changes at a flow edge. Read the flows'
+  age and substrate fields.
 - *Flora 4* (stands): the strongest real mosaic on a volcanic island is
   flow edges and kīpuka, not noise; noise mustn't stand in for it.
 - *Step 5, channels by process*: a better graded profile still can't make
@@ -392,9 +400,11 @@ Justin; until then nothing downstream of it should harden around the band.
 - *Scale-up*: "right at this size" means something else for a built
   volcano.
 
+**Phenomena construction brings home** (step 10): rift zones, flows
+filling valleys (inverted relief), kīpuka, cinder cones, calderas and pit
+craters, ʻaʻā vs pāhoehoe, the slope break at sea level, lava deltas.
+
 **Phenomena with no home yet** (a piece may adopt one):
-- Construction: rift zones, flows filling valleys (inverted relief),
-  kīpuka, cinder cones, calderas and pit craters, ʻaʻā vs pāhoehoe.
 - Waterfalls, knickpoint retreat, hanging valleys.
 - Groundwater sapping as erosion.
 - Fluted cliffs (the Koʻolau pali): rain sheeting down near-vertical
@@ -411,10 +421,10 @@ Justin; until then nothing downstream of it should harden around the band.
 - Biogenic reef sand (parrotfish) as the carbonate source.
 - Freshwater marsh behind beach ridges.
 
-Upstream of the decision: the timeline's volcanism, Flora 2 and 4, tubes,
-cones, crater lakes, columnar jointing, olivine and littoral cones, the
-summit's form (glaciers, periglacial), scale-up. Beside it: waterfalls,
-sapping, fluting, events, flank collapse, the fixes.
+On construction: Flora 2 and 4, tubes, cones, crater lakes, columnar
+jointing, olivine and littoral cones, the summit's form (glaciers,
+periglacial), scale-up. Beside it: waterfalls, sapping, fluting, events,
+flank collapse, the fixes.
 
 ### Steps (numbered for reference; not an order)
 
@@ -465,6 +475,8 @@ sapping, fluting, events, flank collapse, the fixes.
    core 500 m, gain ~0.65 gives slope p50 ~0.67, lowland flats 40% (44%
    anchored), tops ~3 km. Still missing: the anchored island's steepest
    tail (p90 1.7 near the tops).*
+   *Superseded 2026-12-05 by step 10 (the volcano is built): the uplift
+   field from the drawn heights goes.*
 4. **Channels start by slope and area**, not one area threshold: steep
    ground channels from a much smaller drainage area. The 2D side of the
    flat faces.
@@ -595,6 +607,46 @@ sapping, fluting, events, flank collapse, the fixes.
    once the island is right at this size; bake speed becomes a task.
    **Last, and only with Justin** (2026-12-04): not started until we both
    agree the island is ready. Everything before it stays on the autogrind.
+10. **Construction: the volcano is built** (decided 2026-12-05). The
+    island grows from the sea floor as shields of lava flows, carved while
+    it grows. Pieces, each a setting (`construction` in island.json,
+    `construct.py`):
+    - *Hotspot and volcanoes.* The plate carries the ground over a fixed
+      plume, so volcanoes are born along a track, each living through
+      shield and post-shield stages (supply rising, peaking, waning), the
+      next one starting before the last dies (Kohala, Mauna Kea, Mauna
+      Loa, Kīlauea). The drawing seeds the track and the first summits,
+      once.
+    - *Rift zones by stress.* Dikes open across the least compressive
+      stress: a new volcano's rifts run along its older neighbour's flank
+      (it is buttressed there: Kīlauea's rifts along Mauna Loa) and its
+      free flank spreads to the sea. Vents along rifts and at the summit,
+      chosen by a position hash per eruption (no random numbers).
+    - *Flows.* Each eruption's volume runs downhill from its vent and
+      stops where it has spent itself; a cell keeps the lava's yield
+      thickness for its slope (thicker on the flat), so flows fill valleys
+      and pond in craters. Under the sea lava quenches: pillow mounds and
+      hyaloclastite pile steeper, so the slope break at the shoreline
+      emerges. Each flow records its age and kind (pāhoehoe near the vent
+      and on gentle ground, ʻaʻā where fast and steep).
+    - *Calderas and cones.* The summit collapses as its reservoir drains
+      and refills with flows; post-shield and rejuvenated vents build
+      cinder cones at their angle of repose, tuff cones where they meet
+      water.
+    - *Flexure.* The load bends the plate: the ground sinks under the
+      construction, spread over the plate's flexural length, so old
+      shields sink while young ones build (drowned valleys, reefs that
+      keep up).
+    - *The rock it leaves.* The layer stack and the 3D geology from the
+      flows themselves (each flow a hard core between clinker, ash from
+      explosive phases, a dense core of dikes and gabbro under each
+      summit), replacing the pile laid along the drawn shape.
+    Limits stated up front: a shield's slopes are gentle (5-10° above the
+    sea), so on today's 43 × 65 km map the summits will likely come out
+    lower than the uplifted 4.4 km (Haleakalā: 3 km on a ~25 km radius);
+    that is the model's answer, not a cap. The sea floor starts at a
+    platform depth (`baseDepthMeters`), not the abyssal 4.5 km: a full
+    edifice from the abyss would spread past the map.
 
 Flora track, alongside (added 2026-12-04; doesn't wait on the model
 except where noted): **the tropical high-island flora corpus** (Justin's
@@ -624,9 +676,8 @@ reference island, and placing by them would be drawing by elevation.
    preview) under `tools/island/flora/`; the bake reads it. *Done
    2026-12-04 (tests pass in place).*
 2. **Surface age and substrate.** A surface-age field from the
-   geology's flows (older north, younger south: settled, but not yet a
-   field anything reads; it comes from "volcanism moving south through the
-   run", HANDOFF's settled direction, so this step waits for it), and each cell's substrate from the volume's
+   built flows (step 10: each flow records its age and kind; older north,
+   younger south comes from the hotspot track), and each cell's substrate from the volume's
    ground state plus that age. Bare lava and cinder on young flows;
    andisol aging to leached oldsoil (the Hawaiian chronosequence's
    N → P limitation); colluvium, alluvial, sand, tidal sand, mud, fresh
@@ -688,6 +739,8 @@ Not yet: features (buildings, paths, …).
 | Rule | Where | Retired by |
 |---|---|---|
 | ~~Uplift pulled toward the drawn target~~ | `erode.py` (`erosionAnchorPull`) | 3 (retired) |
+| Uplift rate field and starting heights from the drawn biomes; the spine; intrusions under drawn biomes; the pile along the drawn shape | `erode.py`, `bake-heightmap.py` | 10 |
+| Sheet lava in a band sweeping south | `timeline.Volcanism`, `timeline.lava` | 10 |
 | ~~Volume weathers only where the 2D soil is thin~~ | `bake-volume.py` (`exposedSoil`) | 2 (retired) |
 | ~~90% of the weathered rock deleted~~ | `bake-volume.py` (`debrisShare`) | 2 (retired) |
 | ~~Bare = mesh 0.75–3 m off the 2D height; separate colour rule~~ | `surface.py` (`offSoilMeters`), `bake-volume.py` colours | 1 (retired) |

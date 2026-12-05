@@ -122,7 +122,7 @@ def _spikes(tag, h, t, log):
 _RGH = _os.environ.get('ERODE_ROUGH')
 _RGH = None if not _RGH else ((-30.0, 3.0) if _RGH == '1' else tuple(float(v) for v in _RGH.split(',')))
 _rgh_last, _rgh_acc = [None], {}
-from numba import njit
+from numba import njit, prange
 from scipy import ndimage as nd
 
 import frames
@@ -1372,66 +1372,83 @@ def _spread_under_water(s, g, a, b, wet, wl, fixed, rate, passes, sea_f=None):
                    sea_f if has_sea else np.zeros_like(s), has_sea)
 
 
-@njit(cache=True)
+@njit(cache=True, inline='always')
+def _spread_pair(y, x, y1, x1, s, g, a, b, ok, give, wl, fixed, rate, sea_f, has_sea):
+    """One exchange of fines between two neighbouring cells (see _spread_kernel)."""
+    f0, f1 = fixed[y, x], fixed[y1, x1]
+    if has_sea and f0 and f1:
+        m = rate * (sea_f[y, x] - sea_f[y1, x1])
+        sea_f[y, x] -= m
+        sea_f[y1, x1] += m
+        return
+    z0 = b[y, x] + s[y, x]
+    z1 = b[y1, x1] + s[y1, x1]
+    if has_sea and (f0 != f1):
+        # the sea's mud is in its water, not on its bed: the
+        # flood tide carries it over the ground beside it that
+        # it covers (up to the water there), whatever the bed
+        # does; it settles there at slack water
+        if f0 and ok[y1, x1]:
+            f = min(rate * sea_f[y, x], max(wl[y1, x1] - z1, 0.0))
+            if f > 0.0:
+                sea_f[y, x] -= f
+                s[y1, x1] += f
+                a[y1, x1] += f
+        elif f1 and ok[y, x]:
+            f = min(rate * sea_f[y1, x1], max(wl[y, x] - z0, 0.0))
+            if f > 0.0:
+                sea_f[y1, x1] -= f
+                s[y, x] += f
+                a[y, x] += f
+        return
+    d = rate * (z0 - z1)
+    if d > 0.0 and give[y, x] and ok[y1, x1]:
+        st = sea_f[y, x] if f0 else s[y, x] - g[y, x]
+        f = min(d, st / 4.0, max(wl[y1, x1] - z1, 0.0))
+        if f <= 0.0:
+            return
+        if f0:
+            sea_f[y, x] -= f
+        else:
+            s[y, x] -= f
+            a[y, x] -= f
+        s[y1, x1] += f
+        a[y1, x1] += f
+    elif d < 0.0 and ok[y, x] and give[y1, x1]:
+        st = sea_f[y1, x1] if f1 else s[y1, x1] - g[y1, x1]
+        f = min(-d, st / 4.0, max(wl[y, x] - z0, 0.0))
+        if f <= 0.0:
+            return
+        if f1:
+            sea_f[y1, x1] -= f
+        else:
+            s[y1, x1] -= f
+            a[y1, x1] -= f
+        s[y, x] += f
+        a[y, x] += f
+
+
+@njit(cache=True, parallel=True)
 def _spread_kernel(s, g, a, b, ok, give, wl, fixed, rate, passes, sea_f, has_sea):
+    """Each pass visits every pair of neighbours once, in four sets that share
+    no cell (vertical pairs from even rows, from odd rows; horizontal pairs
+    from even columns, from odd columns): within a set every exchange is
+    independent, so the set runs in parallel and comes out the same on any
+    number of threads, and nothing moves twice in one set. (A raster sweep
+    carried what it had just moved on along the sweep in the same pass: mud
+    went further down and right than up and left.)"""
     H, W = s.shape
     for _ in range(passes):
-        for ax in range(2):
-            dy, dx = (1, 0) if ax == 0 else (0, 1)
-            for y in range(H - dy):
-                for x in range(W - dx):
-                    y1, x1 = y + dy, x + dx
-                    f0, f1 = fixed[y, x], fixed[y1, x1]
-                    if has_sea and f0 and f1:
-                        m = rate * (sea_f[y, x] - sea_f[y1, x1])
-                        sea_f[y, x] -= m
-                        sea_f[y1, x1] += m
-                        continue
-                    z0 = b[y, x] + s[y, x]
-                    z1 = b[y1, x1] + s[y1, x1]
-                    if has_sea and (f0 != f1):
-                        # the sea's mud is in its water, not on its bed: the
-                        # flood tide carries it over the ground beside it that
-                        # it covers (up to the water there), whatever the bed
-                        # does; it settles there at slack water
-                        if f0 and ok[y1, x1]:
-                            f = min(rate * sea_f[y, x], max(wl[y1, x1] - z1, 0.0))
-                            if f > 0.0:
-                                sea_f[y, x] -= f
-                                s[y1, x1] += f
-                                a[y1, x1] += f
-                        elif f1 and ok[y, x]:
-                            f = min(rate * sea_f[y1, x1], max(wl[y, x] - z0, 0.0))
-                            if f > 0.0:
-                                sea_f[y1, x1] -= f
-                                s[y, x] += f
-                                a[y, x] += f
-                        continue
-                    d = rate * (z0 - z1)
-                    if d > 0.0 and give[y, x] and ok[y1, x1]:
-                        st = sea_f[y, x] if f0 else s[y, x] - g[y, x]
-                        f = min(d, st / 4.0, max(wl[y1, x1] - z1, 0.0))
-                        if f <= 0.0:
-                            continue
-                        if f0:
-                            sea_f[y, x] -= f
-                        else:
-                            s[y, x] -= f
-                            a[y, x] -= f
-                        s[y1, x1] += f
-                        a[y1, x1] += f
-                    elif d < 0.0 and ok[y, x] and give[y1, x1]:
-                        st = sea_f[y1, x1] if f1 else s[y1, x1] - g[y1, x1]
-                        f = min(-d, st / 4.0, max(wl[y, x] - z0, 0.0))
-                        if f <= 0.0:
-                            continue
-                        if f1:
-                            sea_f[y1, x1] -= f
-                        else:
-                            s[y1, x1] -= f
-                            a[y1, x1] -= f
-                        s[y, x] += f
-                        a[y, x] += f
+        for p in range(2):
+            for yy in prange((H - 1 - p + 1) // 2):
+                y = p + 2 * yy
+                for x in range(W):
+                    _spread_pair(y, x, y + 1, x, s, g, a, b, ok, give, wl, fixed, rate, sea_f, has_sea)
+        # (horizontal pairs in different rows share no cell: each row does its even then its odd pairs)
+        for y in prange(H):
+            for p in range(2):
+                for x in range(p, W - 1, 2):
+                    _spread_pair(y, x, y, x + 1, s, g, a, b, ok, give, wl, fixed, rate, sea_f, has_sea)
 
 
 @njit(cache=True)
@@ -1633,6 +1650,75 @@ def _plume(b, s, a, plume, sea, edge, E, creek, L, tide, cell, reach, solve_mete
     return settled * cell * cell, max(total - settled, 0.0) * cell * cell
 
 
+@njit(cache=True, inline='always')
+def _bed_pair(y, x, y1, x1, b, s, g, sa, a, sea, edge, E, profile, L, cell, runup, k0, kw, onshore, passes):
+    """The bed's moves between two neighbouring cells, one pass (see _sea_bed, 3)."""
+    z0 = b[y, x] + s[y, x]
+    z1 = b[y1, x1] + s[y1, x1]
+    w0 = sea[y, x] or (E[y, x] > 0.0 and z0 < L + runup)
+    w1 = sea[y1, x1] or (E[y1, x1] > 0.0 and z1 < L + runup)
+    if not (w0 and w1):
+        return
+    ee = 0.5 * (E[y, x] + E[y1, x1])
+    k = (k0 + kw * ee) / (cell * cell) / passes
+    # downslope: from the higher to the lower, with the mix it has
+    if z0 > z1:
+        hy, hx, ly, lx, dz = y, x, y1, x1, z0 - z1
+    else:
+        hy, hx, ly, lx, dz = y1, x1, y, x, z1 - z0
+    m = min(k * dz, 0.25 * s[hy, hx])
+    if m > 0.0:
+        fr = m / s[hy, hx]
+        mg, ms = g[hy, hx] * fr, sa[hy, hx] * fr
+        mm = m - mg - ms
+        s[hy, hx] -= m
+        g[hy, hx] -= mg
+        sa[hy, hx] -= ms
+        a[hy, hx] = max(a[hy, hx] - mm, 0.0)
+        if not edge[ly, lx]:
+            s[ly, lx] += m
+            g[ly, lx] += mg
+            sa[ly, lx] += ms
+            a[ly, lx] += mm
+    # onshore: sand and gravel from the seaward cell to the shoreward one
+    if profile[y, x] < profile[y1, x1]:
+        oy, ox, ny, nx = y, x, y1, x1
+    else:
+        oy, ox, ny, nx = y1, x1, y, x
+    el = E[oy, ox]
+    zn = b[ny, nx] + s[ny, nx]
+    cs = g[oy, ox] + sa[oy, ox]
+    if el <= 0.0 or cs <= 0.0 or zn >= L + runup or edge[ny, nx]:
+        return
+    up = min(onshore * el / passes * cs, L + runup - zn, 0.25 * cs)
+    mg, ms = up * g[oy, ox] / cs, up * sa[oy, ox] / cs
+    s[oy, ox] -= up
+    g[oy, ox] -= mg
+    sa[oy, ox] -= ms
+    s[ny, nx] += up
+    g[ny, nx] += mg
+    sa[ny, nx] += ms
+
+
+@njit(cache=True, parallel=True)
+def _bed_moves(b, s, g, sa, a, sea, edge, E, profile, L, cell, runup, k0, kw, onshore, passes):
+    """_sea_bed's step 3, `passes` times: every pair of neighbours once a
+    pass, in four sets that share no cell (as _spread_kernel): parallel, the
+    same on any number of threads, and nothing carried along the sweep."""
+    H, W = s.shape
+    for _ in range(passes):
+        for p in range(2):
+            for yy in prange((H - p) // 2):
+                y = p + 2 * yy
+                for x in range(W):
+                    _bed_pair(y, x, y + 1, x, b, s, g, sa, a, sea, edge, E, profile, L, cell, runup, k0, kw, onshore, passes)
+        # (horizontal pairs in different rows share no cell: each row does its even then its odd pairs)
+        for y in prange(H):
+            for p in range(2):
+                for x in range(p, W - 1, 2):
+                    _bed_pair(y, x, y, x + 1, b, s, g, sa, a, sea, edge, E, profile, L, cell, runup, k0, kw, onshore, passes)
+
+
 @njit(cache=True)
 def _sea_bed(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retreat, platform, hard_resist, thin,
              coarse_share, sand_share, resus, settle, onshore, runup, k0, kw, passes, profile,
@@ -1788,57 +1874,7 @@ def _sea_bed(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retreat,
     # every one-cell bump against the diffusion: the shallows were a
     # checkerboard, a third of their cells metres off their neighbours).
     # What reaches the open ocean is gone.
-    for _ in range(passes):
-        for ax in range(2):
-            dy, dx = (1, 0) if ax == 0 else (0, 1)
-            for y in range(H - dy):
-                for x in range(W - dx):
-                    y1, x1 = y + dy, x + dx
-                    z0 = b[y, x] + s[y, x]
-                    z1 = b[y1, x1] + s[y1, x1]
-                    w0 = sea[y, x] or (E[y, x] > 0.0 and z0 < L + runup)
-                    w1 = sea[y1, x1] or (E[y1, x1] > 0.0 and z1 < L + runup)
-                    if not (w0 and w1):
-                        continue
-                    ee = 0.5 * (E[y, x] + E[y1, x1])
-                    k = (k0 + kw * ee) / (cell * cell) / passes
-                    # downslope: from the higher to the lower, with the mix it has
-                    if z0 > z1:
-                        hy, hx, ly, lx, dz = y, x, y1, x1, z0 - z1
-                    else:
-                        hy, hx, ly, lx, dz = y1, x1, y, x, z1 - z0
-                    m = min(k * dz, 0.25 * s[hy, hx])
-                    if m > 0.0:
-                        fr = m / s[hy, hx]
-                        mg, ms = g[hy, hx] * fr, sa[hy, hx] * fr
-                        mm = m - mg - ms
-                        s[hy, hx] -= m
-                        g[hy, hx] -= mg
-                        sa[hy, hx] -= ms
-                        a[hy, hx] = max(a[hy, hx] - mm, 0.0)
-                        if not edge[ly, lx]:
-                            s[ly, lx] += m
-                            g[ly, lx] += mg
-                            sa[ly, lx] += ms
-                            a[ly, lx] += mm
-                    # onshore: sand and gravel from the seaward cell to the shoreward one
-                    if profile[y, x] < profile[y1, x1]:
-                        oy, ox, ny, nx = y, x, y1, x1
-                    else:
-                        oy, ox, ny, nx = y1, x1, y, x
-                    el = E[oy, ox]
-                    zn = b[ny, nx] + s[ny, nx]
-                    cs = g[oy, ox] + sa[oy, ox]
-                    if el <= 0.0 or cs <= 0.0 or zn >= L + runup or edge[ny, nx]:
-                        continue
-                    up = min(onshore * el / passes * cs, L + runup - zn, 0.25 * cs)
-                    mg, ms = up * g[oy, ox] / cs, up * sa[oy, ox] / cs
-                    s[oy, ox] -= up
-                    g[oy, ox] -= mg
-                    sa[oy, ox] -= ms
-                    s[ny, nx] += up
-                    g[ny, nx] += mg
-                    sa[ny, nx] += ms
+    _bed_moves(b, s, g, sa, a, sea, edge, E, profile, L, cell, runup, k0, kw, onshore, passes)
     # 4. longshore drift: waves meeting the shore at an angle drive a current
     # along it where they break (water shallower than `surf`, and the swash on
     # the beach face), and it carries the sand and gravel they stir, at a rate

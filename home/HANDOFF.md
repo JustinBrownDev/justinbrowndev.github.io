@@ -68,9 +68,63 @@ judged apart from the full-resolution steps after it. Promote a full
 chain by copying `out/next` over `out/` (keep the previous as a backup)
 before `build-tiles.py`, which writes `assets/island/`.
 
-## NOW (2026-12-05, ~00:25): read this first
+## NOW (2026-12-05, ~15:30): read this first
 
-**Session handoff (2026-12-05 00:25):** full9 is mid-chain in the
+**full9 is promoted (2026-12-05 14:15)**, the browser carries it. The
+machine slept at 02:29 and killed both night jobs; the volume was re-run
+by hand (it did not resume from volume-cache: the pre-pass and every chunk
+ran again; 7203 s in all, rock 6555 s of it with the pre-pass 1900 s).
+bake-ecology's last log line crashed on a bake on S: (relpath across
+drives) after writing everything: fixed (77e4c95). check: no failures;
+surface age north 605 vs south 229; land 744 km² (−16 vs full8), top
+4371 m (−100), 85 rivers, 0 lakes. Shots: the old north rust-red
+(duricrust) with wide shelves and drowned stacks, the young south cone;
+from beyond the fog's far end (45 km) small grey dashes stay visible over
+a fully fogged island (not trees: the probe found only the ground's 357
+Lambert meshes and 2 water shaders at load; unexplained, cosmetic, only
+past 45 km).
+**On the fix list once the built volcano lands (Justin, 2026-12-05):**
+the parallel "fences" of ground: spiky, palisade-like walls running
+north-south in straight lines, a persistent artefact never solved. Not
+yet: it may go away by itself in the rebuild; check for it on every
+construction bake. (A lead, untested: north-south is the grid's y axis,
+and the raster-order sweeps in the 2D carried material along the sweep.
+The parallel sweeps (2026-12-05) removed that carry from the sea bed and
+the mud spread; other raster sweeps remain: bed diffusion elsewhere,
+cliff retreat, debt item 7.)
+
+**Keep the machine awake during night bakes** (Windows sleep killed full9's
+volume and c1).
+
+**c1 (the built volcano, branch `island-construct`, worktree
+`C:/Users/justi/jweb-construct`) re-running** from scratch since 14:13:
+`python bake-heightmap.py --quick --out S:/jweb-island/exp/c1` there, log
+`S:/jweb-island/exp/c1-run.log`. Judge it against full9 (the drawing-era
+island) when it lands.
+
+**Speed audit (2026-12-05, measured on full9; details in the "Speed" list
+below):** the chain is ~3.7 h: 2D 5900 s (120 m 820, 60 m 1163, 30 m
+3925 s, of which "sea bed" 52% and "spread under water" 11%: explicit
+diffusion, 173 and 250 full-grid sweeps a step at 30 m), volume ~7200 s,
+ecology ~190 s. The 2D runs on one core (no prange in erode/hydro).
+Each volume chunk: weather() ~80%, of it the heap fast-marching ~90% (the
+speed field's noise ~0.33 µs a voxel, heap and scattered memory the rest);
+notch, karst and collapse < 5%. Done: the tubes' depths once per worker,
+not a float64 copy of the whole bedrock grid per tube per chunk (~0.9 s of
+every chunk, half of each pre-pass chunk; outputs byte-identical, 4 chunks
+checked against full9's cache; b8627f9). **Tried and rejected:**
+chunkCells 160 → 320 (margin columns 3.08× → 1.9×): voxels 100% identical
+(59.9 M compared) and 27% fewer solved, but slower (region 2.56 km, 4
+workers each: rock 62 s vs 72 s): ~60% more per voxel, the chunk's arrays
+(~1.3 GB a worker) out of cache and a deeper heap. The volume is bound by
+memory access, not by the margin's columns: smaller working sets (float32
+T, a tighter `lo`, a blocked layout) are the levers there. Next: the 2D
+diffusion sweeps in parallel (in progress), later the GPU (a GTX 1060,
+Pascal: a CUDA 12 stack). The RAM runs at 2133
+though the sticks are 3200 (XMP off: Justin's call). A C rewrite of the
+numba kernels buys little; parallelism and fewer passes are the levers.
+
+**Older (2026-12-05 00:25):** full9 was mid-chain in the
 background. Its 2D is done (00:10); the volume pass started 00:11 (6901
 chunks, 10 workers; full8's took 9100 s), so expect the volume ~02:45 and
 ecology plus both films by ~03:00-03:15. If the chain process died with

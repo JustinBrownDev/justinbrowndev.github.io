@@ -445,7 +445,7 @@ def rock_chunk(args):
         # its chunks were skipped as open sea: holes in the land, square, a chunk wide.)
         return None
     cosT = np.clip(_sample('cosT', X, Z, 1), 0.05, 1)
-    thr = np.maximum(_sample('thr', X, Z, 1), 0)
+    thr = np.maximum(_sample('thr', X, Z, 1), 0) * G.get('thrScale', 1.0)   # (a share of the time: diag/volume_film.py)
     up, roof = _sample('up', X, Z, 1), _sample('roof', X, Z, 1)
     vs, vh = vol['weatherSpeed']
     wv = vol['waves']
@@ -506,6 +506,8 @@ def rock_chunk(args):
         top = volume.rock_top(np.ascontiguousarray(f), k0, h)[M:M + C, M:M + C]
         return (X[M:M + C, M:M + C].ravel(), Z[M:M + C, M:M + C].ravel(), top.ravel(), f.size,
                 fallen[M:M + C, M:M + C].ravel())
+    if G.get('film'):   # (diag/volume_film.py: the field itself, nothing cached)
+        return f, fallen, k0, X, Z
     r = _ring(cfg)
     core = f[M - r:M + C + r + 1, M - r:M + C + r + 1]
     lim = 2 * h

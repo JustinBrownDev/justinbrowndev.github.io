@@ -94,26 +94,28 @@ vents until it's settled.
 - Old wave band removed: region ground.bin byte-identical (`fbc3`).
 - Memory: 1.14 GB peak per worker on deep coastal chunks (unchanged).
 
-**In flight (below-normal priority; Justin's `sim/economy.py` shares the
-machine):**
+**full8 is promoted (2026-12-04 ~22:30)**, in the browser: results in
+PHENOMENA "The timeline … First results". Its volume ran on the merged code
+(offset left −5.4/−0.2/+6.6 m). Open from it: **0 lakes** (6 oxbows, all
+on the tidal delta plain; no other basin held water: trace it); the
+**mud viewpoints are stale** (`out/views-mud.json` now looks at open
+water: the coast moved; pick new ones from this bake's flats); the very
+far shots (over the whole island, 70 km up) draw only tree sprites:
+beyond the browser's far clip and fog, so frame the island from nearer.
+Shots in `S:/jweb-island/shots/full8/` (sw-coast is the good one).
+Promote now with the scratch `promote.sh` in
+`C:/Users/justi/AppData/Local/Temp/claude/s/172234909267/scratchpad/`
+(no backup: no rollback), or by hand: copy the bake's files (and
+volume-cache, volume-prep) into `out/`, the ecology outputs into
+`out/ecology/`, then `build-tiles.py`, `check.py`.
 
-1. **full8**: its 2D (master before the merge) is in the 30 m level; the
-   chain then starts `bake-volume.py` **from the merged code** (frame fix,
-   new calibration: the first full-island run of them) and
-   `bake-ecology.py`. Logs `out/exp/full8/bake-run.log`, `chain-run.log`.
-   Expect ~21:00. Check `chain-run.log` for the `offset pre-pass` and
-   `offset left after the pre-pass` lines (a few metres expected).
-2. **tq3** (`out/exp/tq3`, quick, merged code): the first look at the 2D
-   changes (rain follows the island, creep and wind land on the bed,
-   talus passes by metres, Rho8 by position, quick as a coarser run:
-   300 steps at 60 m, so its numbers are no longer comparable with tq1/tq2
-   at the same level). Compare with tq2: land, rain split windward/lee,
-   rivers, lakes, coast budget.
-
-**Next:** when full8 lands, promote and judge it (below). Then one full
-bake on the merged code (**full9**) carries the 2D fixes too; run it with
-nothing beside its volume pass. Every 2D bake now writes `frames.npz` (the run every 6 steps at 200 m); make the films with `python diag/animate.py <bake> <out>.gif` (and `--mode change`); Justin asked for them (2026-12-04).
-
+**In flight: full9** (`S:/jweb-island/exp/full9`, started ~22:45 on
+ad83f84: every merged fix in the 2D too, frames recorded). The chain:
+2D (~2.5 h), volume (~2.5 h), ecology, then the films `run.gif` and
+`run-change.gif` (diag/animate.py). Expect ~03:30–04:00. Then promote it,
+judge it against full8 (the 2D changes: rain following the island, creep
+and wind landing on the bed, talus passes by metres, Rho8 by position),
+and look at the films. (Every 2D bake writes `frames.npz`: the run every 6 steps at 200 m; `python diag/animate.py <bake> <out>.gif [--mode change] [--window ...]`. Justin asked for these, 2026-12-04. The 3D weathering film, `diag/volume_film.py`, exists but Justin said leave it be.)
 
 **Disk (2026-12-04 19:42):** C: filled up (931 GB, 0 free) and killed full8's volume pass mid-run (and maybe Justin's `sim/economy.py`). `out/` is 141 GB (264 dirs in `out/exp`, 1-3 GB each); a region test copies 2.8 GB. Check `df -h /c` before copying bake dirs and before a full chain; keep several GB free. Clearing old experiments is Justin's call.
 **From now on (Justin, 2026-12-04): new bakes and experiments go to the S: drive**, `S:/jweb-island/exp/NAME` (`--out S:/jweb-island/exp/NAME`; region tests too). Only the promoted bake (`tools/island/out/`, which build-tiles reads) stays on C:. All old experiments were deleted (Justin, 2026-12-04 ~20:00: "keep only what you must"): `out/exp` holds only full8; `out/prev`, `out/next`, the `pre-*` snapshots and the ecology trials are gone. Experiment dirs named in this file (tq1-3, fb*, fbc2, fbn2, full2-7w) no longer exist; their numbers are recorded here and in PHENOMENA.
@@ -126,7 +128,7 @@ erode.py, forest.js): use the scratch helper
 `sed -i` in Git Bash also strips CR. A Bash command with an inner `&` under
 `run_in_background` left duplicate bakes running: never nest `&`.
 
-**When full8 lands:**
+**When a full bake lands:**
 
 1. Promote: the old scratch `promote.sh` (`C:/Users/justi/AppData/Local/Temp/claude/s/892779213205/scratchpad/promote.sh out/exp/full8`
    from `tools/island`) backs out/ up to out/prev, copies the bake in,

@@ -471,7 +471,36 @@ tracer through every transport kernel (the provenance model stands in);
 the browser's colours for the new materials and the white sand;
 glaciers on the same clock.
 
-**First results.** (pending: quick bake tq1, then the full bake)
+**First results (full8, promoted 2026-12-04 ~22:30; its 2D on the code
+before the debt merge, its volume on the merged code).**
+
+- **Age runs north to south, as a hotspot island's does:** mean surface
+  age 603 steps in the north against 230 in the south (`check.py` timeline
+  block; it fails if the north isn't older). Like Kauaʻi's old,
+  deeply cut north next to the Big Island's fresh flows, on one island.
+- **Lava:** 2.9 km³ of fresh flows over 163 km² of land and 355 km² of
+  sea floor. The sea-floor share is flows laid while the sea stood low,
+  now drowned.
+- **Reef:** 2.2 km³ of limestone over 161 km² of sea floor and only 2.5
+  km² on land. The reef grew at the waterlines of the run and was drowned
+  by the rise, a drowned reef rather than a fringing one at today's level.
+  There's no raised makatea, because nothing lifts it.
+- **Duricrust:** 6.7 km² of land, on the old north. Still small, but it
+  formed.
+- **Beaches:** 31% of the shore is white carbonate sand (median carbonate
+  share 0.07, p90 0.96). Most beaches are black basalt sand, with a white
+  minority beside the reefs, as on Hawaiʻi's young coasts.
+- **The waves' record:** 69% of the waves' work on bare rock is now more
+  than 20 m below the sea. The run spent most of its time with the sea
+  low, so the notches and caves belong to drowned waterlines.
+- **Volume:** the offset left after the pre-pass is −5.4 / −0.2 / +6.6 m
+  (p10/50/90; full7 was −38 / −24 / 0). Overhangs cover 16 km², 14% of
+  the ground's triangles.
+- **Lakes: 0.** The meander stage cut off 6 oxbows, but all lie on the
+  tidal delta plain (surface under 0.3 m), so they stay tidal creeks. No
+  other basin held water. Not yet traced; candidate: the lava filling
+  valleys in the south. (C: to find out.)
+- **Land** 761 km² (full7 −60), top 4,471 m, 84 rivers.
 
 ## Sea cliffs
 

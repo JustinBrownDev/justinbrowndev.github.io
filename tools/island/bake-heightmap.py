@@ -615,7 +615,7 @@ def main():
         up_f, roof_f, pile_f = full(up_e), full(ev['roof']), full(ev['pile'])
         for i, v in enumerate(ev['volcanoes']):
             print(f"volcano {i}: summit ({v['x'] / 1000:.1f}, {v['z'] / 1000:.1f}) km, born step {v['birth']:.0f}, "
-                  f"{v['erupted'] / 1e9:.0f} km3 erupted, rifts {[round(float(np.degrees(r))) for r in (v['rifts'] or [])]} deg"
+                  f"{v['erupted'] / 1e9:.0f} km3 erupted ({v.get('post', 0) / 1e9:.0f} postshield), rifts {[round(float(np.degrees(r))) for r in (v['rifts'] or [])]} deg"
                   f"{' (buttressed)' if v.get('buttressed') else ''}")
         print(f"construction: {ev['flows']} flows")
     else:

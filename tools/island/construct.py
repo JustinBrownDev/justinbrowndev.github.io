@@ -228,7 +228,16 @@ class Construction:
         self.v = []
         for i in range(n):
             tb = (hs['startShare'] + (hs['endShare'] - hs['startShare']) * (proj[i] - proj.min()) / span) * total
-            self.v.append({'x': P[i, 0], 'z': P[i, 1], 'birth': tb, 'rifts': None, 'erupted': 0.0})
+            self.v.append({'x': P[i, 0], 'z': P[i, 1], 'birth': tb, 'rifts': None, 'erupted': 0.0, 'post': 0.0})
+        # the hotspot's output grows through the run (hotspot.fluxGrowth: the last volcano's volume over
+        # the first's; the Hawaiian ridge's flux rose several times over the last few Myr, and the Big
+        # Island's shields dwarf the older islands'), the mean per volcano volumeKm3
+        gr = float(hs.get('fluxGrowth', 1.0))
+        u = (proj - proj.min()) / span if n else np.zeros(0)
+        sc = gr ** u
+        sc = sc / sc.mean() if n else sc
+        for i in range(n):
+            self.v[i]['scale'] = float(sc[i])
         life = cc['volcano']['lifeShare'] * total
         self.life = life
         # the supply through a volcano's life: a gamma-shaped pulse (rising,
@@ -238,6 +247,9 @@ class Construction:
         pk = cc['volcano']['peakShare']
         f = tau ** k * np.exp(-k * tau / pk)
         self._pulse = f / f.sum() * cc['volcano']['volumeKm3'] * 1e9
+        # the share of its supply a volcano has erupted by each step of its life (the postshield stage
+        # begins when it passes postshield.startShare)
+        self._cum = np.cumsum(f) / f.sum()
         self.shape = None
         self.env = self.pending = None
         self.flows = 0
@@ -277,7 +289,18 @@ class Construction:
 
     def supply(self, i, t):
         a = int(np.floor(t - self.v[i]['birth']))
-        return float(self._pulse[a]) if 0 <= a < len(self._pulse) else 0.0
+        return float(self._pulse[a]) * self.v[i].get('scale', 1.0) if 0 <= a < len(self._pulse) else 0.0
+
+    def postshield(self, i, t):
+        """True once volcano i's supply has waned into the postshield stage:
+        past postshield.startShare of its supply, the magma stalls deeper,
+        evolves (hawaiite, mugearite) and erupts stiff from scattered vents
+        about the summit (Mauna Kea's and Haleakala's caps)."""
+        ps = self.cc.get('postshield')
+        if not ps or not ps.get('enabled', True):
+            return False
+        a = int(np.floor(t - self.v[i]['birth']))
+        return 0 <= a < len(self._cum) and self._cum[a] > ps['startShare']
 
     def _rifts(self, i, h, cell):
         """Rift azimuths for a volcano born now: across the least
@@ -302,14 +325,20 @@ class Construction:
         v['rifts'] = az
         v['buttressed'] = w
 
-    def vents(self, i, t, n):
+    def vents(self, i, t, n, post=False):
         """n vents for volcano i at step t: at the summit (summitShare) or
-        along a rift, nearer the summit more often; a hash per eruption."""
+        along a rift, nearer the summit more often; a hash per eruption. In
+        the postshield stage: cinder cones scattered about the summit
+        (postshield.ventMeters), the rifts quiet."""
         rc, v = self.cc['rifts'], self.v[i]
         out = []
         for k in range(n):
             u = [_hash(i, int(t), k, j) for j in range(4)]
-            if u[0] < rc['summitShare']:
+            if post:
+                r = self.cc['postshield']['ventMeters'] * np.sqrt(u[1])
+                a = 2 * np.pi * u[2]
+                out.append((v['x'] + r * np.cos(a), v['z'] + r * np.sin(a)))
+            elif u[0] < rc['summitShare']:
                 r = rc['summitMeters'] * np.sqrt(u[1])
                 a = 2 * np.pi * u[2]
                 out.append((v['x'] + r * np.cos(a), v['z'] + r * np.sin(a)))
@@ -376,17 +405,23 @@ class Construction:
             if M is None:
                 M = np.zeros(hl.size)
                 Mf = np.zeros(hl.size)
-            n = max(1, int(np.ceil(V / (fc['eruptionKm3'] * 1e9))))
-            for e, (x, z) in enumerate(self.vents(i, t, n)):
+            post = self.postshield(i, t)
+            ps = cc['postshield'] if post else None
+            ekm3, ypa = (ps['eruptionKm3'], ps['yieldPa']) if post else (fc['eruptionKm3'], fc['yieldPa'])
+            hmax = ps['maxMeters'] if post else fc['maxMeters']
+            n = max(1, int(np.ceil(V / (ekm3 * 1e9))))
+            for e, (x, z) in enumerate(self.vents(i, t, n, post)):
                 iy, ix = int(z / lc), int(x / lc)
                 if not (0 <= iy < self.lshape[0] and 0 <= ix < self.lshape[1]) or el[iy, ix]:
                     continue
                 oy, ox = int(_hash(i, int(t), e, 7) * 2 * P), int(_hash(i, int(t), e, 8) * 2 * P)
                 rg = self.rough[oy:oy + self.lshape[0], ox:ox + self.lshape[1]]
                 kept = _flow(hl + rg, iy * self.lshape[1] + ix, V / n, lc * lc, lc, L,
-                             fc['yieldPa'] / (fc['density'] * 9.81), fc['minSlope'], fc['minMeters'], fc['maxMeters'],
+                             ypa / (fc['density'] * 9.81), fc['minSlope'], fc['minMeters'], hmax,
                              fc['seaFactor'], fc['spreadExponent'], el, addl, M, Mf)
                 v['erupted'] += kept
+                if post:
+                    v['post'] += kept
                 self.flows += 1
         # back on the level's grid (bilinear: the thickness, not a staircase of lava-grid cells)
         if k > 1:

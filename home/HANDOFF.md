@@ -68,7 +68,32 @@ judged apart from the full-resolution steps after it. Promote a full
 chain by copying `out/next` over `out/` (keep the previous as a backup)
 before `build-tiles.py`, which writes `assets/island/`.
 
-## NOW (2026-12-04, ~18:10): read this first
+## NOW (2026-12-05, ~00:25): read this first
+
+**Session handoff (2026-12-05 00:25):** full9 is mid-chain in the
+background. Its 2D is done (00:10); the volume pass started 00:11 (6901
+chunks, 10 workers; full8's took 9100 s), so expect the volume ~02:45 and
+ecology plus both films by ~03:00-03:15. If the chain process died with
+the session, re-run only the missing steps from `tools/island`:
+`python bake-volume.py --out S:/jweb-island/exp/full9 --workers 10` (it
+resumes from volume-cache), then `python bake-ecology.py --src
+S:/jweb-island/exp/full9 --out S:/jweb-island/exp/full9`, then
+`python diag/animate.py S:/jweb-island/exp/full9 S:/jweb-island/exp/full9/run.gif`
+and the same with `run-change.gif --mode change`. Check
+`S:/jweb-island/exp/full9/chain-run.log` and `anim.log` first.
+
+**full9's 2D, first read (against full8):** 85 rivers (84), **0 lakes
+again**, and now **0 oxbows** (full8: 6, all tidal): gentle course 30.9 km
+(40.0), on a floodplain 21.1 (32.6), gentle floodplain reaches 15.5 km
+(28.2), sinuosity p10/50/90 1.43/1.49/1.78 (1.05/1.61/2.23). Stack:
+limestone 2.105 km³ (2.212), lava 3.165 (2.870), duricrust 0.018
+(0.015), beachrock 0.077 (0.069), eolianite 0.016 (0.012). Lava tubes:
+43 entrances (60), 40 caves 20.5 km (45, 29.3 km). Fewer meanders with
+more lava is consistent with the suspect for 0 lakes (lava filling the
+southern valleys and the floodplains); trace that with the frames
+(`frames.npz`, `--mode change`, window on the south) before tuning.
+Tidal-plain oxbows don't count as lakes (they stay creeks).
+
 
 **Roadmap: no order** (ISLAND.md "The map: no order"). The built-volcano
 decision is open with Justin; don't tune the timeline's lava band toward
@@ -130,10 +155,14 @@ erode.py, forest.js): use the scratch helper
 
 **When a full bake lands:**
 
-1. Promote: the old scratch `promote.sh` (`C:/Users/justi/AppData/Local/Temp/claude/s/892779213205/scratchpad/promote.sh out/exp/full8`
-   from `tools/island`) backs out/ up to out/prev, copies the bake in,
-   ecology outputs into out/ecology, runs build-tiles.py and check.py. If
-   the scratch dir is gone, do it by hand. Read `out/check.log`: the
+1. Promote (no backup: the browser carries the latest bake). Scratch
+   `C:/Users/justi/AppData/Local/Temp/claude/s/172234909267/scratchpad/promote.sh S:/jweb-island/exp/full9`
+   from `tools/island`. If the scratch dir is gone, by hand: in `out/`,
+   replace every file of the bake plus its `volume-cache/` and
+   `volume-prep/` dirs; copy `covers.png ecology.npz fields.png light.npz
+   metrics.json surface.bin` into `out/ecology/`; then
+   `python build-tiles.py > out/tiles-run.log` and `python check.py >
+   out/check.log`. `df -h /c` first (a bake is ~3 GB with its cache). Read `out/check.log`: the
    `timeline` block (layers km³/km² per material, surface age north vs
    south, which **fails** if the north isn't older, beach carbonate share,
    history work by height today).

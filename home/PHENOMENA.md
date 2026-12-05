@@ -111,6 +111,79 @@ is built** (ISLAND.md roadmap step 10): the uplift from the drawing's
 heights is replaced by shields of flows from vents and rifts, sinking
 under their load, carved as they grow.
 
+## Construction: the built volcano (2026-12-05)
+
+**How it forms (A).** A Hawaiian-type island is built, not raised. The
+Pacific plate moves over a fixed mantle plume at ~7-10 cm a year, so
+volcanoes are born one after another along a track (Kohala, Mauna Kea,
+Hualālai, Mauna Loa, Kīlauea on Hawaiʻi; two to three active at once).
+Each lives ~1-1.5 million years: a submarine pre-shield stage, the
+shield stage (~95% of its volume, tholeiitic lava from the summit and
+two or three rift zones), a post-shield cap (steeper, cinder cones),
+then quiet, with rejuvenated eruptions much later (Diamond Head,
+Kōloa). Rift zones are where dikes open across the least compressive
+stress: a young volcano leaning on an older one is buttressed on that
+side, so its rifts run along the older flank (Kīlauea's east and
+south-west rifts wrap Mauna Loa) and its free flank slides seaward.
+Lava runs downhill until it has spent its heat and volume; pāhoehoe
+near the vent and on gentle ground, ʻaʻā where fast and steep; flows
+fill valleys and craters. Under the sea it quenches into pillows and
+shatters into hyaloclastite, which pile steeper, so a shield's slope
+breaks at the shoreline (subaerial 4-8°, submarine 10-20°+). The load
+bends the plate: Hawaiʻi sinks ~2.5 mm a year, the old shields keep
+sinking as the young ones build, and the reefs on them drown or keep up.
+
+**What the model does (B).** `construct.py`, `construction` in
+island.json, run inside the evolution in place of uplift:
+- *Seeds (from the drawing, once).* The drawn broad shape's highland
+  peaks, then a volcano every `seedSpacingMeters` along the drawn land's
+  long axis where none is near: four volcanoes, north tip to south
+  (NNE to SSW). Birth times run along the track (`hotspot`), each with a
+  gamma-shaped supply pulse (`volcano`).
+- *Rifts.* At birth, from the ground then: along the contours of the
+  broad slope if older ground leans on it, else along the track.
+- *Vents.* A share at the summit, the rest along the rifts, nearer the
+  summit more often; a hash per eruption, no random numbers.
+- *Flows.* Each eruption (0.05 km³) leaves its vent on a fixed 120 m lava
+  grid; the highest lava-holding cell goes first; a cell keeps the
+  Bingham yield thickness for its slope (`yieldPa` / (ρ g sin θ)),
+  `seaFactor` times more under the sea, and passes the rest downhill by
+  (drop / distance)^`spreadExponent`; hollows fill and spill over their
+  lowest rim. The ground the lava sees carries a fractal roughness, a
+  different window of it per eruption (as DOWNFLOW perturbs the ground
+  per path).
+- *What lava does to the ground.* The loose layer under a flow is baked
+  into the pile, the rotted rock is no longer at the surface, the
+  layers the run laid there leave the record; the flow dates the
+  surface (`surfaceAge`).
+- *Flexure.* `share` of the load (less under water), low-passed over
+  `flexMeters` with nothing beyond the map, sinking over `relaxSteps`.
+- *The rock.* The geology's layers follow the surface the flows laid
+  (`pile`); the dense core of dikes and gabbro lies under each summit
+  and along its rifts (`core`), `depthMeters` below it.
+
+**What it produced, construction alone (no erosion), 2026-12-05.**
+Shields at 5-7° above the sea and 9-11° below, the slope break at the
+shoreline from `seaFactor` alone. One volcano with summit vents only on
+a flat floor is round (land radius 9.4-9.9 km in all eight directions);
+the chain's angular outlines come from its rifts. The first kernel had
+two artefacts, both fixed: flows fanned out (p = 3) into steep cones
+(17°), and channelized flows (p = 8) ran farther along the grid's
+diagonals (a diagonal step is √2 longer), so every shield came out
+square; now a cell keeps lava for the path length it arrived over.
+The result also depended on the grid (top 1,343 m at 240 m, 978 m at
+120 m) until the lava got its own grid.
+
+**Limits, stated.** Shields are gentle, so on this 43 × 65 km map they
+come out ~1-1.5 km high before erosion: the uplifted island's 4.4 km
+can't come from construction at this footprint (real comparisons:
+Kauaʻi 1,598 m on 1,430 km², Tahiti 2,241 m on 1,045 km², Haleakalā
+3,055 m on a ~25 km radius). The platform starts at −1,500 m, not the
+abyss, or the edifice would spread past the map. Not yet: calderas,
+post-shield cones, ʻaʻā vs pāhoehoe, rejuvenated vents, dikes along the
+rifts in the 3D geology (they still run at one `dikeAngle`), lava tubes
+from the flows (still the guessed paths), flank spreading and collapse.
+
 ## Highlands (plateaus)
 
 **How they form.** Flat high ground survives where a tough, flat-lying

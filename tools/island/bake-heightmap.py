@@ -416,6 +416,10 @@ def main():
 
     # crop to land + margin
     margin = int(cfg['seaMarginMeters'] / m_per_px)
+    # (the drawing's own sea may be narrower than the margin: open ocean beyond it, so the margin is
+    # always there: a built volcano reaches past the drawn coast, and the map's edge holds the ocean)
+    cls = np.pad(cls, margin, constant_values=WATER); sea_d = np.pad(sea_d, margin, constant_values=True)
+    ys, xs = ys + margin, xs + margin
     y0, y1 = max(0, ys.min() - margin), min(cls.shape[0], ys.max() + margin)
     x0, x1 = max(0, xs.min() - margin), min(cls.shape[1], xs.max() + margin)
     cls, sea_d = cls[y0:y1, x0:x1], sea_d[y0:y1, x0:x1]

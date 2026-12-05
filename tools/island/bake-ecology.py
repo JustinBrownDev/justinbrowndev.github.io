@@ -284,7 +284,7 @@ def main():
           f'{metrics["openWoodlandKm2"]} km2; cloud belt {metrics["fogBeltKm2"]} km2; rain wet/dry '
           f'{metrics["meanRainMm"]["wet"]}/{metrics["meanRainMm"]["dry"]} mm')
     print('cover km2: ' + ', '.join(f'{n} {v}' for n, v in sorted(metrics['coverKm2'].items(), key=lambda kv: -kv[1])))
-    log(f'done -> {os.path.relpath(out_dir, HERE)}')
+    log(f'done -> {out_dir}')   # (not relpath: a bake on another drive, S:, has none)
 
 
 if __name__ == '__main__':

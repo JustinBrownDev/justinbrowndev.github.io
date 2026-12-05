@@ -112,10 +112,15 @@ speed field's noise ~0.33 µs a voxel, heap and scattered memory the rest);
 notch, karst and collapse < 5%. Done: the tubes' depths once per worker,
 not a float64 copy of the whole bedrock grid per tube per chunk (~0.9 s of
 every chunk, half of each pre-pass chunk; outputs byte-identical, 4 chunks
-checked against full9's cache; b8627f9). Next: chunkCells
-160 → 320 (margin columns 3.08× → 1.9× the kept ones; region test ck160 vs
-ck320 on S:), then the 2D diffusion sweeps in flux form, parallel (prange,
-later the GPU: a GTX 1060, Pascal: a CUDA 12 stack). The RAM runs at 2133
+checked against full9's cache; b8627f9). **Tried and rejected:**
+chunkCells 160 → 320 (margin columns 3.08× → 1.9×): voxels 100% identical
+(59.9 M compared) and 27% fewer solved, but slower (region 2.56 km, 4
+workers each: rock 62 s vs 72 s): ~60% more per voxel, the chunk's arrays
+(~1.3 GB a worker) out of cache and a deeper heap. The volume is bound by
+memory access, not by the margin's columns: smaller working sets (float32
+T, a tighter `lo`, a blocked layout) are the levers there. Next: the 2D
+diffusion sweeps in parallel (in progress), later the GPU (a GTX 1060,
+Pascal: a CUDA 12 stack). The RAM runs at 2133
 though the sticks are 3200 (XMP off: Justin's call). A C rewrite of the
 numba kernels buys little; parallelism and fewer passes are the levers.
 

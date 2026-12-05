@@ -50,6 +50,12 @@
     "_doc": "One clock for the run (timeline.py): the sea level is seaLevel's ice-age cycle; the climate cools with it, coolingAtLowStand degrees at the low stand in proportion to how far the sea is down (the vegetation's and the reef's temperatures).",
     "coolingAtLowStand": 5
   },
+  "frames": {
+    "_doc": "The run as frames, for watching it (frames.py, diag/animate.py): every everySteps steps the ground (height, loose depth, sand, top layer, sea) on one cellMeters grid, saved as frames.npz. Read only: the bake is the same with it on or off.",
+    "enabled": true,
+    "everySteps": 6,
+    "cellMeters": 200
+  },
   "history": {
     "_doc": "The waves' work on bare rock at every waterline of the run (timeline.waterline_work), recorded for the volume's notches and caves: land cells beside the sea whose rock reaches within bandMeters of the waterline, by the exposure of the water beside them, times exp(-loose / bareMeters) (a beach or talus shields the rock). Kept per evolution cell at its level in the rock's own frame (sea level - cumulative uplift), in binMeters bins; saved as history.npz.",
     "enabled": true,

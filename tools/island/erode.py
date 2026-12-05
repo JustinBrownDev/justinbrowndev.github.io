@@ -125,6 +125,7 @@ _rgh_last, _rgh_acc = [None], {}
 from numba import njit
 from scipy import ndimage as nd
 
+import frames
 import geology
 import hydro
 import timeline
@@ -758,6 +759,7 @@ def _coarsen(a, f):
 _COLLAPSES = []   # (step, y m, x m, radius m) of each flank collapse this run (evolve resets it)
 _HISTORY = timeline.History()   # the waves' work on bare rock at each waterline of the run (evolve resets it)
 _FINE = [30.0]   # the evolution's finest cell (m): History records are kept at it
+_FRAMES = frames.Recorder()   # the ground every few steps, for watching the run (diag/animate.py; evolve resets it)
 
 
 def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0):
@@ -1264,6 +1266,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         a = np.where(edge, 0.0, np.clip(a, 0, s - g))
         sa = np.where(edge, 0.0, np.clip(sa, 0, s - g))
         tm('uplift and hold')
+        if _FRAMES.on:
+            _FRAMES.step(t, cell, b, s, sa, np.where(stk.thk[0] > 0, stk.mat[0], 0), fixed, L)
         if it % 50 == 0 or it == steps - 1:
             land = ~fixed
             log(f'  {cell:.0f} m step {t + 1}/{total}: height {h[land].mean():.0f} m (drawn {desired[land].mean():.0f}), '
@@ -1926,6 +1930,7 @@ def evolve(target, outlet, fixed, K, rain, mw, cell, cfg, log=print):
     _HISTORY.bin_m = float((cfg.get('history') or {}).get('binMeters', 1.0))
     levels = cfg['evolution']
     total = sum(l['steps'] for l in levels)
+    _FRAMES.start(target.shape, cell, cfg.get('frames'), total)
     state, t0 = None, 0
     for lv in levels:
         f = max(1, int(round(lv['meters'] / cell)))

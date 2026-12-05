@@ -561,6 +561,9 @@ def main():
     # in the rock's frame: the volume's notches and caves
     hist = erode._HISTORY.aggregate(ecell, float((cfg.get('history') or {}).get('binMeters', 1.0)))
     np.savez_compressed(os.path.join(args.out, 'history.npz'), cellMeters=ecell, **hist)
+    # the run as frames, for watching it (diag/animate.py)
+    if erode._FRAMES.save(os.path.join(args.out, 'frames.npz')):
+        print(f'frames: {len(erode._FRAMES.rec)} of the run at {erode._FRAMES.cell:.0f} m (frames.npz)')
     if len(hist['work']):
         print(f"history: {len(hist['work'])} records, waterline levels (rock frame) p10/50/90 "
               f"{np.percentile(hist['level'], [10, 50, 90]).round(1)} m, work {hist['work'].sum():.0f}")

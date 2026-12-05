@@ -116,7 +116,7 @@ nothing beside its volume pass.
 
 
 **Disk (2026-12-04 19:42):** C: filled up (931 GB, 0 free) and killed full8's volume pass mid-run (and maybe Justin's `sim/economy.py`). `out/` is 141 GB (264 dirs in `out/exp`, 1-3 GB each); a region test copies 2.8 GB. Check `df -h /c` before copying bake dirs and before a full chain; keep several GB free. Clearing old experiments is Justin's call.
-**From now on (Justin, 2026-12-04): new bakes and experiments go to the S: drive**, `S:/jweb-island/exp/NAME` (`--out S:/jweb-island/exp/NAME`; region tests too). Only the promoted bake (`tools/island/out/`, which build-tiles reads) stays on C:. The old `out/exp/*` dirs are still on C: (S: has ~119 GB free, less than their 141 GB).
+**From now on (Justin, 2026-12-04): new bakes and experiments go to the S: drive**, `S:/jweb-island/exp/NAME` (`--out S:/jweb-island/exp/NAME`; region tests too). Only the promoted bake (`tools/island/out/`, which build-tiles reads) stays on C:. All old experiments were deleted (Justin, 2026-12-04 ~20:00: "keep only what you must"): `out/exp` holds only full8; `out/prev`, `out/next`, the `pre-*` snapshots and the ecology trials are gone. Experiment dirs named in this file (tq1-3, fb*, fbc2, fbn2, full2-7w) no longer exist; their numbers are recorded here and in PHENOMENA.
 
 **Gotchas from this session:** the Python edits that read a file in text
 mode and write it with `newline=''` turned CRLF files into LF (the docs,

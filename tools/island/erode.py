@@ -1288,7 +1288,10 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         tm('uplift and hold')
         if _FRAMES.on:
             _FRAMES.step(t, cell, b, s, sa, np.where(stk.thk[0] > 0, stk.mat[0], 0), fixed, L)
-        if it % 50 == 0 or it == steps - 1:
+        if (it % 50 == 0 or it == steps - 1) and not (~fixed).any():
+            log(f'  {cell:.0f} m step {t + 1}/{total}: no land yet (top {(b + s).max():.0f} m, sea at {L:.0f} m'
+                + (f', {con.flows} flows' if con is not None else '') + ')')
+        elif it % 50 == 0 or it == steps - 1:
             land = ~fixed
             log(f'  {cell:.0f} m step {t + 1}/{total}: height {h[land].mean():.0f} m '
                 + (f'(top {h.max():.0f} m, {con.flows} flows, sunk {-uplift[land].mean():.0f} m), ' if con is not None else f'(drawn {desired[land].mean():.0f}), ') +

@@ -129,6 +129,7 @@ import frames
 import geology
 import hydro
 import timeline
+import construct
 
 DY, DX, DD = hydro.DY, hydro.DX, hydro.DD
 
@@ -264,7 +265,7 @@ def rainfall(h, sea, cell, cfg):
         rain = acc / wsum
     rain = np.maximum(nd.gaussian_filter(rain, 1.0), 0)
     rain = nd.zoom(rain, f, order=1)[:H, :W]
-    rain = rain / max(rain[~sea].mean(), 1e-9)
+    rain = rain / max(rain[~sea].mean(), 1e-9) if (~sea).any() else np.ones_like(rain)   # (no land yet: a built island starts under the sea)
     # maritime showers fall everywhere, whatever the terrain: a share of the
     # land-mean rain on top of the orographic field (land mean stays 1)
     m = cfg['rainMaritime']
@@ -858,7 +859,7 @@ def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0):
     return float(d.sum() * cell * cell / 1e9), float(sector.sum() * cell * cell / 1e6), float(FS[src].min())
 
 
-def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, state, log):
+def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, state, log, con=None):
     """Run `steps` steps of landscape evolution on one grid (see module doc).
     state: (rock b, loose s, coarse g, saprolite w, cumulative uplift,
     sediment delivered to the sea / lakes as fines and coarse) or None to
@@ -879,9 +880,9 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     st = cfg['upliftStart']
     ramp = lambda t: st + (1 - st) * min(1.0, t / total)
     if state is None:
-        # (the sea floor starts as the old volcano's flank, at its depth)
-        start = np.where(target < 0, target, target * ramp(0))
-        s = np.where(fixed | (target < 0), 0.0, cfg['soilInitialMeters'])
+        # (the sea floor starts as the old volcano's flank, at its depth; built: an old submarine platform)
+        start = con.floor(target.shape, cell) if con is not None else np.where(target < 0, target, target * ramp(0))
+        s = np.where(fixed | (start < 0), 0.0, cfg['soilInitialMeters'])
         b = start - s
         g = np.zeros_like(target)          # the starting blanket is weathered soil: fines
         w = np.zeros_like(target)          # no saprolite yet: fresh rock under the blanket
@@ -898,9 +899,16 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     b_hold = b.copy()                      # the open ocean's floor stays as it is
     expo = np.zeros_like(target)
     wave_y, wave_x = np.zeros_like(target), np.zeros_like(target)
-    roof = intrusion_roof(target, mw, cfg)
     Z, X = np.mgrid[0:target.shape[0], 0:target.shape[1]].astype(np.float64) * cell  # metres south, east
-    frame = rock_frame(X, Z, geo, bed_surface(target, cell, cfg))
+    if con is not None:
+        # built: the layers follow the surface the flows laid; the dense core lies under the summits and rifts
+        con.grids(target.shape, cell, b, uplift)
+        frame0 = rock_frame(X, Z, geo, 0.0)
+        frame = (frame0[0] - con.pile(cell),) + frame0[1:]
+        roof = con.roof(X, Z, cell)
+    else:
+        roof = intrusion_roof(target, mw, cfg)
+        frame = rock_frame(X, Z, geo, bed_surface(target, cell, cfg))
     fixedf = fixed.ravel()
     m = cfg['erosionAreaExponent']
     D = cfg['creepDiffusivity']  # m^2 per step: [base, extra per unit rain]
@@ -930,6 +938,9 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     lp = np.maximum(lowpass(np.maximum(target, 0), cell, cfg['upliftSmoothMeters']), 0)
     core = cfg['upliftCoreMeters']
     rate = cfg['upliftGain'] * (1 - st) / total * lp * (1 + (lp / core if core > 0 else 0)) * ~fixed
+    if con is not None:
+        rate = 0.0   # built, not uplifted
+    sink = 0.0
     # isostasy: the crust floats, so where erosion unloads it, it rises
     # again by isostasy.share of the net lowering (density of the crust over
     # the mantle's), spread over the plate's flexure (isostasy.flexMeters);
@@ -938,7 +949,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     # than it fills
     iso = cfg['isostasy']
     # the timeline's pieces (timeline.py), each off without its block
-    vc = cfg.get('volcanism') if (cfg.get('volcanism') or {}).get('enabled') else None
+    vc = cfg.get('volcanism') if (cfg.get('volcanism') or {}).get('enabled') and con is None else None
     rc = cfg.get('reef') if (cfg.get('reef') or {}).get('enabled') else None
     kc = cfg.get('karst') if (cfg.get('karst') or {}).get('enabled') else None
     hc = cfg.get('history') if (cfg.get('history') or {}).get('enabled') else None
@@ -991,6 +1002,15 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             if A.max() > 0.01:
                 timeline.lava(b, s, g, w, stk, a, sa, A, lowpass(b + s, cell, vc['fillMeters']), vc)
                 last = np.where(A > 0.5, float(t), last)
+        if con is not None:
+            # construction: this step's eruptions over the ground (before the water routes, so the
+            # rivers find the new flows; outside the erosion's isostasy, which reads what was lost)
+            if it % con.cc['frameEverySteps'] == 0 and it > 0:
+                frame = (frame0[0] - con.pile(cell),) + frame0[1:]
+                roof = con.roof(X, Z, cell)
+            _, sink = con.step(t, b, s, g, w, a, sa, stk, last, uplift, L, edge, cell)
+            sink = sink * ~edge
+            tm('construction')
         h = b + s
         fixed = drowned(h, edge, L) | edge     # the sea this step
         fixedf = fixed.ravel()
@@ -1244,7 +1264,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         # under water what comes or goes displaces water, not air: a
         # lighter load (Airy: (rho_sed - rho_water) / (rho_mantle - rho_water))
         lost = lost * np.where(fixed, iso.get('underWaterShare', iso['share']) / max(iso['share'], 1e-9), 1.0)
-        lift = (rate * volc.build_factor(Z, t) - volc.subsidence(Z, t) * ~edge if volc is not None else rate) + \
+        lift = (rate * volc.build_factor(Z, t) - volc.subsidence(Z, t) * ~edge if volc is not None else rate) - sink + \
             (iso['share'] * lowpass(lost, cell, iso['flexMeters']) * ~edge if iso['share'] > 0 else 0.0)
         _DBG and it < 6 and log(f'    dbg pre-lift: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
         _SPK and cell <= _SPK_CELL and _spikes('pre-lift', b + s, t, log)
@@ -1270,7 +1290,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             _FRAMES.step(t, cell, b, s, sa, np.where(stk.thk[0] > 0, stk.mat[0], 0), fixed, L)
         if it % 50 == 0 or it == steps - 1:
             land = ~fixed
-            log(f'  {cell:.0f} m step {t + 1}/{total}: height {h[land].mean():.0f} m (drawn {desired[land].mean():.0f}), '
+            log(f'  {cell:.0f} m step {t + 1}/{total}: height {h[land].mean():.0f} m '
+                + (f'(top {h.max():.0f} m, {con.flows} flows, sunk {-uplift[land].mean():.0f} m), ' if con is not None else f'(drawn {desired[land].mean():.0f}), ') +
                 f'uplift {uplift[land].mean():.0f} m, loose {s[land].mean():.1f} m (coarse {g[land].mean():.1f}, '
                 f'p99 {np.percentile(s[land], 99):.0f}, max {s[land].max():.0f}), '
                 f'saprolite {w[land].mean():.1f} m, bare rock {(s[land] < cfg["soilThinMeters"]).mean() * 100:.0f}%')
@@ -1932,6 +1953,14 @@ def evolve(target, outlet, fixed, K, rain, mw, cell, cfg, log=print):
     total = sum(l['steps'] for l in levels)
     _FRAMES.start(target.shape, cell, cfg.get('frames'), total)
     state, t0 = None, 0
+    # construction (`construction`, construct.py): the volcano is built; the drawing only seeds its first summits
+    cc = cfg.get('construction')
+    con = None
+    if cc and cc.get('enabled'):
+        summits = construct.seeds(target, cell, cc)
+        con = construct.Construction(cc, summits, total)
+        log('construction: ' + ', '.join(f"summit ({v['x'] / 1000:.1f}, {v['z'] / 1000:.1f}) km born at step {v['birth']:.0f}"
+                                         for v in con.v))
     for lv in levels:
         f = max(1, int(round(lv['meters'] / cell)))
         c = cell * f
@@ -1953,7 +1982,7 @@ def evolve(target, outlet, fixed, K, rain, mw, cell, cfg, log=print):
             state = (b_, s_, np.clip(g_, 0, s_), np.maximum(w_, 0)) + state[4:7] + (np.clip(state[7], 0, s_ - np.clip(g_, 0, s_)),
                                                                              np.clip(state[8], 0, s_ - np.clip(g_, 0, s_)),
                                                                              state[9], state[10], np.maximum(state[11], 0), np.maximum(state[12], 0))
-        state, hard = _level(tg, out, fx, k, rn, w, c, cfg, lv['steps'], t0, total, state, log)
+        state, hard = _level(tg, out, fx, k, rn, w, c, cfg, lv['steps'], t0, total, state, log, con)
         t0 += lv['steps']
     b, s, g, w, up, sea_f, sea_g, a, sa, stk, last, carb, terr = state
     if b.shape != target.shape:  # the levels stopped short of this grid (a quick bake)
@@ -1968,7 +1997,15 @@ def evolve(target, outlet, fixed, K, rain, mw, cell, cfg, log=print):
             'seaFines': sea_f, 'seaCoarse': sea_g, 'alluvium': np.clip(a, 0, s - np.clip(g, 0, s)),
             'sand': np.clip(sa, 0, s - np.clip(g, 0, s)),
             'lime': stk.total([timeline.MID['limestone']]), 'surfaceAge': total - last, 'carbonateShare': cshare,
-            'stack': stk}
+            'stack': stk, **(construction_out(con, b.shape, cell) if con is not None else {})}
+
+
+def construction_out(con, shape, cell):
+    """The built volcano's record for the steps after the evolution: the pile
+    the layers follow and the dense core's roof (rock frame), on this grid."""
+    con.grids(shape, cell, None, None)
+    Z, X = np.mgrid[0:shape[0], 0:shape[1]].astype(np.float64) * cell
+    return {'pile': con.pile(cell), 'roof': con.roof(X, Z, cell), 'volcanoes': con.v, 'flows': con.flows}
 
 
 def rho8_field(shape, cell):

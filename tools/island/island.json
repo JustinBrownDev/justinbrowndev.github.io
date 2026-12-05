@@ -112,6 +112,26 @@
     "beachrockRate": 0.02,
     "eolianiteRate": 0.005
   },
+  "construction": {
+    "_doc": "The volcano is built (construct.py, ISLAND.md step 10). The drawing only seeds the first summits (its broad shape's highest points, seedSmoothMeters, at least seedSpacingMeters apart, above seedMinShare of the highest), then a volcano every seedSpacingMeters along the drawn land's long axis (trackEndMeters inside each tip) where none is near; the hotspot's track runs through them, north to south. Volcanoes are born along the track between hotspot.startShare and endShare of the run; each erupts volumeKm3 over a gamma-shaped pulse (peak at peakShare of lifeShare of the run). Rifts across the least compressive stress: along the contours of older ground (broad slope over stressMeters above buttressSlope), else along the track; the second rift bendRadians off straight. Vents: summitShare within summitMeters of the summit, the rest along a rift (lengthMeters, nearer the summit by decay, widthMeters wide), a fixed hash per eruption. Flows (eruptionKm3 each, on their own gridMeters grid at every level): passed downhill over the pit-filled ground; each cell keeps its pond plus the yield thickness yieldPa / (density g sin slope) (minSlope, minMeters..maxMeters), seaFactor times under the sea (pillow lava, hyaloclastite); spreadExponent splits it among lower neighbours; the lava sees the ground plus a fixed roughness (roughMeters, fractal up to roughLongestMeters) each eruption seeing its own window of it (an offset by a hash), so flows wander off the grid's directions. Flexure: share of the load (underWaterShare of it under the sea), low-passed over flexMeters with nothing beyond the map, sinks over relaxSteps. The pile the geology follows is the surface the flows laid (pileShare, smoothed over pileSmoothMeters, refreshed every frameEverySteps); a dense core of dikes and gabbro (core) under each summit and along its rifts, depthMeters below the pile. Replaces the uplift field, the spine, the drawn intrusions and pile, and volcanism.",
+    "enabled": true,
+    "baseDepthMeters": 1500,
+    "seedSmoothMeters": 4000,
+    "seedSpacingMeters": 12000,
+    "seedMinShare": 0.35,
+    "trackEndMeters": 6000,
+    "hotspot": {"startShare": 0.0, "endShare": 0.75},
+    "volcano": {"lifeShare": 0.35, "peakShare": 0.35, "shape": 2, "volumeKm3": 1200},
+    "rifts": {"stressMeters": 8000, "buttressSlope": 0.02, "bendRadians": 0.35, "summitShare": 0.3, "summitMeters": 1500,
+              "lengthMeters": 18000, "decay": 1.5, "widthMeters": 1500},
+    "flows": {"gridMeters": 120, "eruptionKm3": 0.05, "yieldPa": 4000, "density": 2600, "minSlope": 0.01, "minMeters": 0.5, "maxMeters": 15,
+              "seaFactor": 4, "spreadExponent": 8, "roughMeters": 10, "roughLongestMeters": 2000},
+    "flexure": {"share": 0.3, "underWaterShare": 0.7, "flexMeters": 30000, "relaxSteps": 60},
+    "core": {"summitMeters": 3000, "riftMeters": 800, "depthMeters": 1500},
+    "pileShare": 1.0,
+    "pileSmoothMeters": 2000,
+    "frameEverySteps": 25
+  },
   "volcanism": {
     "_doc": "Volcanism moving south (timeline.Volcanism): the front of volcanic building passes from the island's north edge to its south between startShare and endShare of the run; each latitude is active (a Gaussian in time, activeShare of the run wide) around its passing. background of each column's construction (the uplift the run gives it) comes evenly through the run, the rest with the activity: the same total, at different times (old north, young south). After the front has passed (one activeShare later) the ground subsides at subsidenceMeters over the rest of the run. Active ground gets fresh lava: resurfaceShare a step of the loose layer buried (and of the saprolite and limestone made fresh rock), and fillShare a step of its depth below the ground smoothed over fillMeters filled (flows fill valleys). Writes the surface age (steps since lava last covered the ground).",
     "enabled": true,

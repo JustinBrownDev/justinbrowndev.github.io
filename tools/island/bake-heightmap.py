@@ -606,8 +606,17 @@ def main():
     # intact rock between its joints (the joints show as chutes, not as a
     # weakness everywhere) and how much of it is crystalline intrusion.
     full = lambda a: nd.zoom(a, (H / Ey, W / Ex), order=1)[:H, :W]
-    up_f, roof_f = full(up_e), full(erode.intrusion_roof(target, mw, cfg))
-    pile_f = full(erode.bed_surface(target, ecell, cfg))
+    if 'pile' in ev:
+        # built (construction): the surface the flows laid and the dense core under the summits and rifts
+        up_f, roof_f, pile_f = full(up_e), full(ev['roof']), full(ev['pile'])
+        for i, v in enumerate(ev['volcanoes']):
+            print(f"volcano {i}: summit ({v['x'] / 1000:.1f}, {v['z'] / 1000:.1f}) km, born step {v['birth']:.0f}, "
+                  f"{v['erupted'] / 1e9:.0f} km3 erupted, rifts {[round(float(np.degrees(r))) for r in (v['rifts'] or [])]} deg"
+                  f"{' (buttressed)' if v.get('buttressed') else ''}")
+        print(f"construction: {ev['flows']} flows")
+    else:
+        up_f, roof_f = full(up_e), full(erode.intrusion_roof(target, mw, cfg))
+        pile_f = full(erode.bed_surface(target, ecell, cfg))
     hardness = np.zeros((H, W), np.float32)
     xs = np.arange(W, dtype=np.float64)[None, :] * step
     for y0 in range(0, H, 128):

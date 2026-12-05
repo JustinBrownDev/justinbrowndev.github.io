@@ -83,6 +83,16 @@ from beyond the fog's far end (45 km) small grey dashes stay visible over
 a fully fogged island (not trees: the probe found only the ground's 357
 Lambert meshes and 2 water shaders at load; unexplained, cosmetic, only
 past 45 km).
+**On the fix list once the built volcano lands (Justin, 2026-12-05):**
+the parallel "fences" of ground: spiky, palisade-like walls running
+north-south in straight lines, a persistent artefact never solved. Not
+yet: it may go away by itself in the rebuild; check for it on every
+construction bake. (A lead, untested: north-south is the grid's y axis,
+and the raster-order sweeps in the 2D carried material along the sweep.
+The parallel sweeps (2026-12-05) removed that carry from the sea bed and
+the mud spread; other raster sweeps remain: bed diffusion elsewhere,
+cliff retreat, debt item 7.)
+
 **Keep the machine awake during night bakes** (Windows sleep killed full9's
 volume and c1).
 

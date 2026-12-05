@@ -430,7 +430,7 @@ def main():
     scale = m_per_px / step
     H, W = int(round(hd * scale)), int(round(wd * scale))
     sigma = cfg['edgeSmoothMeters'] / m_per_px
-    up = lambda m: nd.zoom(nd.gaussian_filter(m.astype(np.float32), sigma), (H / hd, W / wd), order=1)
+    up = lambda m: nd.zoom(nd.gaussian_filter(m.astype(np.float32), sigma), (H / hd, W / wd), order=1, mode='nearest')   # (the default, zero past the edge, made the last row land)
     biomes = list(cfg['biomes'])
     B = {n: i for i, n in enumerate(biomes)}
     # Yellow is sand near the sea and rocky grassland near the mountains, with

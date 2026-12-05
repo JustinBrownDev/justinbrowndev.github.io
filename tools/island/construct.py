@@ -198,7 +198,10 @@ def seeds(target, cell, cc):
     lo, hi = pr.min() + cc['trackEndMeters'], pr.max() - cc['trackEndMeters']
     n = max(1, int(np.floor((hi - lo) / sp)) + 1)
     for q in np.linspace(lo, hi, n) if n > 1 else [0.5 * (lo + hi)]:
-        x, z = c + q * ax
+        # (on the drawn land's own midline at q, not the straight axis: where the drawn land curves
+        # away, a point on the axis lies far out at sea, at the map's edge)
+        sel = np.abs(pr - q) < 0.5 * sp
+        x, z = pts[sel].mean(0) if sel.any() else c + q * ax
         if all(np.hypot(z - zz, x - xx) >= sp for xx, zz in out):
             out.append((float(x), float(z)))
     out.sort(key=lambda p: (np.array(p) - c) @ ax)

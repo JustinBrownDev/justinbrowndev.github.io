@@ -476,12 +476,17 @@ def rock_chunk(args):
     air = np.zeros((n, n, nd_), np.bool_)
     if G['tubes']:
         import tubes
-        tl = []
-        for T_ in G['tubes']:
-            T_ = T_.copy()
-            T_[:, 1] -= nd.map_coordinates(np.asarray(G['E'], np.float64), [T_[:, 2] / G['step'], T_[:, 0] / G['step']], order=1)
-            tl.append(T_)
-        tubes.carve(air, tl, float(X[0, 0]), float(Z[0, 0]), -nd_, h)
+        if 'tubes_rel' not in G:
+            # (the same for every chunk: once per worker. Converting the whole grid to float64 per tube
+            # per chunk was ~0.9 s of every chunk, half of each pre-pass chunk)
+            E64 = np.asarray(G['E'], np.float64)
+            tl = []
+            for T_ in G['tubes']:
+                T_ = T_.copy()
+                T_[:, 1] -= nd.map_coordinates(E64, [T_[:, 2] / G['step'], T_[:, 0] / G['step']], order=1)
+                tl.append(T_)
+            G['tubes_rel'] = tl
+        tubes.carve(air, G['tubes_rel'], float(X[0, 0]), float(Z[0, 0]), -nd_, h)
     HW = CW = np.zeros((n, n, 1), np.float32)
     NP = np.zeros(6)
     if waves:

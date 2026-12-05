@@ -112,7 +112,7 @@ machine):**
 
 **Next:** when full8 lands, promote and judge it (below). Then one full
 bake on the merged code (**full9**) carries the 2D fixes too; run it with
-nothing beside its volume pass.
+nothing beside its volume pass. Every 2D bake now writes `frames.npz` (the run every 6 steps at 200 m); make the films with `python diag/animate.py <bake> <out>.gif` (and `--mode change`); Justin asked for them (2026-12-04).
 
 
 **Disk (2026-12-04 19:42):** C: filled up (931 GB, 0 free) and killed full8's volume pass mid-run (and maybe Justin's `sim/economy.py`). `out/` is 141 GB (264 dirs in `out/exp`, 1-3 GB each); a region test copies 2.8 GB. Check `df -h /c` before copying bake dirs and before a full chain; keep several GB free. Clearing old experiments is Justin's call.

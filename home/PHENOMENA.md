@@ -366,6 +366,42 @@ evolution's coast is 76% sand, and its cliffs stand behind beaches and
 talus. Real notches need the waves on the rock, so this waits on the
 cliffs (see Sea cliffs: the coast's sediment).
 
+**The frame, third pass (2026-12-04 evening; merged 74404e7).** The
+volume gives the 2D bedrock its 3D form. A weathering front starts at a
+surface S above the 2D bedrock E and runs a fixed time. S is set so that
+the front, at the rock's own speed, arrives at E as the time runs out.
+Where it ends off E, the "offset" is taken out of the whole column
+afterwards. Two changes:
+
+- *One frame.* A coarse pre-pass (8 m voxels) measures the offset first,
+  so the main pass reads E, the layers, the saprolite, the base level and
+  the waterlines in its own frame. Before, those were read ~24 m off,
+  which mattered most for thin layers (lava, reef, duricrust).
+- *(C: wrong behaviour, found under the first.)* S used the speed of the
+  *intact pile rock* at E. But `_speed` weathers everything above E as
+  the stack's top layer, with reef limestone dissolving at 3× and rotted
+  saprolite at a fraction of fresh rock's strength. So on a reef coast
+  the front crossed the ~80 m above E up to 3× too fast and spent the
+  rest of its time digging below E. That was most of the offset, and
+  because the soft zone is defined relative to E, moving the frame down
+  moved the soft zone down with it: the offset fed on itself. On the
+  south coast, the pre-pass found −26/−8/+0.7 m (p10/50/90), and the main
+  pass found −20.7/−2.1/+1.0 m again. Now S uses the speed `_speed`
+  actually gives the column's top (layer, rot), and what is left is
+  −8.1/−1.0/+5.1 m: the shape the volume is meant to add (the side
+  attack, harder and softer rock side by side).
+
+What the fix produced on that coast (same 2D bake, master vs fixed):
+about the same overhang area (0.29 km²), but in different places. At
+today's waterline it fell from ~4,400 to ~600 m², and at −20..−5 m from
+~35,000 to ~6,300 m². Those were mostly the front's overshoot under the
+2D ground, not the waves. The band at the long ice-age low stand
+(−60..−40 m) grew from ~45,000 to ~61,000 m². That is what the sea's
+record predicts: the run's waves worked longest at the low stand, and
+today's coast here is beach. The submerged terraces on Hawaiʻi's flanks,
+tens of metres down, are the same story: features cut at a stillstand,
+then drowned by the post-glacial rise.
+
 ---
 
 ## The timeline: one clock, and what forms on it (2026-12-04)

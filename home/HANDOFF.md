@@ -68,63 +68,52 @@ judged apart from the full-resolution steps after it. Promote a full
 chain by copying `out/next` over `out/` (keep the previous as a backup)
 before `build-tiles.py`, which writes `assets/island/`.
 
-## NOW (2026-12-04, ~17:30): read this first
+## NOW (2026-12-04, ~18:10): read this first
 
 **Roadmap: no order** (ISLAND.md "The map: no order"). The built-volcano
 decision is open with Justin; don't tune the timeline's lava band toward
 vents until it's settled.
 
-**In flight (all below-normal priority; Justin's `sim/economy.py` shares the
-machine: don't hog every core for long, no hard cap):**
+**The branch `island-debt` is merged into master (74404e7)**, verified:
+- tq2 (master) vs tq2d (cf012b0): every array identical (`diag/same.py`).
+  The cleanup changed nothing.
+- **Volume frame fix, with a second bug found under it** (PHENOMENA "Sea
+  notches", the frame): the front starts at `S = E + thr vref sec` with
+  vref the *intact pile rock's* speed at E, but `_speed` weathers
+  everything above E as the stack's top layer (reef limestone, factor 3)
+  and rotted saprolite. So the front crossed the ~80 m above E up to 3x
+  too fast and spent the rest of its time below E: the offset. And
+  because that soft zone is defined relative to E, the frame shift moved
+  it down with the frame: the offset fed on itself (coastal region:
+  pre-pass −26/−8/+0.7, leftover −20.7/−2.1/+1.0 m). Now vref is the speed
+  `_speed` gives the top of the column (layer, rot): leftover −8.1/−1.0/+5.1
+  m (coast, `out/exp/fbc2`), −6.1/−1.3/+3.3 m (mountain, `fbn2`). Coastal
+  overhang area the same (0.29 km²) but moved: at today's waterline 4,400
+  → 600 m², −20..−5 m 35,000 → 6,300 m², the low stand −60..−40 m 45,000
+  → 61,000 m² (master `fbcm` vs `fbc2`; scratch `overhang.py`).
+- Old wave band removed: region ground.bin byte-identical (`fbc3`).
+- Memory: 1.14 GB peak per worker on deep coastal chunks (unchanged).
 
-1. **full8** (master code, the timeline): 2D at the 30 m level at 17:30,
-   then the chain runs `bake-volume.py --workers 10` (~90 min: the notches
-   made the rock pass 5506 s in full7w) and `bake-ecology.py`. Logs
-   `out/exp/full8/bake-run.log`, `chain-run.log`. Expect ~20:00–21:00.
-   It carries the **volume frame bug** (Tech debt 1): judge its thin layers
-   (lava, reef, duricrust) knowing the weathering read them ~24 m too deep.
-   When `out/exp/full8/ecology.npz` exists, promote and judge as below.
-2. **tq2** (`out/exp/tq2`, master code, quick) and **tq2d**
-   (`out/exp/tq2d`, branch commit cf012b0, quick): the identity check for
-   the cleanup. When both are done (each writes `groundwater.npz` last):
-   `python diag/same.py out/exp/tq2 out/exp/tq2d` from the **worktree**
-   (`C:/Users/justi/jweb-debt/tools/island`; diag/same.py isn't on master
-   yet). Every array should be the same (logs differ: tq2d's has
-   `timing` lines). If not identical, find which removal changed it.
-   tq2 is also the first quick look at the timeline after the last two
-   fixes (lava on land only, duricrust from 8 m of saprolite).
-3. **fbn**: region volume (21000,40500,24840,44340: a mountain block)
-   with the branch's frame fix (`out/exp/fbn/vol.log`). Look for the
-   `offset pre-pass` and `offset left after the pre-pass` lines: the
-   leftover should be a few metres (the 8 m pre-pass matched a 4 m pass to
-   1.4 m p90, corr 0.996: `out/exp/fb4` vs `fb8`). Then run a coastal
-   region too (notches, reef limestone) and compare layer colours and
-   notch heights with master's.
+**In flight (below-normal priority; Justin's `sim/economy.py` shares the
+machine):**
 
-**The branch `island-debt`** (worktree `C:/Users/justi/jweb-debt`;
-edit pipeline code there while a chain runs on master, never under it):
-- cf012b0: stage timers in the 2D log (`<cell> m timing:` per level);
-  seafloor required (SDF coast, strip beaches, drawn-lake bowls, 18 dead
-  settings gone); browser types up to 32 (`forest.js` MAX_TYPES);
-  `check.py` hashes every pass's code and outputs (npz by array);
-  `diag/same.py`. Meant to be identical: item 2 checks it.
-- 3748873: rain recomputed from the growing island every
-  `rainEverySteps` (10); rivers and wetness read the final rain. Changes
-  outputs (bigger visible change: the windward/lee split now follows the
-  real island).
-- a7d71c0: creep and wind into the sea land on the bed (only the open
-  ocean takes them). Changes outputs.
-- 5da04a2 (WIP): the volume frame fix (Tech debt 1):
-  `volume.offsetPrepassMeters` 8, `prepass_cfg`, `rock_chunk(cx, cz,
-  waves, pre)`, E / base / sea floor / waterlines in the pass's frame,
-  one main pass (the coast's chunks once), the leftover offset reported.
-  `_karst_caves` reads depth as `E - y` (E now carries the offset).
-- Not yet written: `--quick` giving its dropped 30 m steps to the 60 m
-  level (hold until item 2 is checked: tq2/tq2d use the old quick);
-  cell counts to metres (Tech debt 5); dead volume wave band (fold into
-  the frame work, kernel signatures change).
-- Plan: verify (items 2, 3), merge into master, then one full bake carries
-  the fixes; its results are the base for whatever the map says next.
+1. **full8**: its 2D (master before the merge) is in the 30 m level; the
+   chain then starts `bake-volume.py` **from the merged code** (frame fix,
+   new calibration: the first full-island run of them) and
+   `bake-ecology.py`. Logs `out/exp/full8/bake-run.log`, `chain-run.log`.
+   Expect ~21:00. Check `chain-run.log` for the `offset pre-pass` and
+   `offset left after the pre-pass` lines (a few metres expected).
+2. **tq3** (`out/exp/tq3`, quick, merged code): the first look at the 2D
+   changes (rain follows the island, creep and wind land on the bed,
+   talus passes by metres, Rho8 by position, quick as a coarser run:
+   300 steps at 60 m, so its numbers are no longer comparable with tq1/tq2
+   at the same level). Compare with tq2: land, rain split windward/lee,
+   rivers, lakes, coast budget.
+
+**Next:** when full8 lands, promote and judge it (below). Then one full
+bake on the merged code (**full9**) carries the 2D fixes too; run it with
+nothing beside its volume pass.
+
 
 **Gotchas from this session:** the Python edits that read a file in text
 mode and write it with `newline=''` turned CRLF files into LF (the docs,
@@ -244,7 +233,7 @@ build-tiles when it reaches them, so edit pipeline code in a git worktree
 (or after the chain has loaded it), never under a running chain.
 
 **Model correctness (change outputs; one bake each to accept):**
-1. **Volume frame mismatch** (biggest). Pass 1 weathers in a frame ~24 m
+1. **Done (74404e7): frame fix + the front's start calibrated (NOW).** **Volume frame mismatch** (biggest). Pass 1 weathers in a frame ~24 m
    (p50 on land) below the final one, then `shift_columns` moves it onto
    the 2D bedrock. `volume._speed` reads stack layers and saprolite by
    depth `E - y` with pass-1 `y` against final-frame `E`: thin layers (lava,
@@ -256,17 +245,17 @@ build-tiles when it reaches them, so edit pipeline code in a git worktree
    in the final frame, report the leftover offset as a check metric.
    2–3 days. full8's volume carries the bug: judge its layers with that in
    mind.
-2. **Rain is fixed from the drawn target** (`bake-heightmap.py:586`) for
+2. **Done (3748873, `rainEverySteps`).** **Rain is fixed from the drawn target** (`bake-heightmap.py:586`) for
    the whole evolution; only the post-run rain sees the real land (and its
    comment claims otherwise). Recompute from the evolving ground every N
    steps. Drawing-derived forcing: a shaping rule.
-3. **Mass leaks at coasts:** `_creep` drops flux into `fixed` (the sea)
+3. **Creep and wind done (a7d71c0); the level hand-off and the budget log still open.** **Mass leaks at coasts:** `_creep` drops flux into `fixed` (the sea)
    (`erode.py:450`); wind drops onto water and off the map edge; the level
    hand-off smooth + resize + clip. Route into the bed/plume and log a budget.
-4. **`--quick` is a shorter run, not a coarser one** (drops the last
+4. **Done (8d1f137).** **`--quick` is a shorter run, not a coarser one** (drops the last
    level: 800 steps, compressed uplift/sea/volcanic clocks). Give its steps
    to the 60 m level so quick predicts full.
-5. **Cell counts that should be metres:** `talusIterations`,
+5. **Done (96bf097; `levelSmoothCells` stays in cells on purpose; `riverSnapIterations` is a convergence count).** **Cell counts that should be metres:** `talusIterations`,
    `levelSmoothCells`, stub `len(path) < 3`, `waterUnderBankCells`,
    iteration counts in bake-heightmap; `rho8_field` hashes cell index, not
    position.

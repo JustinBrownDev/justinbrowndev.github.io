@@ -100,7 +100,7 @@ minutes, the volume longer; bakes may take as long as they need.)
   to the full bake's numbers) and writes to `out/quick`; `--set key=json`
   overrides a setting for one bake.
 - `python tools/island/experiment.py NAME "key=json ..." NAME "..."` bakes
-  variants in parallel (quick) into `out/exp/NAME` and tabulates them.
+  variants in parallel (quick) into `S:/jweb-island/exp/NAME` (the scratch disk) and tabulates them.
 
 *Steps 1, 3 and 4 below describe the uplift model; step 10 of the roadmap
 (construction, decided 2026-12-05) replaces the drawing's heights, the

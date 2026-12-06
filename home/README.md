@@ -122,7 +122,7 @@ python tools/island/bake-heightmap.py && python tools/island/bake-volume.py && p
   hanging the terminal, and `out/*.log` shows progress while it runs.
 - `bake-heightmap.py --quick` (skip the finest level, → `out/quick`),
   `--set key=json` (one-bake override); `tools/island/experiment.py` bakes
-  variants in parallel into `out/exp/` and tabulates their metrics.
+  variants in parallel into `S:/jweb-island/exp/` (the scratch disk; `out/exp/` without one) and tabulates their metrics.
 
 ## Runtime
 

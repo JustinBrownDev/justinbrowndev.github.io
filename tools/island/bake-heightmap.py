@@ -77,8 +77,8 @@ randomness: the same drawing always bakes to the same island.
      smooth curve; water surfaces extend a little under the banks.
 
 Usage: python tools/island/bake-heightmap.py [--out DIR] [--quick]
-  --quick runs the finest evolution level's steps on the next one (for tuning; writes to out/quick,
-  check it with: python tools/island/check.py --out tools/island/out/quick)
+  --quick runs the finest evolution level's steps on the next one (for tuning; writes to S:/jweb-island/exp/quick,
+  or out/quick without an S: drive; check it with check.py --out <that dir>)
 """
 import argparse, json, os
 import numpy as np
@@ -346,13 +346,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default=None)
     ap.add_argument('--quick', action='store_true',
-                    help='skip the finest evolution level, giving its steps to the next (about 2x faster); writes to out/quick')
+                    help='skip the finest evolution level, giving its steps to the next (about 2x faster); writes to S:/jweb-island/exp/quick (else out/quick)')
     ap.add_argument('--set', action='append', default=[], metavar='KEY=JSON',
                     help='override a setting for this bake (dots reach into objects: geology.jointWeakness=0.4)')
     args = ap.parse_args()
     cfg = json.load(open(os.path.join(HERE, 'island.json')))
     if args.out is None:
-        args.out = os.path.join(HERE, 'out', 'quick') if args.quick else os.path.join(HERE, 'out')
+        # (a quick bake to the scratch disk, S:, when present: out/ is the promoted island, on T:)
+        scratch = os.environ.get('ISLAND_SCRATCH') or ('S:/jweb-island/exp' if os.path.isdir('S:/jweb-island/exp') else os.path.join(HERE, 'out'))
+        args.out = os.path.join(scratch, 'quick') if args.quick else os.path.join(HERE, 'out')
     if args.quick:
         # a coarser run, not a shorter one: the finest level's steps go to the level above it, so the
         # run's clocks (uplift, sea level, volcanism, the timeline) are the full bake's and quick predicts it

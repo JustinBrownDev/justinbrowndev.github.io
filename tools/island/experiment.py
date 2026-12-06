@@ -1,10 +1,10 @@
 """Bake several variants of the settings side by side (quick bakes, in
-parallel) and compare their metrics. For tuning; writes only under out/exp/.
+parallel) and compare their metrics. For tuning; writes only under the scratch disk (S:/jweb-island/exp, else out/exp).
 
   python tools/island/experiment.py NAME "key=json key=json" [NAME "..."] ...
   python tools/island/experiment.py --full NAME "..."     (all evolution levels)
 
-Each variant bakes to out/exp/<NAME>/ (with its relief.png), is checked with
+Each variant bakes to <scratch>/<NAME>/ (with its relief.png), is checked with
 check.py, and the key numbers are printed in one table. A variant with no
 overrides ("") is the current island.json.
 """
@@ -12,10 +12,13 @@ import argparse, json, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# Scratch for bakes that are not the promoted island (home/HANDOFF.md, "Disks"): the S: drive when
+# present (ISLAND_SCRATCH overrides), else out/exp
+SCRATCH = os.environ.get('ISLAND_SCRATCH') or ('S:/jweb-island/exp' if os.path.isdir('S:/jweb-island/exp') else os.path.join(HERE, 'out', 'exp'))
 
 
 def run(name, sets, full):
-    out = os.path.join(HERE, 'out', 'exp', name)
+    out = os.path.join(SCRATCH, name)
     os.makedirs(out, exist_ok=True)
     cmd = [sys.executable, os.path.join(HERE, 'bake-heightmap.py'), '--out', out]
     if not full:
@@ -45,7 +48,7 @@ def main():
     print(f"{'variant':<14} {'top':>6} {'>800km2':>8} {'>30deg@800+':>11} {'relief800+':>10} {'lowFlat':>7} {'spine saddles':>16} {'rivers':>7} fails")
     for name, M in results:
         if M is None:
-            print(f'{name:<14} bake failed (see out/exp/{name}/bake.log)'); continue
+            print(f'{name:<14} bake failed (see {os.path.join(SCRATCH, name)}/bake.log)'); continue
         hi = [d for d in M['drama'] if d['band'][0] >= 800]
         km2 = sum(d['km2'] for d in hi)
         steep = sum(d['over30deg'] * d['km2'] for d in hi) / max(km2, 1e-9)

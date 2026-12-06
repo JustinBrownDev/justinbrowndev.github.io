@@ -57,7 +57,7 @@ python bake-heightmap.py --quick --out S:/jweb-island/exp/NAME [--set key=json .
 python bake-heightmap.py --out S:/jweb-island/exp/NAME                    # 2D full, 30 m last level
 python bake-volume.py && python bake-ecology.py && python build-tiles.py && python check.py
                                                                           # (on out/: see each script's --help for --out)
-python diag/seamap.py out/exp/NAME map.png                                # shaded map of a 2D bake
+python diag/seamap.py S:/jweb-island/exp/NAME map.png                                # shaded map of a 2D bake
 python diag/cavecount.py out                                              # caves in the volume cache
 node diag/shoot.mjs views.json shots/                                     # browser screenshots (server on 8123)
 ```
@@ -201,7 +201,12 @@ and wind landing on the bed, talus passes by metres, Rho8 by position),
 and look at the films. (Every 2D bake writes `frames.npz`: the run every 6 steps at 200 m; `python diag/animate.py <bake> <out>.gif [--mode change] [--window ...]`. Justin asked for these, 2026-12-04. The 3D weathering film, `diag/volume_film.py`, exists but Justin said leave it be.)
 
 **Disk (2026-12-04 19:42):** C: filled up (931 GB, 0 free) and killed full8's volume pass mid-run (and maybe Justin's `sim/economy.py`). `out/` is 141 GB (264 dirs in `out/exp`, 1-3 GB each); a region test copies 2.8 GB. Check `df -h /c` before copying bake dirs and before a full chain; keep several GB free. Clearing old experiments is Justin's call.
-**From now on (Justin, 2026-12-04): new bakes and experiments go to the S: drive**, `S:/jweb-island/exp/NAME` (`--out S:/jweb-island/exp/NAME`; region tests too). Only the promoted bake (`tools/island/out/`, which build-tiles reads) stays on C:. All old experiments were deleted (Justin, 2026-12-04 ~20:00: "keep only what you must"): `out/exp` holds only full8; `out/prev`, `out/next`, the `pre-*` snapshots and the ecology trials are gone. Experiment dirs named in this file (tq1-3, fb*, fbc2, fbn2, full2-7w) no longer exist; their numbers are recorded here and in PHENOMENA.
+**Disks (Justin, 2026-12-05; replaces the 2026-12-04 rule):**
+- **S: is the sacrificial disk:** heavy reads and writes, anything that can be lost. Bakes, quick bakes, region tests, volume caches, smoke runs and scratch: `S:/jweb-island/exp/NAME` (`--out S:/jweb-island/exp/NAME`). Delete your own test dirs when done.
+- **T: (7 TB) holds large data and what is kept:** the promoted bake at `T:/jweb-island/current` (`tools/island/out` is a junction to it, so every tool's default `out/` reads it), earlier promotions in `T:/jweb-island/promoted/NAME` (full8 is there; each promotion moves the outgoing bake there), general datasets in `T:/jweb-island/datasets/`, and shots or films worth keeping.
+- **C: is the system drive:** the repo and the browser's `assets/island/` only. No bake data. `df -h /c /s /t` before a full chain.
+- Promote with `bash tools/island/promote.sh S:/jweb-island/exp/NAME` (in the repo: copies the bake to T:, keeps the old one, carries check's history, builds tiles, checks).
+(Before: 2026-12-04, Justin: bakes to S:, only the promoted bake on C:.) All old experiments were deleted (Justin, 2026-12-04 ~20:00: "keep only what you must"): `out/exp` holds only full8; `out/prev`, `out/next`, the `pre-*` snapshots and the ecology trials are gone. Experiment dirs named in this file (tq1-3, fb*, fbc2, fbn2, full2-7w) no longer exist; their numbers are recorded here and in PHENOMENA.
 
 **Gotchas from this session:** the Python edits that read a file in text
 mode and write it with `newline=''` turned CRLF files into LF (the docs,
@@ -213,14 +218,11 @@ erode.py, forest.js): use the scratch helper
 
 **When a full bake lands:**
 
-1. Promote (no backup: the browser carries the latest bake). Scratch
-   `C:/Users/justi/AppData/Local/Temp/claude/s/172234909267/scratchpad/promote.sh S:/jweb-island/exp/full9`
-   from `tools/island`. If the scratch dir is gone, by hand: in `out/`,
-   replace every file of the bake plus its `volume-cache/` and
-   `volume-prep/` dirs; copy `covers.png ecology.npz fields.png light.npz
-   metrics.json surface.bin` into `out/ecology/`; then
-   `python build-tiles.py > out/tiles-run.log` and `python check.py >
-   out/check.log`. `df -h /c` first (a bake is ~3 GB with its cache). Read `out/check.log`: the
+1. Promote (the browser carries the latest bake; the outgoing one is kept
+   on T:): `bash promote.sh S:/jweb-island/exp/NAME` from `tools/island`
+   (see "Disks": the bake goes to `T:/jweb-island/current`, which `out/`
+   links to; it builds tiles and runs check). `df -h /t` first is enough
+   (a bake is ~3.5 GB with its cache). Read `out/check.log`: the
    `timeline` block (layers km³/km² per material, surface age north vs
    south, which **fails** if the north isn't older, beach carbonate share,
    history work by height today).

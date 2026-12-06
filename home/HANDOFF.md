@@ -96,11 +96,12 @@ cliff retreat, debt item 7.)
 **Keep the machine awake during night bakes** (Windows sleep killed full9's
 volume and c1).
 
-**c1 (the built volcano, branch `island-construct`, worktree
-`C:/Users/justi/jweb-construct`) re-running** from scratch since 14:13:
-`python bake-heightmap.py --quick --out S:/jweb-island/exp/c1` there, log
-`S:/jweb-island/exp/c1-run.log`. Judge it against full9 (the drawing-era
-island) when it lands.
+**The built volcano (branch `island-construct`, worktree `C:/Users/justi/jweb-construct`; quick bakes on S:, logs `S:/jweb-island/exp/NAME-run.log`), 2026-12-05 evening:**
+- c1: the first shield ran into the map's east edge (the drawing's own sea was narrower than the margin; the edge holds the ocean and deletes lava). Fixed: open ocean padded around the drawing (ab04aaa). c2 (12 km margin) showed a phantom shore on the grid's last row (`nd.zoom` default zero past the edge; pre-existing) that seeded a 5th volcano at the south edge, and track seeds off the land: fixed (403baec: `mode='nearest'`, track seeds on the drawn land's midline). Master merged in (speedups).
+- c3 (15 km margin): 4 volcanoes on the drawn land, land >= 4.4 km from every edge, top 1562 m, 1542 km2. The clean baseline.
+- c4: + postshield (past 90% of supply: 50 kPa yield, 0.01 km3 eruptions from cones about the summit) + hotspot.fluxGrowth 3 (younger volcanoes larger, same mean): tops N/mid/S thirds 593/1589/1719 m (c3: 1167/1562/966), land >1000 m 318 km2 (152), slope p50/p90 7.3/16 deg (6.2/11.7): old dissected north, young high south, Hawaiian. The even 7 km vent disk built a flat mesa with a rim cliff; c5 runs with a Gaussian vent field (c15880e).
+- **Open: straight coasts** on the young south shield (an N-S east coast, an E-W south coast) in c3 and c4, not the drawing's, not erosion (the lava stopped there): grid-aligned, likely the fences' family. On the fix list with the fences (Justin).
+- **Height (Justin: really high mountains, as realistic as we can; say so if it needs stylistic embellishment):** height goes as volume^(1/3); our ~1000 km3 volcanoes on a 1500 m deep floor give ~1700 m. A 4000 m Hawaiian shield needs 10-20 thousand km3 and a Big Island footprint (100+ km). Islands of the drawing's size that reach 3000-3700 m (Reunion 3070, Tenerife 3715, Fogo 2829) do it with a long stiffer late stage. Experiments: e1 (floor 4000 m, 6000 km3 a volcano, eruptions 0.25 km3, margin 20 km) and e2 (e1 + postshield from 75% of supply, Reunion-like).
 
 **Speed audit (2026-12-05, measured on full9; details in the "Speed" list
 below):** the chain is ~3.7 h: 2D 5900 s (120 m 820, 60 m 1163, 30 m

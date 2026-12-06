@@ -60,7 +60,7 @@ def _hash(*k):
 
 
 @njit(cache=True)
-def _flow(H, vent, V, area, cell, L, hc, tan_min, h_min, h_max, sea_factor, p, edge, out, M, Mf):
+def _flow(H, vent, V, area, cell, L, hc, tan_min, h_min, h_max, sea_factor, p, edge, out, M, Mf, Md, cool):
     """One flow over the ground H + out (`out`: the lava laid so far this
     step, added to). V (m3) leaves the vent; the highest cell holding lava
     goes first (a max-heap on the surface). A cell with lower neighbours
@@ -72,12 +72,20 @@ def _flow(H, vent, V, area, cell, L, hc, tan_min, h_min, h_max, sea_factor, p, e
     that stayed. A cell keeps lava for the length of path it arrived over
     (1 or sqrt 2 cells, weighted by what came each way: Mf), or flows run
     farther along the grid's diagonals and every shield comes out square.
-    M, Mf (zeros, flat) are scratch, left zero."""
+    M, Mf, Md (zeros, flat) are scratch, left zero. Cooling (cool > 0, m):
+    the lava stiffens as it travels (its crust thickens, its yield strength
+    rises by orders of magnitude from vent to front: cooling-limited flows,
+    Pinkerton and Wilson 1994): the yield thickness grows as
+    exp(path / cool), the path the lava came along from the vent (Md, the
+    metres weighted by what came each way), so most lava stops within a
+    few cool lengths of its vent and the shield steepens about its summit
+    and rifts."""
     Hh, W = H.shape
     dy = (-1, -1, -1, 0, 0, 1, 1, 1)
     dx = (-1, 0, 1, -1, 1, -1, 0, 1)
     M[vent] = V
     Mf[vent] = V
+    Md[vent] = 0.0
     heap = [(-(H.flat[vent] + out.flat[vent]), vent)]
     left = V
     kept = 0.0
@@ -87,8 +95,10 @@ def _flow(H, vent, V, area, cell, L, hc, tan_min, h_min, h_max, sea_factor, p, e
         if m <= 0.0:
             continue
         fac = Mf[c] / m
+        dm = Md[c] / m
         M[c] = 0.0
         Mf[c] = 0.0
+        Md[c] = 0.0
         y, x = c // W, c % W
         if edge[y, x]:
             left -= m
@@ -117,7 +127,10 @@ def _flow(H, vent, V, area, cell, L, hc, tan_min, h_min, h_max, sea_factor, p, e
             continue
         if tot > 0.0:
             tn = max(smax, tan_min)
-            h = min(max(hc * np.sqrt(1.0 + tn * tn) / tn, h_min), h_max)
+            h = hc * np.sqrt(1.0 + tn * tn) / tn
+            if cool > 0.0:
+                h *= np.exp(min(dm / cool, 30.0))
+            h = min(max(h, h_min), h_max)
             if sc < L:
                 h *= sea_factor
             keep = min(m, h * area * fac)
@@ -144,18 +157,21 @@ def _flow(H, vent, V, area, cell, L, hc, tan_min, h_min, h_max, sea_factor, p, e
                     q = rest * (d / dist) ** p / tot
                     M[n] += q
                     Mf[n] += q * dist / cell
+                    Md[n] += q * (dm + dist)
                     heapq.heappush(heap, (-sn, n))
         else:
             yy, xx = y + dy[kl], x + dx[kl]
             n = yy * W + xx
             M[n] += rest
             Mf[n] += rest * (1.4142135623730951 if dy[kl] != 0 and dx[kl] != 0 else 1.0)
+            Md[n] += rest * (dm + cell * (1.4142135623730951 if dy[kl] != 0 and dx[kl] != 0 else 1.0))
             heapq.heappush(heap, (-(H[yy, xx] + out[yy, xx]), n))
     # whatever is still in flight (the heap ran past the cut-off) is dropped
     while len(heap) > 0:
         _, c = heapq.heappop(heap)
         M[c] = 0.0
         Mf[c] = 0.0
+        Md[c] = 0.0
     return kept
 
 
@@ -407,20 +423,34 @@ class Construction:
             if M is None:
                 M = np.zeros(hl.size)
                 Mf = np.zeros(hl.size)
+                Md = np.zeros(hl.size)
             post = self.postshield(i, t)
             ps = cc['postshield'] if post else None
             ekm3, ypa = (ps['eruptionKm3'], ps['yieldPa']) if post else (fc['eruptionKm3'], fc['yieldPa'])
             hmax = ps['maxMeters'] if post else fc['maxMeters']
-            n = max(1, int(np.ceil(V / (ekm3 * 1e9))))
+            # eruption sizes: real ones span orders of magnitude (most small, most of the volume in the
+            # few large), so flow lengths do too and their fronts pile at every distance from the vent
+            # (convex shields); log-uniform over sizeRange around eruptionKm3 (1: all the same), a fixed
+            # hash per eruption, scaled to this step's supply
+            rr = float(fc.get('sizeRange', 1.0))
+            if rr > 1.0:
+                lo_, hi_ = ekm3 * 1e9 / np.sqrt(rr), ekm3 * 1e9 * np.sqrt(rr)
+                n = max(1, int(np.ceil(V / ((hi_ - lo_) / np.log(rr)))))
+                vs = np.array([lo_ * rr ** _hash(i, int(t), e, 11) for e in range(n)])
+                vs *= V / vs.sum()
+            else:
+                n = max(1, int(np.ceil(V / (ekm3 * 1e9))))
+                vs = np.full(n, V / n)
             for e, (x, z) in enumerate(self.vents(i, t, n, post)):
                 iy, ix = int(z / lc), int(x / lc)
                 if not (0 <= iy < self.lshape[0] and 0 <= ix < self.lshape[1]) or el[iy, ix]:
                     continue
                 oy, ox = int(_hash(i, int(t), e, 7) * 2 * P), int(_hash(i, int(t), e, 8) * 2 * P)
                 rg = self.rough[oy:oy + self.lshape[0], ox:ox + self.lshape[1]]
-                kept = _flow(hl + rg, iy * self.lshape[1] + ix, V / n, lc * lc, lc, L,
+                kept = _flow(hl + rg, iy * self.lshape[1] + ix, vs[e], lc * lc, lc, L,
                              ypa / (fc['density'] * 9.81), fc['minSlope'], fc['minMeters'], hmax,
-                             fc['seaFactor'], fc['spreadExponent'], el, addl, M, Mf)
+                             fc['seaFactor'], fc['spreadExponent'], el, addl, M, Mf, Md,
+                             float(fc.get('coolMeters', 0.0)))
                 v['erupted'] += kept
                 if post:
                     v['post'] += kept

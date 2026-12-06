@@ -329,13 +329,15 @@ class Construction:
         """n vents for volcano i at step t: at the summit (summitShare) or
         along a rift, nearer the summit more often; a hash per eruption. In
         the postshield stage: cinder cones scattered about the summit
-        (postshield.ventMeters), the rifts quiet."""
+        (a Gaussian of postshield.ventMeters), the rifts quiet."""
         rc, v = self.cc['rifts'], self.v[i]
         out = []
         for k in range(n):
             u = [_hash(i, int(t), k, j) for j in range(4)]
             if post:
-                r = self.cc['postshield']['ventMeters'] * np.sqrt(u[1])
+                # (cones thin out away from the summit: a Gaussian of ventMeters, not an even disk, which
+                # built a flat mesa with a cliff at its rim)
+                r = self.cc['postshield']['ventMeters'] * np.sqrt(-2.0 * np.log(1.0 - 0.99 * u[1]))
                 a = 2 * np.pi * u[2]
                 out.append((v['x'] + r * np.cos(a), v['z'] + r * np.sin(a)))
             elif u[0] < rc['summitShare']:

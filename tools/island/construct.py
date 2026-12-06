@@ -335,6 +335,14 @@ class Construction:
         if gn > rc['buttressSlope']:
             a = np.arctan2(g[0], g[1]) + np.pi / 2             # along the contours
             w = 1.0
+            # the regional stress along the chain (the plate's flexure under the line of loads opens
+            # cracks along it) against the older neighbour's buttress: trackWeight of the chain's
+            # direction (rifts are axes: averaged on the doubled angle)
+            tw = float(rc.get('trackWeight', 0.0))
+            if tw > 0:
+                cx_ = (1 - tw) * np.cos(2 * a) + tw * np.cos(2 * along_track)
+                sx_ = (1 - tw) * np.sin(2 * a) + tw * np.sin(2 * along_track)
+                a = 0.5 * np.arctan2(sx_, cx_)
         else:
             a, w = along_track, 0.0
         az = [a, a + np.pi + rc['bendRadians']]
@@ -384,6 +392,33 @@ class Construction:
                 across = -dz * cx + dx * cz
                 on = np.clip(1 - along / rc['lengthMeters'], 0, 1) * (along > 0)
                 mw = np.maximum(mw, on * np.exp(-(across / oc['riftMeters']) ** 2))
+        return mw
+
+    def intrusion(self, X, Z, t, meters):
+        """0..1: how strongly dikes are being injected near each point now:
+        the volcanoes in their shield stage (erupting, not yet postshield:
+        the rifts take dikes through the whole shield stage and go quiet
+        after), their summits and rifts (a Gaussian `meters` wide across).
+        Dikes intruding a rift raise the pore pressure in the flank beside it
+        and push it seaward (Kilauea's south flank, the Hilina slump; Iverson
+        1995, Elsworth and Voight 1995): the trigger of giant collapses."""
+        rc = self.cc['rifts']
+        mw = np.zeros_like(X)
+        for i, v in enumerate(self.v):
+            if v['rifts'] is None:
+                continue
+            if self.supply(i, t) <= 0 or self.postshield(i, t):
+                continue
+            act = 1.0
+            dz, dx = Z - v['z'], X - v['x']
+            m = np.exp(-(dz * dz + dx * dx) / meters ** 2)
+            for az in v['rifts']:
+                cz, cx = np.sin(az), np.cos(az)
+                along = dz * cz + dx * cx
+                across = -dz * cx + dx * cz
+                on = np.clip(1 - along / rc['lengthMeters'], 0, 1) * (along > 0)
+                m = np.maximum(m, on * np.exp(-(across / meters) ** 2))
+            mw = np.maximum(mw, act * m)
         return mw
 
     def pile(self, cell):

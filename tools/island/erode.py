@@ -763,7 +763,7 @@ _FINE = [30.0]   # the evolution's finest cell (m): History records are kept at 
 _FRAMES = frames.Recorder()   # the ground every few steps, for watching the run (diag/animate.py; evolve resets it)
 
 
-def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0):
+def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0, rift=None):
     """A flank collapse (`flankCollapse`), in place: a sector of the volcano
     slides into the sea in one event (Nuuanu and Wailau on Oahu and Molokai,
     El Golfo on El Hierro: tens to hundreds of km3), leaving an amphitheatre
@@ -781,6 +781,11 @@ def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0):
     coast). Ground that failed can't fail again for recurrenceSteps: a
     collapse needs a trigger (a dike intrusion, a great earthquake) and it
     unloads the flank; real flanks fail every few hundred thousand years.
+    rift (0..1, optional): dikes being injected near each point now (the
+    construction's active rifts); the pore ratio rises toward riftPoreRatio
+    there: intrusions pressurize and push the flank beside a busy rift, the
+    trigger of the real giant collapses (Hilina, Nuuanu, El Golfo), which
+    the mean slope to the sea alone never fails on a realistic shield.
     -> (km3 removed, sector km2, FS min) or None."""
     from scipy import ndimage as nd
     h = b + s
@@ -794,7 +799,10 @@ def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0):
     tf = np.tan(np.radians(fc['frictionDeg']))
     c = fc['cohesionMPa'] * 1e6 / (2500.0 * 9.81 * H)
     with np.errstate(divide='ignore', invalid='ignore'):
-        FS = np.where(th > 1e-3, (c + np.cos(th) ** 2 * (1 - fc['poreRatio']) * tf) / (np.sin(th) * np.cos(th)), np.inf)
+        pr = fc['poreRatio']
+        if rift is not None and fc.get('riftPoreRatio', pr) > pr:
+            pr = pr + (fc['riftPoreRatio'] - pr) * rift
+        FS = np.where(th > 1e-3, (c + np.cos(th) ** 2 * (1 - pr) * tf) / (np.sin(th) * np.cos(th)), np.inf)
     bad = land & (FS < 1.0)
     Y, Xg = np.mgrid[0:h.shape[0], 0:h.shape[1]]
     for t0_, cy, cx, r in _COLLAPSES:
@@ -1054,7 +1062,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         # a flank collapse (`flankCollapse`): a sector of the volcano slides into the sea
         fcc = cfg.get('flankCollapse')
         if fcc and fcc.get('enabled') and (t + 1) % fcc['everySteps'] == 0:
-            res = flank_collapse(b, s, g, sa, a, w, fixed, L, cell, fcc, t)
+            rift = con.intrusion(X, Z, t, fcc.get('riftPoreMeters', 3000.0)) if con is not None else None
+            res = flank_collapse(b, s, g, sa, a, w, fixed, L, cell, fcc, t, rift)
             if res is not None:
                 log(f'    flank collapse at step {t + 1}: {res[0]:.1f} km3 from {res[1]:.0f} km2 (FS min {res[2]:.2f})')
         # landslides: loose material deeper than the slope can hold fails

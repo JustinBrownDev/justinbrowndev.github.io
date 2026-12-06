@@ -28,13 +28,16 @@ last = z.copy(); uplift = z.copy(); stk = timeline.Stack((Hh, W))
 edge = np.zeros((Hh, W), bool); edge[:2] = edge[-2:] = True; edge[:, :2] = edge[:, -2:] = True
 con.grids((Hh, W), C, b, uplift)
 fcc = cfg.get('flankCollapse'); colls = []
+Z, X = np.mgrid[0:Hh, 0:W].astype(np.float64) * C
+erode._COLLAPSES.clear()
 t0 = time.time()
 for t in range(total):
     _, sink = con.step(t, b, s, g, w, a, sa, stk, last, uplift, 0.0, edge, C)
     b -= sink * ~edge
     if fcc and fcc.get('enabled') and (t + 1) % fcc['everySteps'] == 0:
         sea = erode.drowned(b + s, edge, 0.0) | edge
-        r = erode.flank_collapse(b, s, g, sa, a, w, sea, 0.0, C, fcc, t)
+        rift = con.intrusion(X, Z, t, fcc.get('riftPoreMeters', 3000.0))
+        r = erode.flank_collapse(b, s, g, sa, a, w, sea, 0.0, C, fcc, t, rift)
         if r is not None: colls.append((t + 1, round(r[0], 1), round(r[1]), round(r[2], 2)))
 h = b + s
 np.savez_compressed(f"{SP}/{name}.npz", height=h, drawn=drawn, cell=C)

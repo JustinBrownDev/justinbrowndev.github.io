@@ -95,13 +95,14 @@
     "growthShare": [0.45, 0.95]
   },
   "karst": {
-    "_doc": "Limestone above the sea (timeline.dissolve, infiltration): dissolves rateMeters a step at relative rain 1 where bare (thinner loose than bareMeters; soilShare of that under soil), and swallows sinkShare of the rain where thicker than fullMeters (less on thin limestone): the water goes underground instead of cutting channels. In the volume: caves (volume.karst).",
+    "_doc": "Limestone above the sea (timeline.dissolve, infiltration): dissolves rateMeters a step at relative rain 1 where bare (thinner loose than bareMeters; soilShare of that under soil), and swallows sinkShare of the rain where thicker than fullMeters (less on thin limestone): the water goes underground instead of cutting channels; and a stream crossing it loses up to swallowKm2PerKm (drainage area's worth) of the water coming from upstream per km it crosses, down its ponors (the streams off the volcanic rock sink at the contact: blind valleys, a plateau without surface streams; conduits.py carries them to the sea). In the volume: caves (volume.karstCaves, conduits).",
     "enabled": true,
     "rateMeters": 0.01,
     "bareMeters": 0.5,
     "soilShare": 0.5,
     "sinkShare": 0.6,
-    "fullMeters": 5
+    "fullMeters": 5,
+    "swallowKm2PerKm": 3
   },
   "materials": {
     "_doc": "The layers the run lays down on top of the rock (timeline.Stack, per column up to 6, top first: erosion takes from the top, uplift carries them): limestone (reef), lava (fresh flows of the volcanism moving south), duricrust (laterite on old ground), beachrock and eolianite (cemented carbonate sand). Each: hardness 0..1 (as the pile's: how it resists erosion, stands in walls), soluble (karst dissolves it), color (the bare rock in the browser). The surface's hardness blends the top layer into what lies under it over thinMeters.",

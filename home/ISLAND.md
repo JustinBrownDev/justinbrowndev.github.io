@@ -857,7 +857,14 @@ hold).
   a standing ban). First give every open problem and every feature on the
   wins list a lab with its own metric; bakes wait until that list is
   covered. A process that can't be labbed is raised with Justin, not baked
-  around.
+  around. What goes into a bake must already be coherent: a bake that finds
+  a bug or a result a lab could have shown is wasted. Bakes are spent only
+  on what needs one: the whole island's timing (how the processes meet over
+  the run, on the real map) and what only shows at full size (seams, the
+  3D pass's offset across the map, memory, the look from afar).
+- **Resources up front** (2026-12-07): before a bake, each stage's memory
+  and time are estimated (measured at small sizes and extrapolated, the
+  peak named); never run a whole bake to see where the memory explodes.
 - When a piece is done: serve with `node tools/visual-harness/serve.mjs
   --port 8123` and check http://127.0.0.1:8123/ (`tools/island/diag/shoot.mjs`
   takes headless screenshots from given viewpoints).

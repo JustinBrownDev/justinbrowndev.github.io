@@ -1009,6 +1009,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     abrasion = co['abrasionPerKm'] / 1000
     plume_on = sf.get('plumeMeters', 0) > 0
     mud_settled = mud_lost = mangal_m3 = 0.0
+    fl_ = cfg.get('farLoad') if (cfg.get('farLoad') or {}).get('enabled') else None
+    far = far_load_field(Z, X, fl_) if fl_ else None
     tm = _Stages()
     for it in range(steps):
         t = t0 + it
@@ -1311,6 +1313,9 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         lost = lost * np.where(fixed, iso.get('underWaterShare', iso['share']) / max(iso['share'], 1e-9), 1.0)
         lift = (rate * volc.build_factor(Z, t) - volc.subsidence(Z, t) * ~edge if volc is not None else rate) - sink + \
             (iso['share'] * lowpass(lost, cell, iso['flexMeters']) * ~edge if iso['share'] > 0 else 0.0)
+        if far is not None:
+            # the far island's load grows: the plate's bulge rises with it
+            lift = lift + far * (_far_growth(t + 1, total, fl_) - _far_growth(t, total, fl_)) * ~edge
         _DBG and it < 6 and log(f'    dbg pre-lift: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
         _SPK and cell <= _SPK_CELL and _spikes('pre-lift', b + s, t, log)
         b = b + lift
@@ -2008,6 +2013,31 @@ def _sea_bed(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retreat,
                     g[yy, xx] += amt * gf[y, x]
                     sa[yy, xx] += amt * (1.0 - gf[y, x])
     return E
+
+
+def far_load_field(Z, X, fl):
+    """The plate's bend under a heavy island off the map (`farLoad`): an
+    elastic plate under a point load sags around it and bulges up beyond
+    (the Kelvin function kei(r / alpha): zero at 3.9 alpha, the bulge's
+    crest at 4.9 alpha, 1.4% of the sag). The Hawaiian arch (alpha ~70-80
+    km) lifted O'ahu's reefs; Rarotonga's load lifted Mangaia's makatea.
+    The load stands distanceMeters from the map's centre toward
+    azimuthDegrees (0 north, 90 east). Returns the ground's rise (m) once
+    the load is complete, scaled so the crest rises bulgeMeters (the
+    fudge: real arches lift islands tens of metres)."""
+    from scipy.special import kei
+    zc, xc = Z.mean(), X.mean()
+    az = np.radians(fl['azimuthDegrees'])
+    lz, lx = zc - np.cos(az) * fl['distanceMeters'], xc + np.sin(az) * fl['distanceMeters']
+    r = np.hypot(Z - lz, X - lx) / fl['alphaMeters']
+    return fl['bulgeMeters'] * (-kei(r) / kei(0.0)) / 0.014281
+
+
+def _far_growth(t, total, fl):
+    """Share of the far island's load in place at step t (smooth over growthShare of the run)."""
+    a, b = fl['growthShare']
+    x = min(max((t / max(total, 1) - a) / max(b - a, 1e-9), 0.0), 1.0)
+    return x * x * (3 - 2 * x)
 
 
 def drowned(h, fixed, L):

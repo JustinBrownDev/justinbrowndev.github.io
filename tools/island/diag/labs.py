@@ -433,6 +433,13 @@ def lab_coast(cfg):
     print('  windward profile, km from the centre: ' + ' '.join(f'{v / 1e3:.2f}' for v in rs[::2]))
     print('    start (m): ' + ' '.join(f'{v:.0f}' for v in h0[::2]))
     print('    end   (m): ' + ' '.join(f'{v:.0f}' for v in h1[::2]))
+    import timeline
+    eol = ev['stack'].total([timeline.MID['eolianite']])
+    lime_l = land & (ev['lime'] > 1.0)
+    print(f'  carbonate on land: limestone >1 m on {lime_l.sum() * cell * cell / 1e6:.2f} km2'
+          + (f' (up to {H[lime_l].max():.0f} m, thickness p50 {np.percentile(ev["lime"][lime_l], 50):.1f} m)' if lime_l.any() else '')
+          + f', eolianite >1 m on {(land & (eol > 1.0)).sum() * cell * cell / 1e6:.2f} km2'
+          + (f' (max {eol[land].max():.1f} m)' if land.any() else ''))
     print('  ' + coast(windz, 'windward open coast'))
     print('  ' + coast(bayz, 'lee bay'))
     plt = plt_()

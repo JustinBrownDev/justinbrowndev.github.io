@@ -85,6 +85,15 @@
     "tempMin": 18,
     "tempOpt": 22
   },
+  "farLoad": {
+    "_doc": "A heavy island off the map (erode.far_load_field): the plate sags under its load and bulges up beyond it (an elastic plate under a point load, kei(r / alphaMeters): zero at 3.9 alpha, the crest at 4.9 alpha). The load stands distanceMeters from the map's centre toward azimuthDegrees (0 north, 90 east) and grows over growthShare of the run; the crest rises bulgeMeters in all. Set so the crest runs under the old north end and the zero near the youngest summit: the old side rises (its reefs become raised limestone: O'ahu on the Hawaiian arch, Mangaia's makatea lifted by Rarotonga), the young side keeps sinking. A fudge, agreed with Justin (2026-12-07): real arches lift islands tens of metres, and alpha here (44 km) is shorter than Hawai'i's (~70-80 km).",
+    "enabled": true,
+    "azimuthDegrees": 207.1,
+    "distanceMeters": 191800,
+    "alphaMeters": 44100,
+    "bulgeMeters": 150,
+    "growthShare": [0.45, 0.95]
+  },
   "karst": {
     "_doc": "Limestone above the sea (timeline.dissolve, infiltration): dissolves rateMeters a step at relative rain 1 where bare (thinner loose than bareMeters; soilShare of that under soil), and swallows sinkShare of the rain where thicker than fullMeters (less on thin limestone): the water goes underground instead of cutting channels. In the volume: caves (volume.karst).",
     "enabled": true,

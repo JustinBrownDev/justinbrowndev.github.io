@@ -5,6 +5,8 @@ few minutes each, instead of a bake.
   python diag/labs.py lava     [key.path=json ...]   lava flows (construct._flow) building one shield
   python diag/labs.py rain     [key.path=json ...]   orographic rain (erode.rainfall) on a cone
   python diag/labs.py collapse [key.path=json ...]   flank collapse (erode.flank_collapse) on cones
+  python diag/labs.py erosion  [key.path=json ...]   rain, rivers, hillslopes and the sea on a cone
+  python diag/labs.py coast    [key.path=json ...]   cliffs, beaches and mud flats: an open coast and a sheltered bay
 
 Keys override island.json (as diag/ctest.py). Each writes lab-NAME.png in
 the working directory and prints its metrics. The grid checks:
@@ -264,7 +266,171 @@ def lab_collapse(cfg):
     fig.savefig('lab-collapse.png', dpi=60)
 
 
+# ---------------------------------------------------------------- erosion
+def lab_erosion(cfg):
+    """Rain, rivers, hillslopes and the sea on a ready-made cone (no
+    construction, no uplift: upliftStart 1), with the lava's roughness (the
+    model's own noise) on it, the wind from windFromDegrees. What the valleys
+    become: their depth (the ground below its 2 km smoothing), their spacing
+    and how regular it is around the cone (a comb is one sharp peak in the
+    spectrum of the incision by azimuth; real flanks have a hierarchy: a few
+    great valleys among many gulches, Waipio and Waimanu among the Kohala
+    gulches), windward over leeward incision (the rain's asymmetry), and the
+    grid (the 8- and 4-fold harmonics of the incision by azimuth)."""
+    cell = float(os.environ.get('LAB_CELL', 120))
+    steps = int(os.environ.get('LAB_STEPS', 150))
+    top = float(os.environ.get('LAB_TOP', 2500))
+    R = float(os.environ.get('LAB_RADIUS', 20000))
+    n = int((2 * R + 16000) / cell)
+    cfg['construction']['enabled'] = False
+    if 'volcanism' in cfg:
+        cfg['volcanism']['enabled'] = False
+    cfg['flankCollapse']['enabled'] = False
+    cfg['upliftStart'] = 1.0
+    cfg['evolution'] = [{'meters': cell, 'steps': steps}]
+    if 'frames' in cfg:
+        cfg['frames'] = None
+    Y, X = np.mgrid[0:n, 0:n] * cell
+    c0 = n // 2 * cell
+    r = np.hypot(Y - c0, X - c0)
+    cone = np.where(r < R, top * (1 - r / R) ** 1.2, -(r - R) * 0.15)
+    cone = np.maximum(cone, -2000.0)
+    cone = cone + np.where(cone > 0, 30.0, 0.0) * erode.noise((n, n), cell, 2000.0, 2 * cell, 0.5)
+    e = np.ones((n, n), bool)
+    e[1:-1, 1:-1] = False
+    edge = nd.distance_transform_edt(~e) * cell < 1000
+    K = np.full((n, n), cfg['erosionK'])
+    rain = erode.rainfall(cone, cone <= 0, cell, cfg)
+    t0 = time.time()
+    ev = erode.evolve(cone, edge, edge, K, rain, np.zeros((n, n)), cell, cfg, log=lambda *a: None)
+    h = ev['height']
+    land = h > 0
+    inc = np.maximum(nd.gaussian_filter(h, 2000 / cell / 2) - h, 0) * land
+    rr = 0.55 * R
+    prof, amp, noise = harmonics(inc, n // 2, n // 2, R, cell)
+    # the incision around the ring at rr: its spectrum by wavenumber (valleys around the ring)
+    az = np.linspace(0, 2 * np.pi, 2048, endpoint=False)
+    ring = nd.map_coordinates(inc, [n // 2 + rr * np.sin(az) / cell, n // 2 + rr * np.cos(az) / cell], order=1)
+    P = np.abs(np.fft.rfft(ring - ring.mean())) ** 2
+    k = np.arange(len(P))
+    band = (k >= 8) & (k <= 400)
+    kp = k[band][np.argmax(P[band])]
+    spacing = 2 * np.pi * rr / kp
+    # how much of the power is in the peak's neighbourhood (+-15%): a comb is one sharp peak
+    near = band & (np.abs(k - kp) <= 0.15 * kp)
+    sharp = P[near].sum() / P[band].sum()
+    # depth by valley: the deepest incision in each 2-degree sector along the ring band; the
+    # largest over the median (a hierarchy has a few far deeper than the rest)
+    secs = [inc[(r > 0.35 * R) & (r < 0.75 * R) & (np.abs(((np.arctan2(Y - c0, X - c0) - a0 + np.pi) % (2 * np.pi)) - np.pi) < np.radians(1))].max()
+            for a0 in np.radians(np.arange(0, 360, 2))]
+    secs = np.array(secs)
+    vy, vx = erode.wind_vector(cfg)
+    wind = ((Y - c0) * vy + (X - c0) * vx) < 0
+    ww = inc[land & wind & (r < 0.9 * R)].mean()
+    lw = inc[land & ~wind & (r < 0.9 * R)].mean()
+    print(f'erosion: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; top {h.max():.0f} m (cone {top:.0f}); '
+          f'valley depth mean {inc[land].mean():.0f} m, p99 {np.percentile(inc[land], 99):.0f} m; windward/leeward incision {ww / max(lw, 1e-9):.2f}')
+    print(f'  around the ring at {rr / 1e3:.0f} km: valley spacing {spacing:.0f} m, peak sharpness {sharp:.2f} (one sharp peak: a comb); '
+          f'deepest valley over the median {secs.max() / max(np.median(secs), 1e-9):.1f}')
+    print(f'  incision harmonics by azimuth: 4-fold {amp[4]:.3f}, 8-fold {amp[8]:.3f}, others {noise:.3f}')
+    plt = plt_()
+    from matplotlib.colors import LightSource
+    fig, ax = plt.subplots(1, 3, figsize=(16, 5))
+    ax[0].imshow(LightSource(315, 35).shade(h, plt.cm.gist_earth, vert_exag=2, dx=cell, dy=cell, vmin=-2000, vmax=top + 300))
+    ax[0].contour(h, [0], colors='b', linewidths=0.5)
+    ax[0].set_title(f'after {steps} steps (wind from {cfg["windFromDegrees"]})')
+    im = ax[1].imshow(inc, cmap='magma', vmax=np.percentile(inc[land], 99.5))
+    ax[1].set_title('incision (below the 2 km smoothing)')
+    plt.colorbar(im, ax=ax[1], shrink=0.7)
+    ax[2].semilogy(k[band], P[band])
+    ax[2].axvline(kp, color='r', lw=0.6)
+    ax[2].set_title(f'ring spectrum (valleys around the ring), peak {spacing:.0f} m')
+    ax[2].set_xlabel('valleys around the ring')
+    fig.tight_layout()
+    fig.savefig('lab-erosion.png', dpi=60)
+
+
+# ---------------------------------------------------------------- coast
+def lab_coast(cfg):
+    """The sea's work on a cone with a sheltered bay: an open coast facing the
+    wind (the waves' fetch) and, in the lee, a shallow bay (a drowned
+    amphitheatre, 20 m deep, its mouth half closed by headlands), the setup
+    where real islands keep their cliffs (windward Moloka'i, Na Pali), their
+    beaches and, in the quiet water behind a headland, the mud flats
+    mangroves colonise (tidal flats with fine sediment, little wave energy:
+    Kosrae's and Pohnpei's lagoons). Per coast: the share of the shore
+    that is cliff (ground over 30 degrees within 90 m of the sea), the
+    sand and fines at the shore, and the tidal flat (within the tide
+    of the sea, under 1 degree) with fine sediment over 0.5 m."""
+    cell = float(os.environ.get('LAB_CELL', 60))
+    steps = int(os.environ.get('LAB_STEPS', 150))
+    top, R = 1500.0, 12000.0
+    n = int((2 * R + 10000) / cell)
+    cfg['construction']['enabled'] = False
+    if 'volcanism' in cfg:
+        cfg['volcanism']['enabled'] = False
+    cfg['flankCollapse']['enabled'] = False
+    cfg['upliftStart'] = 1.0
+    cfg['evolution'] = [{'meters': cell, 'steps': steps}]
+    if 'frames' in cfg:
+        cfg['frames'] = None
+    Y, X = np.mgrid[0:n, 0:n] * cell
+    c0 = n // 2 * cell
+    r = np.hypot(Y - c0, X - c0)
+    vy, vx = erode.wind_vector(cfg)
+    # the bay: in the lee, centred on the coast, a bowl 4 km across cut to 20 m below the sea
+    by, bx = c0 + vy * R * 0.92, c0 + vx * R * 0.92
+    rb = np.hypot(Y - by, X - bx)
+    h = np.where(r < R, top * (1 - r / R) ** 1.2, -(r - R) * 0.15)
+    bowl = -20.0 + 60.0 * (rb / 4000.0) ** 2
+    h = np.where(rb < 4000, np.minimum(h, bowl), h)
+    h = np.maximum(h, -1500.0)
+    h = h + np.where(h > 0, 20.0, 0.0) * erode.noise((n, n), cell, 2000.0, 2 * cell, 0.5)
+    e = np.ones((n, n), bool)
+    e[1:-1, 1:-1] = False
+    edge = nd.distance_transform_edt(~e) * cell < 1000
+    K = np.full((n, n), cfg['erosionK'])
+    rain = erode.rainfall(h, h <= 0, cell, cfg)
+    t0 = time.time()
+    ev = erode.evolve(h, edge, edge, K, rain, np.zeros((n, n)), cell, cfg, log=lambda *a: None)
+    H = ev['height']
+    sea = erode.drowned(H, edge, 0.0) | edge
+    land = ~sea
+    shore = land & nd.binary_dilation(sea)
+    gy, gx = np.gradient(H, cell)
+    sl = np.degrees(np.arctan(np.hypot(gy, gx)))
+    near = land & (nd.distance_transform_edt(land) * cell <= 90)
+    steep = nd.maximum_filter(np.where(near, sl, 0), size=int(180 / cell) | 1)
+    tide = (cfg.get('seaLevel') or {}).get('tideMeters', 1.5)
+    fines = ev['soil'] - ev['coarse'] - ev['sand']
+    flat = (np.abs(H) <= tide) & (sl < 1.0) & (fines > 0.5)
+    bayz = rb < 6000
+    windz = (((Y - c0) * vy + (X - c0) * vx) < -0.5 * R) & ~bayz
+    def coast(z, nm):
+        sh = shore & z
+        if not sh.any():
+            return f'{nm}: no shore'
+        return (f'{nm}: shore {sh.sum() * cell / 1e3:.1f} km, cliff {(steep[sh] > 30).mean():.0%} (slope p90 {np.percentile(steep[sh], 90):.0f} deg), '
+                f'sand {ev["sand"][sh].mean():.2f} m, fines {fines[sh].mean():.2f} m; tidal flat with fines {(flat & z).sum() * cell * cell / 1e6:.2f} km2')
+    print(f'coast: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m')
+    print('  ' + coast(windz, 'windward open coast'))
+    print('  ' + coast(bayz, 'lee bay'))
+    plt = plt_()
+    from matplotlib.colors import LightSource
+    fig, ax = plt.subplots(1, 3, figsize=(16, 5))
+    ax[0].imshow(LightSource(315, 35).shade(H, plt.cm.gist_earth, vert_exag=2, dx=cell, dy=cell, vmin=-1500, vmax=top + 200))
+    ax[0].contour(H, [0], colors='b', linewidths=0.5)
+    ax[0].set_title(f'after {steps} steps (wind from {cfg["windFromDegrees"]})')
+    im = ax[1].imshow(np.where(land | (H > -30), ev['sand'], np.nan), cmap='YlOrBr', vmax=3)
+    ax[1].set_title('sand (m)'); plt.colorbar(im, ax=ax[1], shrink=0.7)
+    im = ax[2].imshow(np.where(land | (H > -30), fines, np.nan), cmap='BrBG_r', vmax=3)
+    ax[2].contour(flat, [0.5], colors='r', linewidths=0.6)
+    ax[2].set_title('fines (m); red: tidal flat with fines'); plt.colorbar(im, ax=ax[2], shrink=0.7)
+    fig.tight_layout()
+    fig.savefig('lab-coast.png', dpi=60)
+
+
 if __name__ == '__main__':
     which = sys.argv[1]
     cfg = config(sys.argv[2:])
-    {'lava': lab_lava, 'rain': lab_rain, 'collapse': lab_collapse}[which](cfg)
+    {'lava': lab_lava, 'rain': lab_rain, 'collapse': lab_collapse, 'erosion': lab_erosion, 'coast': lab_coast}[which](cfg)

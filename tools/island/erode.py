@@ -856,11 +856,21 @@ def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0, rift=None):
                 break
             fy, fx = fy + ny / nn, fx + nx / nn
     sector = nd.distance_transform_edt(~path) * cell <= width / 2
-    # the spoon: deepest in the middle, zero at the rim on land (open to the sea: the
-    # slip surface runs on out under it)
+    # the slip surface: an amphitheatre. It cuts deepest under the upper flank (the
+    # headwall's foot: Nuuanu's Ko'olau Pali, ~1 km), shallower toward the old coast
+    # (toeShare of the depth there; it runs on out under the sea), and the ground beside it
+    # stands as walls: the depth rises from zero at the rim on land to full over wallMeters
+    # (open to the sea: no rim at the coast)
     din = nd.distance_transform_edt(sector | sea) * cell
     depth = fc['depthShare'] * np.sqrt(sector.sum()) * cell
-    d = depth * np.sqrt(np.clip(din / max(din.max(), cell), 0, 1)) * sector
+    hs_ = np.where(sector, sm, np.nan)
+    lo_, hi_ = L, max(float(np.nanmax(hs_)), L + 1.0)
+    up_ = np.clip((sm - lo_) / (hi_ - lo_), 0, 1)
+    ts = fc.get('toeShare', None)
+    if ts is None:   # (the old spoon: deepest in the middle)
+        d = depth * np.sqrt(np.clip(din / max(din.max(), cell), 0, 1)) * sector
+    else:
+        d = depth * np.clip(din / fc.get('wallMeters', 300.0), 0, 1) * (ts + (1 - ts) * up_) * sector
     d = np.minimum(d, np.maximum(h - fc['floorMeters'], 0.0))
     dl = np.minimum(d, s)
     fr = np.where(s > 0, dl / np.maximum(s, 1e-12), 0.0)

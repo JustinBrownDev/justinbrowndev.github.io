@@ -545,33 +545,32 @@ class Construction:
         pushed seaward on a weak layer at the volcano's base (the old sea
         floor's clays): Kilauea's south flank moves 6-10 cm/yr, about what its
         rifts' dikes open (~0.1 km3/yr over ~100 km of rift, ~10 km deep).
-        Here spreadShare of a shield volcano's supply goes into its rifts as
-        dikes (each rift an equal part, a band widthMeters wide along its
-        lengthMeters). The flank on each side moves at the opening's half,
+        Here spreadShare of a shield volcano's supply sets how fast its rifts
+        open (each rift an equal part, a band widthMeters wide along its
+        lengthMeters; the dikes fill the gap the flanks leave, so the
+        column there keeps its height). The flank on each side moves straight
+        away from the rift at the opening's half,
         the volume over twice the rift's length times the column's height
         (the ground above the volcano's base, baseDepthMeters down, carried
-        with the subsidence), down the broad slope (smoothed over
-        spreadSmoothMeters): fully where the broad slope reaches
+        with the subsidence), as far as the broad ground (smoothed over
+        spreadSmoothMeters) falls away that way: fully where its slope reaches
         spreadSlope, less where it is gentler (a flank against an older
         neighbour is buttressed: Kilauea's north side, against Mauna Loa). It
-        rises from zero at the rift over spreadRampMeters (the upper flank is
-        stretched and sinks: the Hilina and Koa'e fault systems), runs out
-        across spreadFlankMeters past the rift's ends and sides, and dies
+        is fastest at the rift (the dikes open there; the gap they leave is
+        the dike), runs out across spreadFlankMeters past the rift's ends and
+        sides (fading over spreadRampMeters), and dies
         where the column thins below spreadFullMeters (the toe, where the
         slipping flank shoves into the sea floor: the outer bench off
         Kilauea, folded and thrust). The column moves by an upwind flux
-        (conserving it), the dikes fill the band."""
+        (conserving it)."""
         vc, rc = self.cc['vertical'], self.cc['rifts']
         T0 = np.maximum(hl - (-float(self.cc['baseDepthMeters']) + ul), 0.0)
         sm = vc.get('spreadSmoothMeters', 3000.0) / lc
         hs = nd.gaussian_filter(hl, sm, mode='nearest')
         gy, gx = np.gradient(hs, lc)
-        gm = np.hypot(gx, gy)
-        dx_, dy_ = -gx / np.maximum(gm, 1e-9), -gy / np.maximum(gm, 1e-9)
         Z, X = np.mgrid[0:hl.shape[0], 0:hl.shape[1]].astype(np.float64) * lc
-        ux, uy, fill = np.zeros(hl.shape), np.zeros(hl.shape), np.zeros(hl.shape)
+        ux, uy, axis = np.zeros(hl.shape), np.zeros(hl.shape), np.zeros(hl.shape, bool)
         L = rc['lengthMeters']; ramp = vc.get('spreadRampMeters', 3000.0); fl = vc.get('spreadFlankMeters', 15000.0)
-        slope = np.clip(gm / vc.get('spreadSlope', 0.05), 0, 1)
         thick = np.clip(T0 / vc.get('spreadFullMeters', 3000.0), 0, 1)
         any_ = False
         for i, v in enumerate(self.v):
@@ -584,17 +583,22 @@ class Construction:
                 cz, cx = np.sin(az), np.cos(az)
                 along = dz * cz + dx * cx
                 across = -dz * cx + dx * cz
-                d = np.hypot(along - np.clip(along, 0, L), across)          # from the rift's segment
-                band = np.exp(-(across / rc['widthMeters']) ** 2) * (along >= 0) * (along <= L)
-                if band.sum() <= 0:
+                band = (np.abs(across) < rc['widthMeters']) & (along >= 0) & (along <= L)
+                if not band.any():
                     continue
-                H = max(float((T0 * band).sum() / band.sum()), 500.0)
+                H = max(float(T0[band].mean()), 500.0)
                 U = Vr / (2.0 * L * H)
-                w = (1 - np.exp(-d / ramp)) * np.exp(-(np.maximum(d - fl, 0) / ramp) ** 2)
-                m = U * w * slope * thick
-                ux += m * dx_
-                uy += m * dy_
-                fill += Vr * band / (band.sum() * lc * lc)
+                # each side straight away from the rift (the dikes open across it), as far as the ground
+                # falls away that way (a side against higher ground is buttressed)
+                sg = np.sign(across)
+                nx, nz = sg * cz, -sg * cx
+                fall = np.clip(-(gx * nx + gy * nz) / vc.get('spreadSlope', 0.05), 0, 1)
+                w = (np.exp(-(np.maximum(np.maximum(-along, along - L), 0) / ramp) ** 2)
+                     * np.exp(-(np.maximum(np.abs(across) - fl, 0) / ramp) ** 2))
+                m = U * w * fall * thick
+                ux += m * nx
+                uy += m * nz
+                axis |= band
                 any_ = True
         if not any_:
             return None
@@ -613,7 +617,9 @@ class Construction:
             dT[:-1] -= Fy
             dT[1:] += Fy
             T += dT / lc
-        return T - T0 + fill
+            # the gap the flanks leave at the rift is the dikes' (their volume: what moved out)
+            T = np.where(axis, np.maximum(T, T0), T)
+        return T - T0
 
     def _vertical(self, t, shape, cell):
         """The ground's vertical motion this step besides the lava and its

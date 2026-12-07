@@ -68,7 +68,21 @@ judged apart from the full-resolution steps after it. Promote a full
 chain by copying `out/next` over `out/` (keep the previous as a backup)
 before `build-tiles.py`, which writes `assets/island/`.
 
-## NOW (2026-12-05, ~15:30): read this first
+## NOW (2026-12-07, ~01:30): read this first
+
+**Labs first (ISLAND.md working agreement).** On `island-construct`, `diag/labs.py` (lava, rain, collapse, erosion, coast, tubes; minutes each, env knobs LAB_*), `diag/spreadlab.py`, `diag/falls.py` (waterfalls in any heightmap: into the sea / valley heads / on streams) and now **`diag/lab3d.py`: the volume pass in 3D on one 640 m chunk per site** (cliff, tubes, karst, wall picked from the bake, or x,z), 11-40 s a chunk, from a prepared bake's `volume-prep` (read only; a copy of full10's with the new tube paths is at `S:/jweb-island/exp/labs/v3d/bake`). It measures overhang volume and reach from open air, closed caves, sea-level notches and the collapse's fallen rock, with a section png.
+
+**Wins (Justin, 2026-12-06), in order:** big dramatic mountains, a healthy mangrove swamp, rivers and creeks, a rocky sea cliff, sand beaches, forest, meadows, highlands. The drawing gives scale, form and the N-S chain only; IoU is not a quality measure.
+
+**Sea cliffs need a sinking island (coast lab, 2026-12-07).** Steady sea: the waves cut a ~480 m platform and stall behind it, then creep rounds the face to ~10 deg (windward rise within 150 m p50 6 m, cliff 0%); faster retreat (cliffRetreatMeters 30) stalls at the same place, rockMaxSlope 8 changes nothing. A steady relative rise of 60-150 m over the run (seaLevel.fallShare [0,0.001], riseShare [0.001,1], lowMeters -60/-150: the same as subsidence) keeps the platform drowned and the cliff active: rise p50 48-54 m, cliff 38-51% of the windward coast, slope p90 39 deg, a ~100 m face in two cells (Hamakua, Kohala: active cliffs on a subsiding island). In the bakes the flexure's lag (relaxSteps 60, ~160 kyr at ~2.7 kyr a step) is spent by step ~600, before the sea is back at 0 (0.85 of the run): today's coast is cut on a standing island. **t4** (in flight, `S:/jweb-island/exp/t4`) = t3 + `construction.flexure.relaxSteps=180` (~0.5 Myr, Hawai'i still sinks 2.6 mm/yr with Kohala ~0.5 Myr old) and the new defaults (cloud base, amphitheatres, cliffs, streamline tubes).
+**In 3D the cliff is the 2D's**: the waves' recorded work at full10's tallest coast is <=15 units a waterline, mostly on lowstand lines (-36..0 m); even a 6x deeper notch removes <=16 m a column. The 3D sharpens a step the 2D makes; it can't make one.
+**Tubes in 3D**: the streamline paths curve (old ones ruler-straight); carved only near erosion's openings, their roofs mostly fall (~120k m3 a chunk): skylights and trenches. Karst and headwall chunks: no overhangs (headwall 71 deg, no undercut).
+
+**t3** (quick: vertical motion on: core 0.15 at 6 km, underplate 1, swell 1200 m; flank collapse riftPore 0.8; old rain/coast/tubes): top 4025 m, land 1332 km2, four separate summits, no postshield mesa, slopes p50/p90 16/31 deg; 561 waterfalls (2 into the sea, 508 at valley heads, 51 on streams), p50/p90/max 43/167/805 m. Into-the-sea falls need active sea cliffs (hanging valleys: Moloka'i north shore): t4's question too.
+
+**Open, by lab:** lava 4-fold artefact (D-infinity direction + a separate lateral spread, untried); collapse needs >=3 km, 12 deg, pore >=0.85, and its sector edges are straight (rotation residual 0.16); spreading's bars at the north toe (reproduce in spreadlab); mangrove tidal flats stay <0.2 km2 in the coast lab; weak valley hierarchy (erosion lab 2.0).
+
+## Earlier (2026-12-05, ~15:30)
 
 **full9 is promoted (2026-12-05 14:15)**, the browser carries it. The
 machine slept at 02:29 and killed both night jobs; the volume was re-run

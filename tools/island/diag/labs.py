@@ -10,6 +10,11 @@ few minutes each, instead of a bake.
   python diag/labs.py tubes    [key.path=json ...]   lava tube caves under a gullied shield
   python diag/labs.py karst    [key.path=json ...]   streams off a volcanic cone across a ring of raised limestone
   python diag/labs.py reef     [key.path=json ...]   a fringing reef on a sinking cone: does it become a barrier with a lagoon?
+  python diag/labs.py makatea  [key.path=json ...]   reef grown while the island sinks, then lifted: raised limestone (Mangaia)
+  python diag/labs.py ecology  [key.path=json ...]   plant cover on a tall cone: zones, treeline, forest, meadows
+  python diag/labs.py rivers   [key.path=json ...]   rivers and creeks on a cone with a coastal plain: density, meanders, oxbows
+  python diag/labs.py groundwater [key.path=json ...] the water table under a cone: basal lens, springs, seeps
+  python diag/labs.py memory   [key.path=json ...]   each stage's peak memory and time at a few sizes, extrapolated to the full map
 
 Keys override island.json (as diag/ctest.py). Each writes lab-NAME.png in
 the working directory and prints its metrics. The grid checks:
@@ -25,7 +30,7 @@ from scipy import ndimage as nd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..'))
-import construct, erode, timeline  # noqa: E402
+import construct, erode, hydro, timeline  # noqa: E402
 
 
 def config(args):
@@ -354,6 +359,348 @@ def lab_erosion(cfg):
     np.savez_compressed('lab-erosion.npz', height=h, cell=cell)
 
 
+# ---------------------------------------------------------------- shared: a ready-made cone, eroded
+def _cone(cfg, R, top, cell, steps, apron=0.0, sink=None, sea_cfg=None):
+    """A cone of radius R (m), top m high, on a grid of `cell` m, eroded for
+    `steps` (rain, rivers, the sea; no construction), with an optional gentle
+    apron (a coastal plain `apron` m wide at slope 0.01 outside R) and the
+    sea's history (sea_cfg: seaLevel's keys). -> (ev, h0, r, n, c0)."""
+    n = int((2 * (R + apron) + 12000) / cell)
+    cfg['construction']['enabled'] = False
+    if 'volcanism' in cfg:
+        cfg['volcanism']['enabled'] = False
+    cfg['flankCollapse']['enabled'] = False
+    if 'farLoad' in cfg:
+        cfg['farLoad']['enabled'] = False
+    cfg['upliftStart'] = 1.0
+    cfg['evolution'] = [{'meters': cell, 'steps': steps}]
+    if sea_cfg:
+        cfg['seaLevel'] = dict(cfg['seaLevel'], **sea_cfg)
+    if 'frames' in cfg:
+        cfg['frames'] = None
+    Y, X = np.mgrid[0:n, 0:n] * cell
+    c0 = n // 2 * cell
+    r = np.hypot(Y - c0, X - c0)
+    h = np.where(r < R, apron * 0.01 + top * np.clip(1 - r / R, 0, 1) ** 1.2,
+                 np.where(r < R + apron, (R + apron - r) * 0.01, -(r - R - apron) * 0.15))
+    h = np.maximum(h, -2000.0)
+    h = h + np.where(h > 0, 20.0, 0.0) * erode.noise((n, n), cell, 2000.0, 2 * cell, 0.5)
+    e = np.ones((n, n), bool)
+    e[1:-1, 1:-1] = False
+    edge = nd.distance_transform_edt(~e) * cell < 1000
+    K = np.full((n, n), cfg['erosionK'])
+    rain = erode.rainfall(h, h <= 0, cell, cfg)
+    ev = erode.evolve(h, edge, edge, K, rain, np.zeros((n, n)), cell, cfg, log=lambda *a: None)
+    ev['rain'] = rain
+    ev['edge'] = edge
+    return ev, h, r, n, c0
+
+
+# ---------------------------------------------------------------- makatea (raised limestone)
+def lab_makatea(cfg):
+    """Raised reef limestone as thick as real makatea (Mangaia, Atiu,
+    Henderson: tens of metres, standing as a cliffed rim around the old
+    volcano). The reef grows while the island sinks (the sea rising
+    LAB_SINK m over the first LAB_SINK_SHARE of the run: accommodation),
+    then the island is lifted (the sea falling back over the last
+    LAB_LIFT_SHARE: the far load's bulge, `farLoad`). Metrics: limestone on
+    land (area, thickness p50/p90, height reached), its rim (limestone
+    standing higher than the volcanic ground inside it: Mangaia's makatea
+    rings a lower interior), and terraces (old crests at distinct heights).
+    Real: Mangaia's makatea 20-60 m thick, up to ~70 m above the sea."""
+    cell = float(os.environ.get('LAB_CELL', 60))
+    steps = int(os.environ.get('LAB_STEPS', 300))
+    sink = float(os.environ.get('LAB_SINK', 100))
+    s1 = float(os.environ.get('LAB_SINK_SHARE', 0.6))
+    l0 = 1 - float(os.environ.get('LAB_LIFT_SHARE', 0.3))
+    t0 = time.time()
+    # (the sea rises to +sink over [0, s1] and falls back to 0 over [l0, 1]: sinking, then the lift)
+    ev, h0, r, n, c0 = _cone(cfg, 8000.0, 1200.0, cell, steps,
+                             sea_cfg=dict(lowMeters=sink, fallShare=[0.0, s1], riseShare=[l0, 1.0]))
+    H, lime = ev['height'], ev['lime']
+    land = H > 0
+    L_ = land & (lime > 1.0)
+    print(f'makatea: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; sea up {sink:.0f} m over {s1:.0%} of the run, '
+          f'back over the last {1 - l0:.0%}')
+    if not L_.any():
+        print('  no limestone on land'); return
+    print(f'  limestone on land: {L_.sum() * cell * cell / 1e6:.2f} km2, thickness p50/p90 {np.percentile(lime[L_], 50):.1f}/'
+          f'{np.percentile(lime[L_], 90):.1f} m, up to {H[L_].max():.0f} m')
+    # the rim: along rays, the limestone's highest point against the volcanic ground just inside it
+    az = np.linspace(0, 2 * np.pi, 180, endpoint=False)
+    rs = np.arange(2000, 14000, cell / 2)
+    rim = 0
+    for a in az:
+        py, px = (c0 + rs * np.sin(a)) / cell, (c0 + rs * np.cos(a)) / cell
+        hp = nd.map_coordinates(H, [py, px], order=1)
+        lp = nd.map_coordinates(lime, [py, px], order=1)
+        k = np.nonzero((lp > 1.0) & (hp > 0))[0]
+        if len(k) and k[0] > 10:
+            inner = hp[max(0, k[0] - int(600 / (cell / 2))):k[0]]
+            rim += hp[k].max() > inner.min() + 5
+    hist, edges_ = np.histogram(H[L_], bins=np.arange(0, H[L_].max() + 5, 5))
+    terr = int(np.sum((hist[1:-1] > hist[:-2]) & (hist[1:-1] > hist[2:]) & (hist[1:-1] > 0.05 * hist.max())))
+    print(f'  a rim (limestone above the ground inside it) on {rim / len(az):.0%} of rays; terraces (height peaks) {terr}')
+    plt = plt_()
+    from matplotlib.colors import LightSource
+    fig, ax = plt.subplots(1, 2, figsize=(12, 6))
+    ax[0].imshow(LightSource(315, 35).shade(H, plt.cm.gist_earth, vert_exag=2, dx=cell, dy=cell, vmin=-300, vmax=1300))
+    ax[0].contour(H, [0], colors='b', linewidths=0.5)
+    ax[0].set_title('after the run')
+    im = ax[1].imshow(np.where(land, lime, np.nan), cmap='viridis')
+    plt.colorbar(im, ax=ax[1], shrink=0.7)
+    ax[1].set_title('limestone on land (m)')
+    fig.tight_layout()
+    fig.savefig('lab-makatea.png', dpi=60)
+
+
+# ---------------------------------------------------------------- ecology zones
+def lab_ecology(cfg):
+    """The plant cover on a tall eroded cone (LAB_TOP m: wet windward and dry
+    leeward, a cloud belt, a treeline), with the ecology's own fields and
+    rules (ecology.simulate). What we want (Hawai'i's zones as the
+    reference: Mauna Kea and Haleakala): forest blanketing the wet windward
+    slopes to the cloud belt's top (~1800-2500 m), a treeline below the
+    trade-wind inversion (~2500-3000 m) above which shrubland and alpine
+    grass/barren, dry lee slopes with open woodland and grass (meadows), and
+    no forest on bare rock or salt-sprayed shore. Metrics: by 250 m height
+    band and by windward/leeward half, the cover of each layer and its
+    dominant type; the treeline (highest band with tree cover > 0.3); the
+    forest share of the land; meadows (ground layer > 0.5, trees < 0.2,
+    shrubs < 0.3)."""
+    cell = float(os.environ.get('LAB_CELL', 90))
+    steps = int(os.environ.get('LAB_STEPS', 100))
+    top = float(os.environ.get('LAB_TOP', 3500))
+    import ecology
+    t0 = time.time()
+    ev, h0, r, n, c0 = _cone(cfg, 22000.0, top, cell, steps)
+    H = ev['height']
+    ecfg = json.load(open(os.path.join(os.path.dirname(HERE), 'ecology.json')))
+    inp = dict(height=H, soil=ev['soil'], coarse=ev['coarse'], saprolite=ev['saprolite'], water=np.full(H.shape, np.nan), sea=H <= 0)
+    res = ecology.simulate(inp, ecfg, cfg, cell, log=lambda *a: None)
+    land = res['land']
+    lay = res['layers']
+    tree = lay['tree']['cover'] if 'tree' in lay else np.zeros_like(H)
+    names = [p['name'] for p in ecfg['pfts']]
+    vy, vx = erode.wind_vector(cfg)
+    Y, X = np.mgrid[0:n, 0:n] * cell
+    wind = ((Y - c0) * vy + (X - c0) * vx) < 0
+    print(f'ecology: {time.time() - t0:.0f} s; cone {top:.0f} m, {steps} erosion steps at {cell:.0f} m; layers {list(lay)}')
+    bands = np.arange(0, H.max() + 250, 250)
+    tl = {}
+    for side, m in (('windward', wind), ('leeward', ~wind)):
+        rows = []
+        for b0 in bands[:-1]:
+            z = land & m & (H >= b0) & (H < b0 + 250)
+            if z.sum() < 20:
+                continue
+            dom = {}
+            for L in lay:
+                d = lay[L]['dominant'][z]
+                d = d[d < 255]
+                dom[L] = names[np.bincount(d).argmax()] if len(d) else '-'
+            rows.append((b0, {L: float(lay[L]['cover'][z].mean()) for L in lay}, dom))
+            if float(tree[z].mean()) > 0.3:
+                tl[side] = b0 + 250
+        print(f'  {side}:')
+        for b0, cv, dom in rows:
+            print(f'    {b0:5.0f}-{b0 + 250:5.0f} m: ' + ', '.join(f'{L} {cv[L]:.2f} ({dom[L]})' for L in lay))
+    grass = lay['ground']['cover'] if 'ground' in lay else np.zeros_like(H)
+    shrub = lay['shrub']['cover'] if 'shrub' in lay else np.zeros_like(H)
+    meadow = land & (grass > 0.5) & (tree < 0.2) & (shrub < 0.3)
+    print(f'  treeline (tree cover > 0.3): windward {tl.get("windward", 0):.0f} m, leeward {tl.get("leeward", 0):.0f} m; '
+          f'forest (tree > 0.5) on {np.mean(tree[land] > 0.5):.0%} of the land; meadows on {meadow.sum() / land.sum():.0%}')
+    plt = plt_()
+    fig, ax = plt.subplots(1, 2, figsize=(12, 6))
+    ax[0].imshow(np.where(land, tree, np.nan), cmap='Greens', vmin=0, vmax=1)
+    ax[0].contour(H, np.arange(500, H.max(), 500), colors='k', linewidths=0.3)
+    ax[0].set_title('tree cover (contours every 500 m)')
+    ax[1].imshow(np.where(land, grass, np.nan), cmap='YlOrBr', vmin=0, vmax=1)
+    ax[1].set_title('ground layer cover (grass, herbs)')
+    fig.tight_layout()
+    fig.savefig('lab-ecology.png', dpi=60)
+
+
+# ---------------------------------------------------------------- rivers and creeks
+def lab_rivers(cfg):
+    """Rivers and creeks on an eroded cone with a coastal plain (LAB_APRON m
+    wide, slope 1%: where real islands' rivers meander, Hanalei, Waimea,
+    Wailua), as the bake makes them: erode.rivers on the eroded ground,
+    widths from drainage, smoothed courses, then meander.run on the gentle
+    reaches. Metrics: drainage density (km of channel per km2 of land),
+    channel heads per km2, the stream order of the largest (Strahler-like by
+    junction counts), sinuosity of the plain's reaches (real meandering
+    rivers 1.5-3), oxbow lakes (one oxbow = a win), junction angles (acute
+    on steep ground, wider on the plain)."""
+    cell = float(os.environ.get('LAB_CELL', 60))
+    steps = int(os.environ.get('LAB_STEPS', 150))
+    apron = float(os.environ.get('LAB_APRON', 3000))
+    import meander
+    t0 = time.time()
+    ev, h0, r, n, c0 = _cone(cfg, 8000.0, 1200.0, cell, steps, apron=apron)
+    H = ev['height']
+    sea = erode.drowned(H, ev['edge'], 0.0) | ev['edge']
+    lakes = np.zeros_like(sea)
+    net, _ = erode.rivers(H, sea, lakes, ev['rain'], cell, cfg['riverMinDrainageKm2'] * 1e6, cfg['routeRho8'], cfg['riverStubMeters'])
+    courses = []
+    total = 0.0
+    for cells, area in net:
+        width = np.maximum.accumulate(np.clip(cfg['riverWidthPerSqrtKm2'] * np.sqrt(area / 1e6), cfg['riverMinWidth'], cfg['riverMaxWidth']))
+        res_ = hydro.resample(hydro.chaikin(cells.astype(float), 3), 0.25)
+        total += np.hypot(*np.diff(res_, axis=0).T).sum() * cell
+        courses.append((res_, np.interp(np.linspace(0, 1, len(res_)), np.linspace(0, 1, len(width)), width), 0))
+    courses.sort(key=lambda c: -c[1].max())
+    land = ~sea
+    akm2 = land.sum() * cell * cell / 1e6
+    out, oxbows = meander.run(courses, H, cell, cfg.get('meander'), sea=sea, log=lambda *a: None)
+    plain = land & (r > 8000)
+    sin_ = []
+    for pts, w, src in out:
+        P = np.asarray(pts) * cell
+        on = plain[np.clip(np.asarray(pts)[:, 0].astype(int), 0, n - 1), np.clip(np.asarray(pts)[:, 1].astype(int), 0, n - 1)]
+        if on.sum() > 20:
+            Q = P[on]
+            L_ = np.hypot(*np.diff(Q, axis=0).T).sum()
+            sin_.append(L_ / max(np.hypot(*(Q[-1] - Q[0])), 1e-9))
+    print(f'rivers: {time.time() - t0:.0f} s; cone 1200 m with a {apron / 1e3:.0f} km plain, {steps} steps at {cell:.0f} m')
+    print(f'  {len(net)} channels, drainage density {total / 1e3 / akm2:.2f} km/km2, heads {len(net) / akm2:.2f} per km2; '
+          f'on the plain sinuosity p50/max {np.median(sin_) if sin_ else 0:.2f}/{max(sin_) if sin_ else 0:.2f} ({len(sin_)} reaches); '
+          f'oxbow lakes {len(oxbows)}')
+    plt = plt_()
+    from matplotlib.colors import LightSource
+    fig, ax = plt.subplots(1, 1, figsize=(8, 8))
+    ax.imshow(LightSource(315, 35).shade(H, plt.cm.gist_earth, vert_exag=2, dx=cell, dy=cell, vmin=-200, vmax=1300))
+    for pts, w, src in out:
+        p = np.asarray(pts)
+        ax.plot(p[:, 1], p[:, 0], 'b', lw=0.3 + 0.03 * float(np.max(w)))
+    for pts, w in oxbows:
+        p = np.asarray(pts)
+        ax.plot(p[:, 1], p[:, 0], 'c', lw=1.5)
+    ax.set_title(f'rivers (blue) and oxbow lakes (cyan): {len(oxbows)}')
+    fig.tight_layout()
+    fig.savefig('lab-rivers.png', dpi=60)
+
+
+# ---------------------------------------------------------------- groundwater
+def lab_groundwater(cfg):
+    """The water table under an eroded cone (groundwater.py's climate,
+    recharge, transmissivity and solve, as the bake runs it), with the
+    rivers held at their surface. What we want (Hawai'i's groundwater as the
+    reference): a basal lens near sea level under most of the island (its
+    table a metre or few above the sea a few km in: Ghyben-Herzberg, the
+    fresh water 40x as deep below the sea), high-level water where dikes or
+    ash beds hold it (the rift zones), springs where valleys cut the table
+    (Waipio's and Waimanu's headwalls), seeps at the coast. Metrics: depth
+    to the table by height band, the table's height above the sea by
+    distance from the coast, the seeping share of the land and where it is
+    (valley floors, the coast, the slopes), springs on valley heads."""
+    cell = float(os.environ.get('LAB_CELL', 90))
+    steps = int(os.environ.get('LAB_STEPS', 100))
+    import groundwater
+    t0 = time.time()
+    ev, h0, r, n, c0 = _cone(cfg, 12000.0, 2000.0, cell, steps)
+    H = ev['height']
+    sea = erode.drowned(H, ev['edge'], 0.0) | ev['edge']
+    gw = cfg['groundwater']
+    eco = json.load(open(os.path.join(os.path.dirname(HERE), 'ecology.json')))
+    net, _ = erode.rivers(H, sea, np.zeros_like(sea), ev['rain'], cell, cfg['riverMinDrainageKm2'] * 1e6, cfg['routeRho8'], cfg['riverStubMeters'])
+    riv = np.zeros_like(sea)
+    for cells, area in net:
+        riv[cells[:, 0], cells[:, 1]] = True
+    held = sea | riv
+    level = np.where(sea, 0.0, H)
+    gy, gx = np.gradient(H, cell)
+    slope = np.hypot(gx, gy)
+    P, pet = groundwater.climate(H, ev['rain'], eco['climate'])
+    R_, _ = groundwater.recharge(P, pet, ev['soil'], slope, gw)
+    R_ = np.where(held, 0.0, R_)
+    T = groundwater.transmissivity(ev['soil'], ev['coarse'], ev['saprolite'], ev['hard'], gw, ev['alluvium'])
+    Hw, seep = groundwater.solve(H, T, R_, held, level, cell, gw['iterations'], log=lambda *a: None)
+    land = ~sea
+    depth = np.where(sea, 0.0, np.maximum(H - Hw, 0))
+    dc = nd.distance_transform_edt(land) * cell
+    print(f'groundwater: {time.time() - t0:.0f} s; cone 2000 m, {steps} steps at {cell:.0f} m')
+    for lo, hi in ((0, 1000), (1000, 3000), (3000, 6000), (6000, 12000)):
+        z = land & (dc >= lo) & (dc < hi) & ~riv
+        if z.any():
+            print(f'  {lo / 1e3:.0f}-{hi / 1e3:.0f} km from the coast: table above the sea p50 {np.median(Hw[z]):.1f} m, '
+                  f'depth to it p50 {np.median(depth[z]):.0f} m')
+    sp = land & (seep > 0)
+    print(f'  seeping {sp.mean() / max(land.mean(), 1e-9):.1%} of the land: on river cells {np.mean(riv[sp]) if sp.any() else 0:.0%}, '
+          f'within 300 m of the coast {np.mean(dc[sp] < 300) if sp.any() else 0:.0%}')
+    plt = plt_()
+    fig, ax = plt.subplots(1, 2, figsize=(12, 6))
+    im = ax[0].imshow(np.where(land, depth, np.nan), cmap='viridis_r')
+    plt.colorbar(im, ax=ax[0], shrink=0.7)
+    ax[0].set_title('depth to the water table (m)')
+    ax[1].imshow(np.where(land, H, np.nan), cmap='gray')
+    yy, xx = np.nonzero(sp)
+    ax[1].scatter(xx, yy, s=1, c='c')
+    ax[1].set_title('seeps (cyan)')
+    fig.tight_layout()
+    fig.savefig('lab-groundwater.png', dpi=60)
+
+
+# ---------------------------------------------------------------- memory and time
+def lab_memory(cfg):
+    """Each bake stage's peak memory and time at a few sizes, each in its own
+    process (its peak working set), fitted to a power of the cell count and
+    extrapolated to the full map (LAB_FULL cells: full10 is 2561x3311 at
+    30 m). Stages: the evolution (erode.evolve, a few steps), the ecology
+    (ecology.simulate), the volume's chunk (bake-volume.rock_chunk on one
+    lab block chunk, per worker, times the workers). Prints, per stage: the
+    sizes, peak GB, seconds, the fitted exponent and the full-size estimate.
+    What runs on the full map at once must fit with room to spare (32 GB
+    machine, the volume's measured peak 26 GB in full10)."""
+    import subprocess
+    full = float(os.environ.get('LAB_FULL', 2561 * 3311))
+    sizes = [int(s) for s in os.environ.get('LAB_SIZES', '256,384,512').split(',')]
+    stages = os.environ.get('LAB_STAGES', 'evolve,ecology').split(',')
+    me = os.path.abspath(__file__)
+    for st in stages:
+        rows = []
+        for s in sizes:
+            out = subprocess.run([sys.executable, me, '_memstage', st, str(s)], capture_output=True, text=True)
+            line = [l for l in out.stdout.splitlines() if l.startswith('MEM ')]
+            if not line:
+                print(f'  {st} at {s}: failed: {out.stderr[-300:]}'); continue
+            _, gb, sec = line[-1].split()
+            rows.append((s * s, float(gb), float(sec)))
+        if len(rows) < 2:
+            continue
+        c = np.array([q[0] for q in rows], float); g = np.array([q[1] for q in rows]); t = np.array([q[2] for q in rows])
+        eg = np.polyfit(np.log(c), np.log(np.maximum(g, 1e-3)), 1)[0]
+        et = np.polyfit(np.log(c), np.log(np.maximum(t, 1e-3)), 1)[0]
+        print(f'{st}: ' + ', '.join(f'{int(np.sqrt(a))}^2 {b:.2f} GB {d:.0f} s' for a, b, d in rows)
+              + f'; memory ~ cells^{eg:.2f}, time ~ cells^{et:.2f}; full map ({full / 1e6:.1f} M cells): '
+              f'~{g[-1] * (full / c[-1]) ** eg:.1f} GB, ~{t[-1] * (full / c[-1]) ** et / 60:.0f} min')
+
+
+def _memstage(st, s):
+    """(run in its own process by lab_memory) one stage at s x s cells; prints MEM peakGB seconds."""
+    import psutil
+    cfg = config([])
+    cell = 30.0
+    t0 = time.time()
+    if st == 'evolve':
+        os.environ['LAB_STEPS'] = '5'
+        R = s * cell / 2 - 6000
+        _cone(cfg, max(R, 2000.0), 1500.0, cell, 5)
+    elif st == 'ecology':
+        import ecology
+        Y, X = np.mgrid[0:s, 0:s] * cell
+        r = np.hypot(Y - s * cell / 2, X - s * cell / 2)
+        H = 1500 * np.clip(1 - r / (s * cell * 0.4), -0.2, 1)
+        ecfg = json.load(open(os.path.join(os.path.dirname(HERE), 'ecology.json')))
+        inp = dict(height=H, soil=np.ones_like(H), coarse=np.zeros_like(H), saprolite=None, water=np.full(H.shape, np.nan), sea=H <= 0)
+        ecology.simulate(inp, ecfg, cfg, cell, log=lambda *a: None)
+    else:
+        raise SystemExit(f'unknown stage {st}')
+    pk = psutil.Process().memory_info()
+    peak = getattr(pk, 'peak_wset', pk.rss)
+    print(f'MEM {peak / 2 ** 30:.3f} {time.time() - t0:.1f}')
+
+
 # ---------------------------------------------------------------- reef
 def lab_reef(cfg):
     """Darwin's sequence on a cone sinking LAB_SINK m over the run (as a
@@ -440,6 +787,21 @@ def lab_reef(cfg):
           f'loose cover p50/p90 {np.percentile(ev["soil"][reef], 50):.1f}/{np.percentile(ev["soil"][reef], 90):.1f} m, '
           f'mud in the water p50/p90 {np.percentile(ev["seaFines"][reef], 50):.3f}/{np.percentile(ev["seaFines"][reef], 90):.3f}'
           if reef.any() else '  no reef')
+    # mangal: where the ecology's mangrove can grow (its whole envelope: tide, warmth, fines, slope, calm
+    # water), behind the reef's crest (the lagoon's shores) or not; and the mangal the run built
+    import ecology
+    ecfg = json.load(open(os.path.join(os.path.dirname(HERE), "ecology.json")))
+    inp = dict(height=H, soil=ev['soil'], coarse=ev['coarse'], saprolite=None, water=np.full(H.shape, np.nan), sea=H <= 0)
+    flds = ecology.simulate(inp, ecfg, cfg, cell, log=lambda *a: None)['fields']
+    mp = [q for q in ecfg['pfts'] if q['name'] == 'mangrove'][0]
+    su = np.ones(H.shape)
+    for var, rr_ in mp['env'].items():
+        su *= ecology.envelope(flds[var], rr_)
+    su *= H > 0
+    rim = np.nanmedian(np.where(np.isfinite(crest), crest, np.nan))
+    behind = r < np.percentile(r[reef & (H > -live)], 10) if (reef & (H > -live)).any() else np.zeros_like(su, bool)
+    print(f'  mangrove ground (the ecology envelope): {su.sum() * cell * cell / 1e6:.2f} km2, of it behind the reef crest '
+          f'{(su * behind).sum() * cell * cell / 1e6:.2f} km2; calm (wave < 0.12) shore {np.mean(flds["wave"][(H > 0) & nd.binary_dilation(H <= 0)] < 0.12):.0%}')
     plt = plt_()
     fig, ax = plt.subplots(1, 2, figsize=(14, 5))
     from matplotlib.colors import LightSource
@@ -712,5 +1074,9 @@ def lab_tubes(cfg):
 
 if __name__ == '__main__':
     which = sys.argv[1]
+    if which == '_memstage':
+        _memstage(sys.argv[2], int(sys.argv[3]))
+        sys.exit(0)
     cfg = config(sys.argv[2:])
-    {'lava': lab_lava, 'rain': lab_rain, 'collapse': lab_collapse, 'erosion': lab_erosion, 'coast': lab_coast, 'tubes': lab_tubes, 'karst': lab_karst, 'reef': lab_reef}[which](cfg)
+    {'lava': lab_lava, 'rain': lab_rain, 'collapse': lab_collapse, 'erosion': lab_erosion, 'coast': lab_coast, 'tubes': lab_tubes, 'karst': lab_karst, 'reef': lab_reef,
+     'makatea': lab_makatea, 'ecology': lab_ecology, 'rivers': lab_rivers, 'groundwater': lab_groundwater, 'memory': lab_memory}[which](cfg)

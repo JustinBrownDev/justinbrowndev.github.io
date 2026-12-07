@@ -48,9 +48,12 @@ def _speed(c, i, j, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, v
         # saprolite: above its base (E - depth) the rock has rotted in place:
         # its structure, little of its strength (R per column: depth (m),
         # how fully rotted 0..1, the rotted rock's strength share)
-        fac = 1.0
         # the layers the run laid on the rock (timeline.Stack: R[i, j, 3 + 3 m] = (thickness, hardness,
-        # speed factor) of layer m, top first): at this depth under the 2D bedrock, theirs, not the pile's
+        # soluble 0/1) of layer m, top first): at this depth under the 2D bedrock, its hardness, not the
+        # pile's. (Soluble rock weathers at its hardness's speed: what solution takes leaves as dissolved
+        # load, not as a faster front and a thicker loose layer; its caves are _karst_caves'. With a speed
+        # factor, reef limestone and eolianite also counted as the weakest rock in the collapse rule,
+        # which reads strength from speed: no roof of theirs held more than 3 m.)
         K = (R.shape[2] - 3) // 3
         if K > 0 and R[i, j, 3] > 0:
             depth = max(E[i, j] - y, 0.0)
@@ -61,12 +64,11 @@ def _speed(c, i, j, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, v
                     break
                 if depth < cum + t:
                     H = R[i, j, 4 + 3 * m]
-                    fac = R[i, j, 5 + 3 * m]
                     break
                 cum += t
         if R[i, j, 1] > 0 and y > E[i, j] - R[i, j, 0]:
             H *= 1.0 - (1.0 - R[i, j, 2]) * R[i, j, 1]
-        V[c] = vsoft * vratio ** H * fac
+        V[c] = vsoft * vratio ** H
     return V[c]
 
 
@@ -77,6 +79,32 @@ def _hash3(ix, iy, iz):
     hsh = ((hsh ^ (hsh >> 13)) * 1274126177) & 0xFFFFFFFF
     hsh = hsh ^ (hsh >> 16)
     return (hsh & 0xFFFFFF) / 16777215.0
+
+
+# (a fixed rotation, about the axis (1, 2, 3) by 37 degrees: no lattice axis
+# of the porosity noise lies along x, y or z)
+_ROT = np.array([[0.8130, -0.4538, 0.3648], [0.5113, 0.8562, -0.0745], [-0.2785, 0.2471, 0.9281]])
+
+
+@nb.njit(cache=True)
+def _porosity(x, y, z, cell):
+    """The soluble rock's uneven porosity, 0..1: value noise of `cell` and a
+    finer octave (0.45 cell, weight 0.35), on lattices turned off the grid's
+    axes (_ROT, and the fine one by the same turn twice). Single-octave value
+    noise on the grid's own axes, thresholded, gave the caves square
+    chambers: 0.30 of their walls' normals within 10 degrees of x or z
+    against 0.22 for no direction (diag lab: scratch noiselab.py)."""
+    R = _ROT
+    u = R[0, 0] * x + R[0, 1] * y + R[0, 2] * z
+    v = R[1, 0] * x + R[1, 1] * y + R[1, 2] * z
+    w = R[2, 0] * x + R[2, 1] * y + R[2, 2] * z
+    a = _noise3(u, v, w, cell)
+    u2 = R[0, 0] * u + R[0, 1] * v + R[0, 2] * w
+    v2 = R[1, 0] * u + R[1, 1] * v + R[1, 2] * w
+    w2 = R[2, 0] * u + R[2, 1] * v + R[2, 2] * w
+    b = _noise3(u2 + 1000.0, v2, w2, 0.45 * cell)
+    # (the sum's spread is narrower than one octave's: stretched back about 0.5 so the threshold keeps its meaning)
+    return min(1.0, max(0.0, 0.5 + ((0.65 * a + 0.35 * b) - 0.5) * 1.35))
 
 
 @nb.njit(cache=True)
@@ -186,10 +214,14 @@ def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj,
 def _karst_caves(T, V, thr, CW, NP, LG, E, R, h, k0, nx, nz, ny, X, Z):
     """Flank-margin caves, in place: in soluble rock (R's layers with a
     speed factor > 1) where the fresh water of the island met the sea's
-    (CW[i, j, q]: the waves' work at that height spread inland over the
-    lens's reach: where the sea stood long, the lens margin stood long
-    too), a sample is dissolved hollow where fixed value noise (NP[5] m
-    cells) falls under NP[4] x the work there (at most 0.5). Hollows are
+    (CW[i, j, q]: the waves' work at that height, summed, fading inland over
+    the lens margin's width: where the sea stood long, the margin stood
+    long too, and it dissolves the rock a few tens of metres in from the
+    shore of its time, not further; Mylroie & Carew's flank-margin caves
+    of the Bahamas, Bermuda, Isla de Mona), a sample is dissolved hollow
+    where fixed value noise (NP[5] m cells: the rock's uneven porosity,
+    what makes the caves spongework) falls under NP[4] (the most of the
+    rock dissolved) x (1 - exp(-CW / NP[6])) (more the longer). Hollows are
     voids from before (T = -1, V = 2, as lava tubes): their roofs held
     only as far as the collapse rule allows."""
     nw = CW.shape[2]
@@ -217,13 +249,13 @@ def _karst_caves(T, V, thr, CW, NP, LG, E, R, h, k0, nx, nz, ny, X, Z):
                     if t <= 0:
                         break
                     if depth < cum + t:
-                        sol = R[i, j, 5 + 3 * kk] > 1.0
+                        sol = R[i, j, 5 + 3 * kk] > 0.5
                         break
                     cum += t
                 if not sol:
                     continue
-                p = min(0.5, NP[4] * CW[i, j, q])
-                if _noise3(X[i, j], yf, Z[i, j], NP[5]) < p:
+                p = NP[4] * (1.0 - np.exp(-CW[i, j, q] / NP[6]))
+                if _porosity(X[i, j], yf, Z[i, j], NP[5]) < p:
                     T[c] = -1.0
                     V[c] = 2.0
                     cut += 1
@@ -297,9 +329,13 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
             kc = min(ny - 1, max(0, ks))
             vS = _speed((i * nz + j) * ny + kc, i, j, kc, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, E, R)
             kb = max(0, int(np.ceil(kS - 1.5)))
+            # (air above S: no more than a few cells' time before the start. Unbounded, air standing
+            # far above a low S (the map's open edge, a sheer drop) handed the rock beside it all that
+            # time, and the front ran hundreds of metres in from the side: diag/block3d.py's coast)
+            tair = -3.0 * h / vS
             for k in range(kb, ny):
                 c = (i * nz + j) * ny + k
-                T[c] = (S[i, j] - (k0 + k) * h) * cosT[i, j] / vS
+                T[c] = max((S[i, j] - (k0 + k) * h) * cosT[i, j] / vS, tair)
                 V[c] = vS
                 state[c] = 2
 

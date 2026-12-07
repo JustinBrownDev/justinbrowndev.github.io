@@ -4,19 +4,21 @@ real bake-volume.prepare, so diag/lab3d.py can run the volume pass on it
 in seconds without a bake that happens to hold that rock.
 
   python diag/block3d.py OUTDIR [--rock eolianite|limestone|basalt]
-         [--thick 40] [--stands=-10:120,0:200,6:60] [--size 1800]
-         [--cell 10] [--plateau 40] [--slope 0.12] [--rough 6]
+         [--thick 40] [--stands=-10:8,0:16,6:8] [--size 2400]
+         [--cell 10] [--plateau 40] [--slope 0.12] [--rough 6] [--coast 900]
 
-The block: sea on the west, a coast at x = size/4 rising at `slope` to a
+The block: sea on the west, a coast at x = coast (m; the sea wider than
+volume.edgeMeters, or all of it is taken for the map's open edge) rising at `slope` to a
 `plateau` (m), with `rough` m of fixed hashed relief (no randomness).
 Under it `thick` m of the chosen rock (a layer of the stack, as the reef
 or the cemented dunes leave it) over the volcanic pile. The sea stood at
-each height h for n steps (--stands h:n,...): each step a history record
-of the waves' work (2 units, the median of full10's) on every land cell
-at that stand's shore (as timeline.History records on the 60 m evolution
-grid). Then: python diag/lab3d.py OUTDIR --sites X,Z [--png DIR].
+each height h long enough for w units of the waves' work (--stands h:w,...)
+on every land cell at that stand's shore, as timeline.History records of 2
+units each (the median record of full10's) on the 60 m evolution grid.
+(full10's shore cells got 2 / 16 / 128 units in all, p50 / p90 / p99, and
+2 / 8 / 17 at any one metre of level.) Then: python diag/lab3d.py OUTDIR --sites X,Z [--png DIR].
 """
-import argparse, json, os, sys
+import argparse, json, math, os, sys
 import numpy as np
 from scipy import ndimage as nd
 
@@ -31,8 +33,9 @@ def main():
     ap.add_argument('out')
     ap.add_argument('--rock', default='eolianite')
     ap.add_argument('--thick', type=float, default=40.0)
-    ap.add_argument('--stands', default='-10:120,0:200,6:60')
-    ap.add_argument('--size', type=float, default=1800.0)
+    ap.add_argument('--stands', default='-10:8,0:16,6:8')
+    ap.add_argument('--size', type=float, default=2400.0)
+    ap.add_argument('--coast', type=float, default=900.0)
     ap.add_argument('--cell', type=float, default=10.0)
     ap.add_argument('--plateau', type=float, default=40.0)
     ap.add_argument('--slope', type=float, default=0.12)
@@ -53,7 +56,7 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     n = int(a.size / a.cell)
     Z, X = np.mgrid[0:n, 0:n].astype(np.float64) * a.cell
-    x0 = a.size / 4
+    x0 = a.coast
     h = np.minimum(a.plateau, (X - x0) * a.slope)
     h = np.where(X < x0, (X - x0) * 0.05, h)                       # the shore face and the sea floor off it
     h = h + a.rough * erode.noise((n, n), a.cell, 400.0, 2 * a.cell, 0.5) * (X > x0 - 100)
@@ -83,7 +86,7 @@ def main():
     zs, xs, lv, wk = [], [], [], []
     for st in a.stands.split(','):
         lvl, nst = st.split(':')
-        lvl, nst = float(lvl), int(nst)
+        lvl, nst = float(lvl), int(math.ceil(float(nst) / 2))
         land = he > lvl
         shore = land & nd.binary_dilation(~land)
         iz, ix = np.nonzero(shore)

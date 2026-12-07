@@ -156,21 +156,17 @@ def prepare(out, cfg):
     sap = np.maximum(d['saprolite'].astype(np.float64), 0) if 'saprolite' in d else np.zeros((H, W))
     rotted = 1 - np.exp(-sap / sp['thinMeters'])
     # The speed the front starts with is the speed volume._speed gives the rock at E: the top layer of
-    # the stack (its hardness and speed factor) where the run laid one, rotted where there is saprolite.
+    # the stack (its hardness) where the run laid one, rotted where there is saprolite.
     # (The rock above E is weathered as that top material; with the intact rock's speed here, the front
     # crossed reef limestone or saprolite up to 3x faster than S assumed and spent the rest of its time
     # below E: an offset of tens of metres that grew with the frame meant to take it out.)
-    fac = np.ones((H, W))
     if 'stackMat' in d and d['stackThk'][0].max() > 0:
         import timeline
-        kc = vol.get('karstCaves') or {}
         m0 = d['stackMat'][0]
         top = (m0 > 0) & (d['stackThk'][0] > 0)
         Hint = np.where(top, timeline.material_values(cfg, 'hardness', 0.5)[m0], Hint)
-        fac = np.where(top & (timeline.material_values(cfg, 'soluble', 0.0)[m0] > 0),
-                       kc.get('speedFactor', 1.0) if kc.get('enabled') else 1.0, 1.0)
     Hint = np.where(rotted > 0, Hint * (1 - (1 - sp['strength']) * rotted), Hint)
-    vref = nd.gaussian_filter(vs * (vh / vs) ** Hint * fac, vol['weatherRefMeters'] / step)
+    vref = nd.gaussian_filter(vs * (vh / vs) ** Hint, vol['weatherRefMeters'] / step)
     # The rock weathers everywhere, under soil too (that is how saprolite
     # forms): the front runs weatherMeters of travel in every column. Whether
     # what it loosens stays (gentle ground: regolith) or goes (steep ground) is
@@ -227,20 +223,19 @@ def prepare(out, cfg):
                     ('base', base), ('E', E), ('sink', sink), ('sap', sap), ('rotted', rotted)):
         np.save(os.path.join(prep, name + '.npy'), np.asarray(a, np.float32))
     # the layers the run laid on the rock (timeline.Stack), the top STACK_K: per layer its thickness,
-    # hardness and weathering speed factor (soluble rock: karstCaves.speedFactor), as 2D fields
+    # hardness and whether it dissolves (soluble 0/1: karst caves), as 2D fields
     for fn in os.listdir(prep):
         if fn.startswith('stk_') or fn == 'hist.npy':
             os.remove(os.path.join(prep, fn))
     if 'stackMat' in d and d['stackThk'][0].max() > 0:
         import timeline
         hv = timeline.material_values(cfg, 'hardness', 0.5)
-        kc = vol.get('karstCaves') or {}
-        sv = np.where(timeline.material_values(cfg, 'soluble', 0.0) > 0, kc.get('speedFactor', 1.0) if kc.get('enabled') else 1.0, 1.0)
+        sv = (timeline.material_values(cfg, 'soluble', 0.0) > 0).astype(np.float32)
         mats, thks = d['stackMat'], d['stackThk'].astype(np.float32)
         for k in range(min(STACK_K, mats.shape[0])):
             np.save(os.path.join(prep, f'stk_t{k}.npy'), np.where(mats[k] > 0, thks[k], 0).astype(np.float32))
             np.save(os.path.join(prep, f'stk_h{k}.npy'), hv[mats[k]].astype(np.float32))
-            np.save(os.path.join(prep, f'stk_f{k}.npy'), sv[mats[k]].astype(np.float32))
+            np.save(os.path.join(prep, f'stk_s{k}.npy'), sv[mats[k]].astype(np.float32))
         print('stack: ' + ', '.join(f'{n} {np.where(mats == timeline.MID[n], thks, 0).sum() * step * step / 1e9:.3f} km3'
                                     for n in timeline.MATERIALS[1:]))
     # the waves' work at every waterline of the run (timeline.History): each record at its height today
@@ -311,7 +306,7 @@ def _init(out, cfg, step, shape):
     G['P'] = geology.rock_params(cfg['geology'])
     G['cfg_pre'] = prepass_cfg(cfg)
     for k in range(STACK_K):
-        for q in 'thf':
+        for q in 'ths':
             fp = os.path.join(prep, f'stk_{q}{k}.npy')
             if os.path.exists(fp):
                 G[f'stk_{q}{k}'] = np.load(fp, mmap_mode='r')
@@ -378,14 +373,15 @@ def history_fields(X, Z, h, cfg, ylo, yhi, soluble):
     evolution cell, its height spread by the band (Gaussian, bandMeters),
     and spread over spreadMeters as a maximum (the rock behind the shore
     cell the work was recorded on: a square, separable max filter); CW the
-    same over the lens (karstCaves.lensMeters), only where the chunk has
-    soluble rock. float32. None where no record is near."""
+    work summed and faded inland over the lens margin (karstCaves.marginMeters,
+    Gaussian), only where the chunk has soluble rock. float32. None where no
+    record is near."""
     rec = G.get('hist')
     if rec is None:
         return None
     wv, kc = cfg['volume']['waves'], cfg['volume'].get('karstCaves') or {}
-    lens = kc.get('lensMeters', 0) if (kc.get('enabled') and soluble) else 0
-    pad = max(wv['spreadMeters'], lens) + 60
+    lens = kc.get('marginMeters', 0) if (kc.get('enabled') and soluble) else 0
+    pad = max(wv['spreadMeters'], 3 * lens) + 60
     x0, x1, z0, z1 = X.min() - pad, X.max() + pad, Z.min() - pad, Z.max() + pad
     a, b = np.searchsorted(rec[:, 0], [z0, z1])
     r = np.asarray(rec[a:b])
@@ -407,7 +403,8 @@ def history_fields(X, Z, h, cfg, ylo, yhi, soluble):
         out = nd.maximum_filter1d(out, 2 * rad + 1, axis=1, mode='constant')
         return np.ascontiguousarray(out[pc:pc + n, pc:pc + n])
     HW = spread(int(round(wv['spreadMeters'] / h)))
-    CW = spread(int(round(lens / h))) if lens > 0 else np.zeros((n, n, 1), np.float32)
+    CW = (np.ascontiguousarray(nd.gaussian_filter(Wp, (lens / h, lens / h, 0), mode='constant', truncate=3.0)[pc:pc + n, pc:pc + n])
+          if lens > 0 else np.zeros((n, n, 1), np.float32))
     del Wp
     return HW, CW, float(y0)
 
@@ -467,7 +464,7 @@ def rock_chunk(args):
     rch = [_sample('sap', X, Z, 1), _sample('rotted', X, Z, 1), np.full((n, n), cfg['saprolite']['strength'])]
     for k in range(STACK_K):
         if f'stk_t{k}' in G:
-            rch += [_sample(f'stk_t{k}', X, Z, 1), _sample(f'stk_h{k}', X, Z, 0), _sample(f'stk_f{k}', X, Z, 0)]
+            rch += [_sample(f'stk_t{k}', X, Z, 1), _sample(f'stk_h{k}', X, Z, 0), _sample(f'stk_s{k}', X, Z, 0)]
     R = np.ascontiguousarray(np.stack(rch, axis=-1))
     # lava tubes by their depth under the rock's top (the rock pass weathers
     # from above the 2D bedrock and is moved onto it afterwards: a tube keeps
@@ -491,13 +488,14 @@ def rock_chunk(args):
     NP = np.zeros(6)
     if waves:
         LG = np.ascontiguousarray(np.stack([np.zeros_like(bias), _sample('height', X, Z, 1) + bias, bias], axis=-1))
-        sol = R.shape[2] > 3 and bool((R[:, :, 5::3] > 1).any())
+        sol = R.shape[2] > 3 and bool((R[:, :, 5::3] > 0.5).any())
         hf = history_fields(X, Z, h, cfg, (k0 * h) - bias.max(), (k0 + ny) * h - bias.min(), sol) if wv.get('fromHistory') else None
         if hf is not None:
             HW, CW, y0 = hf
             kc = vol.get('karstCaves') or {}
             NP = np.array([wv['metersPerWork'], wv['meters'], 1.0, y0,
-                           kc.get('share', 0.0) if kc.get('enabled') else 0.0, kc.get('cellMeters', 6.0)], np.float64)
+                           kc.get('maxShare', 0.0) if kc.get('enabled') else 0.0, kc.get('cellMeters', 6.0),
+                           kc.get('workScale', 1.0)], np.float64)
     else:
         LG = np.zeros((n, n, 3))
     # (the sea floor's solid fill and the base level per column, in the pass's frame; the scalar floor under all)
@@ -1103,7 +1101,7 @@ def main():
             if wv['meters'] > 0 and wv.get('fromHistory') and os.path.exists(hp):
                 rec = np.load(hp)
                 kc = vol.get('karstCaves') or {}
-                pad = max(wv['spreadMeters'], kc.get('lensMeters', 0) if kc.get('enabled') else 0) + 60
+                pad = max(wv['spreadMeters'], 3 * kc.get('marginMeters', 0) if kc.get('enabled') else 0) + 60
                 for cx, cz in todo:
                     xa, xb = (cx * C - M) * h - pad, ((cx + 1) * C + M + 1) * h + pad
                     za, zb = (cz * C - M) * h - pad, ((cz + 1) * C + M + 1) * h + pad

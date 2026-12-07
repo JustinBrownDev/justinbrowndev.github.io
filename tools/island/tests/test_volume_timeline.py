@@ -84,40 +84,40 @@ def test_notch_follows_the_rocks_offset():
     assert cut_at(T, 5, 4, 1) and not cut_at(T, 5, 4, 3), 'cut at y = -8 in the pass frame (0 today)'
 
 
-def _caves(fac):
+def _caves(sol):
     T, thr, V, LG, z2, X, Z = _chunk()
     E = np.full((nx, nz), 40.0)
     R = np.zeros((nx, nz, 6))
     R[:, :, 3] = 100.0                                # one layer, 100 m thick from E down
     R[:, :, 4] = 0.45
-    R[:, :, 5] = fac
+    R[:, :, 5] = sol
     CW = np.ones((nx, nz, 12))
-    NP = np.array([1.0, 40.0, 1.0, -12.0, 0.35, 6.0])
+    NP = np.array([1.0, 40.0, 1.0, -12.0, 0.35, 6.0, 0.01])     # (the work saturated: p = 0.35)
     n = volume._karst_caves(T, V, thr, CW, NP, LG, E, R, h, k0, nx, nz, ny, X, Z)
     return n, T, V
 
 
 def test_karst_caves_only_in_soluble_rock():
-    n, T, V = _caves(3.0)
+    n, T, V = _caves(1.0)
     rock = (nx - 5) * nz * ny
     assert 0.1 * rock < n < 0.6 * rock, n
     assert ((T == -1.0) == (V == 2.0)).all(), 'caves are voids from before'
-    n0, _, _ = _caves(1.0)
+    n0, _, _ = _caves(0.0)
     assert n0 == 0
 
 
 def test_karst_caves_deterministic():
-    a = _caves(3.0)[1]
-    b = _caves(3.0)[1]
+    a = _caves(1.0)[1]
+    b = _caves(1.0)[1]
     assert (a == b).all()
 
 
 def test_speed_reads_the_stack():
-    # a sample 3 m under the 2D bedrock in a 5 m layer of hardness 0 and factor 2: vsoft * 2
+    # a sample 3 m under the 2D bedrock in a 5 m layer of hardness 1, soluble: vsoft * vratio, whatever the pile
     X = Z = np.zeros((1, 1))
     E = np.full((1, 1), 3.0)
     R = np.zeros((1, 1, 6))
-    R[0, 0, 3], R[0, 0, 4], R[0, 0, 5] = 5.0, 0.0, 2.0
+    R[0, 0, 3], R[0, 0, 4], R[0, 0, 5] = 5.0, 1.0, 1.0
     V = np.full(1, -1.0)
     P = np.zeros(64)
     z = np.zeros((1, 1))
@@ -126,7 +126,7 @@ def test_speed_reads_the_stack():
     import geology
     P = geology.rock_params(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'island.json')))['geology'])
     v = volume._speed(0, 0, 0, 0, 0, 1.0, X, Z, z, z, z.astype(np.bool_), z, z, z, z, z, P, 1.0, 10.0, V, E, R)
-    assert abs(v - 2.0) < 1e-9, v
+    assert abs(v - 10.0) < 1e-9, v
 
 
 if __name__ == '__main__':

@@ -69,9 +69,9 @@ def pick_sites(bake, step, C, h, kinds):
     if 'karst' in kinds:
         sol = np.zeros_like(land)
         for k in range(3):
-            fp = os.path.join(prep, f'stk_f{k}.npy')
+            fp = os.path.join(prep, f'stk_s{k}.npy')
             if os.path.exists(fp):
-                sol |= np.load(fp) > 1
+                sol |= np.load(fp) > 0.5
         hp = os.path.join(prep, 'hist.npy')
         if sol.any() and os.path.exists(hp):
             rec = np.load(hp, mmap_mode='r')

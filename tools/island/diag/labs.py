@@ -349,6 +349,7 @@ def lab_erosion(cfg):
     ax[2].set_xlabel('valleys around the ring')
     fig.tight_layout()
     fig.savefig('lab-erosion.png', dpi=60)
+    np.savez_compressed('lab-erosion.npz', height=h, cell=cell)
 
 
 # ---------------------------------------------------------------- coast
@@ -441,6 +442,7 @@ def lab_coast(cfg):
     ax[2].set_title('fines (m); red: tidal flat with fines'); plt.colorbar(im, ax=ax[2], shrink=0.7)
     fig.tight_layout()
     fig.savefig('lab-coast.png', dpi=60)
+    np.savez_compressed('lab-coast.npz', height=H, cell=cell, sand=ev['sand'], soil=ev['soil'])
 
 
 # ---------------------------------------------------------------- lava tubes

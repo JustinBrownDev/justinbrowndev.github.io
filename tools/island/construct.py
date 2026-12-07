@@ -241,6 +241,10 @@ class Construction:
         proj = (P - P[0]) @ self.track if n else np.zeros(0)
         span = max(proj.max() - proj.min(), 1.0) if n else 1.0
         hs = cc['hotspot']
+        # where the plume is under the plate: along the track, from the first summit at startShare of
+        # the run to the last at endShare (and on past it), the swell's centre
+        self._hot = (P[0] + self.track * (proj.min() if n else 0.0), span, hs['startShare'], hs['endShare'])
+        self._swell0 = None
         self.v = []
         for i in range(n):
             tb = (hs['startShare'] + (hs['endShare'] - hs['startShare']) * (proj[i] - proj.min()) / span) * total
@@ -510,14 +514,169 @@ class Construction:
             stk.scale(np.where(on, 0.0, 1.0))
             last[on] = float(t)
             self.env = np.where(on, b - uplift, np.maximum(self.env, b - uplift))
+        # the ground's own motion: the magma that stays underground, and the plume's swell
+        lift, iload = self._vertical(t, b.shape, cell)
+        # the flanks spread seaward from the rifts the dikes open
+        vc = cc.get('vertical') or {}
+        if vc.get('spreadShare', 0.0) > 0:
+            up_ = np.pad(uplift, ((0, self.lshape[0] * k - Hh), (0, self.lshape[1] * k - W)), mode='edge')
+            ul = up_.reshape(self.lshape[0], k, self.lshape[1], k).mean((1, 3))
+            dT = self._spread(t, hl + addl, ul, lc, el)
+            if dT is not None:
+                dT = nd.zoom(dT, k, order=1, mode='nearest')[:Hh, :W] if k > 1 else dT[:Hh, :W]
+                lift = lift + dT
+                iload = dT if iload is None else iload + dT
         # flexure: the load (lighter under water: it displaces water, not air)
         fl = cc['flexure']
         if fl['share'] > 0:
-            load = add * np.where(h < L, fl['underWaterShare'], 1.0)
-            if on.any():
+            load = (add + (iload if iload is not None else 0.0)) * np.where(h < L, fl['underWaterShare'], 1.0)
+            if on.any() or iload is not None:
                 self.pending += fl['share'] * _wide_lowpass(load, cell, fl['flexMeters'])
             sink = self.pending / max(fl['relaxSteps'], 1.0)
             self.pending -= sink
         else:
             sink = np.zeros_like(b)
-        return add, sink
+        return add, sink - lift * ~edge
+
+    def _spread(self, t, hl, ul, lc, el):
+        """Flank spreading (construction.vertical, on the lava's grid): the
+        change in the ground's height this step, or None.
+        Dikes injected into a rift open it, and the flank beside it is
+        pushed seaward on a weak layer at the volcano's base (the old sea
+        floor's clays): Kilauea's south flank moves 6-10 cm/yr, about what its
+        rifts' dikes open (~0.1 km3/yr over ~100 km of rift, ~10 km deep).
+        Here spreadShare of a shield volcano's supply goes into its rifts as
+        dikes (each rift an equal part, a band widthMeters wide along its
+        lengthMeters). The flank on each side moves at the opening's half,
+        the volume over twice the rift's length times the column's height
+        (the ground above the volcano's base, baseDepthMeters down, carried
+        with the subsidence), down the broad slope (smoothed over
+        spreadSmoothMeters): fully where the broad slope reaches
+        spreadSlope, less where it is gentler (a flank against an older
+        neighbour is buttressed: Kilauea's north side, against Mauna Loa). It
+        rises from zero at the rift over spreadRampMeters (the upper flank is
+        stretched and sinks: the Hilina and Koa'e fault systems), runs out
+        across spreadFlankMeters past the rift's ends and sides, and dies
+        where the column thins below spreadFullMeters (the toe, where the
+        slipping flank shoves into the sea floor: the outer bench off
+        Kilauea, folded and thrust). The column moves by an upwind flux
+        (conserving it), the dikes fill the band."""
+        vc, rc = self.cc['vertical'], self.cc['rifts']
+        T0 = np.maximum(hl - (-float(self.cc['baseDepthMeters']) + ul), 0.0)
+        sm = vc.get('spreadSmoothMeters', 3000.0) / lc
+        hs = nd.gaussian_filter(hl, sm, mode='nearest')
+        gy, gx = np.gradient(hs, lc)
+        gm = np.hypot(gx, gy)
+        dx_, dy_ = -gx / np.maximum(gm, 1e-9), -gy / np.maximum(gm, 1e-9)
+        Z, X = np.mgrid[0:hl.shape[0], 0:hl.shape[1]].astype(np.float64) * lc
+        ux, uy, fill = np.zeros(hl.shape), np.zeros(hl.shape), np.zeros(hl.shape)
+        L = rc['lengthMeters']; ramp = vc.get('spreadRampMeters', 3000.0); fl = vc.get('spreadFlankMeters', 15000.0)
+        slope = np.clip(gm / vc.get('spreadSlope', 0.05), 0, 1)
+        thick = np.clip(T0 / vc.get('spreadFullMeters', 3000.0), 0, 1)
+        any_ = False
+        for i, v in enumerate(self.v):
+            V = self.supply(i, t)
+            if V <= 0 or self.postshield(i, t) or not v['rifts']:
+                continue
+            Vr = vc['spreadShare'] * V / len(v['rifts'])
+            dz, dx = Z - v['z'], X - v['x']
+            for az in v['rifts']:
+                cz, cx = np.sin(az), np.cos(az)
+                along = dz * cz + dx * cx
+                across = -dz * cx + dx * cz
+                d = np.hypot(along - np.clip(along, 0, L), across)          # from the rift's segment
+                band = np.exp(-(across / rc['widthMeters']) ** 2) * (along >= 0) * (along <= L)
+                if band.sum() <= 0:
+                    continue
+                H = max(float((T0 * band).sum() / band.sum()), 500.0)
+                U = Vr / (2.0 * L * H)
+                w = (1 - np.exp(-d / ramp)) * np.exp(-(np.maximum(d - fl, 0) / ramp) ** 2)
+                m = U * w * slope * thick
+                ux += m * dx_
+                uy += m * dy_
+                fill += Vr * band / (band.sum() * lc * lc)
+                any_ = True
+        if not any_:
+            return None
+        ux[el] = 0.0
+        uy[el] = 0.0
+        T = T0.copy()
+        n = max(1, int(np.ceil(max(np.abs(ux).max(), np.abs(uy).max()) / (0.4 * lc))))
+        fx = 0.5 * (ux[:, 1:] + ux[:, :-1]) / n
+        fy = 0.5 * (uy[1:] + uy[:-1]) / n
+        for _ in range(n):
+            Fx = fx * np.where(fx > 0, T[:, :-1], T[:, 1:])
+            Fy = fy * np.where(fy > 0, T[:-1], T[1:])
+            dT = np.zeros_like(T)
+            dT[:, :-1] -= Fx
+            dT[:, 1:] += Fx
+            dT[:-1] -= Fy
+            dT[1:] += Fy
+            T += dT / lc
+        return T - T0 + fill
+
+    def _vertical(self, t, shape, cell):
+        """The ground's vertical motion this step besides the lava and its
+        load (construction.vertical): (the rise, m per cell; the added load,
+        m of rock, or 0).
+        - core: magma that stalls in the summit's reservoir and crystallises
+          there (olivine cumulates and gabbro; the dense cores under
+          Kilauea and every Hawaiian summit, seen in gravity) inflates the
+          edifice from inside: coreShare of the volcano's supply through its
+          shield stage, a Gaussian coreMeters wide; dense rock, so it loads
+          the plate like the lava.
+        - underplate: magma ponded at the base of the crust (4-6 km under
+          Hawai'i, the Marquesas, the Canaries' La Palma) is lighter than the
+          mantle it displaces: underplateShare of the supply, a Gaussian
+          underplateMeters wide, lifts the ground by its thickness times
+          1 - underplateDensity / mantleDensity, compensated as it goes.
+        - swell: the plume's buoyancy domes the plate (the Hawaiian swell:
+          ~1.2 km high, ~1000 km across, longer downstream as the heated
+          plate cools); swellMeters at its centre over the plume, a Gaussian
+          swellRadiusMeters across and downstreamShare times longer behind;
+          the ground rises as the plume comes and sinks as it passes."""
+        vc = self.cc.get('vertical') or {}
+        cs, us, sw = vc.get('coreShare', 0.0), vc.get('underplateShare', 0.0), vc.get('swellMeters', 0.0)
+        if not (cs or us or sw):
+            return 0.0, None
+        # all of it is broad (km and more): reckoned on a coarse grid (500 m or the level's cell)
+        f = max(1, int(500.0 / cell))
+        cshape = (-(-shape[0] // f), -(-shape[1] // f))
+        Z, X = np.mgrid[0:cshape[0], 0:cshape[1]].astype(np.float64) * (cell * f)
+        lift = np.zeros(cshape)
+        iload = np.zeros(cshape)
+        for i, v in enumerate(self.v):
+            V = self.supply(i, t)
+            if V <= 0 or self.postshield(i, t):
+                continue
+            r2 = (Z - v['z']) ** 2 + (X - v['x']) ** 2
+            for share, m, net, ld in ((cs, vc.get('coreMeters', 4000.0), 1.0, True),
+                                      (us, vc.get('underplateMeters', 25000.0),
+                                       1.0 - vc.get('underplateDensity', 2950.0) / vc.get('mantleDensity', 3300.0), False)):
+                if share <= 0:
+                    continue
+                gk = np.exp(-r2 / m ** 2)
+                # the volume over the Gaussian's whole area (the part beyond the map is lost with it)
+                th = share * V * gk / (np.pi * m * m)
+                lift += net * th
+                if ld:
+                    iload += th
+        if sw:
+            P0, span, s0, s1 = self._hot
+            def swell(tt):
+                c = P0 + self.track * span * (tt / self.total - s0) / max(s1 - s0, 1e-9)
+                dz, dx = Z - c[1], X - c[0]
+                along = dz * self.track[1] + dx * self.track[0]     # + ahead of the plume (south)
+                across = -dz * self.track[0] + dx * self.track[1]
+                R = vc.get('swellRadiusMeters', 300000.0)
+                Ra = np.where(along < 0, R * vc.get('downstreamShare', 3.0), R)
+                return sw * np.exp(-(along / Ra) ** 2 - (across / R) ** 2)
+            if self._swell0 is None or self._swell0[0] != cshape:
+                self._swell0 = (cshape, swell(t))
+            now = swell(t + 1)
+            lift += now - self._swell0[1]
+            self._swell0 = (cshape, now)
+        if f > 1:
+            up = lambda a: nd.zoom(a, f, order=1, mode='nearest')[:shape[0], :shape[1]]
+            lift, iload = up(lift), up(iload)
+        return lift, (iload if cs else None)

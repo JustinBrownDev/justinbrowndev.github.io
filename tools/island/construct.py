@@ -175,6 +175,36 @@ def _flow(H, vent, V, area, cell, L, hc, tan_min, h_min, h_max, sea_factor, p, e
     return kept
 
 
+@njit(cache=True)
+def _taper(T, h, tmax, cell, it):
+    """Conserving relaxation where the ground h is steeper than tmax to a
+    neighbour: half the excess passes down to it (the shoved toe of a
+    slipping flank can't stand steeper than its critical taper: it fails and
+    spreads). Only T, the ground the spreading piled up, can move; h moves
+    with it."""
+    H, W = T.shape
+    for _ in range(it):
+        moved = 0.0
+        for y in range(H):
+            for x in range(W):
+                for dy, dx in ((0, 1), (1, 0)):
+                    yy, xx = y + dy, x + dx
+                    if yy >= H or xx >= W:
+                        continue
+                    d = h[y, x] - h[yy, xx]
+                    lim = tmax * cell
+                    if d > lim:
+                        q = min(0.5 * (d - lim), T[y, x])
+                        T[y, x] -= q; h[y, x] -= q; T[yy, xx] += q; h[yy, xx] += q
+                        moved += q
+                    elif -d > lim:
+                        q = min(0.5 * (-d - lim), T[yy, xx])
+                        T[yy, xx] -= q; h[yy, xx] -= q; T[y, x] += q; h[y, x] += q
+                        moved += q
+        if moved < 1e-3:
+            break
+
+
 def _wide_lowpass(a, cell, meters):
     """Gaussian low-pass over `meters`, zero beyond the map (the plate
     outside carries no load), on a coarse grid."""
@@ -570,7 +600,7 @@ class Construction:
         gy, gx = np.gradient(hs, lc)
         Z, X = np.mgrid[0:hl.shape[0], 0:hl.shape[1]].astype(np.float64) * lc
         ux, uy, axis = np.zeros(hl.shape), np.zeros(hl.shape), np.zeros(hl.shape, bool)
-        L = rc['lengthMeters']; ramp = vc.get('spreadRampMeters', 3000.0); fl = vc.get('spreadFlankMeters', 15000.0)
+        L = rc['lengthMeters']; ramp = vc.get('spreadRampMeters', 3000.0); fl = vc.get('spreadFlankMeters', 40000.0)
         thick = np.clip(T0 / vc.get('spreadFullMeters', 3000.0), 0, 1)
         any_ = False
         for i, v in enumerate(self.v):
@@ -619,6 +649,12 @@ class Construction:
             T += dT / lc
             # the gap the flanks leave at the rift is the dikes' (their volume: what moved out)
             T = np.where(axis, np.maximum(T, T0), T)
+        # where the spreading steepened the ground past the critical taper, it fails and spreads
+        # (only ground the spreading raised: the volcano's own slopes are the lava's and the collapse's)
+        B0 = np.maximum(T - T0, 0.0)
+        B = B0.copy()
+        _taper(B, hl + (T - T0), vc.get('spreadTaper', 0.3), lc, 50)
+        T = T - B0 + B
         return T - T0
 
     def _vertical(self, t, shape, cell):

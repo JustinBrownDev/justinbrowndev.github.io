@@ -129,7 +129,7 @@
               "seaFactor": 4, "coolMeters": 0, "sizeRange": 1, "spreadExponent": 8, "roughMeters": 10, "roughLongestMeters": 2000},
     "vertical": {"coreShare": 0.0, "coreMeters": 4000, "underplateShare": 0.0, "underplateMeters": 25000, "underplateDensity": 2950, "mantleDensity": 3300,
                  "swellMeters": 0, "swellRadiusMeters": 300000, "downstreamShare": 3.0,
-                 "spreadShare": 0.0, "spreadSmoothMeters": 3000, "spreadSlope": 0.05, "spreadRampMeters": 3000, "spreadFlankMeters": 15000, "spreadFullMeters": 3000},
+                 "spreadShare": 0.0, "spreadSmoothMeters": 3000, "spreadSlope": 0.05, "spreadRampMeters": 3000, "spreadFlankMeters": 40000, "spreadFullMeters": 3000, "spreadTaper": 0.3},
     "flexure": {"share": 0.3, "underWaterShare": 0.7, "flexMeters": 30000, "relaxSteps": 60},
     "core": {"summitMeters": 3000, "riftMeters": 800, "depthMeters": 1500},
     "pileShare": 1.0,

@@ -843,6 +843,16 @@ hold).
   result is wrong behaviour or missing conditions. Written up per feature
   in `home/PHENOMENA.md`.
 - Settings, not constants; no speculative additions.
+- **Lab test before a diagnostic bake** (2026-12-06): when a process
+  misbehaves or is new, first isolate it in a quick lab (seconds to a few
+  minutes: the process alone on a synthetic setup, like
+  `tools/island/diag/spreadlab.py` for flank spreading) with a metric that
+  measures the defect itself, not a proxy. For grid artefacts, run it again
+  rotated and diff, and check the axis-aligned gradient share. Iterate there
+  until it is right, then go up a level (`diag/ctest.py`, construction
+  only), and only then to a quick or full bake. Overlap with the drawing is
+  not a quality measure: the drawing gives scale, form and the
+  north-south chain only.
 - When a piece is done: serve with `node tools/visual-harness/serve.mjs
   --port 8123` and check http://127.0.0.1:8123/ (`tools/island/diag/shoot.mjs`
   takes headless screenshots from given viewpoints).

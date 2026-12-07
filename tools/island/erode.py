@@ -978,6 +978,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     # the timeline's pieces (timeline.py), each off without its block
     vc = cfg.get('volcanism') if (cfg.get('volcanism') or {}).get('enabled') and con is None else None
     rc = cfg.get('reef') if (cfg.get('reef') or {}).get('enabled') else None
+    mg = cfg.get('mangal') if (cfg.get('mangal') or {}).get('enabled') else None
     kc = cfg.get('karst') if (cfg.get('karst') or {}).get('enabled') else None
     hc = cfg.get('history') if (cfg.get('history') or {}).get('enabled') else None
     volc = timeline.Volcanism(vc, Z, target > 0, total) if vc else None
@@ -1007,7 +1008,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     Gc = cfg['sedimentDeposition'] * co['settling']
     abrasion = co['abrasionPerKm'] / 1000
     plume_on = sf.get('plumeMeters', 0) > 0
-    mud_settled = mud_lost = 0.0
+    mud_settled = mud_lost = mangal_m3 = 0.0
     tm = _Stages()
     for it in range(steps):
         t = t0 + it
@@ -1267,6 +1268,21 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             s = s + gr * rc['sandShare']
             sa = sa + gr * rc['sandShare']
             carb = carb + gr * rc['sandShare']
+        if mg and sf['enabled']:
+            # mangal: in quiet, warm water between a little below mean sea level and high water
+            # (joined to the sea), mangrove roots trap mud and their litter builds peat, raising
+            # the ground toward high water and never above it (they keep pace with sea-level rise
+            # of mm a year: Belize's Twin Cays stand on ~10 m of mangrove peat)
+            hw = float(L) + tide / 2
+            z = b + s
+            wet = (fixed | drowned(z, fixed, hw)) & ~edge
+            calm = (1.0 - np.clip(E, 0.0, 1.0)) ** 2
+            warm = float(timeline._smooth(mg['tempMin'], mg['tempOpt'], mg['seaTemp'] - cool))
+            band = (z >= float(L) - mg['floorShare'] * tide) & (z < hw) & wet
+            mgr = np.where(band, np.minimum(mg['metersPerStep'] * calm * warm, hw - z), 0.0)
+            s = s + mgr
+            a = a + mgr
+            mangal_m3 += mgr.sum() * cell * cell
         if cm:
             # where the sand came from (the reef's or the rivers'), mixed along the coast; recent sources count
             carb *= 1 - 1 / cm['turnoverSteps']
@@ -1332,8 +1348,9 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             log(f'    sea at {L:.0f} m: land {land.sum() * cell * cell / 1e6:.0f} km2, shore {shore.sum()} cells '
                 f'(sand >0.5 m on {(sa[shore] > 0.5).mean() * 100:.0f}%), mud in the water {sea_f.sum() * cell * cell / 1e9:.3f} km3'
                 + (f' (since last: {mud_settled / 1e9:.3f} settled, {mud_lost / 1e9:.3f} to the ocean)' if plume_on else '')
-                + f', sea bed loose {s[fixed & ~edge].mean():.1f} m, exposure p50 at the shore {np.median(expo[shore]):.2f}')
-            mud_settled = mud_lost = 0.0
+                + f', sea bed loose {s[fixed & ~edge].mean():.1f} m, exposure p50 at the shore {np.median(expo[shore]):.2f}'
+                + (f', mangal built {mangal_m3 / 1e6:.2f} Mm3' if mg else ''))
+            mud_settled = mud_lost = mangal_m3 = 0.0
     tm.report(cell, steps, log)
     if steps:
         land = ~fixed

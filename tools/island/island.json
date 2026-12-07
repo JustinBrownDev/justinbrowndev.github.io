@@ -76,6 +76,15 @@
     "smotherMeters": 0.5,
     "sandShare": 0.3
   },
+  "mangal": {
+    "_doc": "Mangal (erode, after the reef): in quiet, warm water from floorShare of the tide below mean sea level up to high water (L + tide/2), joined to the sea, mangrove roots trap mud and their litter builds peat: the ground rises metersPerStep x calm x warmth a step, never above high water. calm: (1 - the waves' energy)^2; warmth from seaTemp minus the timeline's cooling (none below tempMin, full above tempOpt; mangroves stop near the 20 C winter isotherm). They keep pace with sea-level rise of mm a year (Belize's Twin Cays: ~10 m of mangrove peat; Pohnpei's and Kosrae's lagoon shores, Fiji's Rewa delta).",
+    "enabled": true,
+    "metersPerStep": 2.0,
+    "floorShare": 0.25,
+    "seaTemp": 25,
+    "tempMin": 18,
+    "tempOpt": 22
+  },
   "karst": {
     "_doc": "Limestone above the sea (timeline.dissolve, infiltration): dissolves rateMeters a step at relative rain 1 where bare (thinner loose than bareMeters; soilShare of that under soil), and swallows sinkShare of the rain where thicker than fullMeters (less on thin limestone): the water goes underground instead of cutting channels. In the volume: caves (volume.karst).",
     "enabled": true,

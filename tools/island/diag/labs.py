@@ -406,6 +406,11 @@ def lab_coast(cfg):
     tide = (cfg.get('seaLevel') or {}).get('tideMeters', 1.5)
     fines = ev['soil'] - ev['coarse'] - ev['sand']
     flat = (np.abs(H) <= tide) & (sl < 1.0) & (fines > 0.5)
+    # the ground the ecology's mangrove takes (ecology.json): land below ~1.75 m, gentle, with fines
+    fsh = fines / np.maximum(ev['soil'], 1e-3)
+    mgr = land & (H < 1.75) & (np.radians(sl) < 0.14) & (fsh > 0.15) & (ev['soil'] > 0.2)
+    reef = sea & (ev['lime'] > 1.0)
+    dland = nd.distance_transform_edt(sea) * cell
     bayz = rb < 6000
     windz = (((Y - c0) * vy + (X - c0) * vx) < -0.5 * R) & ~bayz
     # the cliff's height: the rise from each shore cell to the highest ground within 150 m inland
@@ -416,7 +421,8 @@ def lab_coast(cfg):
             return f'{nm}: no shore'
         nm = f'{nm}: rise within 150 m of the shore p50/p90 {np.percentile(relief[sh], 50):.0f}/{np.percentile(relief[sh], 90):.0f} m;'
         return (f'{nm}: shore {sh.sum() * cell / 1e3:.1f} km, cliff {(steep[sh] > 30).mean():.0%} (slope p90 {np.percentile(steep[sh], 90):.0f} deg), '
-                f'sand {ev["sand"][sh].mean():.2f} m, fines {fines[sh].mean():.2f} m; tidal flat with fines {(flat & z).sum() * cell * cell / 1e6:.2f} km2')
+                f'sand {ev["sand"][sh].mean():.2f} m, fines {fines[sh].mean():.2f} m; tidal flat with fines {(flat & z).sum() * cell * cell / 1e6:.2f} km2; '
+                f'mangrove ground {(mgr & z).sum() * cell * cell / 1e6:.2f} km2; reef {(reef & z).sum() * cell * cell / 1e6:.2f} km2' + (f' (p50 {np.percentile(dland[reef & z], 50):.0f} m offshore, crest p50 {np.percentile(H[reef & z], 50):.1f} m)' if (reef & z).any() else ''))
     print(f'coast: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m')
     # the windward profile: along the wind's line from the centre, start and end (every cell from
     # 3 km inside the old coast to 2 km out)

@@ -1434,10 +1434,35 @@ def _exposure(sea, cell, cfg, sf, raw_only=False):
     return smooth(sf['exposure'][0], sf['exposure'][1], raw), vy / n, vx / n
 
 
+_SEA_RECORDS = {}
+
+
+def sea_record(rec):
+    """The sea-level record (rec: seaLevel.record) as (kyr before present, m) arrays."""
+    import json
+    path = rec['file'] if _os.path.isabs(rec['file']) else _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), rec['file'])
+    if path not in _SEA_RECORDS:
+        d = json.load(open(path))
+        m = np.asarray(d['meters'], np.float64)
+        _SEA_RECORDS[path] = (np.arange(len(m)) * float(d['kyrStep']), m)
+    return _SEA_RECORDS[path]
+
+
 def sea_level(t, total, sl):
-    """Sea level (m) at step t of the run: today's (0) at first, falling to
+    """Sea level (m) at step t of the run. With `record` enabled: the real
+    ice-age sea (a record of global sea level, e.g. Bintanja & van de Wal
+    2008), the run spanning its last runKyr (step t at runKyr x (1 - t /
+    total) before present), each step the record's mean over the step's
+    span, times `scale`. Else one cycle: today's (0) at first, falling to
     `lowMeters` over `fallShare` of the run, low, then rising back to 0 over
     `riseShare` (an ice-age low stand and the rise since)."""
+    rec = (sl or {}).get('record') or {}
+    if rec.get('enabled'):
+        ky, m = sea_record(rec)
+        a0 = rec['runKyr'] * (1 - t / total)
+        a1 = rec['runKyr'] * (1 - (t + 1) / total)
+        xs = np.linspace(max(a1, 0.0), a0, 8)
+        return float(np.interp(xs, ky, m).mean() * rec.get('scale', 1.0))
     if sl is None or sl.get('lowMeters', 0) == 0:
         return 0.0
     x = t / total

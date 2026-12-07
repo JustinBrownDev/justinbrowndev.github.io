@@ -33,6 +33,27 @@ sys.path.insert(0, os.path.join(HERE, '..'))
 import construct, erode, hydro, timeline  # noqa: E402
 
 
+_sea_level = erode.sea_level
+
+
+def _lab_sea_level(t, total, sl):
+    """The labs' sea: with the real record (seaLevel.record.enabled) a lab's
+    run spans its own steps at LAB_KYR_PER_STEP (2.67 kyr, the bake's 900
+    steps over 2400 kyr) instead of the record's runKyr (a 150-step lab
+    would otherwise skip through 2.4 Myr at 16 kyr a step); and LAB_TREND m
+    of sinking over the run (the island's subsidence, which the labs, having
+    no construction, otherwise lack): the sea relatively LAB_TREND m lower
+    at the start, today's at the end."""
+    rec = (sl or {}).get('record') or {}
+    if rec.get('enabled'):
+        sl = dict(sl, record=dict(rec, runKyr=total * float(os.environ.get('LAB_KYR_PER_STEP', 2.67))))
+    tr = float(os.environ.get('LAB_TREND', 0))
+    return _sea_level(t, total, sl) - tr * (1 - t / total)
+
+
+erode.sea_level = _lab_sea_level
+
+
 def config(args):
     cfg = json.load(open(os.path.join(HERE, '..', 'island.json')))
     for kv in args:

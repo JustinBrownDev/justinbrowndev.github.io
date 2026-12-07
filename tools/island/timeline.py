@@ -44,7 +44,9 @@ def cooling(L, cfg):
     """Degrees colder than today when the sea stands at L (m, <= 0): the
     ice-age climate, in proportion to how far the sea is down."""
     tl = cfg.get('timeline') or {}
-    low = cfg['seaLevel'].get('lowMeters', 0)
+    rec = cfg['seaLevel'].get('record') or {}
+    # (with the real record: coolingAtLowStand at its glacial maxima, glacialMeters below today's)
+    low = -abs(rec.get('glacialMeters', 120)) if rec.get('enabled') else cfg['seaLevel'].get('lowMeters', 0)
     if not tl.get('coolingAtLowStand') or low == 0:
         return 0.0
     return float(tl['coolingAtLowStand']) * float(np.clip(L / low, 0.0, 1.0))

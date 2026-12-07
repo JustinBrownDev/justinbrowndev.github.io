@@ -14,7 +14,8 @@ for kv in sys.argv[3:]:
 lc = 120.0; n = 601; c0 = n // 2 * lc
 Z, X = np.mgrid[0:n, 0:n] * lc
 r = np.hypot(X - c0, Z - c0)
-cone = np.maximum(-4000.0, 2500 - r * 0.25)
+import os
+cone = np.maximum(-4000.0, 2500 - r * float(os.environ.get('CONE_SLOPE', '0.25')))  # 0.12 reaches the map's edges
 
 def run(az):
     con = construct.Construction(cc, [(c0, c0)], 900)
@@ -40,7 +41,9 @@ gy, gx = np.gradient(a, lc); e = gx ** 2 + gy ** 2
 ang = np.degrees(np.arctan2(gy, gx)) % 90
 ax_ = (np.minimum(ang, 90 - ang) < 3) & m
 axis_share = e[ax_].sum() / e[m].sum()
-print(f'{name}: {time.time()-t:.0f} s, steps {steps}; change max {a.max():.0f} min {a.min():.0f} m; '
+ed = np.zeros((n, n), bool); w_ = int(3000 / lc); ed[:w_] = ed[-w_:] = True; ed[:, :w_] = ed[:, -w_:] = True
+edge_pile = a[ed].max() / max(a.max(), 1e-9)
+print(f'{name}: {time.time()-t:.0f} s, steps {steps}; change max {a.max():.0f} min {a.min():.0f} m; edge pile {a[ed].max():.0f} m ({edge_pile:.2f} of max); '
       f'rotation residual {res:.2f}; axis-aligned gradient share {axis_share:.2f} (isotropic 0.13); '
       f'volume in {a.sum()*lc*lc/1e9:.1f} km3')
 import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt

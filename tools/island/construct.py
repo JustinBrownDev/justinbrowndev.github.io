@@ -642,8 +642,6 @@ class Construction:
                 any_ = True
         if not any_:
             return None
-        ux[el] = 0.0
-        uy[el] = 0.0
         T = T0.copy()
         n = max(1, int(np.ceil(max(np.abs(ux).max(), np.abs(uy).max()) / (0.4 * lc))))
         fx = 0.5 * (ux[:, 1:] + ux[:, :-1]) / n
@@ -658,6 +656,9 @@ class Construction:
             dT[:-1] -= Fy
             dT[1:] += Fy
             T += dT / lc
+            # the map's edge is open: what moves onto the held ocean edge leaves the map (the sea floor
+            # goes on beyond it; holding the flank there would shove it up against the edge)
+            T = np.where(el, T0, T)
         # where the spreading steepened the ground past the critical taper, it fails and spreads
         # (only ground the spreading raised: the volcano's own slopes are the lava's and the collapse's)
         B0 = np.maximum(T - T0, 0.0)

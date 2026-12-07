@@ -212,14 +212,18 @@ class History:
 
 # ------------------------------------------------------------------ reef
 
-def reef_growth(b, s, L, sea, edge, mud, sst, rc, tide):
+def reef_growth(b, s, L, sea, edge, mud, sst, rc, tide, deep_d=None):
     """Metres of reef grown this step per cell: in the sea (not the open
     ocean's held edge), on rock under little loose cover (sand and mud
     smother coral: exp(-loose / smotherMeters)), with light (full down to
     depthOptMeters, none below depthMaxMeters), warmth (sea surface
     temperature sst: none below tempMin, full above tempOpt) and clear
     water (exp(-mud in the water / mudMeters)), up to low water (L - tide /
-    2) and never more than the room left to it."""
+    2) and never more than the room left to it. deep_d: the distance (m) to
+    the open ocean (deeper than depthMaxMeters): the reef grows fastest at
+    its margin, flushed by ocean water (plankton, clean cool water), and
+    slower inside (interiorShare, reached over marginMeters): the margin
+    outpaces a sinking island and leaves a lagoon behind it (Darwin)."""
     depth = L - b
     light = np.where(depth <= rc['depthOptMeters'], 1.0,
                      np.clip((rc['depthMaxMeters'] - depth) / (rc['depthMaxMeters'] - rc['depthOptMeters']), 0.0, 1.0))
@@ -228,6 +232,9 @@ def reef_growth(b, s, L, sea, edge, mud, sst, rc, tide):
     cover = np.exp(-s / rc['smotherMeters'])
     room = np.maximum(L - tide / 2 - b, 0.0)
     grow = rc['growthMeters'] * light * warm * clear * cover
+    if deep_d is not None and rc.get('marginMeters'):
+        ins = rc.get('interiorShare', 1.0)
+        grow = grow * (ins + (1.0 - ins) * np.exp(-deep_d / rc['marginMeters']))
     return np.where(sea & ~edge & (depth > 0), np.minimum(grow, room), 0.0)
 
 

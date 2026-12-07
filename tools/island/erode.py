@@ -978,6 +978,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     # the timeline's pieces (timeline.py), each off without its block
     vc = cfg.get('volcanism') if (cfg.get('volcanism') or {}).get('enabled') and con is None else None
     rc = cfg.get('reef') if (cfg.get('reef') or {}).get('enabled') else None
+    reef_dd = None
     mg = cfg.get('mangal') if (cfg.get('mangal') or {}).get('enabled') else None
     kc = cfg.get('karst') if (cfg.get('karst') or {}).get('enabled') else None
     hc = cfg.get('history') if (cfg.get('history') or {}).get('enabled') else None
@@ -1274,7 +1275,11 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             w = w - cr
         if rc:
             # coral reef: grows in light, warm, clear water up to low water; a share breaks down to sand
-            gr = timeline.reef_growth(b, s, float(L), fixed, edge, np.maximum(sea_f, 0), rc['seaTemp'] - cool, rc, tide)
+            if rc.get('marginMeters') and (reef_dd is None or it % sf['exposureEverySteps'] == 0):
+                # the open ocean: the sea deeper than the reef's light reaches (on the cadence of the waves' exposure)
+                reef_dd = nd.distance_transform_edt(~(fixed & (float(L) - b > rc['depthMaxMeters']))) * cell
+            gr = timeline.reef_growth(b, s, float(L), fixed, edge, np.maximum(sea_f, 0), rc['seaTemp'] - cool, rc, tide,
+                                      reef_dd if rc.get('marginMeters') else None)
             b = b + gr * (1 - rc['sandShare'])
             stk.deposit(timeline.MID['limestone'], gr * (1 - rc['sandShare']))
             s = s + gr * rc['sandShare']

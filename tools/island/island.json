@@ -64,9 +64,9 @@
     "binMeters": 1.0
   },
   "reef": {
-    "_doc": "Coral reef (timeline.reef_growth): in the sea, on rock under little loose cover (exp(-loose / smotherMeters)), growthMeters a step at best: full light down to depthOptMeters, none below depthMaxMeters; warmth from seaTemp minus the timeline's cooling (none below tempMin, full above tempOpt); clear water exp(-mud in the water / mudMeters) (the rivers' plume: gaps in the reef at the mouths). Up to low water. sandShare of the growth breaks down to sand on the spot; the rest is limestone (a layer of the stack: materials).",
+    "_doc": "Coral reef (timeline.reef_growth): in the sea, on rock under little loose cover (exp(-loose / smotherMeters)), growthMeters a step at best: full light down to depthOptMeters, none below depthMaxMeters; warmth from seaTemp minus the timeline's cooling (none below tempMin, full above tempOpt); clear water exp(-mud in the water / mudMeters) (the rivers' plume: gaps in the reef at the mouths). Fastest at its margin (the ocean flushing it): x interiorShare + (1 - interiorShare) exp(-distance to water deeper than depthMaxMeters / marginMeters), so on a slowly sinking island the margin outpaces the water behind it: a barrier reef and a lagoon (Darwin; reef lab). growthMeters 2 a step is ~0.7 mm/yr at ~2.7 kyr a step (living reefs 1-10 mm/yr). Up to low water. sandShare of the growth breaks down to sand on the spot; the rest is limestone (a layer of the stack: materials).",
     "enabled": true,
-    "growthMeters": 0.6,
+    "growthMeters": 2.0,
     "depthOptMeters": 10,
     "depthMaxMeters": 40,
     "seaTemp": 25,
@@ -74,7 +74,9 @@
     "tempOpt": 23,
     "mudMeters": 0.1,
     "smotherMeters": 2.0,
-    "sandShare": 0.3
+    "sandShare": 0.3,
+    "marginMeters": 300,
+    "interiorShare": 0.15
   },
   "mangal": {
     "_doc": "Mangal (erode, after the reef): in quiet, warm water from floorShare of the tide below mean sea level up to high water (L + tide/2), joined to the sea, mangrove roots trap mud and their litter builds peat: the ground rises metersPerStep x calm x warmth a step, never above high water. calm: (1 - the waves' energy)^2; warmth from seaTemp minus the timeline's cooling (none below tempMin, full above tempOpt; mangroves stop near the 20 C winter isotherm). They keep pace with sea-level rise of mm a year (Belize's Twin Cays: ~10 m of mangrove peat; Pohnpei's and Kosrae's lagoon shores, Fiji's Rewa delta).",

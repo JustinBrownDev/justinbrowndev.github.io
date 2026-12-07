@@ -9,6 +9,7 @@ few minutes each, instead of a bake.
   python diag/labs.py coast    [key.path=json ...]   cliffs, beaches and mud flats: an open coast and a sheltered bay
   python diag/labs.py tubes    [key.path=json ...]   lava tube caves under a gullied shield
   python diag/labs.py karst    [key.path=json ...]   streams off a volcanic cone across a ring of raised limestone
+  python diag/labs.py reef     [key.path=json ...]   a fringing reef on a sinking cone: does it become a barrier with a lagoon?
 
 Keys override island.json (as diag/ctest.py). Each writes lab-NAME.png in
 the working directory and prints its metrics. The grid checks:
@@ -353,6 +354,111 @@ def lab_erosion(cfg):
     np.savez_compressed('lab-erosion.npz', height=h, cell=cell)
 
 
+# ---------------------------------------------------------------- reef
+def lab_reef(cfg):
+    """Darwin's sequence on a cone sinking LAB_SINK m over the run (as a
+    steady relative sea-level rise: the same thing to a reef), rain, rivers
+    and the sea as in the coast lab. A fringing reef should keep its crest
+    at the surface while the island sinks and, the crest outpacing the water
+    behind it, become a barrier reef with a lagoon between it and the shore
+    (Bora Bora, Moorea; the Truk lagoon further on). Along 360 rays from
+    the centre: the crest (the reef's highest point, m from today's sea
+    level), the share of rays with a living crest (within LAB_LIVE m of the
+    surface), and a lagoon (water at least 5 m deeper than the crest between
+    it and the shore): its share, width and depth; on the reef, the loose
+    cover and the mud in the water (what smothers and shades coral)."""
+    cell = float(os.environ.get('LAB_CELL', 60))
+    steps = int(os.environ.get('LAB_STEPS', 300))
+    top = float(os.environ.get('LAB_TOP', 1200))
+    R = float(os.environ.get('LAB_RADIUS', 8000))
+    sink = float(os.environ.get('LAB_SINK', 150))
+    live = float(os.environ.get('LAB_LIVE', 5))
+    n = int((2 * R + 12000) / cell)
+    cfg['construction']['enabled'] = False
+    if 'volcanism' in cfg:
+        cfg['volcanism']['enabled'] = False
+    cfg['flankCollapse']['enabled'] = False
+    if 'farLoad' in cfg:
+        cfg['farLoad']['enabled'] = False
+    cfg['upliftStart'] = 1.0
+    cfg['evolution'] = [{'meters': cell, 'steps': steps}]
+    cfg['seaLevel'] = dict(cfg['seaLevel'], fallShare=[0, 0.001], riseShare=[0.001, 1], lowMeters=-sink)
+    if 'frames' in cfg:
+        cfg['frames'] = None
+    Y, X = np.mgrid[0:n, 0:n] * cell
+    c0 = n // 2 * cell
+    r = np.hypot(Y - c0, X - c0)
+    # a cone with a shelf: the old shore platform the reef starts on (0 to -20 m over 1.5 km), then the flank
+    h = np.where(r < R, top * (1 - r / R) ** 1.2, np.where(r < R + 1500, -(r - R) / 1500 * 20.0, -20.0 - (r - R - 1500) * 0.2))
+    h = np.maximum(h, -2000.0)
+    h = h + np.where(h > 0, 20.0, 0.0) * erode.noise((n, n), cell, 2000.0, 2 * cell, 0.5)
+    e = np.ones((n, n), bool)
+    e[1:-1, 1:-1] = False
+    edge = nd.distance_transform_edt(~e) * cell < 1000
+    K = np.full((n, n), cfg['erosionK'])
+    rain = erode.rainfall(h, h <= 0, cell, cfg)
+    t0 = time.time()
+    # (the sea level is lowMeters at the end of a rise from 0: the sinking island's frame. Heights below are
+    # measured from the run's last sea level)
+    ev = erode.evolve(h, edge, edge, K, rain, np.zeros((n, n)), cell, cfg, log=lambda *a: None)
+    Lend = erode.sea_level(steps, steps, cfg['seaLevel'])
+    H = ev['height'] - Lend
+    lime = ev['lime']
+    az = np.linspace(0, 2 * np.pi, 360, endpoint=False)
+    rs = np.arange(0.5 * R, R + 4500, cell / 2)
+    crest, lag, lw, ld, livec = [], [], [], [], 0
+    for a in az:
+        py, px = (c0 + rs * np.sin(a)) / cell, (c0 + rs * np.cos(a)) / cell
+        hp = nd.map_coordinates(H, [py, px], order=1)
+        lp = nd.map_coordinates(lime, [py, px], order=1)
+        rf = (lp > 1.0) & (hp < 0)
+        if not rf.any():
+            crest.append(np.nan); continue
+        k = np.argmax(np.where(rf, hp, -1e9))
+        crest.append(hp[k])
+        if hp[k] > -live:
+            livec += 1
+            # the shore: the last land before the crest, going out
+            landk = np.nonzero(hp[:k] >= 0)[0]
+            if len(landk):
+                j0 = landk[-1]
+                between = hp[j0 + 1:k]
+                if len(between) and between.min() < hp[k] - 5:
+                    lag.append(1); lw.append(rs[k] - rs[j0]); ld.append(-between.min())
+                    continue
+            lag.append(0)
+    crest = np.array(crest)
+    reef = (lime > 1.0) & (H < 0)
+    print(f'reef: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; cone {top:.0f} m R {R / 1e3:.0f} km, sinking {sink:.0f} m')
+    ok = np.isfinite(crest)
+    print(f'  reef on {ok.mean():.0%} of rays; crest (m from the sea) p10/50/90 '
+          + (' '.join(f'{v:.1f}' for v in np.percentile(crest[ok], [10, 50, 90])) if ok.any() else '-')
+          + f'; living crest (within {live:.0f} m) on {livec / 360:.0%} of rays')
+    print(f'  lagoon behind a living crest on {np.sum(lag) / 360:.0%} of rays'
+          + (f': width p50 {np.median(lw):.0f} m, depth p50 {np.median(ld):.0f} m' if lw else ''))
+    print(f'  on the reef: limestone p50/p90 {np.percentile(lime[reef], 50):.1f}/{np.percentile(lime[reef], 90):.1f} m, '
+          f'loose cover p50/p90 {np.percentile(ev["soil"][reef], 50):.1f}/{np.percentile(ev["soil"][reef], 90):.1f} m, '
+          f'mud in the water p50/p90 {np.percentile(ev["seaFines"][reef], 50):.3f}/{np.percentile(ev["seaFines"][reef], 90):.3f}'
+          if reef.any() else '  no reef')
+    plt = plt_()
+    fig, ax = plt.subplots(1, 2, figsize=(14, 5))
+    from matplotlib.colors import LightSource
+    ax[0].imshow(LightSource(315, 35).shade(H, plt.cm.gist_earth, vert_exag=2, dx=cell, dy=cell, vmin=-300, vmax=top))
+    ax[0].contour(H, [0], colors='b', linewidths=0.5)
+    ax[0].contour(np.where(reef, 1.0, 0.0), [0.5], colors='r', linewidths=0.5)
+    ax[0].set_title('after the run (red: reef limestone >1 m under the sea)')
+    for a in np.radians([0, 90, 180, 270]):
+        py, px = (c0 + rs * np.sin(a)) / cell, (c0 + rs * np.cos(a)) / cell
+        ax[1].plot(rs / 1e3, nd.map_coordinates(H, [py, px], order=1), lw=0.8, label=f'{np.degrees(a):.0f} deg')
+        ax[1].plot(rs / 1e3, nd.map_coordinates(h, [py, px], order=1), 'k:', lw=0.4)
+    ax[1].axhline(0, color='b', lw=0.5)
+    ax[1].set_ylim(-150, 100)
+    ax[1].legend(fontsize=7)
+    ax[1].set_title(f'profiles (dotted: the start; the sea rose {sink:.0f} m over the run)')
+    fig.tight_layout()
+    fig.savefig('lab-reef.png', dpi=60)
+
+
 # ---------------------------------------------------------------- karst
 def lab_karst(cfg):
     """Streams off a volcanic cone across a ring of limestone (LAB_LIME m
@@ -607,4 +713,4 @@ def lab_tubes(cfg):
 if __name__ == '__main__':
     which = sys.argv[1]
     cfg = config(sys.argv[2:])
-    {'lava': lab_lava, 'rain': lab_rain, 'collapse': lab_collapse, 'erosion': lab_erosion, 'coast': lab_coast, 'tubes': lab_tubes, 'karst': lab_karst}[which](cfg)
+    {'lava': lab_lava, 'rain': lab_rain, 'collapse': lab_collapse, 'erosion': lab_erosion, 'coast': lab_coast, 'tubes': lab_tubes, 'karst': lab_karst, 'reef': lab_reef}[which](cfg)

@@ -1182,7 +1182,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
                      0.0 if plume_on else sf['settle'],
                      sf['onshore'], sf['runupMeters'], sf['bedDiffusion'][0], sf['bedDiffusion'][1], wpass,
                      lowpass(b + s, cell, sf.get('onshoreProfileMeters', 300)),
-                     wave_y, wave_x, sf.get('longshore', 0.0), sf.get('surfMeters', 3.0))
+                     wave_y, wave_x, sf.get('longshore', 0.0), sf.get('surfMeters', 3.0), sf.get('sandWear', 0.0))
         sea_f[edge] = 0.0                  # the open ocean takes what reaches it
         tm('sea bed')
         if hc:
@@ -1750,7 +1750,7 @@ def _bed_moves(b, s, g, sa, a, sea, edge, E, profile, L, cell, runup, k0, kw, on
 @njit(cache=True)
 def _sea_bed(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retreat, platform, hard_resist, thin,
              coarse_share, sand_share, resus, settle, onshore, runup, k0, kw, passes, profile,
-             wave_y, wave_x, longshore, surf):
+             wave_y, wave_x, longshore, surf, wear=0.0):
     """The sea's work on the ground under and at the edge of the water, one
     step, in place (see `seafloor` in _level). b rock, s loose (g of it
     coarse, sa of it sand, a of it laid-down mud), plume: mud in suspension
@@ -1868,6 +1868,12 @@ def _sea_bed(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retreat,
                 continue
             e = E[y, x]
             z = b[y, x] + s[y, x]
+            if e > 0.0 and (sea[y, x] or z < L + runup) and wear > 0.0:
+                # the surf grinds sand to silt (basalt sand is soft: a black-sand beach on an
+                # open coast lasts decades; on the most exposed shores sand never stays, and the
+                # rock is bare to the waves): `wear` of the sand a step at full energy becomes mud
+                wsa = min(1.0, wear * e) * sa[y, x]
+                sa[y, x] -= wsa
             if e > 0.0 and (sea[y, x] or z < L + runup):
                 mud = max(s[y, x] - g[y, x] - sa[y, x], 0.0)
                 r = min(1.0, resus * e) * mud

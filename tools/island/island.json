@@ -424,7 +424,7 @@
     "resuspend": 0.5,
     "settle": 0.3,
     "onshore": 0.3,
-    "longshore": 0.2,
+    "longshore": 0.2, "sandWear": 0.0,
     "surfMeters": 3.0,
     "onshoreProfileMeters": 300,
     "runupMeters": 2.0,

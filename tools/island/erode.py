@@ -235,9 +235,18 @@ def rainfall(h, sea, cell, cfg):
     # by warm dry air; ground pushing up past the cap lifts dry air, so the
     # rain is made below it (wet windward slopes, a cloud belt at the cap)
     # and the summits above it, and the lee behind them, are dry
+    # the cloud base (`inversion.cloudBaseMeters`, the lifting condensation level: ~600 m in
+    # the trades): air pushed up below it only cools, it rains once lifted past it, so the
+    # windward rain peaks up the slope in the cloud belt (Hilo ~3.2 m/yr at the coast,
+    # ~6 m at 700-1000 m), not on the shore
     inv = cfg.get('inversion')
     if inv:
-        cap = lambda z: np.minimum(z, inv['meters'])
+        # (the base varies day to day by cloudBaseSpreadMeters: a soft floor, not a line)
+        lo, sp = inv.get('cloudBaseMeters', None), inv.get('cloudBaseSpreadMeters', 300.0)
+        if lo is None:
+            cap = lambda z: np.minimum(z, inv['meters'])
+        else:
+            cap = lambda z: np.minimum(lo + sp * np.logaddexp(0.0, (z - lo) / sp), inv['meters'])
         lift = np.maximum(cap(hc) - cap(hu), 0) / ccell
         dry = np.exp(-np.maximum(hc - inv['meters'], 0) / inv['decayMeters'])
     else:

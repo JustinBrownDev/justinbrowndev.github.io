@@ -179,7 +179,7 @@
   "rainMaritime": 0.06,
   "rainDriftMeters": 500,
   "rainEverySteps": 10,
-  "inversion": { "meters": 1500, "decayMeters": 400 },
+  "inversion": { "meters": 1500, "decayMeters": 400, "cloudBaseMeters": 600, "cloudBaseSpreadMeters": 400 },
   "seaMaxDepth": 80,
   "lakeBelowShore": 0.5,
   "lakeBalance": { "evaporationShare": 1.0, "marshMeters": 1.5 },

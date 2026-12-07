@@ -26,7 +26,8 @@ Sites: auto picks one chunk of each kind from the bake: cliff (the shore
 with the steepest rise within 150 m), tubes (the most tube path), karst
 (soluble rock with the most waterline record), wall (the steepest high
 ground: an amphitheatre headwall). Or give metres x,z (east, south).
---png: a cross-section and an overhang-depth map per site.
+--png: a cross-section, an overhang-depth map and the voids seen along the
+coast (x against height) per site; printed: the voids by height.
 """
 import argparse, json, math, os, sys, time
 import numpy as np
@@ -190,11 +191,16 @@ def main():
               f'overhang {m["overhang_m3"] / 1e3:.1f}k m3 on {m["overhang_cols"] * 100:.1f}% of columns, reach max/p90 '
               f'{m["overhang_reach_m"]:.0f}/{m["overhang_reach_p90_m"]:.0f} m; at sea level {m["sea_overhang_m3"] / 1e3:.1f}k m3; '
               f'caves {m["caves"]} ({m["cave_m3"] / 1e3:.1f}k m3, largest {m["cave_max_m3"] / 1e3:.1f}k); fallen {fl / 1e3:.1f}k m3', flush=True)
+        # the voids (overhung air and caves) by height: tiers at the old stands?
+        vk = (ov | cl).sum((0, 1)) * h ** 3
+        ysk = (k0 + np.arange(len(vk))) * h - bm
+        tiers = [(y_, v_) for y_, v_ in zip(ysk, vk) if v_ > 0.02 * vk.max()] if vk.max() > 0 else []
+        print('   voids by height (m: k m3): ' + ', '.join(f'{y_:.0f}: {v_ / 1e3:.1f}' for y_, v_ in tiers))
         if a.png:
             import matplotlib
             matplotlib.use('Agg')
             import matplotlib.pyplot as plt
-            fig, ax = plt.subplots(1, 3, figsize=(18, 6))
+            fig, ax = plt.subplots(1, 4, figsize=(24, 6))
             core = f[M:M + C, M:M + C]
             top = np.where((core < 0).any(2), ((core < 0).shape[2] - 1 - np.argmax(np.flip(core < 0, 2), 2)), 0)
             ax[0].imshow(top.T, cmap='terrain', origin='upper')
@@ -211,6 +217,11 @@ def main():
                          extent=(0, C * h, ys[0], ys[-1]))
             ax[2].axhline(0, color='b', lw=0.5)
             ax[2].set_title(f'section along x at row {j} (rock black, overhung air grey, caves dark)')
+            # every void seen from the sea's side: summed along z (x against height)
+            pv = (ov | cl).sum(1).astype(float)
+            ax[3].imshow(np.log1p(pv).T, origin='lower', cmap='magma', aspect='equal', extent=(0, C * h, ys[0], ys[-1]))
+            ax[3].axhline(0, color='c', lw=0.5)
+            ax[3].set_title('voids along the coast (x against height, log count)')
             fig.tight_layout()
             fig.savefig(os.path.join(a.png, f'{a.tag}{name}.png'), dpi=60)
             plt.close(fig)

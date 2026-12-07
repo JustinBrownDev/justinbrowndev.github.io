@@ -105,7 +105,9 @@
     "soilShare": 0.5,
     "sinkShare": 0.6,
     "fullMeters": 5,
-    "swallowKm2PerKm": 3
+    "swallowKm2PerKm": 3,
+    "allogenicShare": 1.0,
+    "_allogenicShare": "the streams' water swallowed at the contact dissolves the limestone it sinks into at this share of the rain's rate per unit of water (timeline.dissolve): aggressive water from the volcanic rock digs the contact down (Mangaia's ring of swamps between basalt and makatea; drowned, a karst-made lagoon: Purdy). 0 = off."
   },
   "materials": {
     "_doc": "The layers the run lays down on top of the rock (timeline.Stack, per column up to 6, top first: erosion takes from the top, uplift carries them): limestone (reef), lava (fresh flows of the volcanism moving south), duricrust (laterite on old ground), beachrock and eolianite (cemented carbonate sand), peat (the mangal's ground: roots, litter and the mud they hold; it stays where it grew, unlike loose mud). Each: hardness 0..1 (as the pile's: how it resists erosion, stands in walls), soluble (karst dissolves it), color (the bare rock in the browser). The surface's hardness blends the top layer into what lies under it over thinMeters.",
@@ -444,6 +446,8 @@
     "windWeight": 0.7,
     "exposure": [0.02, 0.4],
     "exposureEverySteps": 10,
+    "exposureSeaMeters": 2,
+    "_exposureSeaMeters": "the waves' exposure (and the reef's open ocean, the sand's provenance) is worked out again whenever the sea has moved this far since, besides every exposureEverySteps: in a fast rise the new shore otherwise kept the exposure of a coast far below it, worked out when it was dry land.",
     "waveBaseMeters": 8,
     "cliffRetreatMeters": 20, "breakDepthMeters": 0, "breakFadeMeters": 150, "_breakDepthMeters": "Off (0): waves breaking on water shallower than this (erode.broken_exposure: the deep water alone carries a fetch, the rest takes its nearest deep water's, fading over breakFadeMeters). At 2 m the reef lab keeps its crest (97%) but the sinking coast lab loses every windward cliff (65% -> 0%): the fade and the sea bed's own foot-depth rule both spend the waves on a shallow platform (counted twice), sand fills the foot, the cliff stalls. Needs one shoaling model before it goes on.", "footReachMeters": 3.0,
     "platformMeters": 0.05,

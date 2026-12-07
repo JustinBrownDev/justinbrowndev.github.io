@@ -979,6 +979,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     vc = cfg.get('volcanism') if (cfg.get('volcanism') or {}).get('enabled') and con is None else None
     rc = cfg.get('reef') if (cfg.get('reef') or {}).get('enabled') else None
     reef_dd = None
+    L_seen = None   # (the sea level the waves' exposure was last worked out at)
     mg = cfg.get('mangal') if (cfg.get('mangal') or {}).get('enabled') else None
     kc = cfg.get('karst') if (cfg.get('karst') or {}).get('enabled') else None
     hc = cfg.get('history') if (cfg.get('history') or {}).get('enabled') else None
@@ -1046,7 +1047,14 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         fixed = drowned(h, edge, L) | edge     # the sea this step
         fixedf = fixed.ravel()
         outlet = fixed
-        if it % sf['exposureEverySteps'] == 0:
+        # the waves' exposure (and what follows the coastline: the reef's open ocean, the sand's
+        # provenance) on a cadence, and whenever the sea has moved exposureSeaMeters since: a fast rise
+        # (the real record's ~30 m a step at a deglaciation) would otherwise leave the new shore with the
+        # exposure of a coast 100 m down, worked out when it was dry land
+        fresh = it % sf['exposureEverySteps'] == 0 or L_seen is None \
+            or abs(float(L) - L_seen) > sf.get('exposureSeaMeters', 2.0)
+        if fresh:
+            L_seen = float(L)
             expo, wave_y, wave_x = broken_exposure(fixed, float(L) - h, cell, cfg, sf)
         # rain: runoff cuts channels, loose material first (fines before
         # coarse), then rock (hard rock slower)
@@ -1068,7 +1076,13 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         if kc and kc.get('swallowKm2PerKm', 0) > 0:
             swc = (kc['swallowKm2PerKm'] * 1e6 * cell / 1000.0
                    * np.clip(stk.top_run(sol) / kc['fullMeters'], 0.0, 1.0) * ~fixed).ravel()
-        accum = (lambda wt: hydro.accumulate_spread_sink(f, order, wt, cfg['flowSpreadExponent'], swc)[0]) if swc is not None \
+        sunk_q = {}
+
+        def _accum_sink(wt):
+            A_, sk_ = hydro.accumulate_spread_sink(f, order, wt, cfg['flowSpreadExponent'], swc)
+            sunk_q['w'] = sk_
+            return A_
+        accum = _accum_sink if swc is not None \
             else (lambda wt: hydro.accumulate_spread(f, order, wt, cfg['flowSpreadExponent']))
         if tp > 0:
             tide = cfg['seaLevel']['tideMeters']
@@ -1190,8 +1204,16 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         wpass = max(1, int(np.ceil((sf['bedDiffusion'][0] + sf['bedDiffusion'][1]) / (cell * cell) / 0.2)))
         _DBG and it < 6 and log(f'    dbg pre-seabed: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
         _SPK and cell <= _SPK_CELL and _spikes('pre-seabed', b + s, t, log)
-        E = _sea_bed(b, s, g, sa, a, sea_f, fixed, edge, hard, expo, float(L), float(cell),
-                     sf['waveBaseMeters'], sf['cliffRetreatMeters'], sf['platformMeters'], sf['hardResist'],
+        # the cliff's retreat in substeps when it is faster than half a cell a step (a shore cell loses
+        # at most half its width a pass): cells cut down to the sea join it and the next row is attacked
+        ret = sf['cliffRetreatMeters']
+        nsub = max(1, int(np.ceil(ret / (0.5 * cell))))
+        sea_k = fixed
+        for _k in range(nsub - 1):
+            sea_k = _cliff_pass(b, s, g, sa, a, sea_f, sea_k, edge, hard, expo, float(L), float(cell), sf['waveBaseMeters'],
+                                ret / nsub, sf['hardResist'], sf.get('footReachMeters', 0.0), co['fromIncisedRock'], sf['sandShare'])
+        E = _sea_bed(b, s, g, sa, a, sea_f, sea_k, edge, hard, expo, float(L), float(cell),
+                     sf['waveBaseMeters'], ret / nsub, sf['platformMeters'], sf['hardResist'],
                      sf['coverMeters'], co['fromIncisedRock'], sf['sandShare'], sf['resuspend'],
                      0.0 if plume_on else sf['settle'],
                      sf['onshore'], sf['runupMeters'], sf['bedDiffusion'][0], sf['bedDiffusion'][1], wpass,
@@ -1263,7 +1285,9 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         stk.erode(lowered)
         if kc:
             # karst: limestone above the sea dissolves in the rain (carried off in solution)
-            dz = timeline.dissolve(stk.top_run(sol), s, fixed, rain, kc)
+            # (the streams' water swallowed at the contact dissolves too: sunk, in cells of rain)
+            sk = sunk_q['w'].reshape(b.shape) / (cell * cell) if 'w' in sunk_q else None
+            dz = timeline.dissolve(stk.top_run(sol), s, fixed, rain, kc, sk)
             b = b - dz
             stk.erode(dz)
         if cc:
@@ -1275,7 +1299,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             w = w - cr
         if rc:
             # coral reef: grows in light, warm, clear water up to low water; a share breaks down to sand
-            if rc.get('marginMeters') and (reef_dd is None or it % sf['exposureEverySteps'] == 0):
+            if rc.get('marginMeters') and (reef_dd is None or fresh):
                 # the open ocean: the sea deeper than the reef's light reaches (on the cadence of the waves' exposure)
                 reef_dd = nd.distance_transform_edt(~(fixed & (float(L) - b > rc['depthMaxMeters']))) * cell
             gr = timeline.reef_growth(b, s, float(L), fixed, edge, np.maximum(sea_f, 0), rc['seaTemp'] - cool, rc, tide,
@@ -1308,7 +1332,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             # where the sand came from (the reef's or the rivers'), mixed along the coast; recent sources count
             carb *= 1 - 1 / cm['turnoverSteps']
             terr *= 1 - 1 / cm['turnoverSteps']
-            if it % sf['exposureEverySteps'] == 0:
+            if fresh:
                 near = nd.distance_transform_edt(~fixed) * cell <= cm['duneMeters']
                 cshare = timeline.provenance(carb, terr, near & ~edge, cell, cm['mixMeters'])
             hh = b + s
@@ -1841,6 +1865,101 @@ def _bed_moves(b, s, g, sa, a, sea, edge, E, profile, L, cell, runup, k0, kw, on
 
 
 @njit(cache=True)
+def _retreat_at(y, x, b, s, g, sa, a, plume, sea, edge, L, cell, retreat, e, res, coarse_share, sand_share):
+    """The waves undercut one shore cell (land beside the sea, wave energy e,
+    the rock's resistance res) and it falls: the face carried back `retreat` m
+    (at most half the cell's width), what falls shared among the sea cells at
+    its foot. Part of _sea_bed, and repeated by _cliff_pass (substeps)."""
+    H, W = b.shape
+    z = b[y, x] + s[y, x]
+    f = min(0.5, retreat / cell * e * res)
+    # the face is carried back `retreat` m a step: the cell loses the face's
+    # height times that share of its width, the face being the highest ground
+    # at the edge (itself or the land beside it; as its own height, the cell
+    # sank by a share of what was left of it, ever slower: ramps, not cliffs)
+    face = z
+    for dy in range(-1, 2):
+        for dx in range(-1, 2):
+            yy, xx = y + dy, x + dx
+            if 0 <= yy < H and 0 <= xx < W and not sea[yy, xx]:
+                face = max(face, b[yy, xx] + s[yy, xx])
+    dz = min(max(z - (L - 0.5), 0.0), f * max(face - (L - 0.5), 0.0))
+    if dz <= 0.0:
+        return
+    # the loose ground goes first (with what it is made of), then rock
+    dl = min(dz, s[y, x])
+    fr = dl / s[y, x] if s[y, x] > 0.0 else 0.0
+    lg = g[y, x] * fr
+    lsand = sa[y, x] * fr
+    lf = dl - lg
+    s[y, x] -= dl
+    g[y, x] -= lg
+    sa[y, x] -= lsand
+    a[y, x] = max(a[y, x] - (lf - lsand), 0.0)
+    rk = dz - dl
+    b[y, x] -= rk
+    lg += rk * coarse_share
+    lf += rk * (1.0 - coarse_share)
+    lsand += rk * (1.0 - coarse_share) * sand_share
+    # it falls along its foot: shared among the sea cells beside it
+    # by how deep the water is over each (an apron of blocks; all of
+    # it into the one deepest cell heaped a pile there every step)
+    wsum = 0.0
+    for dy in range(-1, 2):
+        for dx in range(-1, 2):
+            yy, xx = y + dy, x + dx
+            if (dy or dx) and 0 <= yy < H and 0 <= xx < W and sea[yy, xx]:
+                wsum += max(L - b[yy, xx] - s[yy, xx], 0.0) + 0.01
+    if wsum <= 0.0:
+        return
+    for dy in range(-1, 2):
+        for dx in range(-1, 2):
+            yy, xx = y + dy, x + dx
+            if (dy or dx) and 0 <= yy < H and 0 <= xx < W and sea[yy, xx] and not edge[yy, xx]:
+                w = (max(L - b[yy, xx] - s[yy, xx], 0.0) + 0.01) / wsum
+                s[yy, xx] += (lg + lsand) * w
+                g[yy, xx] += lg * w
+                sa[yy, xx] += lsand * w
+                plume[yy, xx] += (lf - lsand) * w
+
+
+
+@njit(cache=True)
+def _cliff_pass(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retreat, hard_resist, reach, coarse_share, sand_share):
+    """One substep of the waves' attack on the coast alone (the shore cells,
+    their energy as _sea_bed works it out, each cut by _retreat_at), for a
+    retreat faster than half a cell a step: repeated with the sea grown by
+    the cells cut down to it. Returns the sea after it."""
+    H, W = b.shape
+    E = np.zeros((H, W))
+    for y in range(H):
+        for x in range(W):
+            if sea[y, x] or edge[y, x]:
+                continue
+            dmax = -1.0
+            ex = expo[y, x]   # (and the water's beside it: a cell cut into this step was inland when the exposure was found)
+            for dy in range(-1, 2):
+                for dx in range(-1, 2):
+                    yy, xx = y + dy, x + dx
+                    if (dy or dx) and 0 <= yy < H and 0 <= xx < W and sea[yy, xx]:
+                        dmax = max(dmax, L - b[yy, xx] - s[yy, xx])
+                        ex = max(ex, expo[yy, xx])
+            if dmax >= 0.0:
+                E[y, x] = ex * (1.0 - np.exp(-(dmax + reach) / wb))
+    out = sea.copy()
+    for y in range(H):
+        for x in range(W):
+            e = E[y, x]
+            if e <= 0.0:
+                continue
+            _retreat_at(y, x, b, s, g, sa, a, plume, sea, edge, L, cell, retreat, e, 1.0 - hard_resist * hard[y, x],
+                        coarse_share, sand_share)
+            if b[y, x] + s[y, x] < L:
+                out[y, x] = True
+    return out
+
+
+@njit(cache=True)
 def _sea_bed(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retreat, platform, hard_resist, thin,
              coarse_share, sand_share, resus, settle, onshore, runup, k0, kw, passes, profile,
              wave_y, wave_x, longshore, surf, wear=0.0, reach=0.0):
@@ -1898,56 +2017,7 @@ def _sea_bed(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retreat,
                 lg, lf = dz * coarse_share, dz * (1.0 - coarse_share)
                 lsand = lf * sand_share
             else:
-                z = b[y, x] + s[y, x]
-                f = min(0.5, retreat / cell * e * res)
-                # the face is carried back `retreat` m a step: the cell loses the face's
-                # height times that share of its width, the face being the highest ground
-                # at the edge (itself or the land beside it; as its own height, the cell
-                # sank by a share of what was left of it, ever slower: ramps, not cliffs)
-                face = z
-                for dy in range(-1, 2):
-                    for dx in range(-1, 2):
-                        yy, xx = y + dy, x + dx
-                        if 0 <= yy < H and 0 <= xx < W and not sea[yy, xx]:
-                            face = max(face, b[yy, xx] + s[yy, xx])
-                dz = min(max(z - (L - 0.5), 0.0), f * max(face - (L - 0.5), 0.0))
-                if dz <= 0.0:
-                    continue
-                # the loose ground goes first (with what it is made of), then rock
-                dl = min(dz, s[y, x])
-                fr = dl / s[y, x] if s[y, x] > 0.0 else 0.0
-                lg = g[y, x] * fr
-                lsand = sa[y, x] * fr
-                lf = dl - lg
-                s[y, x] -= dl
-                g[y, x] -= lg
-                sa[y, x] -= lsand
-                a[y, x] = max(a[y, x] - (lf - lsand), 0.0)
-                rk = dz - dl
-                b[y, x] -= rk
-                lg += rk * coarse_share
-                lf += rk * (1.0 - coarse_share)
-                lsand += rk * (1.0 - coarse_share) * sand_share
-                # it falls along its foot: shared among the sea cells beside it
-                # by how deep the water is over each (an apron of blocks; all of
-                # it into the one deepest cell heaped a pile there every step)
-                wsum = 0.0
-                for dy in range(-1, 2):
-                    for dx in range(-1, 2):
-                        yy, xx = y + dy, x + dx
-                        if (dy or dx) and 0 <= yy < H and 0 <= xx < W and sea[yy, xx]:
-                            wsum += max(L - b[yy, xx] - s[yy, xx], 0.0) + 0.01
-                if wsum <= 0.0:
-                    continue
-                for dy in range(-1, 2):
-                    for dx in range(-1, 2):
-                        yy, xx = y + dy, x + dx
-                        if (dy or dx) and 0 <= yy < H and 0 <= xx < W and sea[yy, xx] and not edge[yy, xx]:
-                            w = (max(L - b[yy, xx] - s[yy, xx], 0.0) + 0.01) / wsum
-                            s[yy, xx] += (lg + lsand) * w
-                            g[yy, xx] += lg * w
-                            sa[yy, xx] += lsand * w
-                            plume[yy, xx] += (lf - lsand) * w
+                _retreat_at(y, x, b, s, g, sa, a, plume, sea, edge, L, cell, retreat, e, res, coarse_share, sand_share)
                 continue
             if edge[y, x]:
                 continue

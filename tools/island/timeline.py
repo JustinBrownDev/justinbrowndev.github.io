@@ -401,14 +401,21 @@ def cement(sand, zone, share, rate):
 
 # ------------------------------------------------------------------ karst
 
-def dissolve(lime, s, sea, rain, kc):
+def dissolve(lime, s, sea, rain, kc, sunk=None):
     """Metres of limestone dissolved this step per land cell (lime: the
     soluble rock the rain reaches, from the top): rateMeters
     a step at relative rain 1 on bare limestone (under loose cover the water
     reaches it as soil water, still dissolving: soilShare of it), never more
-    than there is."""
+    than there is. sunk: the streams' water a cell swallowed (in cells of
+    rain at relative rain 1: from the volcanic rock upstream, sinking at the
+    contact), dissolving allogenicShare as much per unit of water as the
+    rain: aggressive water from outside the karst digs the contact down
+    (Mangaia's ring of swamps between the basalt and the makatea; drowned,
+    the moat behind a barrier reef: Purdy's karst-made lagoons)."""
     bare = np.where(s < kc['bareMeters'], 1.0, kc['soilShare'])
     d = kc['rateMeters'] * rain * bare
+    if sunk is not None and kc.get('allogenicShare', 0) > 0:
+        d = d + kc['rateMeters'] * kc['allogenicShare'] * sunk
     return np.where(~sea, np.minimum(d, lime), 0.0)
 
 

@@ -406,13 +406,25 @@ def lab_coast(cfg):
     flat = (np.abs(H) <= tide) & (sl < 1.0) & (fines > 0.5)
     bayz = rb < 6000
     windz = (((Y - c0) * vy + (X - c0) * vx) < -0.5 * R) & ~bayz
+    # the cliff's height: the rise from each shore cell to the highest ground within 150 m inland
+    relief = nd.maximum_filter(np.where(land, H, -1e9), size=int(300 / cell) | 1) - np.maximum(H, 0)
     def coast(z, nm):
         sh = shore & z
         if not sh.any():
             return f'{nm}: no shore'
+        nm = f'{nm}: rise within 150 m of the shore p50/p90 {np.percentile(relief[sh], 50):.0f}/{np.percentile(relief[sh], 90):.0f} m;'
         return (f'{nm}: shore {sh.sum() * cell / 1e3:.1f} km, cliff {(steep[sh] > 30).mean():.0%} (slope p90 {np.percentile(steep[sh], 90):.0f} deg), '
                 f'sand {ev["sand"][sh].mean():.2f} m, fines {fines[sh].mean():.2f} m; tidal flat with fines {(flat & z).sum() * cell * cell / 1e6:.2f} km2')
     print(f'coast: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m')
+    # the windward profile: along the wind's line from the centre, start and end (every cell from
+    # 3 km inside the old coast to 2 km out)
+    rs = np.arange(R - 3000, R + 2000, cell)
+    py_, px_ = (c0 - vy * rs) / cell, (c0 - vx * rs) / cell
+    h0 = nd.map_coordinates(h, [py_, px_], order=1)
+    h1 = nd.map_coordinates(H, [py_, px_], order=1)
+    print('  windward profile, km from the centre: ' + ' '.join(f'{v / 1e3:.2f}' for v in rs[::2]))
+    print('    start (m): ' + ' '.join(f'{v:.0f}' for v in h0[::2]))
+    print('    end   (m): ' + ' '.join(f'{v:.0f}' for v in h1[::2]))
     print('  ' + coast(windz, 'windward open coast'))
     print('  ' + coast(bayz, 'lee bay'))
     plt = plt_()

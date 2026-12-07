@@ -1182,7 +1182,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
                      0.0 if plume_on else sf['settle'],
                      sf['onshore'], sf['runupMeters'], sf['bedDiffusion'][0], sf['bedDiffusion'][1], wpass,
                      lowpass(b + s, cell, sf.get('onshoreProfileMeters', 300)),
-                     wave_y, wave_x, sf.get('longshore', 0.0), sf.get('surfMeters', 3.0), sf.get('sandWear', 0.0))
+                     wave_y, wave_x, sf.get('longshore', 0.0), sf.get('surfMeters', 3.0), sf.get('sandWear', 0.0),
+                     sf.get('footReachMeters', 0.0))
         sea_f[edge] = 0.0                  # the open ocean takes what reaches it
         tm('sea bed')
         if hc:
@@ -1750,7 +1751,7 @@ def _bed_moves(b, s, g, sa, a, sea, edge, E, profile, L, cell, runup, k0, kw, on
 @njit(cache=True)
 def _sea_bed(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retreat, platform, hard_resist, thin,
              coarse_share, sand_share, resus, settle, onshore, runup, k0, kw, passes, profile,
-             wave_y, wave_x, longshore, surf, wear=0.0):
+             wave_y, wave_x, longshore, surf, wear=0.0, reach=0.0):
     """The sea's work on the ground under and at the edge of the water, one
     step, in place (see `seafloor` in _level). b rock, s loose (g of it
     coarse, sa of it sand, a of it laid-down mud), plume: mud in suspension
@@ -1782,7 +1783,10 @@ def _sea_bed(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retreat,
                         if (dy or dx) and 0 <= yy < H and 0 <= xx < W and sea[yy, xx]:
                             dmax = max(dmax, L - b[yy, xx] - s[yy, xx])
                 if dmax >= 0.0:
-                    E[y, x] = expo[y, x] * (1.0 - np.exp(-dmax / wb))
+                    # (the waves reach the foot at high tide and on a storm's surge: `reach` m more
+                    # water than the mean sea leaves there; a platform or an apron of fallen blocks
+                    # a few decimetres deep at mean sea level doesn't shelter the cliff from them)
+                    E[y, x] = expo[y, x] * (1.0 - np.exp(-(dmax + reach) / wb))
     # 1. rock: abraded under shallow water where the loose cover is thin (a
     # platform is cut), and at the coast the waves undercut the land and it
     # falls (the cliff retreats `retreat` m a step at full energy in soft

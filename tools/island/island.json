@@ -66,14 +66,14 @@
   "reef": {
     "_doc": "Coral reef (timeline.reef_growth): in the sea, on rock under little loose cover (exp(-loose / smotherMeters)), growthMeters a step at best: full light down to depthOptMeters, none below depthMaxMeters; warmth from seaTemp minus the timeline's cooling (none below tempMin, full above tempOpt); clear water exp(-mud in the water / mudMeters) (the rivers' plume: gaps in the reef at the mouths). Up to low water. sandShare of the growth breaks down to sand on the spot; the rest is limestone (a layer of the stack: materials).",
     "enabled": true,
-    "growthMeters": 0.4,
+    "growthMeters": 0.6,
     "depthOptMeters": 10,
     "depthMaxMeters": 40,
     "seaTemp": 25,
     "tempMin": 18,
     "tempOpt": 23,
     "mudMeters": 0.1,
-    "smotherMeters": 0.5,
+    "smotherMeters": 2.0,
     "sandShare": 0.3
   },
   "mangal": {
@@ -128,7 +128,7 @@
     "mixMeters": 2000,
     "duneMeters": 800,
     "beachrockRate": 0.02,
-    "eolianiteRate": 0.005
+    "eolianiteRate": 0.05
   },
   "construction": {
     "_doc": "The volcano is built (construct.py, ISLAND.md step 10). The drawing only seeds the first summits (its broad shape's highest points, seedSmoothMeters, at least seedSpacingMeters apart, above seedMinShare of the highest), then a volcano every seedSpacingMeters along the drawn land's long axis (trackEndMeters inside each tip) where none is near; the hotspot's track runs through them, north to south. Volcanoes are born along the track between hotspot.startShare and endShare of the run; the hotspot's output grows along the track (hotspot.fluxGrowth: the last volcano's volume over the first's, the mean volumeKm3; the Hawaiian ridge's flux rose several times over the last few Myr), each erupting its volume over a gamma-shaped pulse (peak at peakShare of lifeShare of the run). Rifts across the least compressive stress: along the contours of older ground (broad slope over stressMeters above buttressSlope), else along the track; the second rift bendRadians off straight. Vents: summitShare within summitMeters of the summit, the rest along a rift (lengthMeters, nearer the summit by decay, widthMeters wide), a fixed hash per eruption. Flows (eruptionKm3 each, on their own gridMeters grid at every level): passed downhill over the pit-filled ground; each cell keeps its pond plus the yield thickness yieldPa / (density g sin slope) (minSlope, minMeters..maxMeters), seaFactor times under the sea (pillow lava, hyaloclastite); spreadExponent splits it among lower neighbours; the lava sees the ground plus a fixed roughness (roughMeters, fractal up to roughLongestMeters) each eruption seeing its own window of it (an offset by a hash), so flows wander off the grid's directions. Postshield (postshield): past startShare of a volcano's supply the waning magma stalls and evolves (hawaiite, mugearite): stiff lava (yieldPa, flows up to maxMeters thick) in small eruptions (eruptionKm3) from cinder cones scattered about the summit (their density a Gaussian of ventMeters), the rifts quiet; it caps the shield with steeper slopes (Mauna Kea, Haleakala). Flexure: share of the load (underWaterShare of it under the sea), low-passed over flexMeters with nothing beyond the map, sinks over relaxSteps. The pile the geology follows is the surface the flows laid (pileShare, smoothed over pileSmoothMeters, refreshed every frameEverySteps); a dense core of dikes and gabbro (core) under each summit and along its rifts, depthMeters below the pile. Replaces the uplift field, the spine, the drawn intrusions and pile, and volcanism.",
@@ -335,7 +335,7 @@
   },
   "dunes": {
     "cellMeters": 60,
-    "rain": [0.35, 0.8],
+    "rain": [0.6, 1.2],
     "wetMeters": [2.0, 4.0],
     "blowShare": 0.6,
     "beachMeters": 300,

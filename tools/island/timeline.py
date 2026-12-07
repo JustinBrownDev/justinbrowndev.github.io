@@ -243,7 +243,7 @@ def reef_growth(b, s, L, sea, edge, mud, sst, rc, tide, deep_d=None):
 # The materials the run lays down on top of the rock (`materials` in
 # island.json gives each its properties by name). 0 is no layer: the
 # volcanic pile under the stack, whose geology is fixed in the rock frame.
-MATERIALS = ('none', 'limestone', 'lava', 'duricrust', 'beachrock', 'eolianite')
+MATERIALS = ('none', 'limestone', 'lava', 'duricrust', 'beachrock', 'eolianite', 'peat')
 MID = {n: i for i, n in enumerate(MATERIALS)}
 
 

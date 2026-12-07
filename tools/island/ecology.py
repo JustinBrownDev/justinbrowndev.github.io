@@ -310,8 +310,10 @@ def simulate(inp, cfg, settings, cell, log=print):
     tidal = ((1 - smoothstep(td['meters'][0], td['meters'][1], h)) * near * ~sea).astype(F)
     # the waves: the open fetch the nearest shore faces (erode's exposure, raw: ~0.5 on an open
     # windward coast, ~0.15-0.25 on a lee one, ~0.1 and less in a bay). Mangal and its mud need calm
-    # water: bays, lagoons, estuaries, behind reefs (none on an open coast, lee or not)
-    raw = erode._exposure(sea, cell, settings, settings['seafloor'], raw_only=True)
+    # water: bays, lagoons, estuaries, behind reefs (none on an open coast, lee or not). The waves
+    # break on water shallower than breakDepthMeters (a reef crest): the lagoon behind sees its own fetch
+    # (erode.broken_exposure)
+    raw = erode.broken_exposure(sea, -h, cell, settings, settings['seafloor'], raw_only=True)
     shr = ~sea & nd.binary_dilation(sea)
     if shr.any():
         _, (iy, ix) = nd.distance_transform_edt(~shr, return_indices=True)

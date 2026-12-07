@@ -1047,7 +1047,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         fixedf = fixed.ravel()
         outlet = fixed
         if it % sf['exposureEverySteps'] == 0:
-            expo, wave_y, wave_x = _exposure(fixed, cell, cfg, sf)
+            expo, wave_y, wave_x = broken_exposure(fixed, float(L) - h, cell, cfg, sf)
         # rain: runoff cuts channels, loose material first (fines before
         # coarse), then rock (hard rock slower)
         tm('sea and volcanism')
@@ -1293,12 +1293,16 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             hw = float(L) + tide / 2
             z = b + s
             wet = (fixed | drowned(z, fixed, hw)) & ~edge
-            calm = (1.0 - np.clip(E, 0.0, 1.0)) ** 2
+            # (mangroves establish only in near-still water: none where the waves' energy passes calmEnergy[1])
+            ce = mg.get('calmEnergy')
+            calm = 1.0 - smooth(ce[0], ce[1], E) if ce else (1.0 - np.clip(E, 0.0, 1.0)) ** 2
             warm = float(timeline._smooth(mg['tempMin'], mg['tempOpt'], mg['seaTemp'] - cool))
             band = (z >= float(L) - mg['floorShare'] * tide) & (z < hw) & wet
             mgr = np.where(band, np.minimum(mg['metersPerStep'] * calm * warm, hw - z), 0.0)
-            s = s + mgr
-            a = a + mgr
+            # (the mangal's ground is peat and the mud its roots hold: it stays where it grew, a layer of
+            # the stack, not loose mud the sea spreads (that smothered the reef's margin beside it: reef lab))
+            b = b + mgr
+            stk.deposit(timeline.MID['peat'], mgr)
             mangal_m3 += mgr.sum() * cell * cell
         if cm:
             # where the sand came from (the reef's or the rivers'), mixed along the coast; recent sources count
@@ -1385,6 +1389,30 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
                 f'{np.percentile(total - last[land], [10, 50, 90]).round(0)} steps' if volc is not None and land.any() else '')
                 + (f'; carbonate sand share at the shore p50/p90 {np.percentile(cshare[cshare > 0], [50, 90]).round(2) if (cshare > 0).any() else 0}' if cm else ''))
     return (b, s, g, w, uplift, sea_f, sea_g, a, sa, stk, last, carb, terr), hard
+
+
+def broken_exposure(sea, depth, cell, cfg, sf, raw_only=False):
+    """_exposure with the waves breaking on shallow water (seafloor.breakDepthMeters > 0: swells break
+    at ~1.3x their height): a reef crest or a bar takes them, so only water deeper than that carries
+    a fetch, and the lagoon behind sees only its own. Every other cell (the shallow water and the
+    land) takes the waves of the deep water nearest it, fading over breakFadeMeters (the surf zone:
+    a reef flat is wave-washed for a few hundred metres; a lagoon's shore takes the lagoon's calm, a
+    cliff behind a platform the open sea's). depth: water depth (m, the sea level minus the ground)."""
+    bd = sf.get('breakDepthMeters', 0.0)
+    if bd <= 0:
+        return _exposure(sea, cell, cfg, sf, raw_only)
+    deep = sea & (depth > bd)
+    out = _exposure(deep, cell, cfg, sf, raw_only)
+    if not deep.any():
+        return out
+    dd, (iy, ix) = nd.distance_transform_edt(~deep, return_indices=True)
+    # (over the shallow water between: a cell beside the deep water has none in front of it)
+    fade = np.exp(-np.maximum(dd - 1.0, 0.0) * cell / sf.get('breakFadeMeters', 150.0))
+    rest = ~deep
+    if raw_only:
+        return np.where(rest, out[iy, ix] * fade, out)
+    expo, vy, vx = out
+    return (np.where(rest, expo[iy, ix] * fade, expo), np.where(rest, vy[iy, ix], vy), np.where(rest, vx[iy, ix], vx))
 
 
 def _exposure(sea, cell, cfg, sf, raw_only=False):

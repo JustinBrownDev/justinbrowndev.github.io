@@ -79,9 +79,10 @@
     "interiorShare": 0.15
   },
   "mangal": {
-    "_doc": "Mangal (erode, after the reef): in quiet, warm water from floorShare of the tide below mean sea level up to high water (L + tide/2), joined to the sea, mangrove roots trap mud and their litter builds peat: the ground rises metersPerStep x calm x warmth a step, never above high water. calm: (1 - the waves' energy)^2; warmth from seaTemp minus the timeline's cooling (none below tempMin, full above tempOpt; mangroves stop near the 20 C winter isotherm). They keep pace with sea-level rise of mm a year (Belize's Twin Cays: ~10 m of mangrove peat; Pohnpei's and Kosrae's lagoon shores, Fiji's Rewa delta).",
+    "_doc": "Mangal (erode, after the reef): in quiet, warm water from floorShare of the tide below mean sea level up to high water (L + tide/2), joined to the sea, mangrove roots trap mud and their litter builds peat: the ground rises metersPerStep x calm x warmth a step, never above high water. calm: 1 - smoothstep(calmEnergy, the waves' energy at the bed) (near-still water only: an open coast, lee or not, has none; the sea bed's energy is the exposure, 0.02..0.4 of raw fetch mapped to 0..1, fading with depth; the ecology's mangrove takes raw fetch < 0.12-0.25. Was (1 - energy)^2: 36% growth at 0.4, mangal on open platforms walled off the cliffs: coast lab); warmth from seaTemp minus the timeline's cooling (none below tempMin, full above tempOpt; mangroves stop near the 20 C winter isotherm). They keep pace with sea-level rise of mm a year (Belize's Twin Cays: ~10 m of mangrove peat; Pohnpei's and Kosrae's lagoon shores, Fiji's Rewa delta).",
     "enabled": true,
     "metersPerStep": 2.0,
+    "calmEnergy": [0.05, 0.2],
     "floorShare": 0.25,
     "seaTemp": 25,
     "tempMin": 18,
@@ -107,13 +108,14 @@
     "swallowKm2PerKm": 3
   },
   "materials": {
-    "_doc": "The layers the run lays down on top of the rock (timeline.Stack, per column up to 6, top first: erosion takes from the top, uplift carries them): limestone (reef), lava (fresh flows of the volcanism moving south), duricrust (laterite on old ground), beachrock and eolianite (cemented carbonate sand). Each: hardness 0..1 (as the pile's: how it resists erosion, stands in walls), soluble (karst dissolves it), color (the bare rock in the browser). The surface's hardness blends the top layer into what lies under it over thinMeters.",
+    "_doc": "The layers the run lays down on top of the rock (timeline.Stack, per column up to 6, top first: erosion takes from the top, uplift carries them): limestone (reef), lava (fresh flows of the volcanism moving south), duricrust (laterite on old ground), beachrock and eolianite (cemented carbonate sand), peat (the mangal's ground: roots, litter and the mud they hold; it stays where it grew, unlike loose mud). Each: hardness 0..1 (as the pile's: how it resists erosion, stands in walls), soluble (karst dissolves it), color (the bare rock in the browser). The surface's hardness blends the top layer into what lies under it over thinMeters.",
     "thinMeters": 2,
     "limestone": { "hardness": 0.45, "soluble": 1, "color": "d8d0bc" },
     "lava": { "hardness": 0.8, "soluble": 0, "color": "2b2724" },
     "duricrust": { "hardness": 0.75, "soluble": 0, "color": "8a3b22" },
     "beachrock": { "hardness": 0.6, "soluble": 1, "color": "c9bea4" },
-    "eolianite": { "hardness": 0.3, "soluble": 1, "color": "e2d2ae" }
+    "eolianite": { "hardness": 0.3, "soluble": 1, "color": "e2d2ae" },
+    "peat": { "hardness": 0.1, "soluble": 0, "color": "3a2e22" }
   },
   "duricrust": {
     "_doc": "Laterite (timeline.duricrust): the top of deep saprolite hardens in place on old, stable ground: rateMeters a step at best where the rock is rotted deeper than sapMeters, the rain between rainMin and rainOpt (relative), and the ground lowered less than stableMeters that step. A layer of the stack (on the pile or its own crust); the saprolite it takes is used up.",
@@ -440,7 +442,7 @@
     "exposure": [0.02, 0.4],
     "exposureEverySteps": 10,
     "waveBaseMeters": 8,
-    "cliffRetreatMeters": 20, "footReachMeters": 3.0,
+    "cliffRetreatMeters": 20, "breakDepthMeters": 0, "breakFadeMeters": 150, "_breakDepthMeters": "Off (0): waves breaking on water shallower than this (erode.broken_exposure: the deep water alone carries a fetch, the rest takes its nearest deep water's, fading over breakFadeMeters). At 2 m the reef lab keeps its crest (97%) but the sinking coast lab loses every windward cliff (65% -> 0%): the fade and the sea bed's own foot-depth rule both spend the waves on a shallow platform (counted twice), sand fills the foot, the cliff stalls. Needs one shoaling model before it goes on.", "footReachMeters": 3.0,
     "platformMeters": 0.05,
     "hardResist": 0.8,
     "coverMeters": 1.0,

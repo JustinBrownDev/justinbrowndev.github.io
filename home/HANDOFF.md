@@ -68,7 +68,25 @@ judged apart from the full-resolution steps after it. Promote a full
 chain by copying `out/next` over `out/` (keep the previous as a backup)
 before `build-tiles.py`, which writes `assets/island/`.
 
-## NOW (2026-12-07, afternoon): read this first
+## NOW (2026-12-07, ~13:30): read this first: LABS, NO BAKES
+
+**Rules (Justin, 2026-12-07; ISLAND.md "Working agreements").** No feature bakes until every feature and open problem has a lab with its own metric. What goes into a bake must already be coherent: a bake that finds a lab-reproducible bug is wasted. Bakes only for what needs one: the whole island's timing on the real map, and full-size effects (seams, the 3D offset across the map, memory, the look from afar). Estimate each stage's memory and time up front (measure small, extrapolate); never run a bake to see where memory explodes.
+
+**Where the code is.** Worktree `C:/Users/justi/jweb-construct`, branch `island-construct` (code, island.json); docs on master here. erode.py, island.json, labs.py, lab3d.py, hydro.py, volume.py, ecology.py are CRLF: edit with the Edit tool or a bytes replace that keeps CRLF (a text-mode Python write flips them to LF). island.json `seafloor` already has `surfMeters` (longshore surf depth, 3 m): a duplicate key silently overrides.
+
+**Labs** (`tools/island/diag/labs.py NAME [key.path=json ...]`, env LAB_*; run in a scratch dir under `S:/jweb-island/exp/labs/`, they write lab-NAME.png; each ~1-2 GB, 3-12 min):
+- Tested and in use: `lava`, `rain`, `collapse`, `erosion`, `coast` (sinking: `'seaLevel.fallShare=[0,0.001]' 'seaLevel.riseShare=[0.001,1]' seaLevel.lowMeters=-150 farLoad.enabled=false`, LAB_STEPS=400), `tubes`, `karst`, `reef`. Also `diag/lab3d.py` (3D volume on a chunk) with `diag/block3d.py` (synthetic coastal blocks: --rock, --stands, --core, --valley; then `bake-volume.py --out BLOCK --workers 3`, which fails harmlessly at colours), `diag/spreadlab.py`, `diag/falls.py`.
+- **New stubs, never run yet (first runs will need fixes):** `makatea` (reef grown while sinking, then lifted: thickness, rim, terraces; Mangaia 20-60 m), `ecology` (3500 m cone: cover by 250 m band windward/leeward, treeline, forest share, meadows), `rivers` (cone + 3 km plain: drainage density, sinuosity, oxbows), `groundwater` (basal lens height vs distance from coast, seeps), `memory` (stages evolve/ecology at 256/384/512 cells in subprocesses, peak GB and time fitted and extrapolated to 2561x3311; add the volume chunk).
+
+**Settled in labs today (committed):** cliffRetreatMeters 8 -> 20 (sinking coast lab: windward rise 51/95 -> 88/122 m, cliff 44 -> 67%); reef growth 0.6 -> 2 m a step and fastest at its ocean-flushed margin (marginMeters 300, interiorShare 0.15): reef lab crest alive on 96% of rays, a lagoon on 35% (780 m wide, 14 m deep); coast lab with all defaults coherent (cliffs 81/119 m, lee bay mangrove ground 3.0 km2). Earlier today: flank-margin cave tiers, stream caves (conduits.py), streams sinking into limestone (karst.swallowKm2PerKm 3), mangal needs calm water (ecology 'wave'), the 3D front's air-time bound, no soluble speed factor. The "drowned reef" was a bad metric (median of all reef cells): the crest keeps up; on the young side drowning is right (Kohala's drowned reefs).
+
+**Uncommitted, in the lab (erode.py, ecology.py, island.json):** waves break on water shallower than `seafloor.breakDepthMeters` (2): it blocks the fetch; the shallow water takes the nearest open water's exposure fading over `breakFadeMeters` (150, the surf zone). Without the fade: mangrove ground behind the reef 3.5 -> 35 km2 but the living crest 96 -> 54% (the flat smothered). With the fade: not yet measured (the run was killed: low memory, WSL held 16 GB). **Next: `labs.py reef` (default settings) and compare with crest 96% / lagoon 35% / mangrove 3.99 km2; commit if the crest holds.**
+
+**Then the queue:** run and fix the five new stubs; then the existing labs on open defects: lava 4-fold, collapse threshold and straight edges, spreading's north-toe bars (reproduce), valley hierarchy (erosion lab), the lee coast, the rivers map vs karst (rivers output routes across limestone). Then, only when all are covered, ask Justin for an integration bake.
+
+**t5** (t4 + farLoad, mangal, carbonate fudges; quick bake, `S:/jweb-island/exp/t5`) finished 13:04, not measured; a reference only (it predates the caves, karst, reef, cliff and surf work). Measure as t4 was (diag/profile.py, falls.py, seamap.py; limestone on the north).
+
+## Earlier (2026-12-07, afternoon)
 
 **The old side's fudge (Justin, 2026-12-07):** "sacrifice earth reality to allow for more types of thing". The young volcano's side stays volcanically accurate; the old side may carry old-island features: raised reef limestone, karst and its caves, eolianite (sandstone cut). Each fudge is a setting and says so in its `_doc`:
 - `farLoad`: a heavy island ~190 km SSW (off the map) bends the plate; its flexural bulge (kei profile, alpha 44 km, `bulgeMeters` 150: real arches lift tens of m) lifts the old north ~150 m late in the run and sinks the far south up to ~60 m.

@@ -381,6 +381,28 @@ def lab_erosion(cfg):
 
 
 # ---------------------------------------------------------------- shared: a ready-made cone, eroded
+def _evolve(h, edge, K, rain, cell, cfg):
+    """erode.evolve as the labs run it. LAB_EVCACHE=path.npz: the run's arrays
+    (and each stack material's thickness, mat_NAME) are kept, and read back
+    instead of running when the file exists, so the measures after it
+    iterate in seconds (only for measuring: a changed setting needs the run
+    again)."""
+    cache = os.environ.get('LAB_EVCACHE')
+    if cache and os.path.exists(cache):
+        z = np.load(cache)
+        return {k: z[k] for k in z.files}
+    n = h.shape[0]
+    ev = erode.evolve(h, edge, edge, K, rain, np.zeros(h.shape), cell, cfg, log=lambda *a: None)
+    if cache:
+        keep = {k: v for k, v in ev.items() if isinstance(v, np.ndarray) and v.shape == h.shape}
+        st = ev.get('stack')
+        if st is not None and hasattr(st, 'total'):
+            for name, mid in timeline.MID.items():
+                keep['mat_' + name] = st.total([mid])
+        np.savez_compressed(cache, **keep)
+    return ev
+
+
 def _cone(cfg, R, top, cell, steps, apron=0.0, sink=None, sea_cfg=None):
     """A cone of radius R (m), top m high, on a grid of `cell` m, eroded for
     `steps` (rain, rivers, the sea; no construction), with an optional gentle
@@ -413,19 +435,7 @@ def _cone(cfg, R, top, cell, steps, apron=0.0, sink=None, sea_cfg=None):
     rain = erode.rainfall(h, h <= 0, cell, cfg)
     # LAB_EVCACHE=path.npz: the run's arrays are kept, so the measures after it iterate in seconds
     # (only for measuring: a changed setting needs the run again)
-    cache = os.environ.get('LAB_EVCACHE')
-    if cache and os.path.exists(cache):
-        z = np.load(cache)
-        ev = {k: z[k] for k in z.files}
-    else:
-        ev = erode.evolve(h, edge, edge, K, rain, np.zeros((n, n)), cell, cfg, log=lambda *a: None)
-        if cache:
-            keep = {k: v for k, v in ev.items() if isinstance(v, np.ndarray) and v.shape == h.shape}
-            st = ev.get('stack')
-            if st is not None and hasattr(st, 'total'):
-                for name, mid in timeline.MID.items():
-                    keep['mat_' + name] = st.total([mid])
-            np.savez_compressed(cache, **keep)
+    ev = _evolve(h, edge, K, rain, cell, cfg)
     ev['rain'] = rain
     ev['edge'] = edge
     return ev, h, r, n, c0
@@ -898,7 +908,7 @@ def lab_reef(cfg):
     t0 = time.time()
     # (the sea level is lowMeters at the end of a rise from 0: the sinking island's frame. Heights below are
     # measured from the run's last sea level)
-    ev = erode.evolve(h, edge, edge, K, rain, np.zeros((n, n)), cell, cfg, log=lambda *a: None)
+    ev = _evolve(h, edge, K, rain, cell, cfg)
     Lend = erode.sea_level(steps, steps, cfg['seaLevel'])
     H = ev['height'] - Lend
     lime = ev['lime']
@@ -1109,7 +1119,7 @@ def lab_coast(cfg):
     K = np.full((n, n), cfg['erosionK'])
     rain = erode.rainfall(h, h <= 0, cell, cfg)
     t0 = time.time()
-    ev = erode.evolve(h, edge, edge, K, rain, np.zeros((n, n)), cell, cfg, log=lambda *a: None)
+    ev = _evolve(h, edge, K, rain, cell, cfg)
     H = ev['height']
     sea = erode.drowned(H, edge, 0.0) | edge
     land = ~sea

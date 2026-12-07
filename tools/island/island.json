@@ -435,7 +435,7 @@
     "exposure": [0.02, 0.4],
     "exposureEverySteps": 10,
     "waveBaseMeters": 8,
-    "cliffRetreatMeters": 8.0, "footReachMeters": 3.0,
+    "cliffRetreatMeters": 20, "footReachMeters": 3.0,
     "platformMeters": 0.05,
     "hardResist": 0.8,
     "coverMeters": 1.0,

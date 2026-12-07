@@ -607,7 +607,7 @@ def lab_groundwater(cfg):
     riv = np.zeros_like(sea)
     for cells, area in net:
         riv[cells[:, 0], cells[:, 1]] = True
-    held = sea | riv
+    held = sea | (riv if gw.get('riversHeld', False) else False)   # (as groundwater.run)
     level = np.where(sea, 0.0, H)
     gy, gx = np.gradient(H, cell)
     slope = np.hypot(gx, gy)
@@ -654,7 +654,7 @@ def lab_memory(cfg):
     machine, the volume's measured peak 26 GB in full10)."""
     import subprocess
     full = float(os.environ.get('LAB_FULL', 2561 * 3311))
-    sizes = [int(s) for s in os.environ.get('LAB_SIZES', '256,384,512').split(',')]
+    sizes = [int(s) for s in os.environ.get('LAB_SIZES', '600,850,1200').split(',')]
     stages = os.environ.get('LAB_STAGES', 'evolve,ecology').split(',')
     me = os.path.abspath(__file__)
     for st in stages:
@@ -679,23 +679,28 @@ def lab_memory(cfg):
 def _memstage(st, s):
     """(run in its own process by lab_memory) one stage at s x s cells; prints MEM peakGB seconds."""
     import psutil
-    cfg = config([])
     cell = 30.0
+
+    def run(s_):
+        cfg = config([])
+        if st == 'evolve':
+            # (_cone's grid is (2R + 12000) / cell: R from s, so the grid is s cells across)
+            _cone(cfg, (s_ * cell - 12000) / 2, 1500.0, cell, 5)
+        elif st == 'ecology':
+            import ecology
+            Y, X = np.mgrid[0:s_, 0:s_] * cell
+            r = np.hypot(Y - s_ * cell / 2, X - s_ * cell / 2)
+            H = 1500 * np.clip(1 - r / (s_ * cell * 0.4), -0.2, 1)
+            ecfg = json.load(open(os.path.join(os.path.dirname(HERE), 'ecology.json')))
+            inp = dict(height=H, soil=np.ones_like(H), coarse=np.zeros_like(H), saprolite=None, water=np.full(H.shape, np.nan), sea=H <= 0)
+            ecology.simulate(inp, ecfg, cfg, cell, log=lambda *a: None)
+        else:
+            raise SystemExit(f'unknown stage {st}')
+    # a small warm-up first (numba compiles on the first call: not the stage's own time); its peak is
+    # below the timed run's, so the process peak is the timed run's
+    run(450)
     t0 = time.time()
-    if st == 'evolve':
-        os.environ['LAB_STEPS'] = '5'
-        R = s * cell / 2 - 6000
-        _cone(cfg, max(R, 2000.0), 1500.0, cell, 5)
-    elif st == 'ecology':
-        import ecology
-        Y, X = np.mgrid[0:s, 0:s] * cell
-        r = np.hypot(Y - s * cell / 2, X - s * cell / 2)
-        H = 1500 * np.clip(1 - r / (s * cell * 0.4), -0.2, 1)
-        ecfg = json.load(open(os.path.join(os.path.dirname(HERE), 'ecology.json')))
-        inp = dict(height=H, soil=np.ones_like(H), coarse=np.zeros_like(H), saprolite=None, water=np.full(H.shape, np.nan), sea=H <= 0)
-        ecology.simulate(inp, ecfg, cfg, cell, log=lambda *a: None)
-    else:
-        raise SystemExit(f'unknown stage {st}')
+    run(s)
     pk = psutil.Process().memory_info()
     peak = getattr(pk, 'peak_wset', pk.rss)
     print(f'MEM {peak / 2 ** 30:.3f} {time.time() - t0:.1f}')
@@ -754,10 +759,18 @@ def lab_reef(cfg):
     az = np.linspace(0, 2 * np.pi, 360, endpoint=False)
     rs = np.arange(0.5 * R, R + 4500, cell / 2)
     crest, lag, lw, ld, livec = [], [], [], [], 0
+    kept, opened = 0, 0
     for a in az:
         py, px = (c0 + rs * np.sin(a)) / cell, (c0 + rs * np.cos(a)) / cell
         hp = nd.map_coordinates(H, [py, px], order=1)
         lp = nd.map_coordinates(lime, [py, px], order=1)
+        # kept up: the reef's outermost point within LAB_LIVE m of the surface, under water (living coral at
+        # the margin) or under land (a reef flat the mangal or sand built up to high water: Pohnpei's,
+        # Kosrae's mangroves on their lagoons' reef flats) -- a reef buried by land kept up with the sinking
+        sh = np.nonzero((lp > 1.0) & (hp > -live))[0]
+        if len(sh):
+            kept += 1
+            opened += hp[sh[-1]] < 0
         rf = (lp > 1.0) & (hp < 0)
         if not rf.any():
             crest.append(np.nan); continue
@@ -781,6 +794,9 @@ def lab_reef(cfg):
     print(f'  reef on {ok.mean():.0%} of rays; crest (m from the sea) p10/50/90 '
           + (' '.join(f'{v:.1f}' for v in np.percentile(crest[ok], [10, 50, 90])) if ok.any() else '-')
           + f'; living crest (within {live:.0f} m) on {livec / 360:.0%} of rays')
+    print(f'  kept up (reef within {live:.0f} m of the surface or under land) on {kept / 360:.0%} of rays; its outer edge '
+          f'open water (coral at the margin) on {opened / 360:.0%}, land (mangal, sand) on {(kept - opened) / 360:.0%}; '
+          f'reef limestone under land {((lime > 1.0) & (H >= 0) & (r > 0.5 * R)).sum() * cell * cell / 1e6:.2f} km2')
     print(f'  lagoon behind a living crest on {np.sum(lag) / 360:.0%} of rays'
           + (f': width p50 {np.median(lw):.0f} m, depth p50 {np.median(ld):.0f} m' if lw else ''))
     print(f'  on the reef: limestone p50/p90 {np.percentile(lime[reef], 50):.1f}/{np.percentile(lime[reef], 90):.1f} m, '
@@ -1073,6 +1089,8 @@ def lab_tubes(cfg):
 
 
 if __name__ == '__main__':
+    import procutil
+    procutil.background()   # below-normal priority, line-buffered (labs run a few at a time beside other jobs)
     which = sys.argv[1]
     if which == '_memstage':
         _memstage(sys.argv[2], int(sys.argv[3]))

@@ -152,7 +152,7 @@ def run(out_dir, cfg, log=print):
     if hard.ndim == 3:
         hard = hard[..., 0]
     hard = co(hard / (65535.0 if hard.max() > 255 else 255.0))
-    # rivers: held at their surface (the cells their courses cross)
+    # rivers: the cells their courses cross
     riv = np.zeros(h.shape, bool)
     for pts in json.load(open(os.path.join(out_dir, 'rivers.json'))):
         p = np.asarray(pts, np.float64)
@@ -161,7 +161,8 @@ def run(out_dir, cfg, log=print):
         riv[r, c] = True
     lake = co(np.isfinite(water) & ~d['sea']) > 0.5
     lake_lvl = co(np.nan_to_num(water, nan=0.0))
-    held = sea | riv | lake
+    # (rivers drain only where the table reaches their bed, unless riversHeld: see island.json)
+    held = sea | lake | (riv if gw.get('riversHeld', False) else False)
     level = np.where(sea, 0.0, np.where(lake, lake_lvl, h))
     gy, gx = np.gradient(h, cell)
     slope = np.hypot(gx, gy)

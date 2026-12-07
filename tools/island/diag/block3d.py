@@ -40,6 +40,9 @@ def main():
     ap.add_argument('--plateau', type=float, default=40.0)
     ap.add_argument('--slope', type=float, default=0.12)
     ap.add_argument('--rough', type=float, default=6.0)
+    ap.add_argument('--core', type=float, default=0.0, help='inland of this x (m): the volcanic core, no stack, rising at --core-slope')
+    ap.add_argument('--core-slope', type=float, default=0.15)
+    ap.add_argument('--valley', type=float, default=0.0, help='a valley this deep (m) down the middle (z = size/2), 250 m across')
     ap.add_argument('--set', action='append', default=[])
     a = ap.parse_args()
     import geology, timeline, erode
@@ -59,6 +62,12 @@ def main():
     x0 = a.coast
     h = np.minimum(a.plateau, (X - x0) * a.slope)
     h = np.where(X < x0, (X - x0) * 0.05, h)                       # the shore face and the sea floor off it
+    if a.core > 0:
+        h = np.where(X > a.core, a.plateau + (X - a.core) * a.core_slope, h)
+    if a.valley > 0:
+        # a V across 250 m, its floor falling with the ground (cut in from the coast up)
+        v = np.clip(1 - np.abs(Z - a.size / 2) / 125.0, 0, 1)
+        h = np.where(X > x0, h - a.valley * v * np.clip((X - x0) / 200.0, 0, 1), h)
     h = h + a.rough * erode.noise((n, n), a.cell, 400.0, 2 * a.cell, 0.5) * (X > x0 - 100)
     h = np.maximum(h, -60.0)
     sea = h <= 0
@@ -68,11 +77,12 @@ def main():
     mat = np.zeros((K, H, W), np.uint8)
     thk = np.zeros((K, H, W), np.float32)
     if a.rock != 'basalt':
-        mat[0] = timeline.MID[a.rock]
-        thk[0] = a.thick
+        rock = (X <= a.core) if a.core > 0 else np.ones((H, W), bool)
+        mat[0] = np.where(rock, timeline.MID[a.rock], 0)
+        thk[0] = np.where(rock, a.thick, 0)
     vol = dict(height=h.astype(np.float32), soil=soil.astype(np.float32), coarse=np.zeros((H, W), np.float32),
                saprolite=np.zeros((H, W), np.float32), uplift=np.zeros((H, W), np.float32),
-               pile=(h - soil - (a.thick if a.rock != 'basalt' else 0)).astype(np.float32),
+               pile=(h - soil - thk[0]).astype(np.float32),
                roof=np.full((H, W), -1e4, np.float32), water=np.full((H, W), np.nan, np.float32), sea=sea,
                stackMat=mat, stackThk=thk)
     np.savez(os.path.join(a.out, 'volume.npz'), **vol)

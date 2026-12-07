@@ -255,6 +255,21 @@ def prepare(out, cfg):
     # lava tubes (tubes.py): caves in the volcanic pile, carved before the rock weathers and collapses
     import tubes
     tb = tubes.tubes(pile, up, E, roof, step, cfg.get('tubes'), log=print)
+    # stream caves (conduits.py): where streams off the volcanic rock sink into soluble rock; carved as tubes are
+    if cfg.get('conduits', {}).get('enabled') and 'stackMat' in d:
+        import conduits, timeline
+        solm = timeline.material_values(cfg, 'soluble', 0.0) > 0
+        mats, thks = d['stackMat'], d['stackThk'].astype(np.float64)
+        sol = np.zeros((H, W))
+        on = np.ones((H, W), bool)
+        for k in range(mats.shape[0]):
+            on &= solm[mats[k]] & (thks[k] > 0)
+            sol += np.where(on, thks[k], 0.0)
+        # (the streams' way on without the grid's bias: Rho8, as the 2D bake's rivers. With the steepest of
+        # eight, a conduit on an even slope ran dead straight at 45 degrees)
+        r8, _ = hydro.receivers_rho8(f, sea, erode.rho8_field(f.shape, step))
+        a8 = hydro.accumulate(order, r8, np.full(H * W, step * step / 1e6))
+        tb = list(tb) + conduits.conduits(E, sea, sol, r8, a8, step, cfg['conduits'], log=print)
     np.savez(os.path.join(prep, 'tubes.npz'), *[x.astype(np.float64) for x in tb])
     print(f'prepared {W}x{H}: saprolite p50/p90 on land {np.percentile(sap[~sea], [50, 90]).round(1)} m, '
           f'held by the base level {np.mean((base > E - thr * vref * sec) & ~sea) * 100:.1f}% of the land')

@@ -186,7 +186,7 @@ def main():
         f = bv.shift_columns(np.asarray(f), bv._sample('bias', X, Z, 1) / h, 2 * h)
         bm = 0.0
         m, dmap, ov, cl = measure(f, k0, h, M, C, bm)
-        fl = float(np.asarray(fallen)[M:M + C, M:M + C].sum() * h ** 3)
+        fl = float(np.asarray(fallen)[M:M + C, M:M + C].sum() * h ** 2)   # (fallen: metres per column)
         print(f'{a.tag}{name} chunk ({cx},{cz}) [{why}], {time.time() - t0:.0f} s: '
               f'overhang {m["overhang_m3"] / 1e3:.1f}k m3 on {m["overhang_cols"] * 100:.1f}% of columns, reach max/p90 '
               f'{m["overhang_reach_m"]:.0f}/{m["overhang_reach_p90_m"]:.0f} m; at sea level {m["sea_overhang_m3"] / 1e3:.1f}k m3; '

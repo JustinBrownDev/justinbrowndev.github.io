@@ -390,7 +390,21 @@ def _cone(cfg, R, top, cell, steps, apron=0.0, sink=None, sea_cfg=None):
     edge = nd.distance_transform_edt(~e) * cell < 1000
     K = np.full((n, n), cfg['erosionK'])
     rain = erode.rainfall(h, h <= 0, cell, cfg)
-    ev = erode.evolve(h, edge, edge, K, rain, np.zeros((n, n)), cell, cfg, log=lambda *a: None)
+    # LAB_EVCACHE=path.npz: the run's arrays are kept, so the measures after it iterate in seconds
+    # (only for measuring: a changed setting needs the run again)
+    cache = os.environ.get('LAB_EVCACHE')
+    if cache and os.path.exists(cache):
+        z = np.load(cache)
+        ev = {k: z[k] for k in z.files}
+    else:
+        ev = erode.evolve(h, edge, edge, K, rain, np.zeros((n, n)), cell, cfg, log=lambda *a: None)
+        if cache:
+            keep = {k: v for k, v in ev.items() if isinstance(v, np.ndarray) and v.shape == h.shape}
+            st = ev.get('stack')
+            if st is not None and hasattr(st, 'total'):
+                for name, mid in timeline.MID.items():
+                    keep['mat_' + name] = st.total([mid])
+            np.savez_compressed(cache, **keep)
     ev['rain'] = rain
     ev['edge'] = edge
     return ev, h, r, n, c0
@@ -441,13 +455,32 @@ def lab_makatea(cfg):
     hist, edges_ = np.histogram(H[L_], bins=np.arange(0, H[L_].max() + 5, 5))
     terr = int(np.sum((hist[1:-1] > hist[:-2]) & (hist[1:-1] > hist[2:]) & (hist[1:-1] > 0.05 * hist.max())))
     print(f'  a rim (limestone above the ground inside it) on {rim / len(az):.0%} of rays; terraces (height peaks) {terr}')
+    # the radial section, averaged over azimuth (median): the ground, the limestone's base, its
+    # thickness, on land and under the sea, every 250 m out from the summit
+    rb = np.arange(4000, 13000, 250)
+    print('  radial section (median over azimuth): r km, ground m, limestone m (p90), share with any')
+    sec = []
+    for a0 in rb:
+        z = (r >= a0) & (r < a0 + 250)
+        g, l_ = np.median(H[z]), lime[z]
+        sec.append((a0, g, np.median(l_), np.percentile(l_, 90)))
+        if np.percentile(l_, 90) > 0.5 or abs(g) < 150:
+            print(f'    {a0 / 1000:5.2f}: {g:7.1f} m, lime {np.median(l_):5.1f} ({np.percentile(l_, 90):5.1f}) m, any {np.mean(l_ > 0.5):.0%}')
     plt = plt_()
     from matplotlib.colors import LightSource
-    fig, ax = plt.subplots(1, 2, figsize=(12, 6))
+    fig, ax = plt.subplots(1, 3, figsize=(18, 6))
+    sec = np.array(sec)
+    ax[2].plot(sec[:, 0] / 1000, sec[:, 1], 'k', label='ground')
+    ax[2].plot(sec[:, 0] / 1000, sec[:, 1] - sec[:, 2], 'b', label='limestone base (p50)')
+    ax[2].plot(sec[:, 0] / 1000, sec[:, 1] - sec[:, 3], 'c', label='limestone base (p90)')
+    ax[2].axhline(0, color='0.5', lw=0.5)
+    ax[2].set_ylim(-300, 400)
+    ax[2].legend()
+    ax[2].set_title('radial section (km from the summit)')
     ax[0].imshow(LightSource(315, 35).shade(H, plt.cm.gist_earth, vert_exag=2, dx=cell, dy=cell, vmin=-300, vmax=1300))
     ax[0].contour(H, [0], colors='b', linewidths=0.5)
     ax[0].set_title('after the run')
-    im = ax[1].imshow(np.where(land, lime, np.nan), cmap='viridis')
+    im = ax[1].imshow(np.where(land, lime, np.nan), cmap='viridis', vmax=max(np.percentile(lime[L_], 99), 1))
     plt.colorbar(im, ax=ax[1], shrink=0.7)
     ax[1].set_title('limestone on land (m)')
     fig.tight_layout()
@@ -473,9 +506,26 @@ def lab_ecology(cfg):
     top = float(os.environ.get('LAB_TOP', 3500))
     import ecology
     t0 = time.time()
-    ev, h0, r, n, c0 = _cone(cfg, 22000.0, top, cell, steps)
+    # the eroded cone is cached (LAB_CACHE=path.npz): the ecology's own rules iterate in seconds on it
+    cache = os.environ.get('LAB_CACHE')
+    if cache and os.path.exists(cache):
+        z = np.load(cache)
+        ev = {k: z[k] for k in ('height', 'soil', 'coarse', 'saprolite')}
+        n = ev['height'].shape[0]
+        c0 = n // 2 * cell
+    else:
+        ev, h0, r, n, c0 = _cone(cfg, 22000.0, top, cell, steps)
+        if cache:
+            np.savez_compressed(cache, **{k: ev[k] for k in ('height', 'soil', 'coarse', 'saprolite')})
     H = ev['height']
     ecfg = json.load(open(os.path.join(os.path.dirname(HERE), 'ecology.json')))
+    for kv in os.environ.get('LAB_ECO', '').split():
+        k, v = kv.split('=', 1)
+        d = ecfg
+        ks = k.split('.')
+        for kk in ks[:-1]:
+            d = d[int(kk)] if isinstance(d, list) else d[kk]
+        d[ks[-1]] = json.loads(v)
     inp = dict(height=H, soil=ev['soil'], coarse=ev['coarse'], saprolite=ev['saprolite'], water=np.full(H.shape, np.nan), sea=H <= 0)
     res = ecology.simulate(inp, ecfg, cfg, cell, log=lambda *a: None)
     land = res['land']
@@ -487,6 +537,19 @@ def lab_ecology(cfg):
     wind = ((Y - c0) * vy + (X - c0) * vx) < 0
     print(f'ecology: {time.time() - t0:.0f} s; cone {top:.0f} m, {steps} erosion steps at {cell:.0f} m; layers {list(lay)}')
     bands = np.arange(0, H.max() + 250, 250)
+    # the conditions behind the cover, by band and side: rain (mm), fog, the water index, summer
+    # drought, the height above drainage (HAND: p50 and the share under 2 m) and the willow's suitability
+    fl = res['fields']
+    for side, m in (('windward', wind), ('leeward', ~wind)):
+        print(f'  {side} conditions:')
+        for b0 in bands[:-1:2]:
+            z = land & m & (H >= b0) & (H < b0 + 500)
+            if z.sum() < 20:
+                continue
+            print(f'    {b0:5.0f}-{b0 + 500:5.0f} m: rain {np.median(fl["rain"][z]):5.0f} mm, fog {fl["fog"][z].mean():.2f}, '
+                  f'water {np.median(fl["water"][z]):.2f}, drought {np.median(fl["drought"][z]):.2f}, '
+                  f'hand p50 {np.median(fl["hand"][z]):5.1f} m (<2 m {np.mean(fl["hand"][z] < 2):.0%}), '
+                  f'flood {fl["flood"][z].mean():.2f}, willow {res["cover"]["willow"][z].mean():.2f}')
     tl = {}
     for side, m in (('windward', wind), ('leeward', ~wind)):
         rows = []
@@ -614,12 +677,33 @@ def lab_groundwater(cfg):
     P, pet = groundwater.climate(H, ev['rain'], eco['climate'])
     R_, _ = groundwater.recharge(P, pet, ev['soil'], slope, gw)
     R_ = np.where(held, 0.0, R_)
-    T = groundwater.transmissivity(ev['soil'], ev['coarse'], ev['saprolite'], ev['hard'], gw, ev['alluvium'])
+    # the dike complex (construct.core, as the bake saves it): a summit and two rift arms
+    # (LAB_RIFTS degrees, comma separated; empty: none)
+    from types import SimpleNamespace
+    az = [np.radians(float(a)) for a in os.environ.get('LAB_RIFTS', '60,240').split(',') if a.strip()]
+    Y, X = np.mgrid[0:n, 0:n] * cell
+    dikes = construct.Construction.core(SimpleNamespace(cc=cfg['construction'], v=[{'x': c0, 'z': c0, 'rifts': az}]),
+                                        X.astype(float), Y.astype(float)) if az else np.zeros_like(H)
+    T = groundwater.transmissivity(ev['soil'], ev['coarse'], ev['saprolite'], ev['hard'], gw, ev['alluvium'], dikes)
     Hw, seep = groundwater.solve(H, T, R_, held, level, cell, gw['iterations'], log=lambda *a: None)
     land = ~sea
     depth = np.where(sea, 0.0, np.maximum(H - Hw, 0))
     dc = nd.distance_transform_edt(land) * cell
-    print(f'groundwater: {time.time() - t0:.0f} s; cone 2000 m, {steps} steps at {cell:.0f} m')
+    print(f'groundwater: {time.time() - t0:.0f} s; cone 2000 m, {steps} steps at {cell:.0f} m; dikes '
+          f'{gw["conductivity"].get("dikeShare", 0)} of the rock at {gw["conductivity"].get("dike")} m/yr, rifts {os.environ.get("LAB_RIFTS", "60,240")}')
+    dz = land & (dikes > 0.5)
+    fz = land & (dikes < 0.05)
+    if dz.any():
+        sd = dz & (seep > 0)
+        print(f'  dike complex ({dz.sum() * cell * cell / 1e6:.0f} km2 of land): table above the sea p50/p90 '
+              f'{np.median(Hw[dz]):.0f}/{np.percentile(Hw[dz], 90):.0f} m, depth to it p50 {np.median(depth[dz]):.0f} m; '
+              f'seeping {sd.sum() / dz.sum():.1%} of it ({np.sum(seep[sd]) * cell * cell / 1e6:.1f} Mm3 a year)')
+        print(f'  outside it (dikes < 0.05): table p50/p90 {np.median(Hw[fz]):.1f}/{np.percentile(Hw[fz], 90):.1f} m; '
+              f'land seeping {np.mean(seep[fz] > 0):.1%}')
+        # the rift's springs by height: where valleys cut into the high water (Waiahole's tunnels, the windward heads)
+        hs = H[sd]
+        if hs.size:
+            print(f'  springs in the complex at heights p10/50/90 {np.percentile(hs, [10, 50, 90]).round(0)} m')
     for lo, hi in ((0, 1000), (1000, 3000), (3000, 6000), (6000, 12000)):
         z = land & (dc >= lo) & (dc < hi) & ~riv
         if z.any():
@@ -657,6 +741,26 @@ def lab_memory(cfg):
     sizes = [int(s) for s in os.environ.get('LAB_SIZES', '600,850,1200').split(',')]
     stages = os.environ.get('LAB_STAGES', 'evolve,ecology').split(',')
     me = os.path.abspath(__file__)
+    if 'volume' in stages:
+        # the volume pass: each worker holds the bake's prepared fields (bv._init) and one chunk at a
+        # time; a chunk's size is fixed (chunkCells), its depth follows the ground's relief. Measured on
+        # LAB_VBAKE's chunks of each kind (lab3d's sites), each in its own process: the worker's peak
+        # after _init and after the chunk. The bake's peak ~ workers x the worst chunk's peak (+ the main
+        # process's own, measured as the _init alone).
+        bake = os.environ.get('LAB_VBAKE', 'S:/jweb-island/exp/labs/v3d/bake')
+        workers = int(os.environ.get('LAB_WORKERS', 8))
+        worst = 0.0
+        for site in os.environ.get('LAB_VSITES', 'cliff,tubes,wall').split(','):
+            out = subprocess.run([sys.executable, me, '_memvol', bake, site], capture_output=True, text=True)
+            line = [l for l in out.stdout.splitlines() if l.startswith('MEM ')]
+            if not line:
+                print(f'  volume {site}: failed: {out.stderr[-400:]}'); continue
+            _, base, gb, sec = line[-1].split()
+            worst = max(worst, float(gb))
+            print(f'volume {site}: a worker after _init {float(base):.2f} GB, after the chunk {float(gb):.2f} GB, {float(sec):.0f} s')
+        print(f'volume: {workers} workers x {worst:.2f} GB = ~{workers * worst:.1f} GB at the worst chunk kind '
+              f'(the measured full10 peak with 8 workers: 26 GB)')
+        stages = [s for s in stages if s != 'volume']
     for st in stages:
         rows = []
         for s in sizes:
@@ -674,6 +778,27 @@ def lab_memory(cfg):
         print(f'{st}: ' + ', '.join(f'{int(np.sqrt(a))}^2 {b:.2f} GB {d:.0f} s' for a, b, d in rows)
               + f'; memory ~ cells^{eg:.2f}, time ~ cells^{et:.2f}; full map ({full / 1e6:.1f} M cells): '
               f'~{g[-1] * (full / c[-1]) ** eg:.1f} GB, ~{t[-1] * (full / c[-1]) ** et / 60:.0f} min')
+
+
+def _memvol(bake, site):
+    """(run in its own process by lab_memory) one volume chunk of the kind `site` from a prepared bake,
+    as a bake worker runs it; prints MEM baseGB peakGB seconds."""
+    import psutil
+    sys.path.insert(0, HERE)
+    import lab3d
+    bv = lab3d.load_bake_volume()
+    cfg = config([])
+    step = json.load(open(os.path.join(bake, 'island.meta.json')))['metersPerSample']
+    shape = np.load(os.path.join(bake, 'volume-prep', 'E.npy'), mmap_mode='r').shape
+    bv._init(bake, cfg, step, shape)
+    bv.G['film'] = True   # (as lab3d: the chunk's field returned, nothing cached)
+    h, C, M = bv.chunk_cells(cfg)
+    pk = lambda: (lambda m: getattr(m, 'peak_wset', m.rss))(psutil.Process().memory_info()) / 2 ** 30
+    base = pk()
+    (cx, cz), why = lab3d.pick_sites(bake, step, C, h, [site])[site]
+    t0 = time.time()
+    bv.rock_chunk((cx, cz, True, False))
+    print(f'MEM {base:.3f} {pk():.3f} {time.time() - t0:.1f}')
 
 
 def _memstage(st, s):
@@ -1094,6 +1219,9 @@ if __name__ == '__main__':
     which = sys.argv[1]
     if which == '_memstage':
         _memstage(sys.argv[2], int(sys.argv[3]))
+        sys.exit(0)
+    if which == '_memvol':
+        _memvol(sys.argv[2], sys.argv[3])
         sys.exit(0)
     cfg = config(sys.argv[2:])
     {'lava': lab_lava, 'rain': lab_rain, 'collapse': lab_collapse, 'erosion': lab_erosion, 'coast': lab_coast, 'tubes': lab_tubes, 'karst': lab_karst, 'reef': lab_reef,

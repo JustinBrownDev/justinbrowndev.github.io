@@ -48,7 +48,8 @@ def climate(h, rain_rel, eco_climate):
     cl = eco_climate
     T = cl['seaLevelTemp'] - cl['lapseRate'] * np.maximum(h, 0) / 1000
     P = cl['rainBaseMm'] + rain_rel * cl['rainOrographicMm']
-    pet = cl['petAt20Mm'] * np.exp(cl['petPerDegree'] * (T - 20))
+    import ecology
+    pet = ecology.potential_evaporation(T, P, 1.0, cl).astype(np.float64)
     return P, pet
 
 
@@ -65,13 +66,24 @@ def recharge(P, pet, soil, slope, gw):
     return surplus * inf / 1000, surplus / 1000
 
 
-def transmissivity(soil, coarse, sap, hard, gw, alluvium=0.0):
+def transmissivity(soil, coarse, sap, hard, gw, alluvium=0.0, dikes=None):
     """m2 a year: sum of conductivity (m a year) x thickness (m). Fines the
     water laid down (alluvium: silt and clay settle where water slows) pass
-    water far less than the soil weathered in place."""
+    water far less than the soil weathered in place. Dikes (0..1: the dense
+    dike complex of the rift zones and summits, construct.core) wall the
+    permeable flows into compartments (Hawai'i's dike-intruded rock ~0.03-0.3
+    m a day against ~300-1500 m a day between dikes: high-level water
+    hundreds of metres above the sea, Ko'olau, Waiahole; Kilauea's summit
+    ~600 m). The water crosses flows and dikes in series: the harmonic mean
+    over a dike share f = dikeShare x dikes, so a few per cent of dikes
+    already walls the flows in (the dikes' own conductivity `dike` sets the
+    bulk)."""
     K = gw['conductivity']
     fines = np.maximum(soil - coarse - alluvium, 0)
     krock = np.exp(np.log(K['rockSoft']) + (np.log(K['rockHard']) - np.log(K['rockSoft'])) * np.clip(hard, 0, 1))
+    if dikes is not None and K.get('dikeShare', 0) > 0:
+        f = K['dikeShare'] * np.clip(dikes, 0, 1)
+        krock = 1 / ((1 - f) / krock + f / K['dike'])
     T = K['fines'] * fines + K['alluvium'] * alluvium + K['coarse'] * coarse + K['saprolite'] * sap + krock * gw['aquiferMeters']
     return np.maximum(T, gw['minTransmissivity'])
 
@@ -169,7 +181,8 @@ def run(out_dir, cfg, log=print):
     P, pet = climate(h, rain, eco['climate'])
     R, surplus = recharge(P, pet, soil, slope, gw)
     R = np.where(held, 0.0, R)
-    T = transmissivity(soil, coarse, sap, hard, gw, allu)
+    dikes = co(d['dikes']) if 'dikes' in d.files else None
+    T = transmissivity(soil, coarse, sap, hard, gw, allu, dikes)
     log(f'groundwater: {h.shape[1]}x{h.shape[0]} @ {cell:.0f} m; recharge p50 on land {np.median(R[~sea]) * 1000:.0f} mm/yr; '
         f'T p10/50/90 {np.percentile(T[~sea], [10, 50, 90]).round(0)} m2/yr')
     H, seep = solve(h, T, R, held, level, cell, gw['iterations'], log)

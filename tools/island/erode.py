@@ -2174,7 +2174,7 @@ def construction_out(con, shape, cell):
     the layers follow and the dense core's roof (rock frame), on this grid."""
     con.grids(shape, cell, None, None)
     Z, X = np.mgrid[0:shape[0], 0:shape[1]].astype(np.float64) * cell
-    return {'pile': con.pile(cell), 'roof': con.roof(X, Z, cell), 'volcanoes': con.v, 'flows': con.flows}
+    return {'pile': con.pile(cell), 'roof': con.roof(X, Z, cell), 'dikes': con.core(X, Z), 'volcanoes': con.v, 'flows': con.flows}
 
 
 def rho8_field(shape, cell):

@@ -226,6 +226,37 @@ def _hand(order, recv, h, chan):
     return h - base
 
 
+def potential_evaporation(T, P, rad, cl):
+    """Potential evaporation, mm a year: warmth (petAt20Mm, petPerDegree) times
+    the sun on the slope (rad), and clear skies: where the air rises the
+    clouds form and the rain falls, where it sinks (the lee) the sky is clear
+    and the air dry, and the ground can lose far more (Hawai'i's evaporation
+    atlas, Giambelluca 2014: ~1100-1300 mm under windward cloud, Hilo; ~2000-
+    2500 mm on the clear leeward coasts, Kona, Kawaihae). The cloud is read
+    from the rain itself: clear below clearSky.rainMm[0], cloudy above [1],
+    the clear sky adding clearSky.gain."""
+    cs = cl.get('clearSky')
+    e = F(cl['petAt20Mm']) * np.exp(F(cl['petPerDegree']) * (np.asarray(T, F) - 20)) * rad
+    if cs:
+        cloud = smoothstep(cs['rainMm'][0], cs['rainMm'][1], np.asarray(P, F))
+        e = e * (1 + F(cs['gain']) * (1 - cloud))
+    return e.astype(F)
+
+
+@njit(cache=True)
+def _flow_length(order, recv, dist):
+    """The longest flow path to each cell from its divide (cells), on the
+    receivers (order: each cell after its receiver, so read backwards)."""
+    N = order.size
+    L = np.zeros(N)
+    for k in range(N - 1, -1, -1):
+        c = order[k]
+        r = recv[c]
+        if r >= 0 and L[c] + dist[c] > L[r]:
+            L[r] = L[c] + dist[c]
+    return L
+
+
 def drainage(h, sea, lake, cell, wc):
     """-> (drainage area km2, wetness index, height above nearest drainage m)."""
     outlet = sea.copy()
@@ -238,8 +269,16 @@ def drainage(h, sea, lake, cell, wc):
     twi = np.log(As / cell / np.maximum(np.hypot(gx, gy), 0.005))
     # channels and their areas from the spread flow too (single-flow channels run in straight
     # spokes across flat fans); the water table and wetness are smooth at the scale roots reach
+    # A channel is where the flow converges: the area alone is reached on any long smooth slope
+    # without a valley (a cell's area is its width times the slope's length: 0.3 km2 after 3.3 km
+    # of 90 m cells, so a young cone's whole unchannelled flank read as streambank, HAND 0, and the
+    # riparian willow took it). So the catchment must also be wider than channelWidthMeters on
+    # average along its longest flow path (area / length: a plane gives one cell's width, a cone
+    # less, a valley its catchment's width), in metres, the same on any grid
+    Lf = _flow_length(order, recv, dist) * cell
+    conv = As.ravel() >= wc.get('channelWidthMeters', 0.0) * np.maximum(Lf, cell)
     As /= 1e6
-    chan = ((As >= wc['channelKm2']) | lake).ravel()
+    chan = (((As.ravel() >= wc['channelKm2']) & conv) | lake.ravel())
     hand = _hand(order, recv, fill.ravel().astype(np.float64), chan).reshape(h.shape)
     sig = wc['tableSmoothMeters'] / cell
     hand = nd.gaussian_filter(np.maximum(hand, 0), sig)
@@ -275,7 +314,7 @@ def simulate(inp, cfg, settings, cell, log=print):
     if rad0 is None:
         rad0 = radiation(h, cell, cfg['latitude'], cl['radiationSmoothMeters'])
     rad = rad0 * (1 - F(cl['fog']['shade']) * np.clip(fg * 2, 0, 1))
-    pet = F(cl['petAt20Mm']) * np.exp(F(cl['petPerDegree']) * (T - 20)) * rad
+    pet = potential_evaporation(T, P, rad, cl)
     salt = salt_spray(h, sea, cell, wind, cl['salt'])
     wnd = wind_exposure(h, cell, wind, cl['wind'])
     log('climate: sun, salt, wind')

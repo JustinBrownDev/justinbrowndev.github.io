@@ -22,6 +22,8 @@
     "radiationSmoothMeters": 45,
     "petAt20Mm": 1300,
     "petPerDegree": 0.045,
+    "clearSky": { "rainMm": [500, 2500], "gain": 0.8 },
+    "_clearSky": "the lee's clear sky and dry sinking air (ecology.potential_evaporation): the cloud read from the rain (clear below rainMm[0], cloudy above rainMm[1]), the clear sky adding gain to the potential evaporation: ~1300 mm under windward cloud (Hilo), ~2300 mm on a clear lee coast (Kawaihae, Kona: Giambelluca's evaporation atlas 2000-2500 mm). Without it the lee at 550 mm of rain had a water index ~1 (ecology lab) and carried closed forest.",
     "summer": {
       "petShare": 0.42,
       "rainShare": 0.08,
@@ -45,6 +47,8 @@
   "water": {
     "spreadExponent": 1.1,
     "channelKm2": 0.3,
+    "channelWidthMeters": 250,
+    "_channelWidthMeters": "a channel (HAND's drainage) also needs converging flow: its catchment wider than this on average along its longest flow path (area / length). A smooth slope gives one cell's width, a cone less, a valley its catchment's width. Without it every cell of a long unchannelled flank passed channelKm2 (a cell's area is its width times the slope's length) and read as streambank (ecology lab: HAND under 2 m on 75-87% of the 1000-2000 m bands, riparian willow across them).",
     "runon": 0.6,
     "twiDry": 4.0,
     "twiWet": 11.0,

@@ -841,7 +841,7 @@ def main():
         stack_kw = {}
     np.savez(os.path.join(args.out, 'volume.npz'), height=f32(height), soil=f32(soil), coarse=f32(coarse), saprolite=f32(saprolite), alluvium=f32(alluvium), sand=f32(sand), rain=f32(rain_f), uplift=f32(up_f), pile=f32(pile_f),
              lime=f32(lime_f), surfaceAge=f32(age_f), carbonateShare=f32(cshare_f), **stack_kw,
-             roof=f32(roof_f), water=f32(np.where(has_water, water, np.nan)), sea=sea)
+             roof=f32(roof_f), **({'dikes': f32(full(ev['dikes']))} if 'dikes' in ev else {}), water=f32(np.where(has_water, water, np.nan)), sea=sea)
     meta = {
         'samples': [W, H], 'metersPerSample': step,
         'sizeMeters': [W * step, H * step],

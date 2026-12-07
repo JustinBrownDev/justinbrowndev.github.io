@@ -1059,14 +1059,24 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         # gathers and cuts creeks across them; where it runs, it doesn't stand
         creek = None
         tp = sf.get('tidalPrism', 0.0)
+        # karst: a stream crossing limestone loses water down its ponors, up to swallowKm2PerKm (drainage
+        # area's worth) per km it crosses (less on thin limestone): the streams off the volcanic rock sink at
+        # the contact and the limestone keeps its plateau (Mangaia's makatea has no surface streams; its
+        # caves carry them, conduits.py). (Infiltration above only takes the rain falling on the limestone.)
+        swc = None
+        if kc and kc.get('swallowKm2PerKm', 0) > 0:
+            swc = (kc['swallowKm2PerKm'] * 1e6 * cell / 1000.0
+                   * np.clip(stk.top_run(sol) / kc['fullMeters'], 0.0, 1.0) * ~fixed).ravel()
+        accum = (lambda wt: hydro.accumulate_spread_sink(f, order, wt, cfg['flowSpreadExponent'], swc)[0]) if swc is not None \
+            else (lambda wt: hydro.accumulate_spread(f, order, wt, cfg['flowSpreadExponent']))
         if tp > 0:
             tide = cfg['seaLevel']['tideMeters']
             inter = drowned(h, fixed, L + tide) & ~fixed
             ebb = np.where(inter, tp * np.clip((L + tide - h) / tide, 0, 1), 0.0)
-            Q = hydro.accumulate_spread(f, order, rof + (ebb * cell * cell).ravel(), cfg['flowSpreadExponent'])
+            Q = accum(rof + (ebb * cell * cell).ravel())
             creek = inter & (Q.reshape(h.shape) >= cfg['channelMinAreaKm2'] * 1e6)
         else:
-            Q = hydro.accumulate_spread(f, order, rof, cfg['flowSpreadExponent'])
+            Q = accum(rof)
         tm('route')
         b0 = b.copy()
         h_start = b + s

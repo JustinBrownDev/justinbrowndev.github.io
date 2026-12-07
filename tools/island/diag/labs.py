@@ -8,6 +8,7 @@ few minutes each, instead of a bake.
   python diag/labs.py erosion  [key.path=json ...]   rain, rivers, hillslopes and the sea on a cone
   python diag/labs.py coast    [key.path=json ...]   cliffs, beaches and mud flats: an open coast and a sheltered bay
   python diag/labs.py tubes    [key.path=json ...]   lava tube caves under a gullied shield
+  python diag/labs.py karst    [key.path=json ...]   streams off a volcanic cone across a ring of raised limestone
 
 Keys override island.json (as diag/ctest.py). Each writes lab-NAME.png in
 the working directory and prints its metrics. The grid checks:
@@ -352,6 +353,90 @@ def lab_erosion(cfg):
     np.savez_compressed('lab-erosion.npz', height=h, cell=cell)
 
 
+# ---------------------------------------------------------------- karst
+def lab_karst(cfg):
+    """Streams off a volcanic cone across a ring of limestone (LAB_LIME m
+    thick from LAB_RING x R out past the shore: raised makatea, as Mangaia's
+    or Atiu's), rain, rivers and the sea as in the erosion lab. Does the
+    limestone keep its plateau (real makatea has no surface streams: they
+    sink at the contact) or do the volcanic streams saw straight across it?
+    Metrics: valleys around rings on the basalt (just above the contact) and
+    on the limestone (near the coast), counted as incision peaks deeper than
+    LAB_VALLEY m; incision on each; limestone left."""
+    import timeline
+    cell = float(os.environ.get('LAB_CELL', 60))
+    steps = int(os.environ.get('LAB_STEPS', 150))
+    top = float(os.environ.get('LAB_TOP', 1200))
+    R = float(os.environ.get('LAB_RADIUS', 8000))
+    ring = float(os.environ.get('LAB_RING', 0.6))
+    lime = float(os.environ.get('LAB_LIME', 60))
+    vdeep = float(os.environ.get('LAB_VALLEY', 5))
+    n = int((2 * R + 12000) / cell)
+    cfg['construction']['enabled'] = False
+    if 'volcanism' in cfg:
+        cfg['volcanism']['enabled'] = False
+    cfg['flankCollapse']['enabled'] = False
+    if 'farLoad' in cfg:
+        cfg['farLoad']['enabled'] = False
+    cfg['upliftStart'] = 1.0
+    cfg['evolution'] = [{'meters': cell, 'steps': steps}]
+    if 'frames' in cfg:
+        cfg['frames'] = None
+    Y, X = np.mgrid[0:n, 0:n] * cell
+    c0 = n // 2 * cell
+    r = np.hypot(Y - c0, X - c0)
+    cone = np.where(r < R, top * (1 - r / R) ** 1.2, -(r - R) * 0.15)
+    cone = np.maximum(cone, -2000.0)
+    cone = cone + np.where(cone > 0, 20.0, 0.0) * erode.noise((n, n), cell, 2000.0, 2 * cell, 0.5)
+    ring_m = np.where((r > ring * R) & (r < R + 600), lime, 0.0)
+    # (every new stack of this grid starts with the ring laid on: the run's own Stack, seeded)
+    init0 = timeline.Stack.__init__
+    def init(self, shape, K=6):
+        init0(self, shape, K)
+        if tuple(shape) == (n, n):
+            self.deposit(timeline.MID['limestone'], ring_m)
+    timeline.Stack.__init__ = init
+    e = np.ones((n, n), bool)
+    e[1:-1, 1:-1] = False
+    edge = nd.distance_transform_edt(~e) * cell < 1000
+    K = np.full((n, n), cfg['erosionK'])
+    rain = erode.rainfall(cone, cone <= 0, cell, cfg)
+    t0 = time.time()
+    ev = erode.evolve(cone, edge, edge, K, rain, np.zeros((n, n)), cell, cfg, log=lambda *a: None)
+    timeline.Stack.__init__ = init0
+    h = ev['height']
+    land = h > 0
+    inc = np.maximum(nd.gaussian_filter(h, 1000 / cell / 2) - h, 0) * land
+    az = np.linspace(0, 2 * np.pi, 4096, endpoint=False)
+    def valleys(rr):
+        v = nd.map_coordinates(inc, [n // 2 + rr * np.sin(az) / cell, n // 2 + rr * np.cos(az) / cell], order=1)
+        pk = (v > vdeep) & (v >= np.roll(v, 1)) & (v > np.roll(v, -1))
+        return int(pk.sum()), float(v.mean())
+    zb = (r > (ring - 0.15) * R) & (r < ring * R) & land
+    zl = (r > ring * R + 300) & (r < 0.95 * R) & land
+    nb_, ib = valleys((ring - 0.05) * R)
+    nl_, il = valleys(0.9 * R)
+    left = (ev['lime'] > 1.0) & zl
+    print(f'karst: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; cone {top:.0f} m, R {R / 1e3:.0f} km, '
+          f'limestone {lime:.0f} m from {ring:.2f} R')
+    print(f'  valleys deeper than {vdeep:.0f} m: on the basalt above the contact {nb_}, on the limestone near the coast {nl_} '
+          f'(crossing share {nl_ / max(nb_, 1):.2f}); incision mean basalt {inc[zb].mean():.1f} m, limestone {inc[zl].mean():.1f} m '
+          f'(p90 {np.percentile(inc[zl], 90):.1f}); limestone left on {left.sum() / max(zl.sum(), 1):.0%} of its ring')
+    plt = plt_()
+    from matplotlib.colors import LightSource
+    fig, ax = plt.subplots(1, 2, figsize=(12, 6))
+    ax[0].imshow(LightSource(315, 35).shade(h, plt.cm.gist_earth, vert_exag=2, dx=cell, dy=cell, vmin=-1000, vmax=top + 200))
+    ax[0].contour(r, [ring * R], colors='w', linewidths=0.5)
+    ax[0].contour(h, [0], colors='b', linewidths=0.5)
+    ax[0].set_title(f'after {steps} steps: limestone ring outside the white line')
+    im = ax[1].imshow(inc, cmap='magma', vmax=max(np.percentile(inc[land], 99.5), 1))
+    ax[1].contour(r, [ring * R], colors='c', linewidths=0.5)
+    ax[1].set_title('incision (below the 1 km smoothing)')
+    plt.colorbar(im, ax=ax[1], shrink=0.7)
+    fig.tight_layout()
+    fig.savefig('lab-karst.png', dpi=60)
+
+
 # ---------------------------------------------------------------- coast
 def lab_coast(cfg):
     """The sea's work on a cone with a sheltered bay: an open coast facing the
@@ -522,4 +607,4 @@ def lab_tubes(cfg):
 if __name__ == '__main__':
     which = sys.argv[1]
     cfg = config(sys.argv[2:])
-    {'lava': lab_lava, 'rain': lab_rain, 'collapse': lab_collapse, 'erosion': lab_erosion, 'coast': lab_coast, 'tubes': lab_tubes}[which](cfg)
+    {'lava': lab_lava, 'rain': lab_rain, 'collapse': lab_collapse, 'erosion': lab_erosion, 'coast': lab_coast, 'tubes': lab_tubes, 'karst': lab_karst}[which](cfg)

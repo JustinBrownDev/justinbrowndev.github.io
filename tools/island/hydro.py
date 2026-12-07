@@ -229,3 +229,42 @@ def accumulate_spread(f, order, weight, p):
             if w[k] > 0:
                 A[(y + DY[k]) * W + x + DX[k]] += A[i] * w[k] / tot
     return A
+
+
+@njit(cache=True)
+def accumulate_spread_sink(f, order, weight, p, cap):
+    """accumulate_spread(), but each cell takes up to cap[i] of the water
+    coming into it from upstream underground before passing the rest on (a
+    stream crossing limestone loses its water down the ponors: small
+    streams sink at the contact, big rivers cross with less; the cell's own
+    rain is its weight, already less what sinks where it falls). Returns
+    (A, sunk): the water through each cell after its loss, and what each
+    cell took."""
+    H, W = f.shape
+    ff = f.ravel()
+    A = weight.copy()
+    sunk = np.zeros_like(A)
+    w = np.zeros(8)
+    for t in range(order.shape[0] - 1, -1, -1):
+        i = order[t]
+        if cap[i] > 0 and A[i] > weight[i]:
+            d = min(cap[i], A[i] - weight[i])
+            A[i] -= d
+            sunk[i] = d
+        y, x = i // W, i % W
+        tot = 0.0
+        for k in range(8):
+            ny, nx = y + DY[k], x + DX[k]
+            w[k] = 0.0
+            if ny < 0 or nx < 0 or ny >= H or nx >= W:
+                continue
+            s = (ff[i] - ff[ny * W + nx]) / DD[k]
+            if s > 0:
+                w[k] = s ** p
+                tot += w[k]
+        if tot <= 0:
+            continue
+        for k in range(8):
+            if w[k] > 0:
+                A[(y + DY[k]) * W + x + DX[k]] += A[i] * w[k] / tot
+    return A, sunk

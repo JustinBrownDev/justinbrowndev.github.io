@@ -853,6 +853,11 @@ hold).
   only), and only then to a quick or full bake. Overlap with the drawing is
   not a quality measure: the drawing gives scale, form and the
   north-south chain only.
+- **No feature bakes until every feature has a lab** (Justin, 2026-12-07:
+  a standing ban). First give every open problem and every feature on the
+  wins list a lab with its own metric; bakes wait until that list is
+  covered. A process that can't be labbed is raised with Justin, not baked
+  around.
 - When a piece is done: serve with `node tools/visual-harness/serve.mjs
   --port 8123` and check http://127.0.0.1:8123/ (`tools/island/diag/shoot.mjs`
   takes headless screenshots from given viewpoints).

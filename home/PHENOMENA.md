@@ -443,13 +443,30 @@ in `check.py` (`timeline`):
   takes from the top, uplift carries them. Limestone (reef), lava (fresh
   flows), duricrust (laterite), beachrock and eolianite. Each has its own
   hardness (the 2D erosion reads the top layer's) and solubility; the
-  volume reads the top three (the weathering front's speed in them).
-- **Karst** (`karst`, `volume.karstCaves`). Limestone above the sea
-  dissolves in the rain and swallows part of it (less runoff, fewer
-  channels on it). In the volume soluble rock weathers `speedFactor`
-  faster (solution along joints), and flank-margin caves form where the
-  island's fresh water met the sea's: the waterlines' work spread inland
-  over the lens (`lensMeters`), hollowed by fixed noise.
+  volume reads the top three (their hardness, and whether they dissolve).
+- **Karst** (`karst`, `volume.karstCaves`, `conduits`). Limestone above
+  the sea dissolves in the rain and swallows part of it; a stream running
+  onto it from the volcanic rock loses up to `swallowKm2PerKm` of its
+  water per km down the ponors (karst lab, 2026-12-07: without it the
+  streams sawed straight across a 60 m limestone ring, as across basalt;
+  with 3, blind valleys a third of the way in and a plateau, Mangaia's
+  makatea). In the volume (3D lab on synthetic blocks, `diag/block3d.py`):
+  **flank-margin caves** (Mylroie & Carew; Bahamas, Bermuda, Isla de
+  Mona) where the freshwater lens met the sea at each old stand: the
+  waves' work there (how long the sea stood) summed and faded inland over
+  `marginMeters` (30), hollowed up to `maxShare` (0.4) through the rock's
+  uneven porosity (rotated two-octave noise, `cellMeters` 14): chambers
+  tens of metres across, in tiers at the stands (a limestone coast with
+  stands every 15 m: voids peak at -12, 0, 12-16, 28-32, 44, 60 m).
+  Until 2026-12-07 the work was spread flat over 300 m and half the rock
+  hollowed: every soluble coast collapsed. **Stream caves** (`conduits.py`):
+  the stream sinks at the contact, a vadose canyon takes it down to the
+  water table (sea level at the spring, gently rising inland) and a
+  conduit 4-8 m across (a voxel at least; real ones 2-10 m) runs under its
+  old way on to a spring at the coast (Mangaia, Barbados's Harrison's
+  Cave). Soluble rock weathers at its hardness's speed: the old 3x
+  speed factor made it the weakest rock in the collapse rule (no roof over
+  3 m) and buried karst in loose material.
 - **Duricrust** (`duricrust`). The top of deep saprolite on old, stable,
   seasonally wet ground hardens into laterite: caps on old plateaus.
 - **Beach sand by source** (`cement`). The reef's sand and the rivers'

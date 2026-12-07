@@ -68,7 +68,18 @@ judged apart from the full-resolution steps after it. Promote a full
 chain by copying `out/next` over `out/` (keep the previous as a backup)
 before `build-tiles.py`, which writes `assets/island/`.
 
-## NOW (2026-12-07, ~01:30): read this first
+## NOW (2026-12-07, afternoon): read this first
+
+**The old side's fudge (Justin, 2026-12-07):** "sacrifice earth reality to allow for more types of thing". The young volcano's side stays volcanically accurate; the old side may carry old-island features: raised reef limestone, karst and its caves, eolianite (sandstone cut). Each fudge is a setting and says so in its `_doc`:
+- `farLoad`: a heavy island ~190 km SSW (off the map) bends the plate; its flexural bulge (kei profile, alpha 44 km, `bulgeMeters` 150: real arches lift tens of m) lifts the old north ~150 m late in the run and sinks the far south up to ~60 m.
+- reef `smotherMeters` 2, `growthMeters` 0.6; `cement.eolianiteRate` 0.05 (10x); `dunes.rain` [0.6, 1.2]. Coast lab: limestone on land 0.13 -> 8.6 km2 (up to 177 m, thin: ~2 m), eolianite 0.03 -> 4.1 km2 (to 18 m: Maha'ulepu, Bermuda).
+- `mangal`: mangroves build their ground toward high water (2 m a step, calm warm water): the lab's mangrove ground 0.75 -> 2.4 km2.
+
+**Caves in the 3D lab (`diag/block3d.py` -> `bake-volume.py` -> `diag/lab3d.py`, a minute a block; see PHENOMENA, Karst).** Fixed on the way: the weathering front's air time is bounded (a sheer drop in S, e.g. the map's open edge, ran the front ~800 m in from the side; full10 chunks unchanged); soluble rock keeps its strength (no speed factor); lab3d's fallen volume was 4x too big. New: flank-margin caves at the lens margin of each stand (tiers), stream caves (`conduits.py`), streams sinking into limestone in 2D (`karst.swallowKm2PerKm`, `diag/labs.py karst`).
+
+**t4** (relaxSteps 180, flexure lag ~0.5 Myr): windward cliffs appear. Rise within 150 m of the shore p50/p90 3/26 -> 8/62 m, shore with >60 m rise 0 -> 11% (north 17%); waterfalls into the sea 2 -> 62; land 1332 -> 1221 km2 (low coast drowned). Still no 150 m cliffs (Hamakua 100-200 m). **t5** (in flight, `S:/jweb-island/exp/t5`) = t4 + farLoad, mangal, the carbonate fudges; it predates the cave and karst work, which wait for t6.
+
+## Earlier (2026-12-07, ~01:30)
 
 **Labs first (ISLAND.md working agreement).** On `island-construct`, `diag/labs.py` (lava, rain, collapse, erosion, coast, tubes; minutes each, env knobs LAB_*), `diag/spreadlab.py`, `diag/falls.py` (waterfalls in any heightmap: into the sea / valley heads / on streams) and now **`diag/lab3d.py`: the volume pass in 3D on one 640 m chunk per site** (cliff, tubes, karst, wall picked from the bake, or x,z), 11-40 s a chunk, from a prepared bake's `volume-prep` (read only; a copy of full10's with the new tube paths is at `S:/jweb-island/exp/labs/v3d/bake`). It measures overhang volume and reach from open air, closed caves, sea-level notches and the collapse's fallen rock, with a section png.
 

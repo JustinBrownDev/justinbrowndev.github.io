@@ -522,6 +522,19 @@ before the debt merge, its volume on the merged code).**
   valleys in the south. (C: to find out.)
 - **Land** 761 km² (full7 −60), top 4,471 m, 84 rivers.
 
+## The real ice-age sea (2026-12-07, labs)
+
+**(A) In nature.** For the last ~2.7 Myr the sea has risen and fallen with the ice sheets: 41-kyr cycles of ~50-70 m until ~1 Ma, then 100-kyr cycles down to -120 m (the Mid-Pleistocene Transition). Over the last 800 kyr the sea stood within 10 m of today's level only ~6% of the time, mean -62 m; it reached today's level ~7 kyr ago. So every high island's coast is a palimpsest: shelves cut at the low stands (Hawai'i's at -60 to -120 m), drowned reefs and terraces (Kohala's, the Huon staircase where the land rises), and today's cliffs, beaches and mangal cut or built since the last rise, often on what the earlier highstands left (MIS 5e at ~125 ka, +6 m). Active cliffs need the sea to come back to them; lagoons are kept open by the rises outpacing the interior's coral and by the low stands' karst (Purdy).
+
+**(B) The model.** `seaLevel.record` (off by default; `erode.sea_level`): Bintanja & van de Wal (2008), global sea level 0-3 Myr from the LR04 benthic d18O stack through an ice-sheet model (`tools/island/data/sealevel-bintanja2008.json`, 1-kyr means), the run spanning its last 2400 kyr (~2.67 kyr a step); the climate's cooling scales to the glacial maximum. It made the model's clock explicit, and the coastal rates tuned without one became wrong:
+- *Exposure was stale* (fixed): the waves' exposure was found every 10 steps; at a deglaciation (~30 m a step) the new shore kept a lowstand coast's exposure. Now also whenever the sea moves 2 m.
+- *Cliff retreat was capped at half a cell a step* (fixed: substeps). Real jointed basalt under big swell: ~1-10 cm/yr (Sunamura). Coast lab (record, 150 m of sinking), retreat 100 m a step (3.7 cm/yr): cliff on 54% of the windward coast, rise within 150 m 68/93 m, an ~80 m face over a narrow platform and the lowstand shelf at -50..-130 m (old one-cycle sinking: 65%, 84/120 m).
+- *Reef growth*: 2 m a step (0.75 mm/yr) drowns at the last rise (~10 mm/yr); 20 m (7.5 mm/yr, Holocene Acropora in Tahiti and Barbados) keeps the crest on 100% of rays, lagoon 15% (with the exposure fix).
+- *Wave breaking* on the reef crest no longer costs the windward cliffs under the record (58% with `breakDepthMeters` 2; 0% on the old curve): calm shore behind the reef 47 -> 76%.
+- *Mangal*: 12 km2 of peat in the reef lab, most of it drowned by later rises (Belize's drowned mangrove peat); at today's level ~1.2 km2, the intertidal area's limit. The back-reef flat at -1..-3 m (18.6 km2) is Pohnpei's mangal ground once sediment builds it to the tides: next.
+
+**(C)** The single slow cycle was a missing condition (the handoff's lagoons, t5's lost cliffs); the stale exposure and the half-cell cap were wrong behaviour that only a moving sea showed. Not yet: the makatea and karst labs on the record, the volume's fill (-90 m) above the record's low stands (-125 m), the farLoad lift against the cycles (terraces on a rising coast), dunes and eolianite of the low stands (Bermuda).
+
 ## Sea cliffs
 
 **How they form.** Waves undercut the coast at the waterline and the

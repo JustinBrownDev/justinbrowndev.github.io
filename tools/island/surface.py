@@ -311,7 +311,7 @@ def vertex_ecology(res, cfg, cell, P, N, ground, year, log=print):
     coords = np.vstack([P[:, 2] / cell, P[:, 0] / cell])
     at = lambda a: nd.map_coordinates(np.asarray(a, F), coords, order=1, mode='nearest').astype(F)
     y = P[:, 1].astype(F)
-    fields = {k: at(fl[k]) for k in ('rain', 'fog', 'salt', 'wind', 'hand', 'area', 'wet', 'flood', 'coarse', 'disturb', 'tidal')}
+    fields = {k: at(fl[k]) for k in ('rain', 'fog', 'salt', 'wind', 'hand', 'area', 'wet', 'flood', 'coarse', 'disturb', 'tidal', 'wave')}
     temp = F(cl['seaLevelTemp']) - F(cl['lapseRate']) * np.maximum(y, 0) / 1000
     rad = year * (1 - F(cl['fog']['shade']) * np.clip(fields['fog'] * 2, 0, 1))
     pet = F(cl['petAt20Mm']) * np.exp(F(cl['petPerDegree']) * (temp - 20)) * rad

@@ -1382,18 +1382,20 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     return (b, s, g, w, uplift, sea_f, sea_g, a, sa, stk, last, carb, terr), hard
 
 
-def _exposure(sea, cell, cfg, sf):
+def _exposure(sea, cell, cfg, sf, raw_only=False):
     """0..1 per cell: how much wave energy reaches it (shore.exposure: the
     fetch of open water, weighted toward the prevailing wind), on a grid of
     `exposureCellMeters`, through `exposure` (none .. full); and the unit
     vector (y south, x east) toward where the waves come from (the fetches
-    summed as vectors), 0 where no waves reach."""
+    summed as vectors), 0 where no waves reach. raw_only: the fetch alone."""
     import shore
     f = max(1, int(round(sf['exposureCellMeters'] / cell)))
     sc = _coarsen(sea.astype(np.float64), f) > 0.5 if f > 1 else sea
     raw, vy, vx = shore.exposure(sc, cell * f, cfg['windFromDegrees'], sf['fetchMeters'], sf['windWeight'], vector=True)
     if f > 1:
         raw, vy, vx = (_resize(a, sea.shape) for a in (raw, vy, vx))
+    if raw_only:
+        return raw
     n = np.hypot(vy, vx)
     n = np.where(n > 1e-6, n, np.inf)
     return smooth(sf['exposure'][0], sf['exposure'][1], raw), vy / n, vx / n

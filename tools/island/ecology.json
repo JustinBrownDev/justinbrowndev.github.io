@@ -441,7 +441,7 @@
     {
       "name": "mangrove",
       "layer": "tree",
-      "about": "mangal on warm tidal mud (red / black mangrove)",
+      "about": "mangal on warm tidal mud in calm water (red / black mangrove): bays, lagoons, estuaries, behind reefs; wave is the open fetch the shore faces (erode's raw exposure)",
       "height": 7,
       "maxCover": 0.9,
       "vigor": 1.1,
@@ -472,6 +472,12 @@
           null,
           0.08,
           0.2
+        ],
+        "wave": [
+          null,
+          null,
+          0.12,
+          0.25
         ]
       }
     },

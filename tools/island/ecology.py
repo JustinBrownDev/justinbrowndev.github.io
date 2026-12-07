@@ -308,6 +308,16 @@ def simulate(inp, cfg, settings, cell, log=print):
     td = wc['tide']
     near = nd.distance_transform_edt(~sea) * cell < td['reachMeters']
     tidal = ((1 - smoothstep(td['meters'][0], td['meters'][1], h)) * near * ~sea).astype(F)
+    # the waves: the open fetch the nearest shore faces (erode's exposure, raw: ~0.5 on an open
+    # windward coast, ~0.15-0.25 on a lee one, ~0.1 and less in a bay). Mangal and its mud need calm
+    # water: bays, lagoons, estuaries, behind reefs (none on an open coast, lee or not)
+    raw = erode._exposure(sea, cell, settings, settings['seafloor'], raw_only=True)
+    shr = ~sea & nd.binary_dilation(sea)
+    if shr.any():
+        _, (iy, ix) = nd.distance_transform_edt(~shr, return_indices=True)
+        wave = np.where(sea, raw, raw[iy, ix]).astype(F)
+    else:
+        wave = np.zeros_like(h, F)
     stage = F(wc['floodStagePerKm2']) * np.maximum(area, 1e-4) ** F(wc['floodStageExponent'])
     flood = (np.clip(1 - hand / stage, 0, 1) * smoothstep(wc['channelKm2'] * 0.5, wc['channelKm2'] * 2, area)).astype(F)
     flood = np.maximum(flood, (lake.astype(F)))
@@ -329,7 +339,7 @@ def simulate(inp, cfg, settings, cell, log=print):
     fields = {'temp': T, 'rain': P, 'fog': fg, 'rad': rad, 'pet': pet, 'water': widx.astype(F), 'drought': drought.astype(F),
               'salt': salt, 'wind': wnd, 'hand': hand, 'area': area, 'wet': wet, 'flood': flood, 'awc': awc.astype(F),
               'fines': fines, 'coarse': (coarse / np.maximum(inp['soil'], 1e-3)).astype(F), 'rock': rock.astype(F),
-              'slope': slope, 'disturb': disturb.astype(F), 'tidal': tidal}
+              'slope': slope, 'disturb': disturb.astype(F), 'tidal': tidal, 'wave': wave}
     out['fields'] = fields
     # the parts of the water balance, so it can be redone where the 3D surface differs (surface.py)
     out['parts'] = {'supply': supply.astype(F), 'summerSupply': (ssup - awc).astype(F), 'gw': gw.astype(F)}

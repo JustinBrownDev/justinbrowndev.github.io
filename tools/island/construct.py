@@ -175,34 +175,36 @@ def _flow(H, vent, V, area, cell, L, hc, tan_min, h_min, h_max, sea_factor, p, e
     return kept
 
 
-@njit(cache=True)
-def _taper(T, h, tmax, cell, it):
-    """Conserving relaxation where the ground h is steeper than tmax to a
-    neighbour: half the excess passes down to it (the shoved toe of a
-    slipping flank can't stand steeper than its critical taper: it fails and
-    spreads). Only T, the ground the spreading piled up, can move; h moves
-    with it."""
-    H, W = T.shape
+def _taper_iso(B, h, tmax, cell, it):
+    """Conserving relaxation where the ground h is steeper than tmax (the
+    shoved toe of a slipping flank can't stand steeper than its critical
+    taper: it fails and spreads): across each cell face the slope's full
+    magnitude (both directions, so the grid's axes are not favoured) above
+    tmax moves ground downhill, an eighth of the excess a pass. Only B, the
+    ground the spreading piled up, can move; h moves with it. Returns B."""
+    h = h.copy()
     for _ in range(it):
-        moved = 0.0
-        for y in range(H):
-            for x in range(W):
-                for dy, dx in ((0, 1), (1, 0)):
-                    yy, xx = y + dy, x + dx
-                    if yy >= H or xx >= W:
-                        continue
-                    d = h[y, x] - h[yy, xx]
-                    lim = tmax * cell
-                    if d > lim:
-                        q = min(0.5 * (d - lim), T[y, x])
-                        T[y, x] -= q; h[y, x] -= q; T[yy, xx] += q; h[yy, xx] += q
-                        moved += q
-                    elif -d > lim:
-                        q = min(0.5 * (-d - lim), T[yy, xx])
-                        T[yy, xx] -= q; h[yy, xx] -= q; T[y, x] += q; h[y, x] += q
-                        moved += q
-        if moved < 1e-3:
+        gy, gx = np.gradient(h, cell)
+        sx = (h[:, 1:] - h[:, :-1]) / cell
+        sy = (h[1:] - h[:-1]) / cell
+        mx = np.hypot(sx, 0.5 * (gy[:, 1:] + gy[:, :-1]))
+        my = np.hypot(sy, 0.5 * (gx[1:] + gx[:-1]))
+        ex = np.maximum(mx - tmax, 0) / np.maximum(mx, 1e-12)
+        ey = np.maximum(my - tmax, 0) / np.maximum(my, 1e-12)
+        if ex.max() <= 1e-4 and ey.max() <= 1e-4:
             break
+        qx = 0.125 * ex * sx * cell          # + : from the right cell to the left (it is higher)
+        qy = 0.125 * ey * sy * cell
+        qx = np.where(qx > 0, np.minimum(qx, 0.25 * B[:, 1:]), np.maximum(qx, -0.25 * B[:, :-1]))
+        qy = np.where(qy > 0, np.minimum(qy, 0.25 * B[1:]), np.maximum(qy, -0.25 * B[:-1]))
+        d = np.zeros_like(B)
+        d[:, :-1] += qx
+        d[:, 1:] -= qx
+        d[:-1] += qy
+        d[1:] -= qy
+        B += d
+        h += d
+    return B
 
 
 def _wide_lowpass(a, cell, meters):
@@ -599,9 +601,13 @@ class Construction:
         hs = nd.gaussian_filter(hl, sm, mode='nearest')
         gy, gx = np.gradient(hs, lc)
         Z, X = np.mgrid[0:hl.shape[0], 0:hl.shape[1]].astype(np.float64) * lc
-        ux, uy, axis = np.zeros(hl.shape), np.zeros(hl.shape), np.zeros(hl.shape, bool)
-        L = rc['lengthMeters']; ramp = vc.get('spreadRampMeters', 3000.0); fl = vc.get('spreadFlankMeters', 40000.0)
-        thick = np.clip(T0 / vc.get('spreadFullMeters', 3000.0), 0, 1)
+        ux, uy, src = np.zeros(hl.shape), np.zeros(hl.shape), np.zeros(hl.shape)
+        L = rc['lengthMeters']; wr = rc['widthMeters']
+        ramp = vc.get('spreadRampMeters', 3000.0); fl = vc.get('spreadFlankMeters', 40000.0)
+        sl = vc.get('spreadSlope', 0.05)
+        # the slipping column thins out to the toe (smoothed: the toe is the volcano's, not a lava front's)
+        thick = np.clip(nd.gaussian_filter(T0, 1000.0 / lc, mode='nearest') / vc.get('spreadFullMeters', 3000.0), 0, 1)
+        sig = lambda q: 0.5 * (1.0 + np.tanh(q))
         any_ = False
         for i, v in enumerate(self.v):
             V = self.supply(i, t)
@@ -613,22 +619,26 @@ class Construction:
                 cz, cx = np.sin(az), np.cos(az)
                 along = dz * cz + dx * cx
                 across = -dz * cx + dx * cz
-                band = (np.abs(across) < rc['widthMeters']) & (along >= 0) & (along <= L)
-                if not band.any():
+                # the flank beside the rift: its length (fading over ramp past its ends), out to
+                # spreadFlankMeters either side
+                wa = sig(along / ramp) * sig((L - along) / ramp) * np.exp(-(np.maximum(np.abs(across) - fl, 0) / ramp) ** 2)
+                core = np.exp(-(across / wr) ** 2) * wa
+                if core.sum() <= 0:
                     continue
-                H = max(float(T0[band].mean()), 500.0)
+                H = max(float((T0 * core).sum() / core.sum()), 500.0)
                 U = Vr / (2.0 * L * H)
-                # each side straight away from the rift (the dikes open across it), as far as the ground
-                # falls away that way (a side against higher ground is buttressed)
-                sg = np.sign(across)
-                nx, nz = sg * cz, -sg * cx
-                fall = np.clip(-(gx * nx + gy * nz) / vc.get('spreadSlope', 0.05), 0, 1)
-                w = (np.exp(-(np.maximum(np.maximum(-along, along - L), 0) / ramp) ** 2)
-                     * np.exp(-(np.maximum(np.abs(across) - fl, 0) / ramp) ** 2))
-                m = U * w * fall * thick
-                ux += m * nx
-                uy += m * nz
-                axis |= band
+                # each side moves straight away from the rift (the dikes open across it), as far as the
+                # ground falls away that way (a side against higher ground is buttressed); the speed
+                # passes smoothly through zero across the dike zone (tanh over widthMeters)
+                nx, nz = cz, -cx
+                fall_p = np.clip(-(gx * nx + gy * nz) / sl, 0, 1)
+                fall_m = np.clip((gx * nx + gy * nz) / sl, 0, 1)
+                fall = np.where(across > 0, fall_p, fall_m)
+                k_ = U * wa * fall * thick
+                ux += k_ * np.tanh(across / wr) * nx
+                uy += k_ * np.tanh(across / wr) * nz
+                # the dikes: the gap that opening leaves (the column times the speed's rise across the zone)
+                src += T0 * k_ / np.cosh(across / wr) ** 2 / wr
                 any_ = True
         if not any_:
             return None
@@ -639,6 +649,7 @@ class Construction:
         fx = 0.5 * (ux[:, 1:] + ux[:, :-1]) / n
         fy = 0.5 * (uy[1:] + uy[:-1]) / n
         for _ in range(n):
+            T += src / n
             Fx = fx * np.where(fx > 0, T[:, :-1], T[:, 1:])
             Fy = fy * np.where(fy > 0, T[:-1], T[1:])
             dT = np.zeros_like(T)
@@ -647,13 +658,10 @@ class Construction:
             dT[:-1] -= Fy
             dT[1:] += Fy
             T += dT / lc
-            # the gap the flanks leave at the rift is the dikes' (their volume: what moved out)
-            T = np.where(axis, np.maximum(T, T0), T)
         # where the spreading steepened the ground past the critical taper, it fails and spreads
         # (only ground the spreading raised: the volcano's own slopes are the lava's and the collapse's)
         B0 = np.maximum(T - T0, 0.0)
-        B = B0.copy()
-        _taper(B, hl + (T - T0), vc.get('spreadTaper', 0.3), lc, 50)
+        B = _taper_iso(B0.copy(), hl + (T - T0), vc.get('spreadTaper', 0.3), lc, 20)
         T = T - B0 + B
         return T - T0
 

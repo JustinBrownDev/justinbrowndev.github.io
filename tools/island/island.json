@@ -487,7 +487,7 @@
     "entranceRoofMeters": 4.0,
     "keepMeters": 400,
     "minWorldMeters": 2.0,
-    "pathRoughMeters": 6.0,
+    "pathRoughMeters": 30.0, "pathRoughPull": 0.7,
     "pathRoughLongestMeters": 1500,
     "swellShare": 0.25,
     "maxDepthMeters": 120

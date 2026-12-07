@@ -12,9 +12,11 @@ fixed depth below that old surface and runs down its steepest slope.
   vents: on a lattice of `ventSpacingMeters`, jittered by a fixed hash, a
      share `ventShare` of the points (hashed) where the old surface is
      higher than `ventMinMeters`;
-  paths: steepest descent on the old surface (smoothed over
+  paths: a streamline down the old surface (smoothed over
      `pathSmoothMeters`, plus a fixed fractal roughness of `pathRoughMeters`
-     up to `pathRoughLongestMeters` across: lava picks its way), while it falls faster than `minSlope` (where it
+     up to `pathRoughLongestMeters` across: lava picks its way between the
+     lobes of older flows), traced continuously (no grid direction
+     favoured), while it falls faster than `minSlope` (where it
      flattens the lava ponded and spread: the tube ends) and slower than
      `maxSlope` (on steep slopes lava runs in open channels), at most
      `maxLengthMeters`;
@@ -49,11 +51,15 @@ def tubes(pile, up, E, roof, step, cfg, log=print):
     Zc, Xc = np.mgrid[0:h, 0:w].astype(np.float64) * c
     rg = cfg['pathRoughMeters'] * geology.fbm2(Xc, Zc, cfg['pathRoughLongestMeters'], 2 * c, 0.5, 311)
     at = lambda a, x, z: nd.map_coordinates(a, [np.atleast_1d(z) / step, np.atleast_1d(x) / step], order=1, mode='nearest')
+    # the gradient the lava follows (the old surface plus its small relief) and the old surface's own
+    # slope (where the lava ponds or runs in open channels), on the path grid
+    RI, RJ = np.gradient(rg, c)
+    gsi, gsj = np.gradient(sm, c)
+    SI = lambda fi, fj: nd.map_coordinates(gsi, [[fi], [fj]], order=1, mode='nearest')[0]
+    SJ = lambda fi, fj: nd.map_coordinates(gsj, [[fi], [fj]], order=1, mode='nearest')[0]
     out = []
     sp = cfg['ventSpacingMeters']
     nvx, nvz = int(W * step / sp) + 1, int(H * step / sp) + 1
-    DY = [-1, -1, -1, 0, 0, 1, 1, 1]
-    DX = [-1, 0, 1, -1, 1, -1, 0, 1]
     stats = dict(vents=0, paths=0, entrances=0, kept=0.0, length=0.0)
     for li, depth in enumerate(cfg['depthsMeters']):
         salt = 300 + 7 * li
@@ -67,28 +73,35 @@ def tubes(pile, up, E, roof, step, cfg, log=print):
                 if not (0 <= i < h and 0 <= j < w) or sm[i, j] < cfg['ventMinMeters']:
                     continue
                 stats['vents'] += 1
-                # the lava's path down the old surface
-                path = [(i, j)]
-                seen = {(i, j)}
+                # the lava's path down the old surface: a streamline down its gradient (with the small
+                # relief the lava picks its way by), traced continuously in steps of a cell, so no
+                # direction of the grid is favoured (stepping cell to cell, the steepest of eight
+                # neighbours, ran every tube dead straight along the grid's rays)
+                path = [(float(i), float(j))]
+                fi, fj = float(i), float(j)
                 L = 0.0
                 while L < cfg['maxLengthMeters']:
-                    # downhill by the old surface; among the ways down, the one its small relief favours
-                    best, score, bi, bj, bd = 0.0, -1e9, -1, -1, 1.0
-                    for k in range(8):
-                        ii, jj = i + DY[k], j + DX[k]
-                        if 0 <= ii < h and 0 <= jj < w and (ii, jj) not in seen:
-                            dd = np.hypot(DY[k], DX[k])
-                            s = (sm[i, j] - sm[ii, jj]) / (dd * c)
-                            if s >= cfg['minSlope']:
-                                q = s + (rg[i, j] - rg[ii, jj]) / (dd * c)
-                                if q > score:
-                                    best, score, bi, bj, bd = s, q, ii, jj, dd
-                    if bi < 0 or best > cfg['maxSlope']:
+                    si_, sj_ = SI(fi, fj), SJ(fi, fj)
+                    s_ = np.hypot(si_, sj_)
+                    # the small relief deflects the lava, never turns it back uphill: its pull is at
+                    # most `pathRoughPull` of the slope's (small hollows fill and spill on downhill)
+                    ri = nd.map_coordinates(RI, [[fi], [fj]], order=1, mode='nearest')[0]
+                    rj = nd.map_coordinates(RJ, [[fi], [fj]], order=1, mode='nearest')[0]
+                    rn = np.hypot(ri, rj)
+                    k_ = min(1.0, cfg.get('pathRoughPull', 0.7) * s_ / rn) if rn > 0 else 0.0
+                    gi, gj = si_ + k_ * ri, sj_ + k_ * rj
+                    gn = np.hypot(gi, gj)
+                    if gn <= 0 or s_ < cfg['minSlope'] or s_ > cfg['maxSlope']:
                         break
-                    seen.add((bi, bj))
-                    i, j = bi, bj
-                    path.append((i, j))
-                    L += bd * c
+                    ni, nj = fi - gi / gn, fj - gj / gn
+                    if not (0 <= ni < h - 1 and 0 <= nj < w - 1):
+                        break
+                    # a hollow the lava ponds in: the path comes back on itself (the tube ends)
+                    if len(path) > 3 and min(np.hypot(ni - pi, nj - pj) for pi, pj in path[:-3]) < 0.5:
+                        break
+                    fi, fj = ni, nj
+                    path.append((fi, fj))
+                    L += c
                 if L < cfg['minLengthMeters']:
                     continue
                 stats['paths'] += 1

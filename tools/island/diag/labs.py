@@ -7,6 +7,7 @@ few minutes each, instead of a bake.
   python diag/labs.py collapse [key.path=json ...]   flank collapse (erode.flank_collapse) on cones
   python diag/labs.py erosion  [key.path=json ...]   rain, rivers, hillslopes and the sea on a cone
   python diag/labs.py coast    [key.path=json ...]   cliffs, beaches and mud flats: an open coast and a sheltered bay
+  python diag/labs.py tubes    [key.path=json ...]   lava tube caves under a gullied shield
 
 Keys override island.json (as diag/ctest.py). Each writes lab-NAME.png in
 the working directory and prints its metrics. The grid checks:
@@ -442,7 +443,68 @@ def lab_coast(cfg):
     fig.savefig('lab-coast.png', dpi=60)
 
 
+# ---------------------------------------------------------------- lava tubes
+def lab_tubes(cfg):
+    """Lava tubes (tubes.tubes) under a shield: the old surface a cone (the
+    pile), the present ground the cone with radial valleys cut into it
+    (hashed azimuths, V-shaped, deepening downslope: the gulches that open
+    the tubes). How many vents make tubes, how many entrances the valleys
+    open, the caves carved, the tubes' sinuosity (Kazumura's ~1.1-1.3 over
+    km), and the grid: the share of tube segments within 5 degrees of the
+    grid's eight directions (isotropic: 22%)."""
+    import tubes as tubes_mod
+    import geology
+    tc = cfg['tubes']
+    step = float(os.environ.get('LAB_CELL', 30))
+    top, R = float(os.environ.get('LAB_TOP', 2500)), 20000.0
+    n = int((2 * R + 8000) / step)
+    Y, X = np.mgrid[0:n, 0:n] * step
+    c0 = n // 2 * step
+    r = np.hypot(Y - c0, X - c0)
+    th = np.arctan2(Y - c0, X - c0)
+    pile = np.where(r < R, top * (1 - r / R) ** 1.1, -(r - R) * 0.2)
+    E = pile.copy()
+    nv = int(os.environ.get('LAB_VALLEYS', 40))
+    for k in range(nv):
+        a0 = 2 * np.pi * (k + 0.5 * geology.hash01(k, 1, 77)) / nv
+        depth = float(os.environ.get('LAB_VDEPTH', 150)) * (0.5 + 0.5 * (geology.hash01(k, 2, 77) + 1) / 2)
+        dth = np.angle(np.exp(1j * (th - a0)))
+        across = np.abs(dth) * r
+        d = depth * np.clip(r / R, 0, 1) * np.clip(1 - across / 250.0, 0, 1) * (r < R)
+        E = E - d
+    roof = np.full((n, n), -1e9)
+    up = np.zeros((n, n))
+    t0 = time.time()
+    lines = []
+    out = tubes_mod.tubes(pile, up, E, roof, step, tc, log=lambda m: lines.append(m))
+    print(f'tubes: {time.time() - t0:.0f} s; ' + ' '.join(lines))
+    if not out:
+        return
+    ang, sin_ = [], []
+    for tb in out:
+        dx, dz = np.diff(tb[:, 0]), np.diff(tb[:, 2])
+        ang.append(np.degrees(np.arctan2(dz, dx)) % 45)
+        L = np.hypot(dx, dz).sum()
+        sin_.append(L / max(np.hypot(tb[-1, 0] - tb[0, 0], tb[-1, 2] - tb[0, 2]), 1e-9))
+    ang = np.concatenate(ang)
+    near8 = np.mean(np.minimum(ang, 45 - ang) < 5)
+    depth_ = [np.median(at_ - tb[:, 1]) for tb in out for at_ in [nd.map_coordinates(E, [tb[:, 2] / step, tb[:, 0] / step], order=1)]]
+    print(f'  {len(out)} caves; length p50 {np.median([np.hypot(np.diff(tb[:, 0]), np.diff(tb[:, 2])).sum() for tb in out]):.0f} m; '
+          f'sinuosity p50 {np.median(sin_):.2f}; roof depth p50 {np.median(depth_):.0f} m; '
+          f'segments within 5 deg of the grid directions {near8:.0%} (isotropic 22%)')
+    plt = plt_()
+    from matplotlib.colors import LightSource
+    fig, ax = plt.subplots(1, 1, figsize=(8, 8))
+    ax.imshow(LightSource(315, 35).shade(E, plt.cm.gist_earth, vert_exag=2, dx=step, dy=step, vmin=-1000, vmax=top + 300),
+              extent=(0, n * step, n * step, 0))
+    for tb in out:
+        ax.plot(tb[:, 0], tb[:, 2], 'r', lw=1.5)
+    ax.set_title(f'{len(out)} lava tube caves (red) under a gullied shield')
+    fig.tight_layout()
+    fig.savefig('lab-tubes.png', dpi=60)
+
+
 if __name__ == '__main__':
     which = sys.argv[1]
     cfg = config(sys.argv[2:])
-    {'lava': lab_lava, 'rain': lab_rain, 'collapse': lab_collapse, 'erosion': lab_erosion, 'coast': lab_coast}[which](cfg)
+    {'lava': lab_lava, 'rain': lab_rain, 'collapse': lab_collapse, 'erosion': lab_erosion, 'coast': lab_coast, 'tubes': lab_tubes}[which](cfg)

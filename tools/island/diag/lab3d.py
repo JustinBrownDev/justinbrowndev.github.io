@@ -40,6 +40,53 @@ sys.path.insert(0, HERE)
 from volume_film import load_bake_volume  # noqa: E402
 
 
+def measure_falls(f, k0, h, X, Z, falls, reach=30.0):
+    """Each fall (BAKEDIR/falls.npy) inside the chunk, read off the rock:
+    the rock top along the stream's line, lip to foot and a voxel beyond
+    each, sampled every half voxel from the nearest column: the steepest
+    voxel-to-voxel slope (deg), the wall (the drop taken by steps steeper
+    than 70 deg) against the fall's drop, and the overhung air within reach
+    m of the face's point (m3; the deepest reach in from open air)."""
+    solid = f < 0
+    nk = solid.shape[2]
+    top = np.where(solid.any(2), nk - 1 - np.argmax(np.flip(solid, 2), 2), -1)
+    topm = (k0 + top + 0.5) * h
+    # overhung air: air with rock above it in its column
+    above = np.flip(np.maximum.accumulate(np.flip(solid, 2), 2), 2)
+    ov = ~solid & np.concatenate([above[:, :, 1:], np.zeros_like(above[:, :, :1])], 2)
+    x0, z0 = float(X[0, 0]), float(Z[0, 0])
+    n = f.shape[0]
+    rows = []
+    for rec in falls:
+        lx, lz, fx, fz, hd = rec[:5]
+        L = float(np.hypot(fx - lx, fz - lz))
+        if L <= 0:
+            continue
+        dx, dz = (fx - lx) / L, (fz - lz) / L
+        ts = np.arange(-h, L + h + 1e-9, h / 2)        # (lip to foot and a voxel beyond each: this fall's drop only)
+        ii = np.round((lx + ts * dx - x0) / h).astype(int)
+        jj = np.round((lz + ts * dz - z0) / h).astype(int)
+        if ii.min() < 0 or jj.min() < 0 or ii.max() >= n or jj.max() >= n:
+            continue
+        prof = topm[ii, jj]
+        # voxel to voxel: the profile at one voxel's run
+        d = prof[:-2] - prof[2:]
+        sl = np.degrees(np.arctan2(np.abs(d), h))      # (samples half a voxel apart: two make a voxel's run)
+        # the wall: the drop down the profile's steps steeper than 70 deg (each voxel step once)
+        # (over a voxel's run, every other sample: each step counted once)
+        st = prof[2::2] - prof[:-2:2]
+        wall = float(-st[(st < 0) & (np.degrees(np.arctan2(-st, h)) > 70)].sum())
+        mx, mz = 0.5 * (lx + fx), 0.5 * (lz + fz)
+        I, J = np.mgrid[0:n, 0:n]
+        near = (((I * h + x0) - mx) ** 2 + ((J * h + z0) - mz) ** 2) <= reach * reach
+        ovm = float(ov[near].sum() * h ** 3)
+        rows.append(dict(h=float(hd), slope=float(sl.max()), wall=wall, over=ovm))
+    if ov.any():
+        oi, oj = np.nonzero(ov.any(2))
+        print(f'   overhung columns at x {(oi * h + x0).min():.0f}-{(oi * h + x0).max():.0f}, z {(oj * h + z0).min():.0f}-{(oj * h + z0).max():.0f} m')
+    return rows
+
+
 def pick_sites(bake, step, C, h, kinds):
     prep = os.path.join(bake, 'volume-prep')
     H = np.load(os.path.join(prep, 'height.npy')).astype(np.float64)
@@ -247,6 +294,12 @@ def main():
         ysk = (k0 + np.arange(len(vk))) * h - bm
         tiers = [(y_, v_) for y_, v_ in zip(ysk, vk) if v_ > 0.02 * vk.max()] if vk.max() > 0 else []
         print('   voids by height (m: k m3): ' + ', '.join(f'{y_:.0f}: {v_ / 1e3:.1f}' for y_, v_ in tiers))
+        fp = os.path.join(a.bake, 'falls.npy')
+        if os.path.exists(fp):
+            for q in measure_falls(f, k0, h, X, Z, np.load(fp)):
+                print(f'   fall {q["h"]:.0f} m: steepest {q["slope"]:.0f} deg, wall {q["wall"]:.0f} m of the drop, '
+                      f'overhung air within 30 m {q["over"]:.0f} m3')
+                ledger.metric(f'{a.tag}{name}_fall{q["h"]:.0f}_wall', q['wall'])
         if a.png:
             import matplotlib
             matplotlib.use('Agg')

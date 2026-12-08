@@ -3831,17 +3831,39 @@ def lab_lips(cfg):
     steps = int(os.environ.get('LAB_STEPS', 120))
     Wk, Lk = float(os.environ.get('LAB_W', 6)), float(os.environ.get('LAB_L', 12))
     tilt, sx, sh = float(os.environ.get('LAB_TILT', 4)), float(os.environ.get('LAB_SCARPX', 3)) * 1000, float(os.environ.get('LAB_SCARP', 200))
-    ny, nx = int(Wk * 1000 / cell), int(Lk * 1000 / cell)
-    Y, X = np.mgrid[0:ny, 0:nx] * cell
-    X = X.astype(float)
+    # LAB_ROT deg: the whole setting turned on the grid (the grid-bias check: the lip climbs the main donor
+    # in 8 directions); the grid is the turned rectangle's bounding box, the plateau carried out to its corners
+    rot = np.radians(float(os.environ.get('LAB_ROT', 0)))
+    cr, sr = np.cos(rot), np.sin(rot)
+    ny = int(round((Wk * abs(cr) + Lk * abs(sr)) * 1000 / cell))
+    nx = int(round((Lk * abs(cr) + Wk * abs(sr)) * 1000 / cell))
+    Yg, Xg = np.mgrid[0:ny, 0:nx] * cell
+    cx0, cy0 = (nx - 1) * cell / 2, (ny - 1) * cell / 2
+    X = (Xg - cx0) * cr + (Yg - cy0) * sr + Lk * 500.0          # down the plateau's slope (m from the sea's side)
+    Yv = -(Xg - cx0) * sr + (Yg - cy0) * cr + Wk * 500.0        # along the scarp
+    if rot == 0:
+        X = Xg.astype(float)
+        Yv = Yg.astype(float)
     shore = 1000.0
     h = np.where(X < shore, -(shore - X) * 0.1,
                  np.where(X < sx, 2 + (X - shore) * 0.02, 2 + (sx - shore) * 0.02 + sh + (X - sx) * np.tan(np.radians(tilt))))
     h = h + np.where(h > 0, 20.0, 0.0) * erode.noise((ny, nx), cell, 2000.0, 2 * cell, 0.5)
+    if os.environ.get('LAB_TRANSPOSE') == '1':
+        # (the same setting, noise and all, with the grid's axes swapped: any difference is the code's)
+        h, X, Yv = h.T.copy(), X.T.copy(), Yv.T.copy()
+        ny, nx = nx, ny
     edge = X < 2 * cell
+    if rot != 0:
+        bd = np.zeros_like(edge)
+        bd[0, :] = bd[-1, :] = bd[:, 0] = bd[:, -1] = True
+        edge = edge | (bd & (h <= 0))
     K = np.full((ny, nx), cfg['erosionK'])
     rr = erode.rainfall(h, h <= 0, cell, cfg)
-    rain = np.full((ny, nx), float(np.percentile(rr[h > 0], 75)) * float(os.environ.get('LAB_RAIN', 1.0)))
+    # (LAB_RAINM m/yr: the rain given outright; else the cone's p75 over this setting, which the climate's
+    # wind makes depend on the setting's turn: LAB_ROT changes it)
+    r0 = float(os.environ['LAB_RAINM']) if os.environ.get('LAB_RAINM') else float(np.percentile(rr[h > 0], 75))
+    rain = np.full((ny, nx), r0 * float(os.environ.get('LAB_RAIN', 1.0)))
+    print(f'lips: rain {rain.flat[0]:.3g} (units of erode.rainfall)')
     runs = [('lips', True)] + ([('no lips', False)] if os.environ.get('LAB_COMPARE', '1') != '0' else [])
     lc = cfg['lips']
     qmin = lc['minAreaKm2'] * 1e6
@@ -3870,18 +3892,42 @@ def lab_lips(cfg):
         Q = hydro.accumulate_spread(f, order, (rain * cell * cell).ravel() / rain.mean(), c['flowSpreadExponent'])
         fi, d = _grid_falls(H, Q, recv, dist * cell, qmin, lc['hminMeters'], lc['minSlopeDeg'])
         Xf = X.ravel()
+        Yf = Yv.ravel()
+        inr = ((Yf >= cell) & (Yf < Wk * 1000 - cell) & (Xf >= 0) & (Xf < Lk * 1000))
+        fi = fi[inr[fi]]
         ret = Xf[fi] - sx
+        # each head's valley: down its stream to the old scarp's line; the course's bearing off the plateau's
+        # fall line (a grid bias shows as valleys that lean to the grid's axes or diagonals)
+        dev = []
+        for i in fi:
+            k = int(i)
+            for _ in range(5000):
+                if Xf[k] <= sx or recv[k] == k:
+                    break
+                k = int(recv[k])
+            du, dv = Xf[i] - Xf[k], Yf[i] - Yf[k]
+            if du > 2 * cell:
+                dev.append(np.degrees(np.arctan2(abs(dv), du)))
+        if dev:
+            print(f'           the heads\' valleys off the fall line p50/p90 {np.median(dev):.0f}/{np.percentile(dev, 90):.0f} deg ({len(dev)} valleys)')
+            M(f'valley_dev_{nm.replace(" ", "_")}', float(np.median(dev)))
         print(f'  {nm:8s} ({time.time() - t1:.0f} s): falls on the grid {fi.size} (heights p50/max {np.median(d[fi]) if fi.size else 0:.0f}/'
               f'{d[fi].max() if fi.size else 0:.0f} m; drains p50 {np.median(Q[fi]) / 1e6 if fi.size else 0:.2f} km2); '
               f'heads back from the scarp p50/max {np.median(ret) / 1e3 if fi.size else 0:.2f}/{ret.max() / 1e3 if fi.size else 0:.2f} km')
         # the scarp's line: the steepest drop per row, how far it stands back
         top = 2 + (sx - shore) * 0.02 + sh * 0.5
-        back = [(np.nonzero(H[y] > top)[0].min() * cell - sx) if (H[y] > top).any() else np.nan for y in range(ny)]
+        # (per strip of the scarp, cell wide, inside the setting's own rectangle)
+        vb = np.floor(Yv / cell).astype(int)
+        inside = (Yv >= cell) & (Yv < Wk * 1000 - cell) & (X >= 0) & (X < Lk * 1000)
+        back = []
+        for v in np.unique(vb[inside]):
+            m = inside & (vb == v) & (H > top)
+            back.append(X[m].min() - sx if m.any() else np.nan)
         print(f'           the scarp (half height) back p10/50/90 {np.nanpercentile(back, 10):.0f}/{np.nanpercentile(back, 50):.0f}/{np.nanpercentile(back, 90):.0f} m')
         if on:
             lo = erode.LIPS_LOG
             print('           falls through the run (every 20 steps): ' + ', '.join(f'{t}: {n} ({nc} collapses, {nmv} cells)' for t, n, nc, nmv, _ in lo[::20]))
-            out = erode.LIPS_OUT or []
+            out = [o for o in (erode.LIPS_OUT or []) if inr[o['lip']]]
             if out:
                 hs_ = np.array([o['h'] for o in out]); P = np.array([o['P'] for o in out]); B = np.array([o['B'] for o in out])
                 rt = np.array([(Xf[o['lip']] - sx) for o in out])
@@ -3891,10 +3937,11 @@ def lab_lips(cfg):
                       f'back from the scarp p50/max {np.median(rt) / 1e3:.2f}/{rt.max() / 1e3:.2f} km, the farthest at {rate:.1f} mm/yr')
                 M('lips_standing', len(out)); M('lips_h_max', float(hs_.max())); M('lips_retreat_km', float(rt.max() / 1e3))
             if os.environ.get('LAB_SAVE'):   # (the ground and its falls, for diag/block3d.py --heights: the volume behind the falls)
-                np.savez(os.environ['LAB_SAVE'], H=np.asarray(H, np.float32), cell=cell, falls=erode.falls_records(out))
+                np.savez(os.environ['LAB_SAVE'], H=np.asarray(H, np.float32), cell=cell, falls=erode.falls_records(erode.LIPS_OUT or []))
         M(f'falls_{nm.replace(" ", "_")}', int(fi.size))
         _fig(f'lips-{nm.replace(" ", "")}', [('shade', (H, cell, H.min(), H.max(), f'{nm}'))])
-    print(f'lips: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; scarp {sh:.0f} m at {sx / 1e3:.1f} km; tilt {tilt} deg; poolScour {lc["poolScour"]:g}')
+    print(f'lips: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; scarp {sh:.0f} m at {sx / 1e3:.1f} km; tilt {tilt} deg; '
+          f'turned {np.degrees(rot):.0f} deg; poolScour {lc["poolScour"]:g}')
 
 
 # ---------------------------------------------------------------- stands (the flora corpus's communities)

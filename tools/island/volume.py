@@ -124,7 +124,7 @@ def _noise3(x, y, z, cell):
 
 
 @nb.njit(cache=True)
-def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R, BK):
+def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R, BK, base):
     """The waves' notches at every waterline of the run, in place: HW[i, j, q]
     the waves' work on bare rock per column at the height (final frame)
     NP[3] + q h (timeline.History, spread over the coast's rock); LG[i, j] =
@@ -136,12 +136,17 @@ def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj,
     for the waves alone (quarrying along joints and weak beds).
     BK[i, j] = (bottom, top, m): a stream's flood stage beside the column (final
     frame) and how far its floods cut sideways into the rock at that height
-    (bake-volume.bank_field: undercut banks), cut by the same front.
-    Cut samples get T = 0 (air). The roofs are left to the collapse rule."""
+    (bake-volume.bank_field: undercut banks), cut by the same front. In a
+    band's columns the ground the base level holds (y < base: the front
+    took it, the field keeps it solid) is rock to the notch too: a fall's
+    pool lies below its lip's base level. Cut samples get T = 0 (air; a
+    band's -2: kept open below the base level). The roofs are left to the
+    collapse rule."""
     nw = HW.shape[2]
     for k in range(ny):
         y = (k0 + k) * h
         lim = np.zeros(nx * nz)
+        byb = np.zeros(nx * nz, np.bool_)   # (the column's cut is a stream's or a fall's band: kept open below the base level)
         anyc = False
         for i in range(nx):
             for j in range(nz):
@@ -151,7 +156,9 @@ def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj,
                 if BK[i, j, 2] > 0:
                     yb = y - LG[i, j, 2]
                     if yb >= BK[i, j, 0] and yb <= BK[i, j, 1]:
-                        lim[i * nz + j] = max(lim[i * nz + j], BK[i, j, 2])
+                        if BK[i, j, 2] > lim[i * nz + j]:
+                            lim[i * nz + j] = BK[i, j, 2]
+                            byb[i * nz + j] = True
                         if BK[i, j, 2] * vsoft >= 0.5 * h:
                             anyc = True   # (the softest rock goes vsoft x the cut: a bank's soft bed)
                 if lim[i * nz + j] >= 0.5 * h:
@@ -175,7 +182,8 @@ def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj,
                         elif e == 2: jj -= 1
                         else: jj += 1
                         if ii >= 0 and ii < nx and jj >= 0 and jj < nz and lim[ii * nz + jj] > 0 \
-                                and T[(ii * nz + jj) * ny + k] > thr[ii, jj]:
+                                and (T[(ii * nz + jj) * ny + k] > thr[ii, jj] or (byb[ii * nz + jj] and y < base[ii, jj])) \
+                                and not (byb[ii * nz + jj] and y < base[i, j]):
                             edge = True
                     if edge:
                         D[i * nz + j] = 0.0
@@ -199,7 +207,8 @@ def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj,
                     continue
                 cc = (ii * nz + jj) * ny + k
                 qq = ii * nz + jj
-                if T[cc] <= thr[ii, jj]:
+                held = byb[qq] and y < base[ii, jj] and T[cc] <= thr[ii, jj]
+                if T[cc] <= thr[ii, jj] and not held:
                     if y <= LG[ii, jj, 1]:
                         continue   # air under the ground surface: the loose material's place
                     nd_ = d
@@ -222,8 +231,11 @@ def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj,
         for i in range(nx):
             for j in range(nz):
                 c = (i * nz + j) * ny + k
-                if D[i * nz + j] < np.inf and T[c] > thr[i, j]:
-                    T[c] = 0.0
+                if D[i * nz + j] < np.inf and (T[c] > thr[i, j] or (byb[i * nz + j] and y < base[i, j])):
+                    # (a band's cut: -2, kept open below the base level as a tube is; the base level holds
+                    # the open ground a stream drains to, and a hollow under a lip or a bank was never cut by
+                    # the weathering front it limits; the waves' notches: 0, as before)
+                    T[c] = -2.0 if byb[i * nz + j] else 0.0
 
 
 @nb.njit(cache=True)
@@ -434,7 +446,7 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
     # the waves' notch at the waterline, from the open water in (before the
     # collapse rule, which drops a roof that reaches too far over it)
     if NP[2] > 0:
-        _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R, BK)
+        _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R, BK, base)
 
     # voids that were there before the weathering (lava tubes), by depth
     # under each column's weathered rock top: air[i, j, q] at y = top + (q - nq) h
@@ -532,6 +544,8 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
                 v = min(fr, fs, y - sea_floor, y - base[i, j])
                 if V[c] == 2.0 and T[c] == -1.0 and y > sea_floor:
                     v = lim   # a void from before (a lava tube) whose roof held: air, whatever the base level
+                elif T[c] == -2.0 and y > sea_floor:
+                    v = lim   # a band's cut (an undercut bank, the hollow behind a fall): air
                 f[i, j, k] = max(-lim, min(lim, v))
     return f, fallen
 

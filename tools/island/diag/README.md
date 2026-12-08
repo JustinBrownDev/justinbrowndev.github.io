@@ -11,7 +11,7 @@ Small tools for looking at a bake without the browser, or at the browser without
 ## Labs and the ledger
 
 - `labs.py NAME [key.path=json ...]`: the labs (one process, or a few, on a synthetic setup with a metric for the defect); `lab3d.py`, `spreadlab.py`, `falls.py`, `ctest.py` likewise. The inventory of what has a lab and what doesn't is `home/LABS.md` on master.
-- `ledger.py`: **every lab run is recorded** in `ledger/runs/` (one JSON file a run, committed: when, machine, commit and uncommitted diff, island.json/ecology.json hashes, overrides, LAB_* env, why (`LAB_NOTE`), time, peak memory, status, the headline metrics (`ledger.metric`), everything printed). Pictures are copied to `ledger/png/` (local). `python diag/ledger.py [--lab NAME] [--last N]`, `show ID`, `diff ID`, `note ID TEXT` (a verdict), `md` (a table for LABS.md). `LAB_LEDGER=0` skips a throwaway run.
+- `ledger.py`: **every lab run is recorded** in `ledger/runs/` (one JSON file a run, committed: when, machine, commit and uncommitted diff, island.json/ecology.json hashes, overrides, LAB_* env, why (`LAB_NOTE`), time, peak memory, status, the headline metrics (`ledger.metric`), everything printed). Pictures are copied to `ledger/png/` (local). `python diag/ledger.py [--lab NAME] [--last N]`, `show ID`, `diff ID`, `note ID TEXT` (a verdict), `md` (a table for LABS.md). `LAB_LEDGER=0` skips a throwaway run. **Run parallel labs each from its own scratch folder**: a lab writes its pictures (`lab-NAME.png`) to the working folder and the ledger copies every picture there newer than its start, so two runs in one folder record each other's pictures (the metrics are fine).
 
 ## Measures (`measure/`, one-off scripts kept so the numbers in HANDOFF can be re-made)
 

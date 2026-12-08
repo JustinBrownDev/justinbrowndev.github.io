@@ -301,8 +301,15 @@ def prepare(out, cfg):
     # the hollow behind a fall's face (volume.falls: fall_field): its pool undercuts the face, into the same field
     fc = vol.get('falls') or {}
     fp = os.path.join(out, 'falls.npy')
+    if os.path.exists(os.path.join(prep, 'faces.npy')):
+        os.remove(os.path.join(prep, 'faces.npy'))   # (as the banks: no stale walls)
     if fc.get('enabled') and os.path.exists(fp):
-        banks = fall_field(height, wet, np.load(fp), step, fc, cfg['lips']['blockMeters'], banks, log=print)
+        banks = fall_field(height, wet, np.load(fp), step, fc, cfg['lips']['blockMeters'], banks, log=print,
+                           voxel=vol['voxelMeters'])
+        if fc.get('wall'):
+            fw = fall_faces(np.load(fp), fc)
+            np.save(os.path.join(prep, 'faces.npy'), fw)
+            print(f'falls: {len(fw)} faces stand as walls in the volume (the fields read through face_warp)')
     if banks is not None:
         np.save(os.path.join(prep, 'banks.npy'), banks)
     print(f'prepared {W}x{H}: saprolite p50/p90 on land {np.percentile(sap[~sea], [50, 90]).round(1)} m, '
@@ -316,7 +323,7 @@ def _last(a):
     return u, len(a) - 1 - first
 
 
-def fall_field(height, water, falls, step, fc, block, into=None, log=None):
+def fall_field(height, water, falls, step, fc, block, into=None, log=None, voxel=0.0):
     """The hollow behind a fall (volume.falls): the falls standing at the end
     of the run (falls.npy: erode.falls_records, from lips) each scour a
     plunge pool at the foot of their face; the pool undercuts the face as far
@@ -333,13 +340,26 @@ def fall_field(height, water, falls, step, fc, block, into=None, log=None):
     out = np.zeros((H, W, 3), np.float32) if into is None else into
     r = fc['faceMeters']
     n = 0
-    for lx, lz, fx, fz, hd, P, B in falls:
+    spray = fc.get('sprayMetersPerKyr', 0.0)
+    ages = []
+    for rec in falls:
+        lx, lz, fx, fz, hd, P, B = rec[:7]
+        back = rec[7] if len(rec) > 7 else 0.0
+        age = rec[8] if len(rec) > 8 else 0.0
         P = max(P, 0.5 * block)
         fi, fj = int(np.clip(round(fz / step), 0, H - 1)), int(np.clip(round(fx / step), 0, W - 1))
         foot = float(height[fi, fj])
-        lo, hi = foot - P, foot + max(P, fc['splashShare'] * hd)
-        cut = min(fc['poolCut'] * P, fc['maxMeters'])
-        mx, mz = 0.5 * (lx + fx), 0.5 * (lz + fz)
+        # (the band reaches at least a voxel above the foot: the notch's front starts from open air above
+        # the ground, and a band thinner than a voxel's layer is never sampled: no fall was ever cut)
+        lo, hi = foot - P, foot + max(P, fc['splashShare'] * hd, voxel)
+        # the pool's undercut, and the spray's: the splash zone weathers for as long as the face has stood
+        # (since it last fell; the rock's speed in the volume makes a soft bed under a hard lip go furthest)
+        cut = min(fc['poolCut'] * P + spray * age / 1000.0, fc['maxMeters'])
+        ages.append(age)
+        # (the face: between the samples, stepped back by r, where face_warp stands the wall)
+        L = max(np.hypot(fx - lx, fz - lz), 1e-9)
+        tf = max(0.5 - back / L, 0.05) if fc.get('wall') else 0.5
+        mx, mz = lx + tf * (fx - lx), lz + tf * (fz - lz)
         i0, i1 = max(0, int((mz - r) / step)), min(H, int((mz + r) / step) + 2)
         j0, j1 = max(0, int((mx - r) / step)), min(W, int((mx + r) / step) + 2)
         yy, xx = np.mgrid[i0:i1, j0:j1]
@@ -350,7 +370,8 @@ def fall_field(height, water, falls, step, fc, block, into=None, log=None):
     if log:
         log(f'falls: {n} of {len(falls)} with a pool undercut their faces; pools p50/max '
             f'{np.median(falls[:, 5]) if len(falls) else 0:.1f} / {falls[:, 5].max() if len(falls) else 0:.1f} m, drops p50/max '
-            f'{np.median(falls[:, 4]) if len(falls) else 0:.0f} / {falls[:, 4].max() if len(falls) else 0:.0f} m')
+            f"{np.median(falls[:, 4]) if len(falls) else 0:.0f} / {falls[:, 4].max() if len(falls) else 0:.0f} m; the faces' ages p50/max "
+            f'{np.median(ages) if ages else 0:.0f} / {max(ages) if ages else 0:.0f} yr')
     return out
 
 
@@ -501,14 +522,73 @@ def _init(out, cfg, step, shape):
     G['captured'] = np.load(cp, mmap_mode='r').astype(np.float32) if os.path.exists(cp) else None
     bp = os.path.join(prep, 'banks.npy')
     G['banks'] = np.load(bp, mmap_mode='r') if os.path.exists(bp) else None
+    fp = os.path.join(prep, 'faces.npy')
+    G['faces'] = np.load(fp) if os.path.exists(fp) else None
     if G['banks'] is not None:
         for q in range(3):
             G[f'banks{q}'] = G['banks'][:, :, q]
 
 
+def fall_faces(falls, fc):
+    """The falls' faces as walls (volume.falls.wall): (n, 7) float64 rows of
+    lip x, z, the unit vector lip -> foot, the link's length L (m), where
+    along it the face stands (tf, 0..1) and the half-width of full warp (m)."""
+    rows = []
+    for rec in falls:
+        lx, lz, fx, fz, hd = rec[:5]
+        r = rec[7] if len(rec) > 7 else 0.0
+        L = float(np.hypot(fx - lx, fz - lz))
+        if L <= 0:
+            continue
+        # the face between the two samples (the cells' shared edge), stepped back by what its falls took
+        tf = max(0.5 - r / L, 0.05)
+        rows.append([lx, lz, (fx - lx) / L, (fz - lz) / L, L, tf, fc['faceMeters']])
+    return np.array(rows, np.float64).reshape(-1, 7)
+
+
+def face_warp(X, Z):
+    """Where the 2D grid has a fall, the ground between its lip and its foot
+    is the grid's guess: interpolated, a 2D link's drop is a slope (a 50 m
+    fall over a 15 m link: ~73 deg in the samples, 17-58 deg at a lab's
+    30 m), but a fall is a wall. So the volume reads its fields through a
+    warp: a point between the two samples on the lip's side of the face
+    reads the ground at the lip's cross-line (the lip's rock carried to the
+    face), on the foot's side the ground at the foot's; the face stands where
+    the two meet. Full within halfWidth of the stream's line, fading to
+    none at twice that (the warp moves points only along the stream)."""
+    Fw = G.get('faces')
+    if Fw is None or not len(Fw):
+        return X, Z
+    X = np.array(X, np.float64)
+    Z = np.array(Z, np.float64)
+    x0, x1, z0, z1 = X.min(), X.max(), Z.min(), Z.max()
+    # (where two falls' bands overlap, two lips side by side in one head, the nearer stream's warp: warps
+    # applied one after the other would move a point twice)
+    best, bestv = np.zeros(X.shape), np.full(X.shape, np.inf)
+    sx, sz = np.zeros(X.shape), np.zeros(X.shape)
+    for lx, lz, dx, dz, L, tf, R in Fw:
+        if lx < x0 - L - 2 * R or lx > x1 + L + 2 * R or lz < z0 - L - 2 * R or lz > z1 + L + 2 * R:
+            continue
+        px, pz = X - lx, Z - lz
+        t = (px * dx + pz * dz) / L
+        v = np.abs(-px * dz + pz * dx)
+        w = np.clip((2 * R - v) / R, 0, 1) * ((t > 0) & (t < 1))
+        # (nearer: the larger weight, then the smaller distance off the stream's line)
+        m = (w > 0) & ((w > best) | ((w == best) & (v < bestv)))
+        if not m.any():
+            continue
+        sh = np.where(t < tf, -t, 1 - t) * L * w     # (to the lip's line behind the face, to the foot's ahead of it)
+        best = np.where(m, w, best)
+        bestv = np.where(m, v, bestv)
+        sx = np.where(m, sh * dx, sx)
+        sz = np.where(m, sh * dz, sz)
+    return X + sx, Z + sz
+
+
 def _sample(name, X, Z, order):
     a = G[name]
     step = G['step']
+    X, Z = face_warp(X, Z)
     r0 = max(0, int(Z.min() / step) - 3); r1 = min(a.shape[0], int(Z.max() / step) + 5)
     c0 = max(0, int(X.min() / step) - 3); c1 = min(a.shape[1], int(X.max() / step) + 5)
     sub = np.asarray(a[r0:r1, c0:c1], np.float64)

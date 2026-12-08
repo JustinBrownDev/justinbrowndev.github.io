@@ -881,17 +881,19 @@ LIPS_OUT = None    # (set at the end of a run with lips on: the falls standing, 
 
 
 def falls_records(out):
-    """The falls standing at the end of a run (LIPS_OUT) as an (n, 7) float64
+    """The falls standing at the end of a run (LIPS_OUT) as an (n, 9) float64
     array for the volume: lip x, z, foot x, z (m, the cell's corner as the
-    grid's samples are placed), the drop h (m), the pool's depth P (m) and
-    the blocks lying in it B (m2 per m of width)."""
+    grid's samples are placed), the drop h (m), the pool's depth P (m), the
+    blocks lying in it B (m2 per m of width), how far the face has stepped
+    back into the lip's cell r (m) and the face's age (years since it last
+    fell, or since the fall was born)."""
     rows = []
     for o in out or []:
         W = o['shape'][1]
         c = o['cell']
         rows.append([(o['lip'] % W) * c, (o['lip'] // W) * c, (o['foot'] % W) * c, (o['foot'] // W) * c,
-                     o['h'], o['P'], o['B']])
-    return np.array(rows, np.float64).reshape(-1, 7)
+                     o['h'], o['P'], o['B'], o.get('r', 0.0), o.get('now_y', 0.0) - o.get('tc_y', 0.0)])
+    return np.array(rows, np.float64).reshape(-1, 9)
 
 
 def _main_donor(recv, Q):
@@ -967,9 +969,11 @@ def lips_step(b, s, g, recv, dist_m, Q, krel, fixed, falls, t, lc, cell, ef, eg,
         f = falls[i0]
         if f['born'] < 0:
             f['born'] = t
+            f['tc_y'] = t * yrs                        # (the face's age runs from its last fall: the spray's time)
+        f['now_y'] = (t + 1) * yrs
         i = i0
         alive = True
-        for _ in range(nsub):
+        for sub in range(nsub):
             j = int(recv[i])
             h = z[i] - z[j]
             if h < lc['hminMeters'] / 2 or fixed[j]:
@@ -986,6 +990,7 @@ def lips_step(b, s, g, recv, dist_m, Q, krel, fixed, falls, t, lc, cell, ef, eg,
                 # the face is undermined and falls
                 ncol += 1
                 f['col'] += 1
+                f['tc_y'] = t * yrs + (sub + 1) * dt
                 f['r'] += blk
                 f['B'] += max(h * blk - f['P'] * blk, 0.0)
                 f['P'] = 0.0
@@ -1631,8 +1636,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         if fc is not None:
             # floods do the cutting (`floods`): the days' discharges against the bed's threshold
             Qb = accum_plain((spring_vol / (365 * 86400)).ravel()) if spring_vol is not None else None
-            fr_, fl_, _ = flood_factor(h, recv, dist * cell, accum_plain, P_mm, C_mm, phi_f, Qb, stm, fc, m, cell)
-            Kb_i, Ks_i = Kb_i * np.maximum(fr_, 1e-9), Ks * np.maximum(fl_, 1e-9)   # (the kernel divides by the loose rate)
+            fr_, fls_, _ = flood_factor(h, recv, dist * cell, accum_plain, P_mm, C_mm, phi_f, Qb, stm, fc, m, cell)
+            Kb_i, Ks_i = Kb_i * np.maximum(fr_, 1e-9), Ks * np.maximum(fls_, 1e-9)   # (the kernel divides by the loose rate)
             if INFIL_LOG is not None and hasattr(INFIL_LOG, 'floods') and it % 10 == 0:
                 INFIL_LOG.floods.append((t, fr_.reshape(h.shape).astype(np.float32)))
             tm('floods')

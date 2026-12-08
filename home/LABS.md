@@ -323,6 +323,8 @@ The model change, if any, comes after.
 - **caldera** (a summit reservoir drained every 10 steps, a piston on a 2 km ring): draining 5% of the lava drops the summit up to 2 km (far too much); 0.5%: drops 53-204 m a cycle (Kīlauea-like), the pit 26-77 m deep in the shield's prime and filled over late (Mauna Kea has none): the right sequence, shallower than Kīlauea's 100-500 m because a step (~27 kyr) refills it.
 - **waterfalls** (a 1D profile in a pile of hard cores over soft bases after a 200 m base-level drop): plain stream power keeps the drop as one fall (112-179 m, a hanging valley) retreating ~1 mm/yr, no falls at the hard cores; the grid undercut rule smooths the step into a 15 deg reach. **A fall needs to be an object** (a lip with a height, its face retreating by plunge-pool erosion: Lamb et al. 2007), not a grid rule. Earlier, falls.py on the kept coast runs: falls into the sea (hanging valleys, Molokaʻi) only where the cliff outruns the streams: sinking + retreat 100-150 (3 falls, 60-68 m) or breaking (5); none on the record with sinking. Every fall drains < 0.5 km2.
 
+- **seacaves** (first look; the process stays new): a basalt cliff block (block3d) through the volume pass makes no notch or cave even at 128 units of wave work (full10 p99); eolianite at the same work: 52k m3 of overhang reaching 293 m in, 27 caves. The notch rule cuts soft rock only; basalt sea caves (Nā Pali, Waiʻānapanapa) are quarried along joints, dikes and clinker beds: missing.
+
 ### Candidate defaults waiting on labs
 
 With the ice-age record (`seaLevel.record.enabled` true):

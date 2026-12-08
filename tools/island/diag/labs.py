@@ -2721,7 +2721,7 @@ def _sia_kernel():
     from numba import njit
 
     @njit(cache=True)
-    def run(b, H, ela, dt_out, cell, Aglen, slide, Kero, beta, bmax, bmin, cfl):
+    def run(b, H, ela, dt_out, cell, Aglen, slide, Kero, beta, bmax, bmin, cfl, dtmin):
         """Shallow ice on bed b over the snowline series ela (one value per
         dt_out years): mass balance beta (z - ela) clipped to [bmin, bmax]
         m/yr; ice flux by Glen's law (n = 3) on a staggered grid; sliding
@@ -2737,6 +2737,8 @@ def _sia_kernel():
         taken = 0.0   # debris carried in the ice until it reaches a melting margin
         qx = np.zeros((ny, nx + 1)); qy = np.zeros((ny + 1, nx))
         ub = np.zeros((ny, nx))
+        Dcap = cfl * cell * cell / (4.0 * dtmin)   # the diffusivity cap: a step never shorter than dtmin
+        capped = 0.0
         for k in range(ela.size):
             t = 0.0
             while t < dt_out:
@@ -2753,6 +2755,8 @@ def _sia_kernel():
                             sy = 0.25 * (s[i + 1, j] - s[i - 1, j] + s[i + 1, j - 1] - s[i - 1, j - 1]) / cell
                         g2 = sx * sx + sy * sy
                         D = Dc * hh ** 5 * g2 * (1.0 + slide)
+                        if D > Dcap:
+                            D = Dcap; capped += 1.0
                         if D > dmax: dmax = D
                         qx[i, j] = -D * sx
                 for i in range(1, ny):
@@ -2766,6 +2770,8 @@ def _sia_kernel():
                             sx = 0.25 * (s[i, j + 1] - s[i, j - 1] + s[i - 1, j + 1] - s[i - 1, j - 1]) / cell
                         g2 = sx * sx + sy * sy
                         D = Dc * hh ** 5 * g2 * (1.0 + slide)
+                        if D > Dcap:
+                            D = Dcap; capped += 1.0
                         if D > dmax: dmax = D
                         qy[i, j] = -D * sy
                 dt = min(cfl * cell * cell / (4.0 * dmax), dt_out - t, 10.0)
@@ -2805,79 +2811,81 @@ def _sia_kernel():
                 for j in range(nx):
                     if H[i, j] > 1.0: c += 1
             area[k] = c
-        return ero, dep, hmax, area, H, taken
+        return ero, dep, hmax, area, H, taken, capped
     return run
 
 
 def lab_glacial(cfg):
     """Glaciers on the summit (a prototype; the model has no ice). The bake's
-    summit (LAB_BAKE volume.npz, read at LAB_CELL m, default 240, the box
-    above LAB_FLOOR m, default 2500, plus 3 km) under the ice-age clock of
-    the iceage lab (the real sea record, timeline.cooling, the climate of
-    LAB_T0/LAB_LAPSE, default Hawaii's 24.5 C and 6 C/km, snowline at the
-    LAB_ELA_T isotherm, default -2 C) over the last LAB_KYR (default 150)
-    kyr. Ice: shallow-ice approximation (Glen n = 3, A 2.4e-24 Pa-3 s-1,
-    temperate), mass balance LAB_BETA (default 0.006 /yr per m: tropical
-    glaciers' steep gradient) x height above the snowline, clipped to
-    +1.5/-6 m/yr; sliding LAB_SLIDE (default 1) x the deformation speed;
-    erosion LAB_KERO (default 1e-4) x sliding distance (Humphrey and
-    Raymond 1994); what it takes dropped at the melting margin (moraines).
-    Real: Mauna Kea's LGM cap ~70 km2, ~70-100 m thick, moraines (Makanaka)
-    to ~3500 m, little erosion (a few metres; Porter 1979); Puncak Jaya's
-    cap (4884 m) ~20 km2 in the 1930s. Metrics: ice area at the glacial
-    maximum and today, max thickness, eroded and deposited volume, deepest
-    erosion, closed hollows left (tarns: Lake Waiau)."""
+    summit (LAB_BAKE volume.npz at 120 m) under the ice-age clock of the
+    iceage lab (the real sea record, timeline.cooling, the climate
+    LAB_T0/LAB_LAPSE, default Hawaii's 24.5 C and 6 C/km, the snowline at
+    the LAB_ELA_T isotherm, default -2 C), 1 kyr at a time over the last
+    LAB_KYR (default 800) kyr. Ice by the quick glaciology (an explicit
+    shallow-ice model needed sub-day steps on the volcano's steep thick
+    ice): the ice covers the land above the snowline and reaches down until
+    the accumulation area is LAB_AAR (default 0.6) of it (steady glaciers'
+    accumulation-area ratio); perfectly plastic ice, thickness tau / (rho g
+    sin slope), tau LAB_TAU (default 100 kPa: Nye), at most 400 m. Erosion
+    LAB_ERO (default 0.3 mm/yr: thin tropical caps, partly frozen to their
+    bed; temperate valley glaciers ~1) under ice; what it took dropped on
+    the terminus band (the lowest LAB_BAND m of the ice, default 150) as
+    moraine, LAB_MOR (default 0.3) of it: the rest leaves in the meltwater. Real: Mauna
+    Kea's LGM cap ~70 km2, ice ~70-100 m, end moraines to ~3500 m
+    (Makanaka), little erosion; Lake Waiau. Metrics: ice area, its lowest
+    reach and thickness at the glacial maximum and today; the share of
+    the time each place was under ice; erosion and moraine."""
     bake = os.environ.get('LAB_BAKE', os.path.join(os.path.dirname(HERE), 'out'))
     meta = json.load(open(os.path.join(bake, 'island.meta.json')))
-    cell = float(os.environ.get('LAB_CELL', 240))
-    f = max(1, int(round(cell / meta['metersPerSample'])))
+    f = max(1, int(round(120 / meta['metersPerSample'])))
     cell = meta['metersPerSample'] * f
     Hb = np.load(os.path.join(bake, 'volume.npz'))['height'][::f, ::f].astype(np.float64)
-    floor = float(os.environ.get('LAB_FLOOR', 2500))
-    ys, xs = np.nonzero(Hb > floor)
-    pad = int(3000 / cell)
-    y0, y1 = max(ys.min() - pad, 0), min(ys.max() + pad + 1, Hb.shape[0])
-    x0, x1 = max(xs.min() - pad, 0), min(xs.max() + pad + 1, Hb.shape[1])
-    b = Hb[y0:y1, x0:x1].copy()
-    b0 = b.copy()
-    eco = json.load(open(os.path.join(os.path.dirname(HERE), 'ecology.json')))['climate']
     T0 = float(os.environ.get('LAB_T0', 24.5)); lapse = float(os.environ.get('LAB_LAPSE', 6.0)) / 1000
-    ela_t = float(os.environ.get('LAB_ELA_T', -2)); kyr = int(os.environ.get('LAB_KYR', 150))
+    ela_t = float(os.environ.get('LAB_ELA_T', -2)); kyr = int(os.environ.get('LAB_KYR', 800))
+    aar, tau, ero = float(os.environ.get('LAB_AAR', 0.6)), float(os.environ.get('LAB_TAU', 100e3)), float(os.environ.get('LAB_ERO', 0.3)) / 1000
     import copy
     c = copy.deepcopy(cfg)
     c['seaLevel'].setdefault('record', {})['enabled'] = True
     ky, m = erode.sea_record(c['seaLevel']['record'])
-    step = 500.0   # years per output step
-    ages = np.arange(kyr * 1000, -1, -step) / 1000
-    sea = np.interp(ages, ky, m)
-    ela = np.array([(T0 - timeline.cooling(L, c) - ela_t) / lapse for L in sea])
-    beta, slide, kero = float(os.environ.get('LAB_BETA', 0.006)), float(os.environ.get('LAB_SLIDE', 1.0)), float(os.environ.get('LAB_KERO', 1e-4))
-    t0 = time.time()
-    run = _sia_kernel()
-    ero, dep, hmax, area, Hend, carried = run(b, np.zeros_like(b), ela, step, cell, 2.4e-24 * 3.156e7, slide, kero, beta, 1.5, -6.0, 0.4)
-    a_km2 = area * cell * cell / 1e6
+    ages = np.arange(kyr, -1, -1)
+    ela = np.array([(T0 - timeline.cooling(L, c) - ela_t) / lapse for L in np.interp(ages, ky, m)])
+    land = Hb > 0
+    hs = np.sort(Hb[land])[::-1]
+    a = cell * cell / 1e6
+    sl = np.radians(np.maximum(_slope_deg(Hb, cell), 1.0))
+    thick = np.minimum(tau / (917 * 9.81 * np.sin(sl)), 400.0)
+    under = np.zeros(Hb.shape); eroded = np.zeros(Hb.shape); moraine = np.zeros(Hb.shape)
+    hist = []
+    for k, e in enumerate(ela):
+        n_acc = np.searchsorted(-hs, -e)   # cells above the snowline
+        if n_acc == 0:
+            hist.append((0.0, np.nan, 0.0)); continue
+        n_ice = min(int(n_acc / aar), hs.size - 1)
+        z_end = hs[n_ice]
+        ice = land & (Hb >= z_end)
+        under += ice
+        dz = ero * 1000 * ice   # 1 kyr
+        eroded += dz
+        band = ice & (Hb < z_end + float(os.environ.get('LAB_BAND', 150)))
+        if band.any():
+            moraine[band] += float(os.environ.get('LAB_MOR', 0.3)) * dz.sum() / band.sum()   # the rest leaves in the meltwater
+        hist.append((ice.sum() * a, z_end, np.percentile(thick[ice], 90)))
+    hist = np.array(hist)
     g = int(np.argmin(ela))
-    print(f'glacial: {time.time() - t0:.0f} s; summit box {b.shape} at {cell:.0f} m, summit {b0.max():.0f} m; climate {T0} C, {lapse * 1000} C/km, '
-          f'snowline {ela_t:g} C; last {kyr} kyr; beta {beta}, slide {slide}, erosion {kero}')
-    print(f'  snowline today {ela[-1]:.0f} m, lowest {ela.min():.0f} m ({ages[g]:.0f} kyr)')
-    print(f'  ice area: at the lowest snowline {a_km2[g]:.0f} km2, max {a_km2.max():.0f} km2, today {a_km2[-1]:.0f} km2 (Mauna Kea LGM ~70; Puncak Jaya ~20 in the 1930s)')
-    print(f'  thickest ice {hmax.max():.0f} m; ice-covered at some time {np.mean(hmax > 1) * b.size * cell * cell / 1e6:.0f} km2; '
-          f'lowest ice reached {b0[hmax > 1].min() if (hmax > 1).any() else 0:.0f} m')
-    vol_e, vol_d = ero.sum() * cell * cell / 1e6, dep.sum() * cell * cell / 1e6
-    print(f'  eroded {vol_e:.1f} Mm3 (deepest {ero.max():.1f} m), moraine {vol_d:.1f} Mm3 (thickest {dep.max():.1f} m), still in the ice {carried * cell * cell / 1e6:.1f} Mm3')
-    edge = np.zeros(b.shape, bool); edge[0] = edge[-1] = True; edge[:, 0] = edge[:, -1] = True
-    filled = hydro.route(b, edge)[0]   # pit-filled (priority flood)
-    if True:
-        hollow = (filled - b > 2) & (hmax > 1)
-        lab_, k = nd.label(hollow)
-        print(f'  closed hollows under the old ice (> 2 m deep): {k}, deepest {(filled - b)[hollow].max() if k else 0:.0f} m (Lake Waiau ~3 m)')
-        M('tarns', k)
-    M('ice_lgm_km2', float(a_km2[g])); M('ice_max_km2', float(a_km2.max())); M('ice_today_km2', float(a_km2[-1]))
-    M('ice_thick_max', float(hmax.max())); M('eroded_mm3', vol_e); M('moraine_mm3', vol_d); M('erosion_max_m', float(ero.max()))
-    _fig('glacial', [('img', (hmax, 'thickest ice (m)', 'Blues')), ('img', (ero - dep, 'eroded (+) / moraine (-) (m)', 'RdBu_r'))])
+    print(f'glacial: bake {bake} at {cell:.0f} m, summit {hs[0]:.0f} m; {T0} C, {lapse * 1000} C/km, snowline at {ela_t:g} C; AAR {aar}, tau {tau / 1e3:.0f} kPa, '
+          f'erosion {ero * 1000} mm/yr; last {kyr} kyr')
+    print(f'  today: snowline {ela[-1]:.0f} m, ice {hist[-1, 0]:.0f} km2 down to {hist[-1, 1]:.0f} m, thickness p90 {hist[-1, 2]:.0f} m '
+          f'(Puncak Jaya ~20 km2 in the 1930s, 4884 m)')
+    print(f'  glacial maximum ({ages[g]} kyr): snowline {ela[g]:.0f} m, ice {hist[g, 0]:.0f} km2 down to {hist[g, 1]:.0f} m, thickness p90 {hist[g, 2]:.0f} m '
+          f'(Mauna Kea LGM ~70 km2, moraines to ~3500 m, ~70-100 m thick)')
+    sh = under / len(ela)
+    print(f'  under ice > 50% of the time {np.sum(sh > 0.5) * a:.0f} km2, ever {np.sum(sh > 0) * a:.0f} km2; eroded {eroded.sum() * a:.0f} Mm3 (deepest {eroded.max():.0f} m); '
+          f'moraine {moraine.sum() * a:.0f} Mm3 (thickest {moraine.max():.0f} m, > 2 m on {np.sum(moraine > 2) * a:.1f} km2)')
+    M('ice_today_km2', float(hist[-1, 0])); M('ice_lgm_km2', float(hist[g, 0])); M('ice_lgm_end_m', float(hist[g, 1]))
+    M('eroded_mm3', float(eroded.sum() * a)); M('moraine_max_m', float(moraine.max()))
+    _fig('glacial', [('img', (np.where(land, sh, np.nan), 'share of the time under ice', 'Blues')), ('img', (np.where(land, moraine, np.nan), 'moraine (m)', 'YlOrBr'))])
 
 
-# ---------------------------------------------------------------- frost (a prototype: the process is missing)
 def lab_periglacial(cfg):
     """Frost on the summit (a prototype; the model has no frost process). On
     the iceage lab's clock (the real sea record, timeline.cooling, the

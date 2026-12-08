@@ -172,7 +172,7 @@ CATALOG = [
       'ISLAND step 7 (dunes)', notes='still a blanket, not ridges'),
     L('cement', 'built', G_COA, 'Does carbonate sand cement into beachrock between tides and eolianite on old dunes?', 'timeline.cement, cement',
       'a carbonate beach and dune', 'beachrock and eolianite area/thickness', "Bermuda, Maha'ulepu", 'old-side materials'),
-    L('storms', 'new', G_COA, 'Do rare storms throw boulder ridges and breach barriers (events, not averaged rates)?', '(none)',
+    L('storms', 'built', G_COA, 'Do rare storms throw boulder ridges and breach barriers (events, not averaged rates)?', '(none)',
       'a coast with rare large events on the clock', 'boulder ridge height, breaches', '-', 'ISLAND map: no home (events)'),
     L('parrotfish', 'built', G_COA, 'Does the reef make white sand (bioerosion) as the carbonate source?', '(reef sandShare stands in)',
       'a reef flat', 'carbonate sand yield vs reef area', 'reef coasts', 'ISLAND map: no home (biogenic reef sand)'),

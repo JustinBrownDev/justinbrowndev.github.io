@@ -3231,6 +3231,75 @@ def lab_flowfield(cfg):
     _fig('flowfield', [('img', (np.where(land, k2.astype(float), np.nan), "pahoehoe (1), 'a'a (2)", 'coolwarm'))])
 
 
+# ---------------------------------------------------------------- storms (a prototype: the process is missing)
+def lab_storms(cfg):
+    """Rare storms (a prototype; the model's coast works on averaged rates,
+    no events). On a coast lab's result (LAB_NPZ, default the record +
+    sinking + retreat 100 run: height and cell), along 360 rays from the
+    cone's centre: each year's largest waves (LAB_YEARS, default 10000: the
+    Holocene) from a Gumbel law (mode LAB_HS 6 m, scale LAB_HSCALE 1.5 m:
+    Hawai'i's winter swell), drawn by a fixed hash (one world, no
+    randomness); each runs up LAB_RUNUP (default 1.0) x its height and
+    throws blocks (LAB_BLOCK_M3, default 0.01 m3 a metre of shore per metre
+    of wave above LAB_HMOVE, default 8 m: what moves metre-sized blocks off
+    a platform; Nott 2003) to the farthest ground it reaches. Real:
+    boulder ridges +3-6 m on Pacific atoll and basalt coasts; cliff-top
+    storm deposits to tens of metres on the exposed Atlantic (Aran
+    Islands: Cox et al. 2012). Metrics: rays with a ridge, ridge crest
+    height and distance from the shore, rays whose cliff stands above the
+    largest run-up (blocks only at its foot)."""
+    p = os.environ.get('LAB_NPZ', 'S:/jweb-island/exp/labs/sea-sub-cr100/lab-coast.npz')
+    z = np.load(p)
+    H, cell = z['height'].astype(np.float64), float(z['cell'])
+    n = H.shape[0]
+    c0 = (n // 2) * cell
+    years = int(os.environ.get('LAB_YEARS', 10000))
+    mode, scale = float(os.environ.get('LAB_HS', 6)), float(os.environ.get('LAB_HSCALE', 1.5))
+    runup, hmove, blk = float(os.environ.get('LAB_RUNUP', 1.0)), float(os.environ.get('LAB_HMOVE', 8)), float(os.environ.get('LAB_BLOCK_M3', 0.01))
+    # one fixed hash per year: the Gumbel quantile of a golden-ratio sequence (no random draws)
+    u = (np.arange(1, years + 1) * 0.6180339887498949) % 1.0
+    u = np.clip(u, 1e-9, 1 - 1e-9)
+    hs = mode - scale * np.log(-np.log(u))
+    hs_top = np.sort(hs)[-1]
+    step = cell / 2
+    ridges, tall, crest_h, crest_d, feet = 0, 0, [], [], []
+    for k in range(360):
+        a = np.radians(k)
+        rr = np.arange(0, c0 - 2 * cell, step)
+        ys = np.clip(((c0 + rr * np.cos(a)) / cell).astype(int), 0, n - 1)
+        xs = np.clip(((c0 + rr * np.sin(a)) / cell).astype(int), 0, n - 1)
+        prof = H[ys, xs][::-1]   # from the sea inland
+        land = np.nonzero(prof > 0)[0]
+        if land.size == 0:
+            continue
+        i0 = land[0]
+        dep = np.zeros(prof.size)
+        foot_ = 0.0
+        cliff = prof[i0:i0 + int(300 / step)].max() if i0 < prof.size else 0
+        for h in hs[hs > hmove]:
+            R = runup * h
+            above = np.nonzero(prof[i0:] > R)[0]
+            if above.size and above[0] == 0:
+                foot_ += blk * (h - hmove)   # the shore itself stands above the run-up: blocks stay at its foot
+                continue
+            j = i0 + (above[0] - 1 if above.size else prof.size - 1 - i0)
+            dep[j] += blk * (h - hmove)   # m3 per metre of shore, at the run-up limit
+        if cliff > runup * hs_top:
+            tall += 1
+        feet.append(foot_)
+        if dep.sum() > 0:
+            j = int(np.argmax(dep))
+            th = dep[j] / step
+            if th > 0.5:
+                ridges += 1
+                crest_h.append(prof[j] + th); crest_d.append((j - i0) * step)
+    print(f'storms: {p}, {years} years; largest wave {hs_top:.1f} m (run-up {runup * hs_top:.1f} m), {np.sum(hs > hmove)} years above {hmove} m')
+    print(f'  rays with a boulder ridge (> 0.5 m of blocks): {ridges} of 360; crest height p50/p90 {np.median(crest_h) if crest_h else 0:.1f}/'
+          f'{np.percentile(crest_h, 90) if crest_h else 0:.1f} m, distance from the shore p50 {np.median(crest_d) if crest_d else 0:.0f} m')
+    print(f'  rays whose cliff (within 300 m) stands above the largest run-up: {tall} of 360; blocks left at a plunging shore p50 {np.median(feet):.1f} m3 a metre')
+    M('ridge_rays', ridges); M('crest_h_p50', float(np.median(crest_h)) if crest_h else 0.0); M('tall_cliff_rays', tall); M('largest_wave_m', float(hs_top))
+
+
 # ---------------------------------------------------------------- canopy (browser)
 def lab_canopy(cfg):
     """The forest impression from afar (memory 'forest impression': the
@@ -3310,7 +3379,7 @@ if __name__ == '__main__':
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,
-            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield}
+            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

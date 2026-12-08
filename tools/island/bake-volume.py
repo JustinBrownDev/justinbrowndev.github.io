@@ -510,7 +510,7 @@ def rock_chunk(args):
             kc = vol.get('karstCaves') or {}
             NP = np.array([wv['metersPerWork'], wv['meters'], 1.0, y0,
                            kc.get('maxShare', 0.0) if kc.get('enabled') else 0.0, kc.get('cellMeters', 6.0),
-                           kc.get('workScale', 1.0)], np.float64)
+                           kc.get('workScale', 1.0), wv.get('quarryContrast', 1.0)], np.float64)
     else:
         LG = np.zeros((n, n, 3))
     # (the sea floor's solid fill and the base level per column, in the pass's frame; the scalar floor under all)

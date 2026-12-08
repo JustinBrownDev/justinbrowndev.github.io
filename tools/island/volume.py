@@ -131,7 +131,9 @@ def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj,
     (-, the 2D ground surface, the rock's offset) in this pass's frame. Per
     layer a front from the open air (above the 2D ground) sideways into the
     rock at the rock's own speed; a sample is cut where the front reaches it
-    within NP[0] (m per unit of work) x the work there, at most NP[1] m.
+    within NP[0] (m per unit of work) x the work there, at most NP[1] m;
+    NP[7] (waves.quarryContrast, 1: none) raises the rock's speed contrast
+    for the waves alone (quarrying along joints and weak beds).
     Cut samples get T = 0 (air). The roofs are left to the collapse rule."""
     nw = HW.shape[2]
     for k in range(ny):
@@ -195,7 +197,12 @@ def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj,
                 else:
                     if lim[qq] <= 0:
                         continue
-                    nd_ = d + h / _speed(cc, ii, jj, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, E, R)
+                    sp_ = _speed(cc, ii, jj, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, E, R)
+                    if NP[7] != 1.0:
+                        # quarrying: the waves pry out joint-bounded blocks and follow weak beds far
+                        # faster than they wear intact rock (the speed's contrast raised to NP[7])
+                        sp_ = vsoft * (sp_ / vsoft) ** NP[7]
+                    nd_ = d + h / sp_
                     if nd_ > lim[qq]:
                         continue
                 if nd_ < D[qq]:

@@ -403,7 +403,7 @@
     "baseLevel": "drainage",
     "seaFloorMeters": -90,
     "edgeMeters": 600,
-    "waves": { "meters": 40, "bandMeters": 4, "fromHistory": true, "metersPerWork": 0.1, "spreadMeters": 60 },
+    "waves": { "meters": 40, "bandMeters": 4, "fromHistory": true, "metersPerWork": 0.1, "spreadMeters": 60, "quarryContrast": 1.0 },
     "karstCaves": { "_doc": "flank-margin caves: soluble rock dissolved where the freshwater lens met the sea at each old stand; the waves' work there (how long the sea stood) summed and faded inland over marginMeters (Gaussian); share hollowed maxShare x (1 - exp(-work / workScale)) through fixed noise of cellMeters (the rock's uneven porosity)", "enabled": true, "marginMeters": 30, "maxShare": 0.4, "workScale": 8, "cellMeters": 14 },
     "collapse": { "cantileverMeters": [3, 12] },
     "simplify": { "toleranceMeters": 0.35, "maxEdgeMeters": 60, "iterations": 100, "shoreHoldMeters": null },

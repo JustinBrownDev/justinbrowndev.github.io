@@ -18,4 +18,5 @@ tools/island/out/
 __pycache__/
 !home/PHENOMENA.md
 !home/HANDOFF.md
+!home/LABS.md
 !tools/island/diag/README.md

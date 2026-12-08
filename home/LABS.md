@@ -300,7 +300,7 @@ Coast:
 
 Integration:
 - **budget** (Mm3, 100 steps): incise -9534, deposit +1985, mouth +4185, plume +4074, sea bed -3551, creep +30 (**defect**: creep creates ~3% of what it moves), saprolite +400 (bulking: real saprolite is isovolumetric), uplift +4365.
-- **sweeps**: work by azimuth over noise: history and plume 4-fold 12.6x (**defect**: the plume follows the grid's axes), uplift 6.2x (tiny), everything else at noise.
+- **sweeps**: work by azimuth over noise: history and plume 4-fold 12.6x, uplift 6.2x (tiny), everything else at noise. **The plume's 4-fold is the lab's, not the model's** (2026-12-08 evening): the cone's square grid has its open edge only ~1.8 km beyond the shore, and the mud that reaches that square boundary is lost more at the sides than at the corners. `_plume` alone on a round coast with a uniform source (waves 0.5): edge 10.8 km from the centre 4-fold 0.18, lost 4.7%; edge 18 km: 4-fold 0.007, lost 0.5%; an isotropic nine-point stencil with bilinear spreading changed nothing (0.177 / 0.010: tried and dropped). The bake's map has 10-20 km of sea around the island. Not a model defect; the lab would need a wider sea to measure the plume.
 - **geology**: hardness p10/p50/p90 0.10/0.17/0.32; flows ~7 m; joints p50 199 m, strongest repeat 0.13 (irregular); dikes 0.6%.
 - **seams** (lab3d --seams): a cliff chunk differs from its east neighbour on 0.10% of rock voxels; karst 0%.
 - **checks** (full10): 35 major valleys, 71% with a river; valleys crossed per band peak at 300-600 m; shore coarse 0.02-0.03 (no boulder beaches); 545 lakes, depth p50 11.8 m; 22% of steep 1 km windows near-planar.

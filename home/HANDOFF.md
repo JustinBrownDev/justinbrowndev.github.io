@@ -70,7 +70,11 @@ judged apart from the full-resolution steps after it. Promote a full
 chain by copying `out/next` over `out/` (keep the previous as a backup)
 before `build-tiles.py`, which writes `assets/island/`.
 
-## NOW (2026-12-07, latest): infiltration (young lava drinks its storms); next springs into channels, then K
+## NOW (2026-12-07, latest+): floods and springs built; next dated events, then openings
+
+Justin's order (2026-12-07): floods and the water table, then single dated events, then openings. **Floods and springs built** (construct a658681, off by default): floods as days of the storm law over a stream-power threshold; the water table solved inside the run, springs into the rivers. Lab `floods`: springs at the coast on permeable rock, inland in valleys on tight rock; erosionK x8 by conversion keeps old ground cut and young smooth. Candidate defaults and their checks in LABS.md "Iterations". Next: **dated events** (an event clock: each step's largest storm day and wave, a fixed function of the step; first storm-triggered slide swarms and storm boulder ridges), then **openings** (tube roofs onto streams, plunge pools, undercut banks).
+
+## Earlier (2026-12-07, latest): infiltration (young lava drinks its storms); next springs into channels, then K
 
 With Justin: "water follows voids" is right at the real scale (cracks, clinker, tubes), and the evolution had none of it for basalt: every drop ran off. **New process `infiltration`** (construct 2b766f0, off by default, outputs identical): rain as a storm distribution (Weibull 0.5), the ground drinking up to a capacity that clogs with weathering since the last lava; only the excess cuts. Lab `infiltration`: young cone uncut for ~200 kyr, windward valleys from ~300 kyr, dry summit and lee never. Storms and floods scoped (with Justin): the storm distribution belongs here (one equation with infiltration); floods as a discharge distribution in stream power next; dated events (storm ridges, breaches, dam bursts) a separate piece on an event clock; voids in the volume (tube skylights on streams, plunge pools, undercut banks) after. **Before it can go on**: springs and baseflow back into valleys cut below the water table (groundwater solve), and erosionK re-measured (tuned with all rain running off). Details: LABS.md "Iterations".
 

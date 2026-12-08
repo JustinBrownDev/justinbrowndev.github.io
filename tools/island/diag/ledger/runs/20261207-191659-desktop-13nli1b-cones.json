@@ -31,5 +31,11 @@
  "output": "cones: 35 s, 8149 flows, 300 steps; postshield from 0.75 of the supply, 0.05 km3 eruptions\n  postshield erupted 251 km3 of 957; cones (peaks > 30 m above 1 km around): 4540, height p50/max 78/281 m; steepest sides p90 24 deg (real ~30)\n",
  "pictures": [
   "C:\\Users\\justi\\jweb-construct\\tools\\island\\diag\\ledger\\png\\20261207-191659-desktop-13nli1b-cones-lab-cones.png"
+ ],
+ "verdicts": [
+  {
+   "when": "2026-12-07T19:28:23",
+   "text": "superseded: lab volume 800-1500 km3 never reached the sea; rerun at the config's 6000 km3 on 700 cells"
+  }
  ]
 }

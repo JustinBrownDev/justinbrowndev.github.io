@@ -33,5 +33,11 @@
  "output": "flexure: 102 s, 300 steps; share 0.3, flexMeters 30000, relax 60 steps\n  subsidence: summit 45 m, at the reach (36 km) 26 m, at 2x nan m; uplift anywhere 0.0 m (no bulge in this model)\n  still pending at the end 2 m: rate now 0.01 mm/yr (Hawaii ~2.6); edifice 1992 m, top -2052 m\n",
  "pictures": [
   "C:\\Users\\justi\\jweb-construct\\tools\\island\\diag\\ledger\\png\\20261207-191523-desktop-13nli1b-flexure-lab-flexure.png"
+ ],
+ "verdicts": [
+  {
+   "when": "2026-12-07T19:28:23",
+   "text": "superseded: lab volume 800-1500 km3 never reached the sea; rerun at the config's 6000 km3 on 700 cells"
+  }
  ]
 }

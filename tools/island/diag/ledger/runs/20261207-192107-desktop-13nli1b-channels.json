@@ -1,0 +1,34 @@
+{
+ "id": "20261207-192107-desktop-13nli1b-channels",
+ "lab": "channels",
+ "when": "2026-12-07T19:21:07",
+ "host": "DESKTOP-13NLI1B",
+ "commit": "14617da",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/labs.py"
+ ],
+ "diff": "diff --git a/tools/island/diag/labs.py b/tools/island/diag/labs.py\nindex ad3ee08..0872f2a 100644\n--- a/tools/island/diag/labs.py\n+++ b/tools/island/diag/labs.py\n@@ -2660,7 +2660,8 @@ def lab_canopy(cfg):\n     up to the treeline. Shoots far views of the current browser island\n     (server on ISLAND_PORT, default 8123, serving the master worktree's assets; diag/shoot.mjs,\n     headless Chrome) from LAB_ALT m (default 3000) at 8 azimuths around the\n-    island, 25 km out, looking at its centre, and classes each pixel\n+    island, past the map's corners (LAB_DIST, default half the diagonal\n+    + 5 km), looking at its centre, and classes each pixel\n     (sky, sea, dark canopy, light vegetation, bare). Metrics: canopy share of\n     the land in view, by view; the island's mean.\"\"\"\n     import subprocess, tempfile\n@@ -2668,7 +2669,9 @@ def lab_canopy(cfg):\n     meta_p = os.environ.get('LAB_META', os.path.join(os.path.dirname(HERE), 'out', 'island.meta.json'))\n     W_, H_ = json.load(open(meta_p))['sizeMeters']\n     cx, cz = W_ / 2, H_ / 2\n-    alt, dist = float(os.environ.get('LAB_ALT', 3000)), float(os.environ.get('LAB_DIST', 25000))\n+    # from offshore: past the map's corners (half its diagonal) plus 5 km, unless LAB_DIST says\n+    alt = float(os.environ.get('LAB_ALT', 3000))\n+    dist = float(os.environ.get('LAB_DIST', np.hypot(W_, H_) / 2 + 5000))\n     views = []\n     for k in range(8):\n         a = np.radians(45 * k)\n@@ -2685,7 +2688,7 @@ def lab_canopy(cfg):\n         sys.exit(1)\n     shares = []\n     for v in views:\n-        p = os.path.join(out, v['name'] + '.png')\n+        p = os.path.join(out, v['name'] + '.jpg')   # shoot.mjs writes jpeg\n         if not os.path.exists(p):\n             continue\n         im = np.asarray(Image.open(p).convert('RGB')).astype(float) / 255",
+ "island_json": "7f6ed3dc79",
+ "ecology_json": "d433128170",
+ "args": [],
+ "env": {
+  "LAB_EVCACHE": "S:/jweb-island/exp/labs/b2/channels/ev.npz"
+ },
+ "note": "first run of the channels lab",
+ "cwd": "S:\\jweb-island\\exp\\labs\\b2\\channels",
+ "outdir": "S:\\jweb-island\\exp\\labs\\b2\\channels",
+ "metrics": {
+  "head_area_s0.00_km2": 0.3063,
+  "head_area_s0.10_km2": 0.31,
+  "head_area_s0.25_km2": 0.3349,
+  "head_area_s0.50_km2": 0.3588,
+  "valleys": 30,
+  "valleys_with_river": 1.0
+ },
+ "status": "ok",
+ "seconds": 561.9,
+ "peak_mb": 328,
+ "output": "channels: 562 s, 150 steps at 90 m; 161 channels (threshold 0.3 km2)\n    head slope 0.00-0.10: 1 heads, area p50 0.31 km2\n    head slope 0.10-0.25: 68 heads, area p50 0.31 km2\n    head slope 0.25-0.50: 77 heads, area p50 0.33 km2\n    head slope 0.50-9.00: 15 heads, area p50 0.36 km2\n  valleys (> 30 m deep, > 0.2 km2): 30, with a river: 30 (100%)\n",
+ "pictures": []
+}

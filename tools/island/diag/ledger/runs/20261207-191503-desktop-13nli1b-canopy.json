@@ -27,5 +27,11 @@
  "seconds": 185.9,
  "peak_mb": 132,
  "output": "canopy: 186 s; 8 views from 3000 m, 25 km out; canopy share of the land in view mean 0%\n",
- "pictures": []
+ "pictures": [],
+ "verdicts": [
+  {
+   "when": "2026-12-07T19:28:25",
+   "text": "bug: looked for png, shoot.mjs writes jpg; views over land"
+  }
+ ]
 }

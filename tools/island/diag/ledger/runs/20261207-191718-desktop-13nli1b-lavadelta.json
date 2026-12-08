@@ -32,5 +32,11 @@
  "output": "lavadelta: 40 s, 3340 flows; floor -2000 m, seaFactor 4; top -657 m\n  slope p50 above the sea (0-500 m) 0.0 deg, below (-500-0 m) 0.0 deg: break ratio 0.0 (real ~3)\n",
  "pictures": [
   "C:\\Users\\justi\\jweb-construct\\tools\\island\\diag\\ledger\\png\\20261207-191718-desktop-13nli1b-lavadelta-lab-lavadelta.png"
+ ],
+ "verdicts": [
+  {
+   "when": "2026-12-07T19:28:23",
+   "text": "superseded: lab volume 800-1500 km3 never reached the sea; rerun at the config's 6000 km3 on 700 cells"
+  }
  ]
 }

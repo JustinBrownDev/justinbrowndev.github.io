@@ -30,5 +30,11 @@
  "seconds": 58.3,
  "peak_mb": 228,
  "output": "plateau: 55 s, 12145 flows; top -401 m\n  above 1000 m 0 km2, of it flat (< 5 deg) 0 km2 (0%); rim steeper than 25 deg 0.0 km2\n",
- "pictures": []
+ "pictures": [],
+ "verdicts": [
+  {
+   "when": "2026-12-07T19:28:24",
+   "text": "superseded: lab volume 800-1500 km3 never reached the sea; rerun at the config's 6000 km3 on 700 cells"
+  }
+ ]
 }

@@ -32,5 +32,11 @@
  "output": "  old: rift azimuth 90 deg (an axis), buttressed 0; off the contour direction (along the neighbour) 90 deg; erupted 1290 km3\n  young: rift azimuth 180 deg (an axis), buttressed 1; off the contour direction (along the neighbour) 0 deg; erupted 1254 km3\nrifts: 87 s, 11894 flows, 300 steps; summits -1835 m top (floor -4000)\n",
  "pictures": [
   "C:\\Users\\justi\\jweb-construct\\tools\\island\\diag\\ledger\\png\\20261207-191522-desktop-13nli1b-rifts-lab-rifts.png"
+ ],
+ "verdicts": [
+  {
+   "when": "2026-12-07T19:28:24",
+   "text": "superseded: lab volume 800-1500 km3 never reached the sea; rerun at the config's 6000 km3 on 700 cells"
+  }
  ]
 }

@@ -33,5 +33,11 @@
  "seconds": 146.3,
  "peak_mb": 265,
  "output": "  az000: land 0% of the frame, canopy 0% of it, light vegetation 0%, bare/other 100%\n  az045: land 0% of the frame, canopy 0% of it, light vegetation 0%, bare/other 100%\n  az090: land 0% of the frame, canopy 0% of it, light vegetation 0%, bare/other 100%\n  az135: land 0% of the frame, canopy 0% of it, light vegetation 0%, bare/other 100%\n  az180: land 1% of the frame, canopy 0% of it, light vegetation 0%, bare/other 100%\n  az225: land 0% of the frame, canopy 0% of it, light vegetation 0%, bare/other 100%\n  az270: land 0% of the frame, canopy 0% of it, light vegetation 0%, bare/other 100%\n  az315: land 0% of the frame, canopy 0% of it, light vegetation 0%, bare/other 100%\ncanopy: 146 s; 8 views from 3000 m, 68 km out; canopy share of the land in view mean 0%\n",
- "pictures": []
+ "pictures": [],
+ "verdicts": [
+  {
+   "when": "2026-12-07T19:28:24",
+   "text": "views 68 km out: the island lost in the fog; superseded by 5 km past the edge"
+  }
+ ]
 }

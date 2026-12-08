@@ -1,0 +1,40 @@
+{
+ "id": "20261207-193829-desktop-13nli1b-provenance",
+ "lab": "provenance",
+ "when": "2026-12-07T19:38:29",
+ "host": "DESKTOP-13NLI1B",
+ "commit": "b099e76",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/labs.py"
+ ],
+ "diff": "diff --git a/tools/island/diag/labs.py b/tools/island/diag/labs.py\nindex 2f64d35..83f3b39 100644\n--- a/tools/island/diag/labs.py\n+++ b/tools/island/diag/labs.py\n@@ -2005,14 +2005,15 @@ def lab_cones(cfg):\n     h, fl, con, sunk, C = _build(cfg, [(c0, c0)], total, n, post=True, lava_km3=float(os.environ.get('LAB_KM3', cfg['construction']['volcano']['volumeKm3'])))\n     base = nd.grey_opening(h, size=int(1000 / C) | 1)\n     prom = h - base\n-    pk = (h == nd.maximum_filter(h, size=int(600 / C) | 1)) & (prom > 30)\n+    allpk = (h == nd.maximum_filter(h, size=int(600 / C) | 1)) & (prom > 30)\n+    pk = allpk & (h > 0)   # on land: under the sea a flow front's lobe stands up the same way\n     sl = _slope_deg(h, C)\n     lab_, k = nd.label(prom > 10)\n     sizes = [prom[lab_ == i].max() for i in range(1, k + 1)] if k else []\n     print(f'cones: {time.time() - t0:.0f} s, {con.flows} flows, {total} steps; postshield from {cfg[\"construction\"][\"postshield\"][\"startShare\"]} of the supply, '\n           f'{cfg[\"construction\"][\"postshield\"][\"eruptionKm3\"]} km3 eruptions')\n     print(f'  postshield erupted {sum(v[\"post\"] for v in con.v) / 1e9:.0f} km3 of {sum(v[\"erupted\"] for v in con.v) / 1e9:.0f}; '\n-          f'cones (peaks > 30 m above 1 km around): {int(pk.sum())}, height p50/max {np.median(prom[pk]) if pk.any() else 0:.0f}/{prom[pk].max() if pk.any() else 0:.0f} m; '\n+          f'cones on land (peaks > 30 m above 1 km around): {int(pk.sum())} (with the sea floor {int(allpk.sum())}), height p50/max {np.median(prom[pk]) if pk.any() else 0:.0f}/{prom[pk].max() if pk.any() else 0:.0f} m; '\n           f'steepest sides p90 {np.percentile(sl[prom > 10], 90) if (prom > 10).any() else 0:.0f} deg (real ~30)')\n     M('cones', int(pk.sum())); M('cone_height_p50', np.median(prom[pk]) if pk.any() else 0); M('post_km3', sum(v['post'] for v in con.v) / 1e9)\n     _fig('cones', [('shade', (h, C, fl.max(), h.max(), 'the shield and its cap')), ('img', (prom, 'standing above 1 km around (m)', 'magma'))])",
+ "island_json": "7f6ed3dc79",
+ "ecology_json": "d433128170",
+ "args": [],
+ "env": {
+  "LAB_EVCACHE": "S:/jweb-island/exp/labs/b2/provenance/ev.npz"
+ },
+ "note": "first run of the provenance lab",
+ "cwd": "S:\\jweb-island\\exp\\labs\\b2\\provenance",
+ "outdir": "S:\\jweb-island\\exp\\labs\\b2\\provenance",
+ "metrics": {
+  "slopes_coarse_share": 0.0667,
+  "slopes_sand_share": 0.0003,
+  "slopes_alluvium_share": 0.0313,
+  "slopes_other_fines_share": 0.9017,
+  "valley_coarse_share": 0.3402,
+  "valley_sand_share": 0.021,
+  "valley_alluvium_share": 0.0858,
+  "valley_other_fines_share": 0.5531,
+  "the_coarse_share": 0.0911,
+  "the_sand_share": 0.1404,
+  "the_alluvium_share": 0.0232,
+  "the_other_fines_share": 0.7459
+ },
+ "status": "ok",
+ "seconds": 312.6,
+ "peak_mb": 607,
+ "output": "provenance: 313 s, 150 steps at 60 m; loose kinds the model keeps: coarse, sand, alluvium, other fines (+ saprolite, carbonate share, stack layers); missing: colluvium, slide debris, lake fill, fan gravel\n  slopes > 10 deg        loose p50 1.05 m: coarse 7%, sand 0%, alluvium 3%, other fines 90%\n  valley floors < 3 deg  loose p50 19.02 m: coarse 34%, sand 2%, alluvium 9%, other fines 55%\n  the coast (300 m)      loose p50 5.80 m: coarse 9%, sand 14%, alluvium 2%, other fines 75%\n",
+ "pictures": []
+}

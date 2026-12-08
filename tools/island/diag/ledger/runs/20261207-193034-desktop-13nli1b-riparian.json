@@ -1,0 +1,35 @@
+{
+ "id": "20261207-193034-desktop-13nli1b-riparian",
+ "lab": "riparian",
+ "when": "2026-12-07T19:30:34",
+ "host": "DESKTOP-13NLI1B",
+ "commit": "b099e76",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/labs.py"
+ ],
+ "diff": "diff --git a/tools/island/diag/labs.py b/tools/island/diag/labs.py\nindex 2f64d35..83f3b39 100644\n--- a/tools/island/diag/labs.py\n+++ b/tools/island/diag/labs.py\n@@ -2005,14 +2005,15 @@ def lab_cones(cfg):\n     h, fl, con, sunk, C = _build(cfg, [(c0, c0)], total, n, post=True, lava_km3=float(os.environ.get('LAB_KM3', cfg['construction']['volcano']['volumeKm3'])))\n     base = nd.grey_opening(h, size=int(1000 / C) | 1)\n     prom = h - base\n-    pk = (h == nd.maximum_filter(h, size=int(600 / C) | 1)) & (prom > 30)\n+    allpk = (h == nd.maximum_filter(h, size=int(600 / C) | 1)) & (prom > 30)\n+    pk = allpk & (h > 0)   # on land: under the sea a flow front's lobe stands up the same way\n     sl = _slope_deg(h, C)\n     lab_, k = nd.label(prom > 10)\n     sizes = [prom[lab_ == i].max() for i in range(1, k + 1)] if k else []\n     print(f'cones: {time.time() - t0:.0f} s, {con.flows} flows, {total} steps; postshield from {cfg[\"construction\"][\"postshield\"][\"startShare\"]} of the supply, '\n           f'{cfg[\"construction\"][\"postshield\"][\"eruptionKm3\"]} km3 eruptions')\n     print(f'  postshield erupted {sum(v[\"post\"] for v in con.v) / 1e9:.0f} km3 of {sum(v[\"erupted\"] for v in con.v) / 1e9:.0f}; '\n-          f'cones (peaks > 30 m above 1 km around): {int(pk.sum())}, height p50/max {np.median(prom[pk]) if pk.any() else 0:.0f}/{prom[pk].max() if pk.any() else 0:.0f} m; '\n+          f'cones on land (peaks > 30 m above 1 km around): {int(pk.sum())} (with the sea floor {int(allpk.sum())}), height p50/max {np.median(prom[pk]) if pk.any() else 0:.0f}/{prom[pk].max() if pk.any() else 0:.0f} m; '\n           f'steepest sides p90 {np.percentile(sl[prom > 10], 90) if (prom > 10).any() else 0:.0f} deg (real ~30)')\n     M('cones', int(pk.sum())); M('cone_height_p50', np.median(prom[pk]) if pk.any() else 0); M('post_km3', sum(v['post'] for v in con.v) / 1e9)\n     _fig('cones', [('shade', (h, C, fl.max(), h.max(), 'the shield and its cap')), ('img', (prom, 'standing above 1 km around (m)', 'magma'))])",
+ "island_json": "7f6ed3dc79",
+ "ecology_json": "d433128170",
+ "args": [],
+ "env": {
+  "LAB_EVCACHE": "S:/jweb-island/exp/labs/b2/riparian/ev.npz"
+ },
+ "note": "first run of the riparian lab",
+ "cwd": "S:\\jweb-island\\exp\\labs\\b2\\riparian",
+ "outdir": "S:\\jweb-island\\exp\\labs\\b2\\riparian",
+ "metrics": {
+  "HAND_wet_share": 0.0424,
+  "HAND_width_p90_m": 509.1169,
+  "table_wet_share": 0.0181,
+  "table_width_p90_m": 603.7384,
+  "agree": 0.9706
+ },
+ "status": "ok",
+ "seconds": 471.1,
+ "peak_mb": 379,
+ "output": "riparian: 470 s, 100 steps at 90 m; groundwaterMeters 1.5-6.0\n  by HAND : wet 4.2% of the land; beside streams (within 1 km) width p50/p90 127/509 m from the channel; away from streams (> 1 km) 4.8%\n  by table: wet 1.8% of the land; beside streams (within 1 km) width p50/p90 201/604 m from the channel; away from streams (> 1 km) 0.4%\n  agree on 97% of the land; HAND wet but table dry 2.7%, the reverse 0.3%\n",
+ "pictures": [
+  "C:\\Users\\justi\\jweb-construct\\tools\\island\\diag\\ledger\\png\\20261207-193034-desktop-13nli1b-riparian-lab-riparian.png"
+ ]
+}

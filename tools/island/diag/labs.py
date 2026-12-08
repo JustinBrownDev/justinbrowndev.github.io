@@ -2005,14 +2005,15 @@ def lab_cones(cfg):
     h, fl, con, sunk, C = _build(cfg, [(c0, c0)], total, n, post=True, lava_km3=float(os.environ.get('LAB_KM3', cfg['construction']['volcano']['volumeKm3'])))
     base = nd.grey_opening(h, size=int(1000 / C) | 1)
     prom = h - base
-    pk = (h == nd.maximum_filter(h, size=int(600 / C) | 1)) & (prom > 30)
+    allpk = (h == nd.maximum_filter(h, size=int(600 / C) | 1)) & (prom > 30)
+    pk = allpk & (h > 0)   # on land: under the sea a flow front's lobe stands up the same way
     sl = _slope_deg(h, C)
     lab_, k = nd.label(prom > 10)
     sizes = [prom[lab_ == i].max() for i in range(1, k + 1)] if k else []
     print(f'cones: {time.time() - t0:.0f} s, {con.flows} flows, {total} steps; postshield from {cfg["construction"]["postshield"]["startShare"]} of the supply, '
           f'{cfg["construction"]["postshield"]["eruptionKm3"]} km3 eruptions')
     print(f'  postshield erupted {sum(v["post"] for v in con.v) / 1e9:.0f} km3 of {sum(v["erupted"] for v in con.v) / 1e9:.0f}; '
-          f'cones (peaks > 30 m above 1 km around): {int(pk.sum())}, height p50/max {np.median(prom[pk]) if pk.any() else 0:.0f}/{prom[pk].max() if pk.any() else 0:.0f} m; '
+          f'cones on land (peaks > 30 m above 1 km around): {int(pk.sum())} (with the sea floor {int(allpk.sum())}), height p50/max {np.median(prom[pk]) if pk.any() else 0:.0f}/{prom[pk].max() if pk.any() else 0:.0f} m; '
           f'steepest sides p90 {np.percentile(sl[prom > 10], 90) if (prom > 10).any() else 0:.0f} deg (real ~30)')
     M('cones', int(pk.sum())); M('cone_height_p50', np.median(prom[pk]) if pk.any() else 0); M('post_km3', sum(v['post'] for v in con.v) / 1e9)
     _fig('cones', [('shade', (h, C, fl.max(), h.max(), 'the shield and its cap')), ('img', (prom, 'standing above 1 km around (m)', 'magma'))])

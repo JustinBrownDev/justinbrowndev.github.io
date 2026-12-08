@@ -1,0 +1,31 @@
+{
+ "id": "20261207-193059-desktop-13nli1b-cones",
+ "lab": "cones",
+ "when": "2026-12-07T19:30:59",
+ "host": "DESKTOP-13NLI1B",
+ "commit": "b099e76",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/labs.py"
+ ],
+ "diff": "diff --git a/tools/island/diag/labs.py b/tools/island/diag/labs.py\nindex 2f64d35..83f3b39 100644\n--- a/tools/island/diag/labs.py\n+++ b/tools/island/diag/labs.py\n@@ -2005,14 +2005,15 @@ def lab_cones(cfg):\n     h, fl, con, sunk, C = _build(cfg, [(c0, c0)], total, n, post=True, lava_km3=float(os.environ.get('LAB_KM3', cfg['construction']['volcano']['volumeKm3'])))\n     base = nd.grey_opening(h, size=int(1000 / C) | 1)\n     prom = h - base\n-    pk = (h == nd.maximum_filter(h, size=int(600 / C) | 1)) & (prom > 30)\n+    allpk = (h == nd.maximum_filter(h, size=int(600 / C) | 1)) & (prom > 30)\n+    pk = allpk & (h > 0)   # on land: under the sea a flow front's lobe stands up the same way\n     sl = _slope_deg(h, C)\n     lab_, k = nd.label(prom > 10)\n     sizes = [prom[lab_ == i].max() for i in range(1, k + 1)] if k else []\n     print(f'cones: {time.time() - t0:.0f} s, {con.flows} flows, {total} steps; postshield from {cfg[\"construction\"][\"postshield\"][\"startShare\"]} of the supply, '\n           f'{cfg[\"construction\"][\"postshield\"][\"eruptionKm3\"]} km3 eruptions')\n     print(f'  postshield erupted {sum(v[\"post\"] for v in con.v) / 1e9:.0f} km3 of {sum(v[\"erupted\"] for v in con.v) / 1e9:.0f}; '\n-          f'cones (peaks > 30 m above 1 km around): {int(pk.sum())}, height p50/max {np.median(prom[pk]) if pk.any() else 0:.0f}/{prom[pk].max() if pk.any() else 0:.0f} m; '\n+          f'cones on land (peaks > 30 m above 1 km around): {int(pk.sum())} (with the sea floor {int(allpk.sum())}), height p50/max {np.median(prom[pk]) if pk.any() else 0:.0f}/{prom[pk].max() if pk.any() else 0:.0f} m; '\n           f'steepest sides p90 {np.percentile(sl[prom > 10], 90) if (prom > 10).any() else 0:.0f} deg (real ~30)')\n     M('cones', int(pk.sum())); M('cone_height_p50', np.median(prom[pk]) if pk.any() else 0); M('post_km3', sum(v['post'] for v in con.v) / 1e9)\n     _fig('cones', [('shade', (h, C, fl.max(), h.max(), 'the shield and its cap')), ('img', (prom, 'standing above 1 km around (m)', 'magma'))])",
+ "island_json": "7f6ed3dc79",
+ "ecology_json": "d433128170",
+ "args": [],
+ "env": {},
+ "note": "cones counted on land only",
+ "cwd": "S:\\jweb-island\\exp\\labs\\b4\\cones2",
+ "outdir": "S:\\jweb-island\\exp\\labs\\b4\\cones2",
+ "metrics": {
+  "cones": 88,
+  "cone_height_p50": 51.7529,
+  "post_km3": 1504.2101
+ },
+ "status": "ok",
+ "seconds": 287.0,
+ "peak_mb": 320,
+ "output": "cones: 285 s, 48120 flows, 300 steps; postshield from 0.75 of the supply, 0.05 km3 eruptions\n  postshield erupted 1504 km3 of 5974; cones on land (peaks > 30 m above 1 km around): 88 (with the sea floor 5443), height p50/max 52/77 m; steepest sides p90 19 deg (real ~30)\n",
+ "pictures": [
+  "C:\\Users\\justi\\jweb-construct\\tools\\island\\diag\\ledger\\png\\20261207-193059-desktop-13nli1b-cones-lab-cones.png"
+ ]
+}

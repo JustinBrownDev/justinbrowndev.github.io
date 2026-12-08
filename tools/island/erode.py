@@ -532,7 +532,7 @@ def _creep(b, s, g, kd, fixed, crit, cc):
 
 
 @njit(cache=True)
-def _talus(b, s, g, fixed, max_drop, iters, loose_only=False):
+def _talus(b, s, g, fixed, max_drop, iters, loose_only=False, retreat=np.inf, cell=1.0):
     """Slumping: any cell more than max_drop[y, x] (per cell of distance) above
     a neighbour sheds half its largest excess, loose material first then
     rock, shared among all the neighbours it stands too high above in
@@ -548,8 +548,13 @@ def _talus(b, s, g, fixed, max_drop, iters, loose_only=False):
     loose material with the mix it had. Loose material only holds its angle
     of repose; strong bare rock can stand far steeper (cliffs). loose_only:
     only loose material moves (a cell sheds at most what it holds), the rock
-    under it stays (`talusTwoPhase`'s first phase)."""
+    under it stays (`talusTwoPhase`'s first phase). retreat (m, this call):
+    rock goes at a rate, not at once (`rockfallMetersPerKyr`): a face of
+    height F (the cell over its lowest neighbour) going back `retreat` sheds
+    at most F x retreat / cell of rock from the cell over the call's passes
+    (inf: all its excess, the old rule); loose material still goes at once."""
     H, W = b.shape
+    shed = np.zeros((H, W))
     db = np.zeros((H, W))
     ds = np.zeros((H, W))
     dg = np.zeros((H, W))
@@ -618,8 +623,21 @@ def _talus(b, s, g, fixed, max_drop, iters, loose_only=False):
                 for k in range(8):
                     if ex[k] > 0:
                         mv += best * 0.5 * ex[k] / tot * take[y + DY[k], x + DX[k]]
+                mv0 = mv
                 if loose_only and mv > s[y, x]:
                     mv = s[y, x]
+                if retreat < np.inf and mv > s[y, x]:
+                    face = 0.0
+                    for k in range(8):
+                        ny, nx = y + DY[k], x + DX[k]
+                        if ny < 0 or nx < 0 or ny >= H or nx >= W:
+                            continue
+                        dz = h - b[ny, nx] - s[ny, nx]
+                        if dz > face:
+                            face = dz
+                    room = max(face * retreat / cell - shed[y, x], 0.0)
+                    if mv - s[y, x] > room:
+                        mv = s[y, x] + room
                 if mv <= 0:
                     continue
                 fs = min(mv, s[y, x])
@@ -627,13 +645,14 @@ def _talus(b, s, g, fixed, max_drop, iters, loose_only=False):
                 ds[y, x] -= fs
                 dg[y, x] -= gs
                 db[y, x] -= mv - fs
+                shed[y, x] += mv - fs
                 for k in range(8):
                     if ex[k] <= 0:
                         continue
                     ny, nx = y + DY[k], x + DX[k]
                     if fixed[ny, nx]:
                         continue
-                    w = best * 0.5 * ex[k] / tot * take[ny, nx] / mv
+                    w = best * 0.5 * ex[k] / tot * take[ny, nx] / mv0
                     ds[ny, nx] += mv * w
                     dg[ny, nx] += (gs + (mv - fs)) * w
         b += db
@@ -1571,6 +1590,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     # slumping is quick next to a step: talusReachMeters is how far a slump's effect spreads in one
     # step, so a finer grid takes more passes (in cells, the passes were the same at every level)
     talus_passes = max(1, int(round(cfg['talusReachMeters'] / cell)))
+    # rock walls go back at a rate (`rockfallMetersPerKyr`, null: at once): metres a step
+    rf_m = float(cfg['rockfallMetersPerKyr']) * float((cfg.get('lips') or {}).get('kyrPerStep', 2.67))         if cfg.get('rockfallMetersPerKyr') is not None else np.inf
     ef, eg = np.zeros(target.size), np.zeros(target.size)
     slide_f, slide_g = np.zeros(target.size), np.zeros(target.size)
     Gc = cfg['sedimentDeposition'] * co['settling']
@@ -1895,12 +1916,12 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             # the loose layer slides off at its repose, the rock under it stays; then the rock fails only
             # where the ground stands steeper than the rock can (a dusting of soil on a cliff is not a scree slope)
             _talus(b, s, g, edge, repose * cell, talus_passes, True)
-            _talus(b, s, g, edge, rock_stand * cell, talus_passes)
+            _talus(b, s, g, edge, rock_stand * cell, talus_passes, False, rf_m, cell)
         else:
             stand = np.where(s > cfg['soilThinMeters'], repose, rock_stand)
             if lc is not None and falls:
                 stand.ravel()[list(falls)] = 1e6   # (a lip under soil is still the fall's rock: not the loose repose)
-            _talus(b, s, g, edge, stand * cell, talus_passes)
+            _talus(b, s, g, edge, stand * cell, talus_passes, False, rf_m, cell)
         tm('talus')
         # wind: abrade exposed crests (fines, and slowly rock), drop it downwind
         h = b + s

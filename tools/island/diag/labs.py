@@ -3813,6 +3813,95 @@ def _grid_falls(H, Q, recv, dist, qmin, hmin, slope_deg):
     return np.nonzero(m)[0], d
 
 
+def lab_gorge(cfg):
+    """A slot gorge clearing its walls (the falls lab's open defect: every
+    head sat on 40-250 m of its own walls' rubble, ponded behind rockfall
+    dams). A plateau LAB_TOP m high (default 300) tilted LAB_TILT deg (2)
+    toward a low coastal plain; a slot LAB_SLOTW cells wide (1) and down to
+    a floor at 1% cut LAB_SLOTL km (4) back into it from the plain, the
+    plateau's water led into its head. LAB_W x LAB_L km (3 x 8) at LAB_CELL
+    m (30), LAB_STEPS (60), uniform rain (LAB_RAIN x the cone's windward
+    p75, or LAB_RAINM). No falls (lips off): the question is the floor.
+    Real: Waipi'o's and Waimanu's upper valleys are boulder-bed streams at a
+    few per cent between walls that go back by slides and rockfall; floods
+    carry the blocks; a rockfall dam breaches within years to decades
+    (Costa & Schuster 1988), far under a 2.7 kyr step: no ponded fill.
+    Metrics along the gorge's thalweg (its lowest cell across, between 0.5
+    and 0.9 of its length): the loose fill p50/max, pits (thalweg cells
+    lower than the next one down) and their depth, the floor's slope, the
+    width at half the plateau's height; each stage's raise and cut on the
+    thalweg (erode.TRACE), every LAB_EVERY steps (20)."""
+    import copy
+    cell = float(os.environ.get('LAB_CELL', 30))
+    steps = int(os.environ.get('LAB_STEPS', 60))
+    every = int(os.environ.get('LAB_EVERY', 20))
+    Wk, Lk = float(os.environ.get('LAB_W', 3)), float(os.environ.get('LAB_L', 8))
+    top, tilt = float(os.environ.get('LAB_TOP', 300)), float(os.environ.get('LAB_TILT', 2))
+    sw, sl = int(os.environ.get('LAB_SLOTW', 1)), float(os.environ.get('LAB_SLOTL', 4)) * 1000
+    ny, nx = int(round(Wk * 1000 / cell)), int(round(Lk * 1000 / cell))
+    Y, X = np.mgrid[0:ny, 0:nx] * cell
+    shore, cliff = 500.0, 1500.0
+    plat = top + (X - cliff) * np.tan(np.radians(tilt))
+    h = np.where(X < shore, -(shore - X) * 0.1, np.where(X < cliff, 2 + (X - shore) * 0.02, plat))
+    # the plateau falls gently to its middle line too, so its streams gather into the slot's head
+    yc = (ny // 2) * cell
+    h = np.where(X >= cliff, h + np.abs(Y - yc) * 0.01, h)
+    slot = (np.abs(Y - yc) < sw * cell / 2 + 1e-6) & (X >= cliff - cell) & (X < cliff + sl)
+    floor = 2 + (cliff - shore) * 0.02 + (X - cliff) * 0.01
+    h = np.where(slot, np.minimum(h, floor), h)
+    h = h + np.where(h > 0, 2.0, 0.0) * erode.noise((ny, nx), cell, 1000.0, 2 * cell, 0.5)
+    edge = X < 2 * cell
+    K = np.full((ny, nx), cfg['erosionK'])
+    rr = erode.rainfall(h, h <= 0, cell, cfg)
+    r0 = float(os.environ['LAB_RAINM']) if os.environ.get('LAB_RAINM') else float(np.percentile(rr[h > 0], 75))
+    rain = np.full((ny, nx), r0 * float(os.environ.get('LAB_RAIN', 1.0)))
+    c = copy.deepcopy(cfg)
+    c['construction']['enabled'] = False
+    for k in ('volcanism', 'farLoad', 'lips'):
+        if k in c:
+            c[k]['enabled'] = False
+    c['flankCollapse']['enabled'] = False
+    c['upliftStart'] = 1.0
+    if 'frames' in c:
+        c['frames'] = None
+    t0 = time.time()
+    H = h
+    ev = None
+    j0, j1 = int((cliff + 0.5 * sl) / cell), int((cliff + 0.9 * sl) / cell)
+    band = slice(max(ny // 2 - 6, 0), ny // 2 + 7)
+    print(f'gorge: {ny} x {nx} at {cell:.0f} m, plateau {top:.0f} m, slot {sw} cell(s) x {sl / 1e3:.1f} km, rain {rain.flat[0]:.3g}')
+    # (each checkpoint its own run from the cut slot: a run can't be resumed with its loose ground)
+    for done in sorted(set(list(range(every, steps, every)) + [steps])):
+        c['evolution'] = [{'meters': cell, 'steps': done}]
+        ev = _evolve(h, edge, K, rain, cell, c)
+        H = ev['height']
+        S = ev['soil']
+        # the thalweg: the lowest cell across the gorge's band, between 0.5 and 0.9 of its length
+        th = np.argmin(H[band, j0:j1], axis=0) + band.start
+        xs = np.arange(j0, j1)
+        zt = H[th, xs]
+        st = S[th, xs]
+        dn = zt[1:] - zt[:-1]                          # rise up the gorge per cell
+        pits = int((dn < -0.5).sum())
+        slope = np.median(dn) / cell
+        half = 0.5 * (top + (X[0, xs] - cliff) * np.tan(np.radians(tilt)))
+        width = np.median([(H[band, x] < half[k]).sum() * cell for k, x in enumerate(xs)])
+        tr = ev.get('trace') or {}
+        msg = []
+        for nm_, d in tr.items():
+            if 'raise' in d and np.ndim(d['raise']) == 2:
+                ra = float(np.asarray(d['raise'])[th, xs].mean())
+                lo = float(np.asarray(d['lower'])[th, xs].mean())
+                if ra > 0.5 or lo > 0.5:
+                    msg.append(f'{nm_} +{ra:.0f}/-{lo:.0f}')
+        print(f'  step {done:4d}: thalweg fill p50/max {np.median(st):.0f}/{st.max():.0f} m, pits {pits} of {xs.size - 1} '
+              f'(deepest {-(dn.min()) if dn.size else 0:.0f} m), floor slope p50 {slope * 100:.1f}%, width at half height p50 {width:.0f} m; '
+              f'on the thalweg (m, raised/lowered): ' + ', '.join(msg))
+        M(f'gorge_fill_{done}', float(np.median(st))); M(f'gorge_pits_{done}', pits); M(f'gorge_width_{done}', float(width))
+    _fig('gorge', [('shade', (H, cell, H.min(), H.max(), 'gorge'))])
+    print(f'gorge: {time.time() - t0:.0f} s')
+
+
 def lab_lips(cfg):
     """Falls as objects on the 2D grid (`lips`, erode.lips_find/lips_step):
     a plateau sloping LAB_TILT deg (default 4) to the sea, broken LAB_SCARPX
@@ -4723,7 +4812,7 @@ if __name__ == '__main__':
     labs = {'lava': lab_lava, 'rain': lab_rain, 'collapse': lab_collapse, 'erosion': lab_erosion, 'coast': lab_coast, 'tubes': lab_tubes, 'karst': lab_karst, 'reef': lab_reef,
             'makatea': lab_makatea, 'ecology': lab_ecology, 'rivers': lab_rivers, 'groundwater': lab_groundwater, 'memory': lab_memory,
             'slides': lab_slides, 'talus': lab_talus, 'soil': lab_soil, 'wind': lab_wind, 'duricrust': lab_duricrust, 'cement': lab_cement,
-            'dunes': lab_dunes, 'deltas': lab_deltas, 'tidal': lab_tidal, 'mangal': lab_mangal, 'beaches': lab_beaches, 'lateral': lab_lateral, 'lips': lab_lips,
+            'dunes': lab_dunes, 'deltas': lab_deltas, 'tidal': lab_tidal, 'mangal': lab_mangal, 'beaches': lab_beaches, 'lateral': lab_lateral, 'lips': lab_lips, 'gorge': lab_gorge,
             'rifts': lab_rifts, 'flexure': lab_flexure, 'farload': lab_farload, 'cones': lab_cones, 'lavadelta': lab_lavadelta,
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,

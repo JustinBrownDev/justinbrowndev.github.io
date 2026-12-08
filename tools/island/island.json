@@ -263,6 +263,7 @@
   "creepDiffusivity": [100, 50],
   "talusSlope": 0.8,
   "talusReachMeters": 120,
+  "rockfallMetersPerKyr": null,
   "windFromDegrees": 270,
   "windExposureMeters": 300,
   "windAbrasion": 0.01,

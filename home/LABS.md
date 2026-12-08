@@ -289,7 +289,7 @@ Coast:
 - **mangal** (steady sea): peat > 0.5 m on 5.5 km2, max 13.3 m; on 2% of the intertidal band (-0.75..0.75 m), 53% at +0.75..1.75, 15% at -3..-10 m. **Defects**: the zone sits ~1 m high; thick peat and drowned peat without a rising sea.
 - **cement**: beachrock 0.27 km2 (p90 0.7 m), eolianite 0.42 km2 (p90 7 m, max 15 m); shore sand p50 0 m on this cone.
 - **dunes**: max 1.8 m (one pass after the evolution, not accumulated); dry-side foredunes 77%; none windward; nothing perched on the bluff.
-- **shoaling**: see the ledger (first run died in its second case; rerun).
+- **shoaling** (150 steps, steady sea): breaking off/at 2 m: windward cliff 0/0%, rise p50/p90 34/55 -> 26/47 m, bay shore calm 0 -> 73%. Breaking calms the bay and blunts the windward rise. The setup can't test the cliffs: they need a sinking island (coast lab). Next run: LAB_TREND, or on the record. (The first run died silently in its second case; the rerun alone finished.)
 
 Integration:
 - **budget** (Mm3, 100 steps): incise -9534, deposit +1985, mouth +4185, plume +4074, sea bed -3551, creep +30 (**defect**: creep creates ~3% of what it moves), saprolite +400 (bulking: real saprolite is isovolumetric), uplift +4365.

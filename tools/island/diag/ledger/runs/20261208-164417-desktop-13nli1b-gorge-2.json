@@ -1,0 +1,45 @@
+{
+ "id": "20261208-164417-desktop-13nli1b-gorge-2",
+ "lab": "gorge",
+ "when": "2026-12-08T16:44:17",
+ "host": "DESKTOP-13NLI1B",
+ "commit": "5118329",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/lab-lips-lips.png",
+  "tools/island/lab-lips-nolips.png"
+ ],
+ "diff": "",
+ "island_json": "b3fff85ec3",
+ "ecology_json": "d433128170",
+ "args": [
+  "breach.enabled=true",
+  "rockfallMetersPerKyr=0.3",
+  "floods.enabled=true",
+  "infiltration.enabled=true",
+  "infiltration.startAgeKyr=1000",
+  "erosionK=0.24"
+ ],
+ "env": {},
+ "note": "gorge: breach + rockfall 0.3 + trio (old ground)",
+ "cwd": "S:\\jweb-island\\exp\\labs\\gorge\\f2",
+ "outdir": "S:\\jweb-island\\exp\\labs\\gorge\\f2",
+ "metrics": {
+  "gorge_fill_20": 277.0079,
+  "gorge_pits_20": 1,
+  "gorge_width_20": 0.0,
+  "gorge_fill_40": 107.3092,
+  "gorge_pits_40": 16,
+  "gorge_width_40": 30.0,
+  "gorge_fill_60": 71.1148,
+  "gorge_pits_60": 28,
+  "gorge_width_60": 90.0
+ },
+ "status": "ok",
+ "seconds": 44.6,
+ "peak_mb": 214,
+ "output": "gorge: 100 x 267 at 30 m, plateau 300 m, slot 1 cell(s) x 4.0 km, rain 0.96\n           breaches: 104 dams over 20 steps, 3.65 Mm3 cut\n  step   20: thalweg fill p50/max 277/302 m, pits 1 of 53 (deepest 1 m), floor slope p50 3.6%, width at half height p50 0 m; on the thalweg (m, raised/lowered): slide +27/-0, incise +0/-4, breach +0/-1, deposit +6/-0, creep +109/-0, talus +130/-0, wind +1/-0, uplift and hold +1/-0\n           breaches: 221 dams over 40 steps, 18.15 Mm3 cut\n  step   40: thalweg fill p50/max 107/322 m, pits 16 of 53 (deepest 56 m), floor slope p50 4.2%, width at half height p50 30 m; on the thalweg (m, raised/lowered): slide +50/-253, incise +0/-18, breach +0/-1, deposit +13/-0, creep +185/-10, talus +194/-4, wind +1/-0, uplift and hold +3/-0\n           breaches: 399 dams over 60 steps, 36.01 Mm3 cut\n  step   60: thalweg fill p50/max 71/112 m, pits 28 of 53 (deepest 42 m), floor slope p50 -19.4%, width at half height p50 90 m; on the thalweg (m, raised/lowered): slide +352/-1131, incise +0/-30, breach +0/-32, deposit +63/-0, creep +495/-152, talus +500/-7, wind +2/-0, uplift and hold +5/-1\ngorge: 45 s\n",
+ "pictures": [
+  "C:\\Users\\justi\\jweb-construct\\tools\\island\\diag\\ledger\\png\\20261208-164417-desktop-13nli1b-gorge-2-lab-gorge.png"
+ ]
+}

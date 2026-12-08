@@ -3499,6 +3499,82 @@ def lab_substrate(cfg):
     print('  (Hawai\'i island: mostly andisols and histosols on young flows; oxisols only on Kaua\'i and old O\'ahu)')
 
 
+# ---------------------------------------------------------------- caldera (a prototype: the process is missing)
+def lab_caldera(cfg):
+    """A summit caldera (a prototype; construct has no reservoir). One shield
+    built by construction alone (the config's volume, 700 cells, 300
+    steps); every LAB_CYCLE (default 10) steps the summit reservoir (at
+    LAB_RES_DEPTH, default 2.5 km: Kilauea's ~1-3 km) drains LAB_DRAIN
+    (default 0.05) of the lava the volcano erupted in those steps sideways
+    (a rift intrusion, a flank eruption far down), and its roof drops: a
+    piston over a ring fault of radius LAB_RING_SHARE (default 0.8) x the
+    reservoir's depth, its floor down by the drained volume over its area.
+    The summit vents (construct's summitShare) refill it. Real: Kilauea's
+    caldera 3 x 5 km, ~100-500 m deep across its cycles (2018: ~0.8 km3,
+    the floor down ~500 m in 3 months); Mokuaweoweo 3 x 5 km, 180 m.
+    Metrics: the caldera's depth (its rim over its floor) and width at
+    the end, and through the run (filled or open); the drop per cycle."""
+    total = int(os.environ.get('LAB_STEPS', 300)); n = int(os.environ.get('LAB_CELLS', 700))
+    cyc = int(os.environ.get('LAB_CYCLE', 10)); drain = float(os.environ.get('LAB_DRAIN', 0.05))
+    dres = float(os.environ.get('LAB_RES_DEPTH', 2500)); ring = float(os.environ.get('LAB_RING_SHARE', 0.8)) * dres
+    cc = cfg['construction']
+    cc['flexure']['share'] = 0.0
+    cc['postshield']['enabled'] = False
+    cc.setdefault('vertical', {}).update(coreShare=0.0, underplateShare=0.0, swellMeters=0.0, spreadShare=0.0)
+    cc['volcano']['lifeShare'] = 0.6
+    C = cc['flows']['gridMeters']
+    c0 = n // 2 * C
+    con = construct.Construction(cc, [(c0, c0)], total)
+    shape = (n, n)
+    b = con.floor(shape, C)
+    z = np.zeros(shape)
+    s, g, w, a, sa, last, uplift = (z.copy() for _ in range(7))
+    stk = timeline.Stack(shape)
+    edge = np.zeros(shape, bool); edge[:2] = edge[-2:] = True; edge[:, :2] = edge[:, -2:] = True
+    con.grids(shape, C, b, uplift)
+    Y, X = np.mgrid[0:n, 0:n] * C
+    t0 = time.time()
+    erupted0, hist, drops = 0.0, [], []
+    for t in range(total):
+        con.step(t, b, s, g, w, a, sa, stk, last, uplift, 0.0, edge, C)
+        if (t + 1) % cyc == 0:
+            er = sum(v['erupted'] for v in con.v)
+            V = drain * (er - erupted0); erupted0 = er
+            v0 = con.v[0]
+            # the summit: the highest ground near the vent centre
+            r = np.hypot(Y - v0['z'], X - v0['x'])
+            inside = r < ring
+            if V > 0 and inside.any():
+                dz = V / (inside.sum() * C * C)
+                b[inside] -= dz
+                drops.append(dz)
+        if (t + 1) % 10 == 0:
+            v0 = con.v[0]
+            r = np.hypot(Y - v0['z'], X - v0['x'])
+            h = b + s
+            rim = np.percentile(h[(r > ring) & (r < ring + 1500)], 90)
+            floor = np.median(h[r < ring * 0.5])
+            hist.append((t + 1, h.max(), rim - floor))
+    h = b + s
+    v0 = con.v[0]
+    r = np.hypot(Y - v0['z'], X - v0['x'])
+    rim = np.percentile(h[(r > ring) & (r < ring + 1500)], 90)
+    pit = (r < ring + 1500) & (h < rim - 50)
+    lab_, k = nd.label(pit)
+    width = 0.0
+    if k:
+        big = lab_ == (np.argmax(np.bincount(lab_.ravel())[1:]) + 1)
+        ys, xs = np.nonzero(big)
+        width = max(ys.ptp(), xs.ptp()) * C
+    print(f'caldera: {time.time() - t0:.0f} s, {total} steps; drain {drain:.1%} of each {cyc} steps of lava; ring {ring / 1e3:.1f} km; top {h.max():.0f} m')
+    print(f'  drop per cycle p50/max {np.median(drops) if drops else 0:.0f}/{max(drops) if drops else 0:.0f} m; at the end: depth (rim over floor) {rim - np.median(h[r < ring * 0.5]):.0f} m, '
+          f'width {width / 1e3:.1f} km (Kilauea 3 x 5 km, 100-500 m; Mokuaweoweo 180 m)')
+    open_ = [d for (_, _, d) in hist]
+    print('  depth through the run (every 10 steps): ' + ' '.join(f'{d:.0f}' for d in open_[::3]))
+    M('caldera_depth_m', float(rim - np.median(h[r < ring * 0.5]))); M('caldera_width_km', width / 1e3); M('drop_p50_m', float(np.median(drops)) if drops else 0.0)
+    _fig('caldera', [('shade', (h, C, h.min(), h.max(), 'the shield and its caldera'))])
+
+
 # ---------------------------------------------------------------- canopy (browser)
 def lab_canopy(cfg):
     """The forest impression from afar (memory 'forest impression': the
@@ -3578,7 +3654,7 @@ if __name__ == '__main__':
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,
-            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass, 'succession': lab_succession, 'substrate': lab_substrate}
+            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass, 'succession': lab_succession, 'substrate': lab_substrate, 'caldera': lab_caldera}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

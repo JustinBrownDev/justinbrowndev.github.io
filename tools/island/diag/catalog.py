@@ -53,7 +53,7 @@ CATALOG = [
       'erode.far_load_field, farLoad', 'a cone with farLoad on, old sea', 'lift along the azimuth; terraces left per highstand',
       "Lana'i's lift; Barbados, Huon terraces", 'old-side fudge (2026-12-07)',
       notes='t5: the late lift abandoned the north cliffs: balance against cliff retreat'),
-    L('caldera', 'new', G_CON, 'Does a draining summit reservoir collapse into a caldera and pit craters, and refill?',
+    L('caldera', 'built', G_CON, 'Does a draining summit reservoir collapse into a caldera and pit craters, and refill?',
       '(none: construct needs a reservoir)', 'one shield through its life', 'caldera diameter/depth, ring faults, fill',
       "Kilauea, Moku'aweoweo, Sete Cidades", 'ISLAND step 10 (calderas and cones); palette: caldera lakes'),
     L('cones', 'built', G_CON, 'Do postshield vents build cinder cones at repose, and tuff/littoral cones where they meet water?',

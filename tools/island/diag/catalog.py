@@ -221,7 +221,7 @@ CATALOG = [
       'flows of several ages', 'cover and type by age', 'the Hawaiian chronosequence', 'ISLAND map: no home (primary succession)'),
     L('riparian', 'built', G_ECO, 'Does riverside wetness come from groundwater, not a fixed band?', 'riparianMeters, ecology HAND',
       'a valley with a stream', 'wet band width by water table', '-', 'ISLAND step 5; rules to retire: riparianMeters, HAND'),
-    L('seagrass', 'new', G_ECO, 'Do seagrass beds grow in lagoons by light at the bottom?', '(none)',
+    L('seagrass', 'built', G_ECO, 'Do seagrass beds grow in lagoons by light at the bottom?', '(none)',
       'a lagoon', 'seagrass area by depth', 'Moorea lagoon', 'Flora 7 (marine stands)'),
     # ------------------------------------------------------------------ browser
     L('plants', 'new', G_BRO, 'Corpus meshes at LOD 2-3 as fixed prototypes, chosen by hash', 'flora/geometry-core.mjs, home/forest.js',

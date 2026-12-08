@@ -3368,6 +3368,49 @@ def lab_perched(cfg):
     M('perched_mm3_yr', float(out.sum())); M('basal_spring_h_p50', float(np.median(H[bs])) if bs.any() else 0.0)
 
 
+# ---------------------------------------------------------------- seagrass (a prototype: the process is missing)
+def lab_seagrass(cfg):
+    """Seagrass meadows (a prototype; nothing grows on the sea floor but the
+    reef). On a kept reef lab run (LAB_NPZ, default the record + sinking
+    reef run's arrays at 60 m): seagrass where the bed is soft (sand or mud
+    over LAB_SOFT_M, default 0.2 m, not reef rock), sheltered (wave
+    exposure under LAB_EXPO, default 0.5), and the light at the bottom is
+    over LAB_LIGHT (default 0.11 of the surface's: Duarte 1991's depth
+    limit) under attenuation LAB_KD /m (default 0.12: clear tropical
+    lagoon; the rivers' mud in the water, seaFines, darkens it by
+    LAB_KMUD per m of mud, default 0.05). Real: Thalassia and Halodule
+    meadows in Pacific lagoons to ~10-20 m; Halophila deeper in clear
+    water; none on exposed surf or reef rock. Metrics: meadow area by
+    depth band, the lagoon's share, the deepest meadow."""
+    p = os.environ.get('LAB_NPZ', 'S:/jweb-island/exp/labs/reef-mg05c/ev.npz')
+    z = np.load(p)
+    cell = float(os.environ.get('LAB_CELL', 60))
+    H = z['height'].astype(np.float64)
+    n = H.shape[0]
+    e = np.ones(H.shape, bool); e[1:-1, 1:-1] = False
+    edge = nd.distance_transform_edt(~e) * cell < 1000
+    sea = erode.drowned(H, edge, 0.0) | edge
+    depth = np.where(sea, -H, 0.0)
+    loose = z['soil'] - z['coarse']
+    soft = sea & (loose > float(os.environ.get('LAB_SOFT_M', 0.2)))
+    ex = erode._exposure(sea, cell, cfg, cfg['seafloor'])[0]
+    calm = ex < float(os.environ.get('LAB_EXPO', 0.5))
+    kd = float(os.environ.get('LAB_KD', 0.12)) + float(os.environ.get('LAB_KMUD', 0.05)) * z['seaFines']
+    light = np.exp(-kd * depth)
+    lit = light > float(os.environ.get('LAB_LIGHT', 0.11))
+    grass = sea & ~edge & soft & calm & lit & (depth > 0.5)
+    a = cell * cell / 1e6
+    print(f'seagrass: {p}, {H.shape} at {cell:.0f} m; Kd {os.environ.get("LAB_KD", 0.12)} /m: light limit at {np.log(1 / float(os.environ.get("LAB_LIGHT", 0.11))) / float(os.environ.get("LAB_KD", 0.12)):.0f} m in clear water')
+    print(f'  meadows {grass.sum() * a:.1f} km2; deepest {depth[grass].max() if grass.any() else 0:.1f} m; '
+          f'the sea 0-20 m: {np.sum(sea & ~edge & (depth > 0.5) & (depth < 20)) * a:.1f} km2, of it soft {np.sum(soft & (depth > 0.5) & (depth < 20)) * a:.1f}, calm {np.sum(sea & calm & (depth > 0.5) & (depth < 20)) * a:.1f}')
+    for lo, hi in ((0.5, 3), (3, 8), (8, 15), (15, 30)):
+        m = sea & ~edge & (depth >= lo) & (depth < hi)
+        print(f'    {lo:4.1f}-{hi:2d} m: sea {m.sum() * a:6.1f} km2, meadow {np.sum(grass & m) * a:5.1f} km2 ({np.sum(grass & m) / max(m.sum(), 1):.0%}); '
+              f'soft {np.sum(soft & m) / max(m.sum(), 1):.0%}, calm {np.sum(calm & m) / max(m.sum(), 1):.0%}')
+    M('seagrass_km2', grass.sum() * a); M('seagrass_deepest_m', float(depth[grass].max()) if grass.any() else 0.0)
+    _fig('seagrass', [('img', (np.where(sea, grass * 1.0 + 0.2 * soft, np.nan), 'meadow (1), soft bed (0.2)', 'Greens'))])
+
+
 # ---------------------------------------------------------------- canopy (browser)
 def lab_canopy(cfg):
     """The forest impression from afar (memory 'forest impression': the
@@ -3447,7 +3490,7 @@ if __name__ == '__main__':
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,
-            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched}
+            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

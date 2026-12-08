@@ -174,7 +174,7 @@ CATALOG = [
       'a carbonate beach and dune', 'beachrock and eolianite area/thickness', "Bermuda, Maha'ulepu", 'old-side materials'),
     L('storms', 'new', G_COA, 'Do rare storms throw boulder ridges and breach barriers (events, not averaged rates)?', '(none)',
       'a coast with rare large events on the clock', 'boulder ridge height, breaches', '-', 'ISLAND map: no home (events)'),
-    L('parrotfish', 'new', G_COA, 'Does the reef make white sand (bioerosion) as the carbonate source?', '(reef sandShare stands in)',
+    L('parrotfish', 'built', G_COA, 'Does the reef make white sand (bioerosion) as the carbonate source?', '(reef sandShare stands in)',
       'a reef flat', 'carbonate sand yield vs reef area', 'reef coasts', 'ISLAND map: no home (biogenic reef sand)'),
     # ------------------------------------------------------------------ carbonate and karst
     L('karst', 'built', G_CAR, 'Do streams off a cone sink into a ring of raised limestone?', 'karst, timeline.dissolve',

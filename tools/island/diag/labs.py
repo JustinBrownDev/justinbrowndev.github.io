@@ -3094,6 +3094,65 @@ def lab_wetlands(cfg):
     _fig('wetlands', [('img', (np.where(land, bog * 2.0 + marsh, np.nan), 'marsh (1), bog (2)', 'viridis'))])
 
 
+# ---------------------------------------------------------------- reef sand (a prototype: the process is missing)
+def lab_parrotfish(cfg):
+    """Reef sand by bioerosion (a prototype; the reef's sand is a share of
+    its growth, reef.sandShare, so a reef grown up to low water, its flat,
+    stops making sand). Real: a living reef flat and fore-reef keep making
+    sand by grazing and boring, growing or not; parrotfish make most of it
+    on Indo-Pacific reefs (Perry et al. 2015, Maldives) and most beach and
+    reef-island sand is theirs. Setup: the beaches lab's lobed cone with
+    its reef (LAB_EVCACHE reads a kept run). Measures: reef (limestone >
+    0.5 m) under the sea, its flat (top within 1 m of low water: at its
+    ceiling) and what still grows; the carbonate sand the run made and
+    where it lies (reef flat, deeper sea, shore within 120 m, inland);
+    what grazing at LAB_PF_MM (default 0.5 mm/yr of sand over the living
+    reef to 20 m deep) would add in a kyr, against the run's whole stock."""
+    cell = float(os.environ.get('LAB_CELL', 60))
+    steps = int(os.environ.get('LAB_STEPS', 150))
+    R, top = 9000.0, 1200.0
+    n = int((2 * R + 10000) / cell)
+    cfg['construction']['enabled'] = False
+    if 'volcanism' in cfg:
+        cfg['volcanism']['enabled'] = False
+    cfg['flankCollapse']['enabled'] = False
+    cfg['farLoad']['enabled'] = False
+    cfg['upliftStart'] = 1.0
+    cfg['evolution'] = [{'meters': cell, 'steps': steps}]
+    cfg['frames'] = None
+    Y, X = np.mgrid[0:n, 0:n] * cell
+    c0 = n // 2 * cell
+    r = np.hypot(Y - c0, X - c0)
+    rr = r + 1500.0 * erode.noise((n, n), cell, 6000.0, 1500.0, 0.6)
+    h = np.where(rr < R, top * np.clip(1 - rr / R, 0, 1) ** 1.2 + 5, -(rr - R) * 0.12)
+    h = np.maximum(h, -1200.0) + np.where(h > 0, 15.0, 0.0) * erode.noise((n, n), cell, 2000.0, 2 * cell, 0.5)
+    e = np.ones((n, n), bool); e[1:-1, 1:-1] = False
+    edge = nd.distance_transform_edt(~e) * cell < 1000
+    rain = erode.rainfall(h, h <= 0, cell, cfg)
+    ev = _evolve(h, edge, np.full((n, n), cfg['erosionK']), rain, cell, cfg)
+    ev['edge'] = edge
+    H, sea, land = _land_sea(ev)
+    tide = float(cfg['seaLevel'].get('tideMeters', 1.5))
+    low = -tide / 2
+    lime = ev.get('mat_limestone', np.zeros_like(H))
+    reef = sea & (lime > 0.5)
+    flat = reef & (H > low - 1)
+    living = sea & (H > -20) & (lime > 0.5)
+    a = cell * cell / 1e6
+    carb = ev['sand'] * ev.get('carbonateShare', np.zeros_like(H))
+    shore = land & (nd.distance_transform_edt(~sea) * cell <= 120)
+    where = {'reef flat': flat, 'deeper sea': sea & ~flat, 'shore (120 m)': shore, 'inland': land & ~shore}
+    tot = carb.sum() * a
+    pf = float(os.environ.get('LAB_PF_MM', 0.5)) / 1000 * 1000 * living.sum() * a   # Mm3 a kyr
+    print(f'parrotfish: lobed cone, {steps} steps at {cell:.0f} m; tide {tide} m; sandShare {cfg["reef"]["sandShare"]}')
+    print(f'  reef under the sea {reef.sum() * a:.1f} km2: at its ceiling (flat) {flat.sum() * a:.1f} km2 ({flat.sum() / max(reef.sum(), 1):.0%}, making no sand in the model), '
+          f'still growing {(reef & ~flat).sum() * a:.1f} km2; living reef to 20 m {living.sum() * a:.1f} km2')
+    print(f'  carbonate sand the run left {tot:.1f} Mm3: ' + ', '.join(f'{k} {(carb[m].sum() * a) / max(tot, 1e-9):.0%}' for k, m in where.items()))
+    print(f'  grazing at {os.environ.get("LAB_PF_MM", 0.5)} mm/yr over the living reef: {pf:.1f} Mm3 a kyr ({pf / max(tot, 1e-9):.1%} of the run whole stock a kyr)')
+    M('reef_km2', reef.sum() * a); M('flat_share', flat.sum() / max(reef.sum(), 1)); M('carb_sand_mm3', tot)
+    M('carb_shore_share', carb[shore].sum() * a / max(tot, 1e-9)); M('graze_mm3_kyr', pf)
+
+
 # ---------------------------------------------------------------- canopy (browser)
 def lab_canopy(cfg):
     """The forest impression from afar (memory 'forest impression': the
@@ -3173,7 +3232,7 @@ if __name__ == '__main__':
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,
-            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands}
+            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

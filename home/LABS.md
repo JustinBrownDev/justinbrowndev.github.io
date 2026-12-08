@@ -132,15 +132,91 @@ setup that holds just those processes, and a metric for the feature.
 | Raised cliff coast | farLoad lift + cliff retreat + sea record + makatea | live vs abandoned cliffs, terraces | Barbados, Niue |
 | Amphitheatre head | groundwater + dikes + sapping + rain | valley-head width/curvature, wall height | Waipiʻo, Nā Pali |
 | Waterfall valley | hard cap + soft rock + knickpoint retreat + rain | falls count, step height, hanging valleys | Waimea, Hiʻilawe |
-| Dune and perched lake | dunes + cement + groundwater + hardpan | dunes, eolianite, perched water | K'gari, Bermuda |
+| Dune and perched lake | dunes + cement + groundwater + hardpan | dunes, eolianite, perched water; perched dunes on a bluff | K'gari, Bermuda; South Manitou's perched dunes (Justin's island) |
 | Cloud-forest bog | inversion + fog drip + groundwater + tight saprolite + plateau | bog area at 1000-1600 m | Alakaʻi |
 | Slide-scarred pali | rain + landslides + roots + talus | scar density, talus aprons | Koʻolau |
 | Glacial summit | sea record's cold + snowline + frost + scree | cirques, moraine, tarn | Mauna Kea |
 | Black/white beach | provenance + reef sand + longshore + exposure | beach colour by source | Punaluʻu vs reef coasts |
 
-## 5. Results ledger
+## 5. Results
 
-Every lab run is recorded here (date, commit, lab, overrides, metrics,
-verdict). From the next change on, `labs.py` appends each run to a
-machine-readable ledger as well; this section keeps the readable summary.
-Results before 2026-12-07 evening are in HANDOFF's dated sections.
+**How runs are recorded (from 2026-12-07 evening).** Every run of
+`labs.py`, `lab3d.py`, `spreadlab.py`, `falls.py` and `ctest.py` writes one
+record to `tools/island/diag/ledger/runs/` on `island-construct`: when,
+which machine, the commit and any uncommitted diff, hashes of island.json
+and ecology.json, the overrides and LAB_* environment, why (`LAB_NOTE`),
+time, peak memory, how it ended, the headline metrics and everything it
+printed. Its pictures are copied to `diag/ledger/png/` (local). Records are
+committed with the code, one file a run, so the home and office machines
+never conflict. Read them with `python diag/ledger.py [--lab NAME]`, `show
+ID`, `diff ID`, `note ID "verdict"`, `md` (a table for this page).
+
+**Rules.** Run a lab with `LAB_NOTE="what this run asks"`. When a run
+settles something, `ledger.py note ID "..."` and update the lab's entry
+below (standing result, settled settings, open). HANDOFF carries the plan
+and the state, and points here for numbers.
+
+### Per lab: standing result, what it settled, what's open
+
+Consolidated from HANDOFF's dated sections (2026-12-06 to 2026-12-07
+evening); the record from here on is the ledger.
+
+**coast** (cliffs, platforms, beaches, mud flats, mangal; open coast and a lee bay)
+- Standing (old one-cycle sea, sinking 150 m, 400 steps): windward rise within 150 m p50/p90 84/120 m, cliff 65%, lee bay mangrove ground 5.8 km2.
+- With the ice-age record + 150 m sinking: first cliff 0% (two causes fixed: stale wave exposure, and retreat capped at half a cell a step). Retreat 60/100/150: cliff 57/54/48%, rise 61-73/88-100 m, an ~80 m face, platform at -1..-8 m, low-stand shelf at -50..-130 m (Hawaiʻi's shelves).
+- Settled: cliffs need a sinking island (a steady sea cuts a ~480 m platform and stalls: cliff 0%). cliffRetreatMeters 8 -> 20 (committed); 100 is the candidate with the record. Wave breaking at 2 m keeps the windward cliffs only with the record (58%; on the old curve 0%).
+- Carbonate on land (farLoad on): limestone 0.13 -> 8.6 km2 (thin, ~2 m), eolianite 0.03 -> 4.1 km2.
+- In 3D the cliff is the 2D's: the 3D sharpens a step, it can't make one.
+- Open: one shoaling model for wave breaking.
+
+**reef** (fringing reef on a sinking cone: barrier and lagoon?)
+- Standing (old sea): crest alive 97%, lagoon on 33% of rays (780 m wide, 14 m deep).
+- With the record + 150 m sinking: growthMeters 2 drowns (crest -98 m, 0% living); 8: 45%; 20 (7.5 mm/yr, Holocene Acropora): 88% living, with the exposure fix 100%, lagoon 15% (900 m, 15 m), limestone p90 30 m. Breaking at 2 m: shore calm behind the reef 47 -> 76%.
+- Settled: growth 0.6 -> 2, fastest at the ocean-flushed margin (marginMeters 300, interiorShare 0.15); 20 is the candidate with the record. Mangal peat is a stack material (it was smothering the reef as loose mud). The "drowned reef" was a bad metric.
+- karst.rateMeters 0.2/0.5 changed nothing (uniform dissolution); allogenicShare 1: lagoon 10/7%, not this cone's lever.
+- Open: mangroves under the record: 12.2 km2 of peat grows, most drowned by later rises; at today's level ~1.2 km2 (intertidal limit 3.9). Lever: back-reef flat aggradation (-1..-3 m, 18.6 km2; Pohnpei). Measure: `measure/mgmeas.py` on LAB_EVCACHE.
+
+**makatea** (reef grown while sinking, then lifted: Mangaia)
+- First run: limestone on land 13.6 km2, p50/p90 5.9/28 m, to 113 m; rim on 8% of rays, 5 terraces.
+- With today's reef defaults: a raised rim ~1.5 km wide at +70..100 m, limestone p90 45-67 m at its front (Mangaia 20-60 m), 52.6 km2, up to 149 m.
+- Open: the rim around a lower interior (14% of rays) needs Mangaia's ~18 Myr: a missing condition (time). Not yet run on the record.
+
+**karst** (streams off a cone across raised limestone)
+- Settled: streams sink into limestone (swallowKm2PerKm 3); allogenic dissolution at the contact (allogenicShare 1).
+- Open: the rivers map (rivers.json) routes across limestone; not yet run on the record.
+
+**ecology** (plant cover on a tall cone)
+- First run: treeline 2500 m both sides, forest 56%, meadows 7%.
+- Fixed: willow on hillsides was a HAND bug (channels now need 250 m of catchment width): willow <= 0.05 on every band. The lee's evaporation (clearSky): lee water index 0.9-1.0 -> 0.43-0.56, laurel -> dry pine woodland.
+- Open: the flora is still Canary (Flora track); not yet run on the record.
+
+**rivers** (cone with a coastal plain)
+- First run: 37 channels, 9 oxbow lakes on a 3 km plain, plain sinuosity p50/max 1.54/3.02, drainage density 0.47 km/km2.
+- Open: not yet run on the record (deltas and oxbows need time at base level).
+
+**groundwater** (water table under a cone)
+- Fixed: rivers were fixed heads (the table pinned to the streambeds) and the rock ~4 orders too tight: now 0.4 m above the sea 1-3 km in, 1.5 m at 6-12 km (Kona, Hilo 1-3 m).
+- Dikes (dikeShare 0.5, 4 m/yr, in series): rift complex table p50/p90 502/956 m (Kīlauea ~600 m, Koʻolau); flanks 0.6 m. Springs only where valleys cut deep: none at 300 m, up to ~530 m for a 900 m valley (`measure/gwvalley.py`, Waiāhole).
+- Open: perched water (windward valleys' perennial streams).
+
+**memory** (each stage's peak, extrapolated)
+- Full map: evolution ~6.9 GB, ~2 min a 30 m step; ecology ~2.8 GB, ~9 min. Volume worker 0.95/1.34/1.71 GB on cliff/tubes/headwall chunks (8 workers ~14 GB).
+- Open: the volume's main process (~12 GB of full10's 26 GB peak, unmeasured); bake-ecology's surface pass (11 GB on full10's ground vs the lab's 2.8 GB).
+
+**lava** / **collapse** / **erosion** / **rain** / **tubes** / **spread**
+- lava: 4-fold artefact open (try D-infinity direction plus a separate lateral spread).
+- collapse: needs >= 3 km, 12 deg, pore >= 0.85; sector edges straight (rotation residual 0.16).
+- erosion: weak valley hierarchy (deepest over median 2.0).
+- rain: windward/lee 5.1, wet/dry 58, wettest at ~1040 m, rotation residual 0.027 (ledger smoke test, 2026-12-07).
+- tubes in 3D: streamline paths curve; roofs mostly fall (~120k m3 a chunk): skylights and trenches.
+- spread: the north-toe bars not reproduced yet.
+
+### Candidate defaults waiting on labs
+
+With the ice-age record (`seaLevel.record.enabled` true):
+`seafloor.cliffRetreatMeters` 100, `reef.growthMeters` 20,
+`seafloor.breakDepthMeters` 2. Before switching: makatea, karst, rivers and
+ecology on the record; the mangal lever; the volume's fill
+(`volume.seaFloorMeters` -90 against the -125 m low stands; memory first).
+(Whether the office bake's "favoured defaults" include these: check its
+settings.json when it comes back.)

@@ -4093,7 +4093,7 @@ def lab_pfts(cfg):
         print(f'  {side} climate: ' + '; '.join(
             f'{b:.0f} m rain {np.median(fl["rain"][land & m & (H >= b) & (H < b + 500)]):.0f} water {np.median(fl["water"][land & m & (H >= b) & (H < b + 500)]):.2f} drought {np.median(fl["drought"][land & m & (H >= b) & (H < b + 500)]):.2f}'
             for b in range(0, int(H.max()), 1000) if (land & m & (H >= b) & (H < b + 500)).sum() > 20))
-    new, mem = _pft_build(flora, water_of, T0, lapse, old)
+    new, mem = _pft_build(flora, water_of, T0, lapse / 1000, old)   # C per m
     print(f'  {len(new)} types from {sum(len(v) for v in mem.values())} of {len(flora)} species '
           f'(skipped: seagrass, epiphytes, climbers, orchids): ' + ', '.join(f'{k} {len(v)}' for k, v in mem.items()))
     r1 = run(new)

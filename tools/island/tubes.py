@@ -174,3 +174,45 @@ def carve(air, tubes_, x0, z0, k0, h):
             dy = ((k0 + K) * h - y[p]) / (0.7 * r[p])
             inside = (dx * dx + dz * dz + dy * dy <= 1.0) & (dy > -0.6)
             air[i0:i1 + 1, j0:j1 + 1, q0:q1 + 1] |= inside
+
+
+def capture(tubes_, E, soil, coarse, chan, step, cc, log=print):
+    """Streams fall into the tubes under them (`tubes.capture`). Lava tubes
+    and the streams that come later run the same way, down the old surface
+    (full10: 70% of the tube stretches under a channel run within 30 deg of
+    it), and a thin roof under running water doesn't last: it cracks, the
+    water and the fill over it go in, it falls, and the stream runs on the
+    tube's floor in a trench, dropping into the cave where the roof is still
+    whole (young Hawaiian flows' first streams follow collapsed tubes and
+    their skylights). Where a tube point lies under a channel cell (chan)
+    with rock roof (E minus the tube's top) thinner than roofMeters, the rock
+    surface comes down to the tube's floor across its width and the loose
+    layer there is flushed (the stream carries it). Edits E, soil, coarse in
+    place; returns the captured mask."""
+    H, W = E.shape
+    cap = np.zeros((H, W), bool)
+    floor = np.full((H, W), np.inf)
+    n_pts = 0
+    for tb in tubes_:
+        for x, y, z, r in tb:
+            ix, iz = int(x / step), int(z / step)
+            if not (0 <= iz < H and 0 <= ix < W) or not chan[iz, ix]:
+                continue
+            if E[iz, ix] - (y + r) > cc['roofMeters']:
+                continue
+            n_pts += 1
+            k = max(0, int(np.ceil(r / step)))
+            for dz in range(-k, k + 1):
+                for dx in range(-k, k + 1):
+                    jz, jx = iz + dz, ix + dx
+                    if 0 <= jz < H and 0 <= jx < W and (dz * dz + dx * dx) * step * step <= max(r, 0.5 * step) ** 2:
+                        cap[jz, jx] = True
+                        floor[jz, jx] = min(floor[jz, jx], y - r)
+    lower = cap & (floor < E)
+    drop = np.where(lower, E - floor, 0.0)
+    E[lower] = floor[lower]
+    soil[cap] = 0.0
+    coarse[cap] = 0.0
+    log(f'tubes: streams captured by {n_pts} tube points: {cap.sum()} cells, the rock down by p50/max '
+        f'{np.median(drop[lower]) if lower.any() else 0:.1f}/{drop.max():.1f} m, {lower.sum() * step * step * 0 + drop.sum() * step * step / 1e6:.2f} Mm3 of roof fallen')
+    return cap

@@ -271,6 +271,19 @@ def prepare(out, cfg):
         a8 = hydro.accumulate(order, r8, np.full(H * W, step * step / 1e6))
         tb = list(tb) + conduits.conduits(E, sea, sol, r8, a8, step, cfg['conduits'], log=print)
     np.savez(os.path.join(prep, 'tubes.npz'), *[x.astype(np.float64) for x in tb])
+    tcc = (cfg.get('tubes') or {}).get('capture') or {}
+    if tcc.get('enabled'):
+        # streams fall into the thin-roofed tubes under them: the rock comes down to the tube's floor
+        # (tubes.capture), and every field read from E follows
+        E0 = E.copy()
+        cap = tubes.capture(tb, E, soil, coarse, chan.reshape(H, W), step, tcc, log=print)
+        np.save(os.path.join(prep, 'captured.npy'), cap)
+        dE = E0 - E
+        height = E + soil
+        S = S - dE
+        base = np.minimum(base, E)
+        for name, a in (('height', height), ('soil', soil), ('coarse', coarse), ('base', base), ('E', E), ('S', S)):
+            np.save(os.path.join(prep, name + '.npy'), np.asarray(a, np.float32))
     print(f'prepared {W}x{H}: saprolite p50/p90 on land {np.percentile(sap[~sea], [50, 90]).round(1)} m, '
           f'held by the base level {np.mean((base > E - thr * vref * sec) & ~sea) * 100:.1f}% of the land')
     return step, (H, W)

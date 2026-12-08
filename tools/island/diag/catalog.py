@@ -82,7 +82,7 @@ CATALOG = [
     L('fog', 'built', G_CLI, 'Does the cloud belt put fog drip into the ground, not only into the plants?',
       'ecology.fog (no drip into groundwater/weathering)', 'a cone through the inversion', 'fog water added in the belt (mm/yr) vs rain',
       'Anaga, Garajonay', 'ISLAND map: no home (fog drip); BROWSER-HANDOFF open item', notes='drip as water is new'),
-    L('iceage', 'new', G_CLI, 'Does the climate cool with the ice-age sea, moving belts and the snowline?',
+    L('iceage', 'built', G_CLI, 'Does the climate cool with the ice-age sea, moving belts and the snowline?',
       '(the sea record is in; temperature through time is not)', 'a tall cone over the record', 'snowline and treeline through time',
       'Mauna Kea: ice-age snowline ~3800 m', 'ISLAND vision (climate changing through time); settled direction'),
     L('glacial', 'new', G_CLI, 'Does ice above the ice-age snowline carve cirques, leave moraines and a tarn?', '(none)',

@@ -2652,6 +2652,70 @@ def lab_ground(cfg):
     M('soil_light_p50', float(np.percentile(light[facet <= 0.5], 50)))
 
 
+# ---------------------------------------------------------------- ice ages (climate through time)
+def lab_iceage(cfg):
+    """The climate through the ice ages (timeline.cooling: coolingAtLowStand
+    degrees at the glacial sea, glacialMeters down, in proportion between;
+    ecology.json climate: sea-level temperature and lapse rate), on the real
+    sea record (Bintanja & van de Wal 2008) over its last LAB_KYR (default
+    800) kyr, read against the bake's own hypsometry (LAB_BAKE volume.npz,
+    default tools/island/out). Lines through time: the snowline (the
+    glacier equilibrium line, taken at the LAB_ELA_T (default -2 C) mean
+    annual isotherm: Mauna Kea's LGM ELA ~3780 m at ~7 C colder, Porter
+    1979, Blard et al. 2007; no ice there today at 4205 m) and the treeline
+    (LAB_TREE_T, default 6.5 C: Korner's growing-season isotherm; Mauna
+    Kea's ~2800-3000 m). Metrics: today's and the glacial maximum's lines,
+    the land above each (ice cap area; Mauna Kea's LGM cap ~70 km2), the
+    share of the time the summit carried ice, and how often the treeline
+    sat below today's by > 500 m. Builds nothing yet: what the glacial and
+    periglacial labs will take as their clock."""
+    import copy
+    bake = os.environ.get('LAB_BAKE', os.path.join(os.path.dirname(HERE), 'out'))
+    z = np.load(os.path.join(bake, 'volume.npz'))
+    meta = json.load(open(os.path.join(bake, 'island.meta.json')))
+    f = max(1, int(round(60 / meta['metersPerSample'])))
+    H = z['height'][::f, ::f].astype(np.float64)
+    a_cell = (meta['metersPerSample'] * f) ** 2 / 1e6
+    hs = np.sort(H[H > 0])[::-1]
+    above = lambda alt: np.searchsorted(-hs, -alt) * a_cell   # km2 of land above alt
+    eco = json.load(open(os.path.join(os.path.dirname(HERE), 'ecology.json')))['climate']
+    T0 = float(os.environ.get('LAB_T0', eco['seaLevelTemp']))
+    lapse = float(os.environ.get('LAB_LAPSE', eco['lapseRate'])) / 1000
+    ela_t, tree_t = float(os.environ.get('LAB_ELA_T', -2)), float(os.environ.get('LAB_TREE_T', 6.5))
+    kyr = int(os.environ.get('LAB_KYR', 800))
+    c = copy.deepcopy(cfg)
+    c['seaLevel'].setdefault('record', {})['enabled'] = True
+    ky, m = erode.sea_record(c['seaLevel']['record'])
+    ages = np.arange(kyr, -1, -1)
+    sea = np.interp(ages, ky, m)
+    cool = np.array([timeline.cooling(L, c) for L in sea])
+    ela = (T0 - cool - ela_t) / lapse
+    tree = (T0 - cool - tree_t) / lapse
+    top = hs[0]
+    ice = np.array([above(e) for e in ela])
+    print(f'iceage: bake {bake}, summit {top:.0f} m, land {hs.size * a_cell:.0f} km2; sea-level {T0} C, lapse {lapse * 1000} C/km, '
+          f'cooling {c["timeline"]["coolingAtLowStand"]} C at {c["seaLevel"]["record"].get("glacialMeters", 120)} m down; last {kyr} kyr')
+    g = int(np.argmin(sea))
+    print(f'  today: snowline ({ela_t:g} C) {ela[-1]:.0f} m, ice cap {ice[-1]:.0f} km2; treeline ({tree_t:g} C) {tree[-1]:.0f} m '
+          f'(Mauna Kea: no ice at 4205 m, treeline ~2800-3000 m)')
+    print(f'  glacial maximum ({ages[g]} kyr, sea {sea[g]:.0f} m, {cool[g]:.1f} C colder): snowline {ela[g]:.0f} m, ice cap {ice[g]:.0f} km2; '
+          f'treeline {tree[g]:.0f} m (Mauna Kea LGM: ELA ~3780 m, cap ~70 km2)')
+    print(f'  the summit above the snowline {np.mean(ela < top):.0%} of the time; ice cap > 10 km2 {np.mean(ice > 10):.0%}; '
+          f'treeline > 500 m below today {np.mean(tree < tree[-1] - 500):.0%}')
+    for a0 in (800, 400, 130, 20):
+        if a0 <= kyr:
+            k = kyr - a0
+            print(f'    {a0:4d} kyr: sea {sea[k]:5.0f} m, colder {cool[k]:.1f} C, snowline {ela[k]:5.0f} m, ice {ice[k]:6.0f} km2, treeline {tree[k]:5.0f} m')
+    M('ela_today', ela[-1]); M('ela_lgm', ela[g]); M('ice_today_km2', ice[-1]); M('ice_lgm_km2', ice[g])
+    M('treeline_today', tree[-1]); M('ice_time_share', float(np.mean(ice > 10)))
+    import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
+    fig, ax = plt.subplots(2, 1, figsize=(10, 6), sharex=True)
+    ax[0].plot(-ages, sea, 'b'); ax[0].set_ylabel('sea (m)')
+    ax[1].plot(-ages, ela, 'c', label=f'snowline ({ela_t:g} C)'); ax[1].plot(-ages, tree, 'g', label=f'treeline ({tree_t:g} C)')
+    ax[1].axhline(top, color='k', ls=':', label='summit'); ax[1].set_ylabel('m'); ax[1].set_xlabel('kyr'); ax[1].legend()
+    fig.savefig('lab-iceage.png', dpi=90); plt.close(fig)
+
+
 # ---------------------------------------------------------------- canopy (browser)
 def lab_canopy(cfg):
     """The forest impression from afar (memory 'forest impression': the
@@ -2731,7 +2795,7 @@ if __name__ == '__main__':
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,
-            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground}
+            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

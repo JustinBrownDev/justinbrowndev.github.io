@@ -60,7 +60,7 @@ CATALOG = [
       'construct postshield cinder cones (tuff, littoral: none)', 'a postshield summit; vents at the shore',
       'cone height/width ratio (~0.18), slope ~30 deg; tuff cone count at the shore', "Mauna Kea's cones; Diamond Head; Pu'u Hou",
       'ISLAND step 10; deferred list (tuff, littoral cones)', notes='tuff and littoral cones are new'),
-    L('flowfield', 'new', G_CON, "Do flows leave a legible mosaic: pahoehoe vs 'a'a, age, kipuka, inverted relief?",
+    L('flowfield', 'built', G_CON, "Do flows leave a legible mosaic: pahoehoe vs 'a'a, age, kipuka, inverted relief?",
       '(construct records no kind or age per flow yet)', 'a shield with many flows over time',
       "share 'a'a by slope/distance; kipuka count and size; flows ponded in valleys", "Mauna Loa's flow field; kipuka at Kilauea",
       'ISLAND step 10 (each flow records age and kind); Flora 2 and 4 need it'),

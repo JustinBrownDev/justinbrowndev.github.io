@@ -3153,6 +3153,84 @@ def lab_parrotfish(cfg):
     M('carb_shore_share', carb[shore].sum() * a / max(tot, 1e-9)); M('graze_mm3_kyr', pf)
 
 
+# ---------------------------------------------------------------- the flow field (a prototype: the process is missing)
+def lab_flowfield(cfg):
+    """The lava flow field's mosaic (a prototype; construct records no kind
+    per flow). One shield built by construction alone (LAB_KM3, default
+    the config's volume, LAB_CELLS 700, LAB_STEPS 300); every flow recorded as it is
+    laid (construct._flow wrapped: the cells it covered, its volume and
+    vent). Pahoehoe or 'a'a by a strain-rate proxy: 'a'a where (slope /
+    LAB_AA_DEG, default 4 deg) x (volume / the mean eruption)^0.5 x (1 +
+    distance from the vent / LAB_AA_KM, default 10 km: cooling stiffens it)
+    > 1; real 'a'a takes the steep flanks, the big fast eruptions and the
+    far reaches, pahoehoe the gentle ground near the vents (Peterson and
+    Tilling 1980). Kipuka: older ground a flow surrounds and leaves
+    (Mauna Loa: 0.01-10 km2). Metrics: the 'a'a share of the surface by
+    slope and distance, kipuka count and size, the surface's age mosaic."""
+    import construct as C_
+    total = int(os.environ.get('LAB_STEPS', 300)); n = int(os.environ.get('LAB_CELLS', 700))
+    lc = cfg['construction']['flows']['gridMeters']
+    c0 = n // 2 * lc
+    aa_deg, aa_km = float(os.environ.get('LAB_AA_DEG', 4)), float(os.environ.get('LAB_AA_KM', 10))
+    V0 = cfg['construction']['flows']['eruptionKm3'] * 1e9
+    kind = np.zeros(n * n, np.int8)   # the surface's kind: 0 none, 1 pahoehoe, 2 'a'a
+    stats = {'flows': 0, 'kipuka': []}
+    orig = C_._flow
+    def flow(H, vent, V, area, cell, *a):
+        L = a[0]
+        out = a[8]
+        before = out.copy()
+        kept = orig(H, vent, V, area, cell, *a)
+        cov = (out - before) > 0.05
+        if cov.any():
+            W = H.shape[1]
+            vy, vx = divmod(vent, W)
+            yy, xx = np.nonzero(cov)
+            sy, sx = np.gradient(H, cell)
+            sl = np.degrees(np.arctan(np.hypot(sy[yy, xx], sx[yy, xx])))
+            d = np.hypot(yy - vy, xx - vx) * cell / 1e3
+            aa = (sl / aa_deg) * np.sqrt(max(V, 1.0) / V0) * (1 + d / aa_km) > 1
+            kind[yy * W + xx] = np.where(aa, 2, 1)
+            y0, y1, x0, x1 = yy.min(), yy.max() + 1, xx.min(), xx.max() + 1
+            box = cov[y0:y1, x0:x1]
+            holes = nd.binary_fill_holes(box) & ~box
+            if holes.any():
+                lab_, k = nd.label(holes)
+                cnt = np.bincount(lab_.ravel())[1:]
+                above = nd.maximum(H[y0:y1, x0:x1], lab_, np.arange(1, k + 1)) > L   # on land
+                # at least 4 cells: a flow's patchy edge leaves single-cell gaps
+                stats['kipuka'] += list(cnt[(cnt >= 4) & above] * cell * cell / 1e6)
+            stats['flows'] += 1
+        return kept
+    C_._flow = flow
+    try:
+        t0 = time.time()
+        h, fl, con, sunk, Cc = _build(cfg, [(c0, c0)], total, n, lava_km3=float(os.environ.get('LAB_KM3', cfg['construction']['volcano']['volumeKm3'])))
+    finally:
+        C_._flow = orig
+    k2 = kind.reshape(n, n)
+    land = h > 0
+    sl = _slope_deg(h, Cc)
+    r = np.hypot(*(np.mgrid[0:n, 0:n] * Cc - c0)) / 1e3
+    kp = np.array(stats['kipuka'])
+    print(f'flowfield: {time.time() - t0:.0f} s, {stats["flows"]} flows recorded, {total} steps; top {h.max():.0f} m; aa at {aa_deg} deg, {aa_km} km')
+    on = land & (k2 > 0)
+    print(f'  land surface: aa {np.mean(k2[on] == 2):.0%}, pahoehoe {np.mean(k2[on] == 1):.0%}')
+    for lo, hi in ((0, 2), (2, 5), (5, 10), (10, 90)):
+        m = on & (sl >= lo) & (sl < hi)
+        if m.any():
+            print(f'    slope {lo:2d}-{hi:2d} deg: aa {np.mean(k2[m] == 2):.0%} of {m.sum() * Cc * Cc / 1e6:.0f} km2')
+    for lo, hi in ((0, 5), (5, 15), (15, 30), (30, 99)):
+        m = on & (r >= lo) & (r < hi)
+        if m.any():
+            print(f'    {lo:2d}-{hi:2d} km from the summit: aa {np.mean(k2[m] == 2):.0%}')
+    if kp.size:
+        print(f'  kipuka made: {kp.size}, size p50/p90/max {np.median(kp):.2f}/{np.percentile(kp, 90):.2f}/{kp.max():.1f} km2 '
+              f'(4 cells and more, on land)')
+    M('aa_share', float(np.mean(k2[on] == 2)) if on.any() else 0.0); M('kipuka', int(kp.size)); M('kipuka_p50_km2', float(np.median(kp)) if kp.size else 0.0)
+    _fig('flowfield', [('img', (np.where(land, k2.astype(float), np.nan), "pahoehoe (1), 'a'a (2)", 'coolwarm'))])
+
+
 # ---------------------------------------------------------------- canopy (browser)
 def lab_canopy(cfg):
     """The forest impression from afar (memory 'forest impression': the
@@ -3232,7 +3310,7 @@ if __name__ == '__main__':
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,
-            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish}
+            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

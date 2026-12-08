@@ -1393,6 +1393,10 @@ def lab_slides(cfg):
     steps = int(os.environ.get('LAB_STEPS', 150))
     top, R = float(os.environ.get('LAB_TOP', 2500)), float(os.environ.get('LAB_RADIUS', 9000))
     t0 = time.time()
+    # bare at the start, as a bake's land is (built from flows on the sea floor): the uplift-era 15 m blanket
+    # stayed on the dry lee and failed there, a bias of the setup (2026-12-07). LAB_BLANKET=1: the config's.
+    if os.environ.get('LAB_BLANKET') != '1':
+        cfg['soilInitialMeters'] = 0
     ev, h0, r, n, c0 = _cone(cfg, R, top, cell, steps)
     H, sea, land = _land_sea(ev)
     lo, ra, rk = _traced(ev, 'slide')

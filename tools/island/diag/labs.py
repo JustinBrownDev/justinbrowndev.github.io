@@ -3411,6 +3411,94 @@ def lab_seagrass(cfg):
     _fig('seagrass', [('img', (np.where(sea, grass * 1.0 + 0.2 * soft, np.nan), 'meadow (1), soft bed (0.2)', 'Greens'))])
 
 
+# ---------------------------------------------------------------- surface age: succession and soils (prototypes)
+def _ages(bake):
+    """A bake's land at 60 m: (height, years since the ground was last made, rain mm, tree cover 0..1, cell).
+    surfaceAge counts steps since the last lava (or sea): within a step a cell's
+    age is spread by a fixed hash (one world, no random draws), over LAB_KYR_PER_STEP
+    (default 2.67: the record's 2400 kyr over 900 steps)."""
+    meta = json.load(open(os.path.join(bake, 'island.meta.json')))
+    f = max(1, int(round(60 / meta['metersPerSample'])))
+    v = np.load(os.path.join(bake, 'volume.npz'))
+    e = np.load(os.path.join(bake, 'ecology.npz'))
+    H = v['height'][::f, ::f].astype(np.float64)
+    A = v['surfaceAge'][::f, ::f].astype(np.float64)
+    yy, xx = np.mgrid[0:H.shape[0], 0:H.shape[1]]
+    hsh = ((yy * 73856093) ^ (xx * 19349663)) % 1000003 / 1000003.0
+    kyr = float(os.environ.get('LAB_KYR_PER_STEP', 2.67))
+    years = (np.maximum(A - 1, 0) + hsh) * kyr * 1000
+    rain = e['field_rain'][::f, ::f].astype(np.float64)
+    tc = e['tree_cover'][::f, ::f].astype(np.float64) / 255
+    return H, years, rain, tc, meta['metersPerSample'] * f
+
+
+def lab_succession(cfg):
+    """Primary succession on dated ground (a prototype; the ecology reads no
+    surface age). On a bake (LAB_BAKE) with each cell's years since its
+    last lava (_ages): bare lava until pioneers take it, in LAB_WET_YR
+    (default 150) years at 2500 mm of rain and slower as it dries (x
+    (2500 / rain)^LAB_DRY_EXP, default 1.5: on dry Kona flows lichen and
+    a few shrubs after centuries); a closed forest at LAB_CLOSE (default
+    4) x that. Real: 'ohi'a and ferns on Kilauea's wet flows within
+    decades, forest by ~300-400 years (Thurston); dry flows stay open for
+    millennia (flora/succession.json, pathways wet_primary, dry_primary).
+    Metrics: the land that should be bare lava and still pioneer, by rain;
+    the model's tree cover there now."""
+    bake = os.environ.get('LAB_BAKE', os.path.join(os.path.dirname(HERE), 'out'))
+    H, years, rain, tc, cell = _ages(bake)
+    land = H > 1
+    t_p = float(os.environ.get('LAB_WET_YR', 150)) * (2500 / np.maximum(rain, 100)) ** float(os.environ.get('LAB_DRY_EXP', 1.5))
+    close = float(os.environ.get('LAB_CLOSE', 4))
+    bare = land & (years < t_p)
+    pioneer = land & ~bare & (years < close * t_p)
+    a = cell * cell / 1e6
+    print(f'succession: bake {bake} at {cell:.0f} m; {os.environ.get("LAB_KYR_PER_STEP", 2.67)} kyr a step; land {land.sum() * a:.0f} km2')
+    print(f'  surface younger than 1 kyr {np.mean(years[land] < 1000):.0%}, 10 kyr {np.mean(years[land] < 1e4):.0%}, 100 kyr {np.mean(years[land] < 1e5):.0%}')
+    print(f'  should be bare lava {bare.sum() * a:.0f} km2 ({bare.sum() / land.sum():.0%}), pioneer {pioneer.sum() * a:.0f} km2; '
+          f'the model tree cover on them p50 {np.median(tc[bare]) if bare.any() else 0:.0%} / {np.median(tc[pioneer]) if pioneer.any() else 0:.0%} '
+          f'(elsewhere {np.median(tc[land & ~bare & ~pioneer]):.0%})')
+    for lo, hi in ((0, 500), (500, 1500), (1500, 3000), (3000, 20000)):
+        m = land & (rain >= lo) & (rain < hi)
+        if m.any():
+            print(f'    rain {lo:5d}-{hi:5d} mm: land {m.sum() * a:5.0f} km2, bare {np.sum(bare & m) / m.sum():.0%}, pioneer {np.sum(pioneer & m) / m.sum():.0%}; '
+                  f'pioneering takes p50 {np.median(t_p[m]):.0f} yr')
+    M('bare_lava_share', bare.sum() / land.sum()); M('pioneer_share', pioneer.sum() / land.sum()); M('tree_on_bare', float(np.median(tc[bare])) if bare.any() else 0.0)
+
+
+def lab_substrate(cfg):
+    """Soils by age and rain (a prototype; the model's soil is a depth, not a
+    kind). On a bake's dated ground (_ages) and its rain: the Hawaiian
+    chronosequence (Vitousek's Long Substrate Age Sequence, Chadwick et
+    al. 1999): fresh lava (< LAB_FRESH yr, default 300); andisols (young
+    volcanic soils, allophane, nitrogen-limited) to LAB_ANDI (default
+    150 kyr); then in the wet (> LAB_WET_MM, default 2500) leached to
+    ultisols and to oxisols past LAB_OXI (default 1.5 Myr: Kaua'i's
+    Koke'e, phosphorus-limited), in the dry mollisols and aridisols
+    (rain under LAB_DRY_MM, default 750). Metrics: the land by soil
+    order, against the island's age mosaic."""
+    bake = os.environ.get('LAB_BAKE', os.path.join(os.path.dirname(HERE), 'out'))
+    H, years, rain, tc, cell = _ages(bake)
+    land = H > 1
+    fresh, andi, oxi = float(os.environ.get('LAB_FRESH', 300)), float(os.environ.get('LAB_ANDI', 150e3)), float(os.environ.get('LAB_OXI', 1.5e6))
+    wet, dry = float(os.environ.get('LAB_WET_MM', 2500)), float(os.environ.get('LAB_DRY_MM', 750))
+    order = np.full(H.shape, '', dtype=object)
+    order[land & (years < fresh)] = 'fresh lava'
+    mid = land & (years >= fresh)
+    order[mid & (years < andi)] = 'andisol'
+    old = mid & (years >= andi)
+    order[old & (rain >= wet) & (years >= oxi)] = 'oxisol'
+    order[old & (rain >= wet) & (years < oxi)] = 'ultisol'
+    order[old & (rain < wet) & (rain >= dry)] = 'mollisol'
+    order[old & (rain < dry)] = 'aridisol'
+    a = cell * cell / 1e6
+    print(f'substrate: bake {bake} at {cell:.0f} m; land {land.sum() * a:.0f} km2; oldest ground {years[land].max() / 1e3:.0f} kyr')
+    for k in ('fresh lava', 'andisol', 'ultisol', 'oxisol', 'mollisol', 'aridisol'):
+        m = order == k
+        print(f'    {k:10s}: {m.sum() * a:6.0f} km2 ({m.sum() / land.sum():.0%}); rain p50 {np.median(rain[m]) if m.any() else 0:.0f} mm')
+        M(f'soil_{k.replace(" ", "_")}', m.sum() / land.sum())
+    print('  (Hawai\'i island: mostly andisols and histosols on young flows; oxisols only on Kaua\'i and old O\'ahu)')
+
+
 # ---------------------------------------------------------------- canopy (browser)
 def lab_canopy(cfg):
     """The forest impression from afar (memory 'forest impression': the
@@ -3490,7 +3578,7 @@ if __name__ == '__main__':
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,
-            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass}
+            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass, 'succession': lab_succession, 'substrate': lab_substrate}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

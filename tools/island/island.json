@@ -580,6 +580,6 @@
     "pathRoughLongestMeters": 1500,
     "swellShare": 0.25,
     "maxDepthMeters": 120,
-    "capture": {"enabled": false, "roofMeters": 3, "_doc": "Streams fall into the tubes under them (tubes.capture): where a tube runs under a channel with a rock roof thinner than roofMeters, the roof has fallen: the rock surface comes down to the tube floor across its width and the fill there is flushed; downstream, where the roof holds, the stream enters the cave. Off = the fill lies over the roof (full10: 5.2 m p50 over the 1947 tube points under channels)."}
+    "capture": {"enabled": false, "roofMeters": 3, "mode": "carve", "_doc": "Streams fall into the tubes under them (tubes.capture): where a tube runs under a channel with a rock roof thinner than roofMeters, the roof has fallen: the rock surface comes down to the tube floor across its width and the fill there is flushed; downstream, where the roof holds, the stream enters the cave. Off = the fill lies over the roof (full10: 5.2 m p50 over the 1947 tube points under channels)."}
   }
 }

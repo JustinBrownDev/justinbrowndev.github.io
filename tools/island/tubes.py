@@ -210,9 +210,26 @@ def capture(tubes_, E, soil, coarse, chan, step, cc, log=print):
                         floor[jz, jx] = min(floor[jz, jx], y - r)
     lower = cap & (floor < E)
     drop = np.where(lower, E - floor, 0.0)
+    if cc.get('mode', 'surface') == 'carve':
+        # the roof falls in 3D, as the tubes are carved: a chain of the tube's own spheres from its
+        # top up through the roof (the 2D surface stays: its 300 m bias smoothing and the loose
+        # layer's settling refilled a 15 m slot cut into it: full10, 12 m back of 13)
+        slots = []
+        for tb in tubes_:
+            for x, y, z, r in tb:
+                ix, iz = int(x / step), int(z / step)
+                if not (0 <= iz < H and 0 <= ix < W) or not chan[iz, ix] or E[iz, ix] - (y + r) > cc['roofMeters']:
+                    continue
+                ys = np.arange(y + r, E[iz, ix] + r + 1e-6, max(r, 1.0))
+                if ys.size:
+                    slots.append(np.stack([np.full(ys.size, x), ys, np.full(ys.size, z), np.full(ys.size, r)], 1))
+        soil[cap] = 0.0
+        coarse[cap] = 0.0
+        log(f'tubes: streams captured by {n_pts} tube points: {cap.sum()} cells; roofs carved away in 3D ({len(slots)} slots)')
+        return cap, slots, floor
     E[lower] = floor[lower]
     soil[cap] = 0.0
     coarse[cap] = 0.0
     log(f'tubes: streams captured by {n_pts} tube points: {cap.sum()} cells, the rock down by p50/max '
-        f'{np.median(drop[lower]) if lower.any() else 0:.1f}/{drop.max():.1f} m, {lower.sum() * step * step * 0 + drop.sum() * step * step / 1e6:.2f} Mm3 of roof fallen')
-    return cap
+        f'{np.median(drop[lower]) if lower.any() else 0:.1f}/{drop.max():.1f} m, {drop.sum() * step * step / 1e6:.2f} Mm3 of roof fallen')
+    return cap, [], floor

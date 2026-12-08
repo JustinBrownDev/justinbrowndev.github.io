@@ -270,13 +270,17 @@ def prepare(out, cfg):
         r8, _ = hydro.receivers_rho8(f, sea, erode.rho8_field(f.shape, step))
         a8 = hydro.accumulate(order, r8, np.full(H * W, step * step / 1e6))
         tb = list(tb) + conduits.conduits(E, sea, sol, r8, a8, step, cfg['conduits'], log=print)
-    np.savez(os.path.join(prep, 'tubes.npz'), *[x.astype(np.float64) for x in tb])
     tcc = (cfg.get('tubes') or {}).get('capture') or {}
+    if os.path.exists(os.path.join(prep, 'captured.npy')):
+        os.remove(os.path.join(prep, 'captured.npy'))   # (a stale mask must not outlive the setting)
     if tcc.get('enabled'):
         # streams fall into the thin-roofed tubes under them: the rock comes down to the tube's floor
         # (tubes.capture), and every field read from E follows
         E0 = E.copy()
-        cap = tubes.capture(tb, E, soil, coarse, chan.reshape(H, W), step, tcc, log=print)
+        cap, slots, floor = tubes.capture(tb, E, soil, coarse, chan.reshape(H, W), step, tcc, log=print)
+        tb = list(tb) + slots
+        # the stream's outlet is the tube now: the base level comes down to its floor
+        base = np.where(cap, np.minimum(base, floor), base)
         np.save(os.path.join(prep, 'captured.npy'), cap)
         dE = E0 - E
         height = E + soil
@@ -284,6 +288,7 @@ def prepare(out, cfg):
         base = np.minimum(base, E)
         for name, a in (('height', height), ('soil', soil), ('coarse', coarse), ('base', base), ('E', E), ('S', S)):
             np.save(os.path.join(prep, name + '.npy'), np.asarray(a, np.float32))
+    np.savez(os.path.join(prep, 'tubes.npz'), *[x.astype(np.float64) for x in tb])
     print(f'prepared {W}x{H}: saprolite p50/p90 on land {np.percentile(sap[~sea], [50, 90]).round(1)} m, '
           f'held by the base level {np.mean((base > E - thr * vref * sec) & ~sea) * 100:.1f}% of the land')
     return step, (H, W)
@@ -342,6 +347,8 @@ def _init(out, cfg, step, shape):
     G['hist'] = np.load(hp, mmap_mode='r') if os.path.exists(hp) else None   # (shared, not copied per worker)
     tp = os.path.join(prep, 'tubes.npz')
     G['tubes'] = list(np.load(tp).values()) if os.path.exists(tp) else []
+    cp = os.path.join(prep, 'captured.npy')
+    G['captured'] = np.load(cp, mmap_mode='r').astype(np.float32) if os.path.exists(cp) else None
 
 
 def _sample(name, X, Z, order):
@@ -616,6 +623,12 @@ def ground_field(cx, cz):
         top0 = volume.rock_top(np.ascontiguousarray(f), k0, h)
         f = np.where(yk[None, None, :] >= top0[:, :, None] - h, np.minimum(f, held), f).astype(np.float32)
     L = _sample('L', X, Z, 1)
+    # a stream captured by the tube under it (tubes.capture) flushes the fallen roof: no loose layer
+    # there, no fill to the old ground, no jammed slot
+    capc = _sample('captured', X, Z, 0) > 0.5 if G.get('captured') is not None else None
+    L0 = L
+    if capc is not None:
+        L = np.where(capc, -1e9, L)
     settled = L
     top = volume.rock_top(f, k0, h)
     rock = top > -1e8
@@ -625,13 +638,19 @@ def ground_field(cx, cz):
     tan = cfg['talusSlope']
     rest = np.clip((1.25 * tan - np.hypot(gx, gz)) / (0.5 * tan), 0, 1)
     mantled = np.where(rock, top + _sample('mantle', X, Z, 1) * rest, L)
+    if capc is not None:
+        mantled = np.where(capc & rock, top, mantled)
     L = np.maximum(L, mantled)
+    if capc is not None:
+        L = np.where(capc & ~rock, L0, L)   # (no rock in the column: its loose surface as it was)
     # fissures: a slot in the rock narrower than fissureMeters (an open joint
     # weathered in) is jammed full of the blocks that fall from its walls
     jammed = L
     if vol['loose']['fissureMeters'] > 0:
         k = 2 * int(math.ceil(vol['loose']['fissureMeters'] / (2 * h))) + 1
         jammed = nd.grey_closing(np.where(rock, top, L), size=(k, k))
+        if capc is not None:
+            jammed = np.where(capc, L, jammed)
         L = np.maximum(L, jammed)
     # the ground in each column (the hand-off to what grows and the colours):
     # how deep the loose material is over the rock, and how much of it is

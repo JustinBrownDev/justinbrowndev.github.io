@@ -3575,6 +3575,84 @@ def lab_caldera(cfg):
     _fig('caldera', [('shade', (h, C, h.min(), h.max(), 'the shield and its caldera'))])
 
 
+# ---------------------------------------------------------------- waterfalls (a prototype: the process is missing)
+def lab_waterfalls(cfg):
+    """Knickpoints at a hard cap over soft rock (a prototype; the model has
+    no undercutting, so a hard layer makes a steep reach, never a fall).
+    A stream's long profile (LAB_LEN km, default 12, cells of LAB_CELL m,
+    default 30; drainage growing downstream as Hack's law, A = 0.3 L^1.7
+    km2) cut into a pile of flows LAB_FLOW m thick (default 8): each a hard
+    core (erodibility x LAB_HARD, default 0.1) over a soft base of clinker
+    or ash LAB_SOFT m thick (default 2), the pile dipping seaward LAB_DIP
+    deg (default 3); the base level drops LAB_DROP m (default 200) at the
+    mouth at the start (a sea cliff cut back, or a sea-level fall), then
+    the stream cuts back: stream power E = K k(rock) A^0.5 S each year
+    (K LAB_K, default 2e-5), run LAB_KYR (default 200) kyr. With
+    undercutting on (LAB_UNDERCUT, default 1): where the bed below a hard
+    lip has been cut into the soft base, the lip falls at the soft rock's
+    rate (a fall's face retreats as its plunge pool eats the base). Real:
+    Hawai'i's stepped stream profiles, falls at every few flows' hard
+    cores (Akaka, 135 m; Hi'ilawe, 440 m at Waipi'o's head). Metrics: falls
+    (drops > 20 m steeper than 35 deg over the profile), their heights,
+    the knickpoint's retreat; off and on."""
+    Lk = float(os.environ.get('LAB_LEN', 12)); cell = float(os.environ.get('LAB_CELL', 30))
+    flow, soft, dip = float(os.environ.get('LAB_FLOW', 8)), float(os.environ.get('LAB_SOFT', 2)), float(os.environ.get('LAB_DIP', 3))
+    hard_k, K, drop = float(os.environ.get('LAB_HARD', 0.1)), float(os.environ.get('LAB_K', 2e-5)), float(os.environ.get('LAB_DROP', 200))
+    kyr = int(os.environ.get('LAB_KYR', 200))
+    x = np.arange(0, Lk * 1000, cell)        # from the mouth upstream
+    nx = x.size
+    A = 0.3 * ((Lk * 1000 - x) / 1000) ** 1.7 * 1e6 + cell * cell   # m2: the most at the mouth
+    z0 = 50 + x * np.tan(np.radians(4))
+    def rock(zz):   # erodibility at height zz in the dipping pile (cells 1..): soft in the bottom LAB_SOFT m of each flow
+        u = (zz + x[1:] * np.tan(np.radians(dip))) % flow
+        return np.where(u < soft, 1.0, hard_k)
+    res = {}
+    for under in ((False, True) if os.environ.get('LAB_UNDERCUT', '1') != '0' else (False,)):
+        z = z0.copy()
+        z[0] = z0[0] - drop
+        dt = 10.0
+        kp = []
+        for it in range(int(kyr * 1000 / dt)):
+            S = np.maximum((z[1:] - z[:-1]) / cell, 0)   # slope to the next cell downstream
+            k_ = rock(z[1:])
+            E = K * k_ * np.sqrt(A[1:]) * S
+            if under:
+                # a hard lip over soft rock already cut: the bed one cell down is below the lip's soft base
+                base = z[1:] - ((z[1:] + x[1:] * np.tan(np.radians(dip))) % flow)   # the bottom of the flow the lip is in
+                lip = (k_ < 1) & (z[:-1] < base - 1.0)
+                E = np.where(lip, np.maximum(E, K * np.sqrt(A[1:]) * S), E)
+            z[1:] -= np.minimum(E * dt, np.maximum(z[1:] - z[:-1], 0) * 0.5)
+            z[0] = z0[0] - drop
+            if it % 2000 == 0:
+                st = (z[1:] - z[:-1]) / cell
+                steep = np.nonzero(st > 0.7)[0]
+                kp.append(x[steep.max()] if steep.size else 0.0)
+        st = np.degrees(np.arctan((z[1:] - z[:-1]) / cell))
+        # falls: runs of cells steeper than 35 deg dropping > 20 m together
+        f = st > 35
+        falls = []
+        i = 0
+        while i < f.size:
+            if f[i]:
+                j = i
+                while j + 1 < f.size and f[j + 1]:
+                    j += 1
+                d = z[j + 1] - z[i]
+                if d > 20:
+                    falls.append(d)
+                i = j + 1
+            else:
+                i += 1
+        steep_reach = np.sum(st > 15) * cell
+        name = 'undercut' if under else 'stream power only'
+        print(f'  {name:17s}: falls {len(falls)} (heights {", ".join(f"{d:.0f}" for d in sorted(falls)[::-1][:6])} m); '
+              f'reach steeper than 15 deg {steep_reach:.0f} m; knickpoint {kp[-1] / 1e3 if kp else 0:.1f} km up after {kyr} kyr '
+              f'({(kp[-1] if kp else 0) / (kyr * 1000) * 1000:.0f} mm/yr)')
+        res[name] = (len(falls), max(falls) if falls else 0.0)
+        M(f'falls_{"under" if under else "plain"}', len(falls)); M(f'fall_max_{"under" if under else "plain"}', max(falls) if falls else 0.0)
+    print(f'waterfalls: profile {Lk} km at {cell} m; flows {flow} m (soft {soft} m, hard x{hard_k}); dip {dip} deg; base dropped {drop} m; {kyr} kyr')
+
+
 # ---------------------------------------------------------------- canopy (browser)
 def lab_canopy(cfg):
     """The forest impression from afar (memory 'forest impression': the
@@ -3654,7 +3732,7 @@ if __name__ == '__main__':
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,
-            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass, 'succession': lab_succession, 'substrate': lab_substrate, 'caldera': lab_caldera}
+            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass, 'succession': lab_succession, 'substrate': lab_substrate, 'caldera': lab_caldera, 'waterfalls': lab_waterfalls}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

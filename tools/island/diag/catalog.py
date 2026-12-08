@@ -137,7 +137,7 @@ CATALOG = [
       '-', 'ISLAND step 4; rules to retire: fixed profile, snap_courses; check.py: every major valley has a river'),
     L('lateral', 'built', G_RIV, 'Does lateral erosion widen valley floors by discharge?', 'erode._lateral, lateral',
       'a river in a V valley', 'floor width by drainage area', '-', 'ISLAND step 7 (meanders and lateral erosion)'),
-    L('waterfalls', 'new', G_RIV, 'Do knickpoints form at a hard cap over soft rock, retreat, and leave hanging valleys?',
+    L('waterfalls', 'built', G_RIV, 'Do knickpoints form at a hard cap over soft rock, retreat, and leave hanging valleys?',
       '(falls.py only measures)', 'a stream over a hard bed; a cliff outrunning a stream',
       'falls count, step height, retreat, hanging valleys', "Hi'ilawe, Waimea Canyon; Moloka'i north shore",
       'ISLAND map: no home (waterfalls, knickpoints, hanging valleys)'),

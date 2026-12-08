@@ -1,0 +1,27 @@
+{
+ "id": "20261207-201558-desktop-13nli1b-falls",
+ "lab": "falls",
+ "when": "2026-12-07T20:15:58",
+ "host": "DESKTOP-13NLI1B",
+ "commit": "5555a50",
+ "branch": "island-construct",
+ "changed": [],
+ "diff": "",
+ "island_json": "7f6ed3dc79",
+ "ecology_json": "d433128170",
+ "args": [
+  "sea-rec0/lab-coast.npz",
+  "--min-km2",
+  "0.3"
+ ],
+ "env": {},
+ "note": "",
+ "cwd": "S:\\jweb-island\\exp\\labs",
+ "outdir": "S:\\jweb-island\\exp\\labs",
+ "metrics": {},
+ "status": "ok",
+ "seconds": 0.4,
+ "peak_mb": 139,
+ "output": "6 waterfalls (into the sea 0, at valley heads 6, on streams 0); height p50/p90/max 54/62/62 m; tallest: 62 m (head, 0.3 km2), 62 m (head, 0.4 km2), 59 m (head, 0.3 km2), 48 m (head, 0.3 km2), 48 m (head, 0.3 km2)\n",
+ "pictures": []
+}

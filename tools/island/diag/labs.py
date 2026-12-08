@@ -2716,6 +2716,337 @@ def lab_iceage(cfg):
     fig.savefig('lab-iceage.png', dpi=90); plt.close(fig)
 
 
+# ---------------------------------------------------------------- glaciers (a prototype: the process is missing)
+def _sia_kernel():
+    from numba import njit
+
+    @njit(cache=True)
+    def run(b, H, ela, dt_out, cell, Aglen, slide, Kero, beta, bmax, bmin, cfl):
+        """Shallow ice on bed b over the snowline series ela (one value per
+        dt_out years): mass balance beta (z - ela) clipped to [bmin, bmax]
+        m/yr; ice flux by Glen's law (n = 3) on a staggered grid; sliding
+        `slide` times the deformation speed; the bed lowered Kero x sliding
+        speed; what it took dropped where the ice ends (a ring of cells with
+        ice under 10 m in the ablation zone). Returns eroded, deposited,
+        max ice thickness, ice area per output step (cells), H at the end."""
+        ny, nx = b.shape
+        rg = 917.0 * 9.81
+        Dc = 2.0 * Aglen / 5.0 * rg ** 3
+        ero = np.zeros((ny, nx)); dep = np.zeros((ny, nx)); hmax = np.zeros((ny, nx))
+        area = np.zeros(ela.size)
+        taken = 0.0   # debris carried in the ice until it reaches a melting margin
+        qx = np.zeros((ny, nx + 1)); qy = np.zeros((ny + 1, nx))
+        ub = np.zeros((ny, nx))
+        for k in range(ela.size):
+            t = 0.0
+            while t < dt_out:
+                s = b + H
+                dmax = 1e-9
+                for i in range(ny):
+                    for j in range(1, nx):
+                        hh = 0.5 * (H[i, j] + H[i, j - 1])
+                        if hh <= 0:
+                            qx[i, j] = 0.0; continue
+                        sx = (s[i, j] - s[i, j - 1]) / cell
+                        sy = 0.0
+                        if 0 < i < ny - 1:
+                            sy = 0.25 * (s[i + 1, j] - s[i - 1, j] + s[i + 1, j - 1] - s[i - 1, j - 1]) / cell
+                        g2 = sx * sx + sy * sy
+                        D = Dc * hh ** 5 * g2 * (1.0 + slide)
+                        if D > dmax: dmax = D
+                        qx[i, j] = -D * sx
+                for i in range(1, ny):
+                    for j in range(nx):
+                        hh = 0.5 * (H[i, j] + H[i - 1, j])
+                        if hh <= 0:
+                            qy[i, j] = 0.0; continue
+                        sy = (s[i, j] - s[i - 1, j]) / cell
+                        sx = 0.0
+                        if 0 < j < nx - 1:
+                            sx = 0.25 * (s[i, j + 1] - s[i, j - 1] + s[i - 1, j + 1] - s[i - 1, j - 1]) / cell
+                        g2 = sx * sx + sy * sy
+                        D = Dc * hh ** 5 * g2 * (1.0 + slide)
+                        if D > dmax: dmax = D
+                        qy[i, j] = -D * sy
+                dt = min(cfl * cell * cell / (4.0 * dmax), dt_out - t, 10.0)
+                for i in range(ny):
+                    for j in range(nx):
+                        z = b[i, j] + H[i, j]
+                        m = beta * (z - ela[k])
+                        if m > bmax: m = bmax
+                        if m < bmin: m = bmin
+                        div = (qx[i, j + 1] - qx[i, j] + qy[i + 1, j] - qy[i, j]) / cell
+                        hn = H[i, j] + dt * (m - div)
+                        if hn < 0: hn = 0.0
+                        if i == 0 or j == 0 or i == ny - 1 or j == nx - 1: hn = 0.0
+                        # sliding speed ~ slide x mean deformation speed (flux / thickness)
+                        if H[i, j] > 1.0:
+                            u = 0.5 * np.sqrt((qx[i, j] + qx[i, j + 1]) ** 2 + (qy[i, j] + qy[i + 1, j]) ** 2) / H[i, j]
+                            u = u * slide / (1.0 + slide)
+                            e = Kero * u * dt
+                            ero[i, j] += e; b[i, j] -= e; taken += e
+                        H[i, j] = hn
+                        if hn > hmax[i, j]: hmax[i, j] = hn
+                # what the ice took, at its margin: thin ice where it melts
+                nm = 0
+                for i in range(ny):
+                    for j in range(nx):
+                        if 0 < H[i, j] < 10.0 and beta * (b[i, j] + H[i, j] - ela[k]) < 0: nm += 1
+                if nm > 0 and taken > 0:
+                    d = taken / nm
+                    for i in range(ny):
+                        for j in range(nx):
+                            if 0 < H[i, j] < 10.0 and beta * (b[i, j] + H[i, j] - ela[k]) < 0:
+                                dep[i, j] += d; b[i, j] += d
+                    taken = 0.0
+                t += dt
+            c = 0
+            for i in range(ny):
+                for j in range(nx):
+                    if H[i, j] > 1.0: c += 1
+            area[k] = c
+        return ero, dep, hmax, area, H, taken
+    return run
+
+
+def lab_glacial(cfg):
+    """Glaciers on the summit (a prototype; the model has no ice). The bake's
+    summit (LAB_BAKE volume.npz, read at LAB_CELL m, default 240, the box
+    above LAB_FLOOR m, default 2500, plus 3 km) under the ice-age clock of
+    the iceage lab (the real sea record, timeline.cooling, the climate of
+    LAB_T0/LAB_LAPSE, default Hawaii's 24.5 C and 6 C/km, snowline at the
+    LAB_ELA_T isotherm, default -2 C) over the last LAB_KYR (default 150)
+    kyr. Ice: shallow-ice approximation (Glen n = 3, A 2.4e-24 Pa-3 s-1,
+    temperate), mass balance LAB_BETA (default 0.006 /yr per m: tropical
+    glaciers' steep gradient) x height above the snowline, clipped to
+    +1.5/-6 m/yr; sliding LAB_SLIDE (default 1) x the deformation speed;
+    erosion LAB_KERO (default 1e-4) x sliding distance (Humphrey and
+    Raymond 1994); what it takes dropped at the melting margin (moraines).
+    Real: Mauna Kea's LGM cap ~70 km2, ~70-100 m thick, moraines (Makanaka)
+    to ~3500 m, little erosion (a few metres; Porter 1979); Puncak Jaya's
+    cap (4884 m) ~20 km2 in the 1930s. Metrics: ice area at the glacial
+    maximum and today, max thickness, eroded and deposited volume, deepest
+    erosion, closed hollows left (tarns: Lake Waiau)."""
+    bake = os.environ.get('LAB_BAKE', os.path.join(os.path.dirname(HERE), 'out'))
+    meta = json.load(open(os.path.join(bake, 'island.meta.json')))
+    cell = float(os.environ.get('LAB_CELL', 240))
+    f = max(1, int(round(cell / meta['metersPerSample'])))
+    cell = meta['metersPerSample'] * f
+    Hb = np.load(os.path.join(bake, 'volume.npz'))['height'][::f, ::f].astype(np.float64)
+    floor = float(os.environ.get('LAB_FLOOR', 2500))
+    ys, xs = np.nonzero(Hb > floor)
+    pad = int(3000 / cell)
+    y0, y1 = max(ys.min() - pad, 0), min(ys.max() + pad + 1, Hb.shape[0])
+    x0, x1 = max(xs.min() - pad, 0), min(xs.max() + pad + 1, Hb.shape[1])
+    b = Hb[y0:y1, x0:x1].copy()
+    b0 = b.copy()
+    eco = json.load(open(os.path.join(os.path.dirname(HERE), 'ecology.json')))['climate']
+    T0 = float(os.environ.get('LAB_T0', 24.5)); lapse = float(os.environ.get('LAB_LAPSE', 6.0)) / 1000
+    ela_t = float(os.environ.get('LAB_ELA_T', -2)); kyr = int(os.environ.get('LAB_KYR', 150))
+    import copy
+    c = copy.deepcopy(cfg)
+    c['seaLevel'].setdefault('record', {})['enabled'] = True
+    ky, m = erode.sea_record(c['seaLevel']['record'])
+    step = 500.0   # years per output step
+    ages = np.arange(kyr * 1000, -1, -step) / 1000
+    sea = np.interp(ages, ky, m)
+    ela = np.array([(T0 - timeline.cooling(L, c) - ela_t) / lapse for L in sea])
+    beta, slide, kero = float(os.environ.get('LAB_BETA', 0.006)), float(os.environ.get('LAB_SLIDE', 1.0)), float(os.environ.get('LAB_KERO', 1e-4))
+    t0 = time.time()
+    run = _sia_kernel()
+    ero, dep, hmax, area, Hend, carried = run(b, np.zeros_like(b), ela, step, cell, 2.4e-24 * 3.156e7, slide, kero, beta, 1.5, -6.0, 0.4)
+    a_km2 = area * cell * cell / 1e6
+    g = int(np.argmin(ela))
+    print(f'glacial: {time.time() - t0:.0f} s; summit box {b.shape} at {cell:.0f} m, summit {b0.max():.0f} m; climate {T0} C, {lapse * 1000} C/km, '
+          f'snowline {ela_t:g} C; last {kyr} kyr; beta {beta}, slide {slide}, erosion {kero}')
+    print(f'  snowline today {ela[-1]:.0f} m, lowest {ela.min():.0f} m ({ages[g]:.0f} kyr)')
+    print(f'  ice area: at the lowest snowline {a_km2[g]:.0f} km2, max {a_km2.max():.0f} km2, today {a_km2[-1]:.0f} km2 (Mauna Kea LGM ~70; Puncak Jaya ~20 in the 1930s)')
+    print(f'  thickest ice {hmax.max():.0f} m; ice-covered at some time {np.mean(hmax > 1) * b.size * cell * cell / 1e6:.0f} km2; '
+          f'lowest ice reached {b0[hmax > 1].min() if (hmax > 1).any() else 0:.0f} m')
+    vol_e, vol_d = ero.sum() * cell * cell / 1e6, dep.sum() * cell * cell / 1e6
+    print(f'  eroded {vol_e:.1f} Mm3 (deepest {ero.max():.1f} m), moraine {vol_d:.1f} Mm3 (thickest {dep.max():.1f} m), still in the ice {carried * cell * cell / 1e6:.1f} Mm3')
+    edge = np.zeros(b.shape, bool); edge[0] = edge[-1] = True; edge[:, 0] = edge[:, -1] = True
+    filled = hydro.route(b, edge)[0]   # pit-filled (priority flood)
+    if True:
+        hollow = (filled - b > 2) & (hmax > 1)
+        lab_, k = nd.label(hollow)
+        print(f'  closed hollows under the old ice (> 2 m deep): {k}, deepest {(filled - b)[hollow].max() if k else 0:.0f} m (Lake Waiau ~3 m)')
+        M('tarns', k)
+    M('ice_lgm_km2', float(a_km2[g])); M('ice_max_km2', float(a_km2.max())); M('ice_today_km2', float(a_km2[-1]))
+    M('ice_thick_max', float(hmax.max())); M('eroded_mm3', vol_e); M('moraine_mm3', vol_d); M('erosion_max_m', float(ero.max()))
+    _fig('glacial', [('img', (hmax, 'thickest ice (m)', 'Blues')), ('img', (ero - dep, 'eroded (+) / moraine (-) (m)', 'RdBu_r'))])
+
+
+# ---------------------------------------------------------------- frost (a prototype: the process is missing)
+def lab_periglacial(cfg):
+    """Frost on the summit (a prototype; the model has no frost process). On
+    the iceage lab's clock (the real sea record, timeline.cooling, the
+    climate LAB_T0/LAB_LAPSE, default Hawaii's 24.5 C and 6 C/km), each
+    altitude's temperature through a day and a year (LAB_DAY_C, default 10
+    C diurnal range: tropical high mountains have a big day and a small
+    year, LAB_YEAR_C default 4 C). Frost cracking: the time in the
+    -8..-3 C window (Anderson 1998, Hales and Roering 2007) makes coarse
+    loose at LAB_FROST_MM (default 0.5 mm/yr of rock, full-time in the
+    window; frost weathering 0.1-1 mm/yr) on bare rock, slowing under its own
+    scree (e-fold LAB_FROST_D0, default 0.5 m), over the last LAB_KYR (default
+    800) kyr. Sorted ground: freeze-thaw days (the day's minimum below 0 C,
+    its maximum above) over LAB_FT_DAYS (default 100) a year (Mauna Kea's
+    summit: sorted stripes and circles, Woodcock 1974; permafrost under
+    Pu'u Wekiu). On the bake's hypsometry (LAB_BAKE). Metrics: the frost
+    window's altitude today and at the glacial maximum, scree made by
+    altitude band, land with sorted ground today and at the maximum."""
+    bake = os.environ.get('LAB_BAKE', os.path.join(os.path.dirname(HERE), 'out'))
+    z = np.load(os.path.join(bake, 'volume.npz'))
+    meta = json.load(open(os.path.join(bake, 'island.meta.json')))
+    f = max(1, int(round(60 / meta['metersPerSample'])))
+    H = z['height'][::f, ::f].astype(np.float64)
+    a_cell = (meta['metersPerSample'] * f) ** 2 / 1e6
+    T0 = float(os.environ.get('LAB_T0', 24.5)); lapse = float(os.environ.get('LAB_LAPSE', 6.0)) / 1000
+    dayc, yearc = float(os.environ.get('LAB_DAY_C', 10)), float(os.environ.get('LAB_YEAR_C', 4))
+    rate = float(os.environ.get('LAB_FROST_MM', 0.5)) / 1000
+    ftd = float(os.environ.get('LAB_FT_DAYS', 100)); kyr = int(os.environ.get('LAB_KYR', 800))
+    import copy
+    c = copy.deepcopy(cfg)
+    c['seaLevel'].setdefault('record', {})['enabled'] = True
+    ky, m = erode.sea_record(c['seaLevel']['record'])
+    ages = np.arange(kyr, -1, -1)
+    cool = np.array([timeline.cooling(L, c) for L in np.interp(ages, ky, m)])
+    top = H.max()
+    alts = np.arange(0, top + 100, 100.0)
+    area = np.array([np.sum((H >= a) & (H < a + 100)) * a_cell for a in alts])
+    # a day (96 samples) in each of 24 parts of the year: offsets from the mean annual temperature
+    dph = np.linspace(0, 2 * np.pi, 96, endpoint=False)
+    yph = np.linspace(0, 2 * np.pi, 24, endpoint=False)
+    off = (dayc / 2 * np.sin(dph)[None, :] + yearc / 2 * np.sin(yph)[:, None])   # (24, 96)
+    dmin = -dayc / 2 + yearc / 2 * np.sin(yph)   # each part of the year's day minimum offset
+    dmax = dayc / 2 + yearc / 2 * np.sin(yph)
+    def frost(mat):   # mat: any shape -> (window share, freeze-thaw days a year)
+        t = mat[..., None, None] + off
+        win = np.mean((t >= -8) & (t <= -3), axis=(-2, -1))
+        ft = 365 * np.mean((mat[..., None] + dmin < 0) & (mat[..., None] + dmax > 0), axis=-1)
+        return win, ft
+    mat = T0 - lapse * alts[None, :] - cool[:, None]   # (time, band)
+    win, ft = frost(mat)
+    # the scree buries the rock: cracking decays under it, e-fold LAB_FROST_D0 m (default 0.5:
+    # the frost window reaches the rock only through a thin cover), 1 kyr a row
+    d0 = float(os.environ.get('LAB_FROST_D0', 0.5))
+    scree = np.zeros(alts.size)
+    for k in range(win.shape[0]):
+        for _ in range(10):   # 100-yr substeps
+            scree += rate * 100 * win[k] * np.exp(-scree / d0)
+    g = int(np.argmax(cool))
+    band = lambda w: (alts[w > 0.05].min() if (w > 0.05).any() else np.nan)
+    print(f'periglacial: bake {bake}, summit {top:.0f} m; {T0} C, {lapse * 1000} C/km; day {dayc} C, year {yearc} C; '
+          f'frost {rate * 1000} mm/yr in the window; last {kyr} kyr (cooling {cool.max():.1f} C at most)')
+    print(f'  frost window (> 5% of the time) from {band(win[-1]):.0f} m today, {band(win[g]):.0f} m at the maximum ({ages[g]} kyr)')
+    sg_now, sg_max = area[ft[-1] > ftd].sum(), area[ft[g] > ftd].sum()
+    print(f'  sorted ground (> {ftd:g} freeze-thaw days): today {sg_now:.0f} km2 (from {alts[ft[-1] > ftd].min() if (ft[-1] > ftd).any() else np.nan:.0f} m), '
+          f'at the maximum {sg_max:.0f} km2 (from {alts[ft[g] > ftd].min() if (ft[g] > ftd).any() else np.nan:.0f} m)')
+    for a in range(int(alts[0]), int(top) + 1, 500):
+        k = int(a / 100)
+        print(f'    {a:5d} m: {area[k:k + 5].sum():6.0f} km2; today window {win[-1, k]:.0%}, freeze-thaw {ft[-1, k]:3.0f} days; scree made {scree[k]:6.1f} m')
+    vol = np.sum(scree * area)   # km2 x m = Mm3
+    print(f'  scree made over the run {vol:.0f} Mm3; where the frost reached: {area[scree > 1].sum():.0f} km2 with > 1 m')
+    M('frost_from_today', band(win[-1])); M('frost_from_lgm', band(win[g])); M('sorted_km2_today', sg_now); M('sorted_km2_lgm', sg_max)
+    M('scree_mm3', vol)
+
+
+# ---------------------------------------------------------------- sapping (a prototype: the process is missing)
+def lab_sapping(cfg):
+    """Valley heads eaten back by seepage (a prototype; the model has no
+    sapping). A plateau (LAB_CELLS default 120 cells of LAB_CELL 100 m,
+    sloping 2 deg to a sea at row 0, recharge uniform) with one notch cut
+    at the coast. Each step the water table is solved (Dupuit, steady:
+    transmissivity uniform, the valley and the sea fixed at 0, no flow at
+    the other edges), and the wall cells beside the valley are eaten back
+    in proportion to what they pass: sapping, the groundwater seeping out
+    across each face; or runoff, the surface catchment draining over it
+    (D8 on the plateau). Both grow the same total area (LAB_AREA, default
+    6 km2). Real: Kohala's and Waipi'o's amphitheatre heads (as wide at
+    the head as down-valley, walls 300-900 m; Kochel and Piper 1986; Lamb
+    et al. 2006 argue plunge pools), against runoff's V-heads that branch.
+    Metrics per mode: valley length, width at the head (its top fifth)
+    over width at mid-length (amphitheatre ~1, V-head << 1), tributaries."""
+    import scipy.sparse as sp, scipy.sparse.linalg as spl
+    n = int(os.environ.get('LAB_CELLS', 120)); cell = float(os.environ.get('LAB_CELL', 100))
+    target = float(os.environ.get('LAB_AREA', 6)) * 1e6 / cell ** 2
+    Y, X = np.mgrid[0:n, 0:n]
+    Z = 50 + Y * cell * np.tan(np.radians(2)) + 3 * erode.noise((n, n), cell, 1500.0, 2 * cell, 0.5)
+    def table(valley):
+        fixed = valley | (Y == 0)
+        idx = -np.ones((n, n), int); free = ~fixed
+        idx[free] = np.arange(free.sum())
+        rows, cols, vals = [], [], []
+        rhs = np.ones(free.sum())   # recharge (scaled)
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            yy, xx = Y + dy, X + dx
+            ok = free & (yy >= 0) & (yy < n) & (xx >= 0) & (xx < n)
+            i = idx[ok]
+            ny_, nx_ = yy[ok], xx[ok]
+            nb_free = free[ny_, nx_]
+            rows += [i]; cols += [i]; vals += [np.ones(i.size)]
+            rows += [i[nb_free]]; cols += [idx[ny_[nb_free], nx_[nb_free]]]; vals += [-np.ones(nb_free.sum())]
+        A = sp.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(free.sum(),) * 2)
+        h = np.zeros((n, n)); h[free] = spl.spsolve(A, rhs)
+        return h
+    def catchment(valley):
+        a = np.ones((n, n))
+        order = np.argsort(-Z, axis=None)
+        for k in order:
+            y, x = divmod(k, n)
+            if valley[y, x] or y == 0:
+                continue
+            best, by, bx = 0.0, -1, -1
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    yy, xx = y + dy, x + dx
+                    if (dy or dx) and 0 <= yy < n and 0 <= xx < n:
+                        d = (Z[y, x] - (0 if valley[yy, xx] else Z[yy, xx])) / np.hypot(dy, dx)
+                        if d > best:
+                            best, by, bx = d, yy, xx
+            if by >= 0 and not valley[by, bx]:
+                a[by, bx] += a[y, x]
+        return a
+    out = {}
+    for mode in ('sapping', 'runoff'):
+        valley = np.zeros((n, n), bool)
+        valley[0:4, n // 2 - 1:n // 2 + 2] = True
+        eaten = np.zeros((n, n))
+        t0, steps = time.time(), 0
+        while valley.sum() < target and steps < 2000:
+            steps += 1
+            wall = nd.binary_dilation(valley, np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]])) & ~valley & (Y > 0)
+            if mode == 'sapping':
+                h = table(valley)
+                drive = np.where(wall, h, 0.0)   # the head behind each face: what seeps out across it
+            else:
+                a = catchment(valley)
+                drive = np.where(wall, a, 0.0)
+            drive = drive / max(drive.max(), 1e-12)
+            eaten += drive * 0.25
+            new = eaten >= 1.0
+            if not new.any():
+                k = np.unravel_index(np.argmax(np.where(wall, eaten, -1)), eaten.shape)
+                new = np.zeros_like(valley); new[k] = True
+            valley |= new
+            eaten[new] = 0
+        rows = np.nonzero(valley.any(1))[0]
+        L = rows.max() + 1
+        width = valley.sum(1)[:L]
+        head = width[int(0.8 * L):L].mean(); mid = width[int(0.4 * L):int(0.6 * L)].mean()
+        skel = valley & ~nd.binary_erosion(valley)
+        tips = 0
+        lab_, k = nd.label(valley)
+        # tributaries: valley rows with more than one separate run of valley cells
+        tribs = max(int(max((np.diff(np.r_[0, valley[r].astype(int), 0]) == 1).sum() for r in range(L))) - 1, 0)
+        print(f'  {mode:8s}: {steps} steps ({time.time() - t0:.0f} s); length {L * cell / 1e3:.1f} km, width at the head {head * cell:.0f} m, '
+              f'mid {mid * cell:.0f} m, head/mid {head / max(mid, 1e-9):.2f}; most parallel arms {tribs + 1}')
+        M(f'{mode}_head_mid', head / max(mid, 1e-9)); M(f'{mode}_length_km', L * cell / 1e3); M(f'{mode}_arms', tribs + 1)
+        out[mode] = valley
+    print(f'sapping: plateau {n * cell / 1e3:.0f} km at {cell:.0f} m, {target * cell ** 2 / 1e6:.0f} km2 of valley each way')
+    _fig('sapping', [('img', (out['sapping'].astype(float), 'by seepage', 'Greys')), ('img', (out['runoff'].astype(float), 'by runoff', 'Greys'))])
+
+
 # ---------------------------------------------------------------- canopy (browser)
 def lab_canopy(cfg):
     """The forest impression from afar (memory 'forest impression': the
@@ -2795,7 +3126,7 @@ if __name__ == '__main__':
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,
-            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage}
+            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

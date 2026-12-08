@@ -880,6 +880,20 @@ LIPS_LOG = None    # (labs: a list to collect each step's falls: (step, n, colla
 LIPS_OUT = None    # (set at the end of a run with lips on: the falls standing, a list of dicts, for the volume)
 
 
+def falls_records(out):
+    """The falls standing at the end of a run (LIPS_OUT) as an (n, 7) float64
+    array for the volume: lip x, z, foot x, z (m, the cell's corner as the
+    grid's samples are placed), the drop h (m), the pool's depth P (m) and
+    the blocks lying in it B (m2 per m of width)."""
+    rows = []
+    for o in out or []:
+        W = o['shape'][1]
+        c = o['cell']
+        rows.append([(o['lip'] % W) * c, (o['lip'] // W) * c, (o['foot'] % W) * c, (o['foot'] // W) * c,
+                     o['h'], o['P'], o['B']])
+    return np.array(rows, np.float64).reshape(-1, 7)
+
+
 def _main_donor(recv, Q):
     """Each cell's upstream neighbour carrying the most water (-1: none)."""
     n = recv.size

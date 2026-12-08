@@ -3890,6 +3890,8 @@ def lab_lips(cfg):
                       f'blocks p50 {np.median(B):.0f} m2/m, collapses p50 {np.median([o["col"] for o in out]):.0f}; '
                       f'back from the scarp p50/max {np.median(rt) / 1e3:.2f}/{rt.max() / 1e3:.2f} km, the farthest at {rate:.1f} mm/yr')
                 M('lips_standing', len(out)); M('lips_h_max', float(hs_.max())); M('lips_retreat_km', float(rt.max() / 1e3))
+            if os.environ.get('LAB_SAVE'):   # (the ground and its falls, for diag/block3d.py --heights: the volume behind the falls)
+                np.savez(os.environ['LAB_SAVE'], H=np.asarray(H, np.float32), cell=cell, falls=erode.falls_records(out))
         M(f'falls_{nm.replace(" ", "_")}', int(fi.size))
         _fig(f'lips-{nm.replace(" ", "")}', [('shade', (H, cell, H.min(), H.max(), f'{nm}'))])
     print(f'lips: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; scarp {sh:.0f} m at {sx / 1e3:.1f} km; tilt {tilt} deg; poolScour {lc["poolScour"]:g}')

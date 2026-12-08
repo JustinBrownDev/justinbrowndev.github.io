@@ -294,9 +294,16 @@ def prepare(out, cfg):
     bk = vol.get('banks') or {}
     if os.path.exists(os.path.join(prep, 'banks.npy')):
         os.remove(os.path.join(prep, 'banks.npy'))   # (a stale field must not outlive the setting)
+    banks = None
     if bk.get('enabled'):
         rain = d['rain'].astype(np.float64) if 'rain' in d else np.ones((H, W))
         banks = bank_field(height, f, wet, rain, order, recv, chan.reshape(H, W), step, bk, log=print)
+    # the hollow behind a fall's face (volume.falls: fall_field): its pool undercuts the face, into the same field
+    fc = vol.get('falls') or {}
+    fp = os.path.join(out, 'falls.npy')
+    if fc.get('enabled') and os.path.exists(fp):
+        banks = fall_field(height, wet, np.load(fp), step, fc, cfg['lips']['blockMeters'], banks, log=print)
+    if banks is not None:
         np.save(os.path.join(prep, 'banks.npy'), banks)
     print(f'prepared {W}x{H}: saprolite p50/p90 on land {np.percentile(sap[~sea], [50, 90]).round(1)} m, '
           f'held by the base level {np.mean((base > E - thr * vref * sec) & ~sea) * 100:.1f}% of the land')
@@ -307,6 +314,44 @@ def _last(a):
     """(the distinct values of a, the index of each one's last occurrence)"""
     u, first = np.unique(a[::-1], return_index=True)
     return u, len(a) - 1 - first
+
+
+def fall_field(height, water, falls, step, fc, block, into=None, log=None):
+    """The hollow behind a fall (volume.falls): the falls standing at the end
+    of the run (falls.npy: erode.falls_records, from lips) each scour a
+    plunge pool at the foot of their face; the pool undercuts the face as far
+    as it is deep (a bowl as wide as deep: poolCut x P, m at speed 1,
+    so a soft bed under the lip is hollowed further: Rainbow Falls' cave on
+    the Wailuku), from the pool's floor (the foot's ground - P) up through the
+    splash zone (max(P, splashShare x the drop)). The face: every cell within
+    faceMeters of the point between lip and foot, not under standing water.
+    The pool deepens to a block (lips.blockMeters), the face falls into it and
+    its rubble refills it: at the end of the run most pools are 0 (just
+    fallen), so P is the cycle's mean, half a block, or the pool's own depth
+    where deeper. Merged into into (bank_field's (H, W, 3)) as the deeper cut per cell."""
+    H, W = height.shape
+    out = np.zeros((H, W, 3), np.float32) if into is None else into
+    r = fc['faceMeters']
+    n = 0
+    for lx, lz, fx, fz, hd, P, B in falls:
+        P = max(P, 0.5 * block)
+        fi, fj = int(np.clip(round(fz / step), 0, H - 1)), int(np.clip(round(fx / step), 0, W - 1))
+        foot = float(height[fi, fj])
+        lo, hi = foot - P, foot + max(P, fc['splashShare'] * hd)
+        cut = min(fc['poolCut'] * P, fc['maxMeters'])
+        mx, mz = 0.5 * (lx + fx), 0.5 * (lz + fz)
+        i0, i1 = max(0, int((mz - r) / step)), min(H, int((mz + r) / step) + 2)
+        j0, j1 = max(0, int((mx - r) / step)), min(W, int((mx + r) / step) + 2)
+        yy, xx = np.mgrid[i0:i1, j0:j1]
+        m = ((yy * step - mz) ** 2 + (xx * step - mx) ** 2 <= r * r) & ~water[i0:i1, j0:j1] & (out[i0:i1, j0:j1, 2] < cut)
+        blk = out[i0:i1, j0:j1]
+        blk[m] = (lo, hi, cut)
+        n += 1
+    if log:
+        log(f'falls: {n} of {len(falls)} with a pool undercut their faces; pools p50/max '
+            f'{np.median(falls[:, 5]) if len(falls) else 0:.1f} / {falls[:, 5].max() if len(falls) else 0:.1f} m, drops p50/max '
+            f'{np.median(falls[:, 4]) if len(falls) else 0:.0f} / {falls[:, 4].max() if len(falls) else 0:.0f} m')
+    return out
 
 
 def bank_field(height, f, water, rain, order, recv, chan, step, bk, log=None):

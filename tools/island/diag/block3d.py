@@ -44,6 +44,9 @@ def main():
     ap.add_argument('--core-slope', type=float, default=0.15)
     ap.add_argument('--valley', type=float, default=0.0, help='a valley this deep (m) down the middle (z = size/2), 250 m across')
     ap.add_argument('--set', action='append', default=[])
+    ap.add_argument('--heights', default=None, help="a lab's saved ground (labs.py lips with LAB_SAVE=NPZ: H, cell, falls): "
+                    "a window of it, --size m square from --at x,z (m), resampled to --cell; its falls go to falls.npy")
+    ap.add_argument('--at', default='0,0')
     a = ap.parse_args()
     import geology, timeline, erode
     from volume_film import load_bake_volume
@@ -70,6 +73,19 @@ def main():
         h = np.where(X > x0, h - a.valley * v * np.clip((X - x0) / 200.0, 0, 1), h)
     h = h + a.rough * erode.noise((n, n), a.cell, 400.0, 2 * a.cell, 0.5) * (X > x0 - 100)
     h = np.maximum(h, -60.0)
+    falls = None
+    if a.heights:
+        src = np.load(a.heights)
+        ax_, az_ = map(float, a.at.split(','))
+        sc = float(src['cell'])
+        zz, xx = (Z + az_) / sc, (X + ax_) / sc
+        h = nd.map_coordinates(src['H'].astype(np.float64), [zz, xx], order=3, mode='nearest')
+        x0 = -1e9 if (h > 0).all() else x0
+        fr = src['falls'].copy()
+        fr[:, [0, 2]] -= ax_
+        fr[:, [1, 3]] -= az_
+        inside = (fr[:, 0] >= 0) & (fr[:, 0] < a.size) & (fr[:, 1] >= 0) & (fr[:, 1] < a.size)
+        falls = fr[inside]
     sea = h <= 0
     soil = np.where(sea, 0.0, 0.3)
     H, W = h.shape
@@ -88,6 +104,9 @@ def main():
     np.savez(os.path.join(a.out, 'volume.npz'), **vol)
     json.dump({'metersPerSample': a.cell}, open(os.path.join(a.out, 'island.meta.json'), 'w'))
     json.dump([], open(os.path.join(a.out, 'rivers.json'), 'w'))
+    if falls is not None:
+        np.save(os.path.join(a.out, 'falls.npy'), falls)
+        print(f'falls in the window: {len(falls)}, drops {falls[:, 4].round(0).tolist()}, pools {falls[:, 5].round(1).tolist()}')
     # the sea's stands: records on the 60 m evolution grid, at the land cells of each stand's shore
     ec = 60.0
     ne = int(a.size / ec)

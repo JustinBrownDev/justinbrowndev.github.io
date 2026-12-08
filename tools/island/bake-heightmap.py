@@ -561,6 +561,13 @@ def main():
     # the evolution's own grid as it left it (for diagnosing the 2D model apart from the full-resolution steps)
     np.savez_compressed(os.path.join(args.out, 'evolution.npz'), cellMeters=ecell,
                         **{k: np.asarray(v, np.float32) for k, v in ev.items() if isinstance(v, np.ndarray) and v.shape == he.shape})
+    # the falls standing at the end (lips: their pools and faces, for the volume to carve)
+    fp = os.path.join(args.out, 'falls.npy')
+    if os.path.exists(fp):
+        os.remove(fp)
+    if erode.LIPS_OUT:
+        np.save(fp, erode.falls_records(erode.LIPS_OUT))
+        print(f'falls: {len(erode.LIPS_OUT)} standing at the end of the run (falls.npy)')
     # the waves' work on bare rock at every waterline of the run (timeline.History), per evolution cell and level
     # in the rock's frame: the volume's notches and caves
     hist = erode._HISTORY.aggregate(ecell, float((cfg.get('history') or {}).get('binMeters', 1.0)))

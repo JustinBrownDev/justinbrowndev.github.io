@@ -1957,6 +1957,15 @@ def _cliff_pass(b, s, g, sa, a, plume, sea, edge, hard, expo, L, cell, wb, retre
     retreat faster than half a cell a step: repeated with the sea grown by
     the cells cut down to it. Returns the sea after it."""
     H, W = b.shape
+    # (as _sea_bed's opening: the land's processes take fines without asking which, so
+    # the sand can exceed the fines left; unclamped, _retreat_at read it as a share > 1
+    # and sent negative mud to the plume: NaNs on a full bake, office 2026-12-07)
+    for y in range(H):
+        for x in range(W):
+            s[y, x] = max(s[y, x], 0.0)
+            g[y, x] = min(max(g[y, x], 0.0), s[y, x])
+            sa[y, x] = min(max(sa[y, x], 0.0), s[y, x] - g[y, x])
+            a[y, x] = min(max(a[y, x], 0.0), s[y, x] - g[y, x])
     E = np.zeros((H, W))
     for y in range(H):
         for x in range(W):

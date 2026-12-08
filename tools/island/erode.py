@@ -916,6 +916,82 @@ def _ridge_kernel(b, s, g, sea, E, vy, vx, L, cell, hs, vol, runup, hmove, full_
                 g[ty, tx] += d
 
 
+BREACH_LOG = None  # (labs: each step's (step, dams breached, m3 cut))
+
+
+def breach_dams(b, s, g, room, recv, Q, fixed, dist_m, qch, bk, ef, eg):
+    """A dam of loose ground across a channel (a rockfall, a debris flow's
+    lobe, a slump into a gorge) fails within the step (`breach`): real
+    landslide dams mostly fail within a year (Costa & Schuster 1988), by
+    overtopping, the outflow cutting the loose barrier down; a rock sill
+    stays (lakes behind rock stand). For each lake (standing water, room >
+    0) whose outlet carries a channel (Q >= qch), the barrier on its outflow
+    path is cut to the lake's floor, falling slopeMin a metre from it, down
+    to its rock at most; what is cut joins the load there (ef, eg) and the
+    lake's room goes (it has drained). -> (dams breached, m of ground cut
+    summed over cells)."""
+    from scipy import ndimage as _nd
+    H, W = b.shape
+    lake = room.reshape(H, W) > 0
+    if not lake.any():
+        return 0, 0.0
+    lab, n = _nd.label(lake, structure=np.ones((3, 3)))
+    z = (b + s).ravel()
+    floor = np.asarray(_nd.minimum(z.reshape(H, W), lab, np.arange(1, n + 1)))
+    lf = lab.ravel()
+    return _breach(b.ravel(), s.ravel(), g.ravel(), room.ravel(), lf, floor, recv, Q, fixed, dist_m, qch,
+                   float(bk['slopeMin']), int(bk.get('maxCells', 400)), ef, eg)
+
+
+@njit(cache=True)
+def _breach(b, s, g, room, lf, floor, recv, Q, fixed, dist, qch, smin, maxc, ef, eg):
+    nb = 0
+    tot = 0.0
+    done = np.zeros(floor.size + 1, np.bool_)
+    for i in range(b.size):
+        L = lf[i]
+        if L == 0 or done[L] or Q[i] < qch:
+            continue
+        r = recv[i]
+        if r < 0 or r == i or lf[r] == L:
+            continue
+        # i: the lake's outlet cell on a channel; cut its barrier
+        done[L] = True
+        target = floor[L - 1]
+        k = r
+        cut_any = False
+        for _ in range(maxc):
+            if k < 0 or fixed[k]:
+                break
+            target += smin * dist[k]
+            z = b[k] + s[k]
+            if z <= target:
+                break
+            c = min(s[k], z - target)
+            if c > 0:
+                gc = g[k] * c / s[k]
+                s[k] -= c
+                g[k] -= gc
+                ef[k] += c - gc
+                eg[k] += gc
+                tot += c
+                cut_any = True
+            if b[k] > target:
+                break          # (a rock sill: the lake stays behind it)
+            nk = recv[k]
+            if nk == k:
+                break
+            k = nk
+        if cut_any:
+            nb += 1
+    if nb > 0:
+        for i in range(b.size):
+            L = lf[i]
+            if L > 0 and done[L]:
+                room[i] = 0.0   # (drained)
+    return nb, tot
+
+
 LIPS_LOG = None    # (labs: a list to collect each step's falls: (step, n, collapses, cells retreated, heights))
 LIPS_OUT = None    # (set at the end of a run with lips on: the falls standing, a list of dicts, for the volume)
 
@@ -1557,6 +1633,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     wcs = cfg.get('stormWaves') if (cfg.get('stormWaves') or {}).get('enabled') else None
     bc = cfg.get('baseflow') if (cfg.get('baseflow') or {}).get('enabled') else None
     lc = cfg.get('lips') if (cfg.get('lips') or {}).get('enabled') else None
+    bk = cfg.get('breach') if (cfg.get('breach') or {}).get('enabled') else None
     falls = {}
     stm = eco_cl = None
     spring_vol = None   # (the springs' water, m3 a year per cell: `baseflow`, found every everySteps)
@@ -1806,6 +1883,12 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             room = np.maximum(room, np.where(drowned(h, fixed, hw), hw - h, 0.0))
         if creek is not None:
             room = np.where(creek, 0.0, room)
+        if bk is not None:
+            # a dam of loose ground across a channel fails within the step (`breach`)
+            nb, vb = breach_dams(b, s, g, room, recv, Q, fixedf, dist * cell, cfg['channelMinAreaKm2'] * 1e6, bk, ef, eg)
+            if BREACH_LOG is not None:
+                BREACH_LOG.append((t, nb, vb * cell * cell))
+            tm('breach')
         wl = h + room                           # the water's surface where it stands
         room = room.ravel()
         # the water took fines from each cell: the laid-down share of them goes too

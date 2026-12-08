@@ -3873,7 +3873,12 @@ def lab_gorge(cfg):
     # (each checkpoint its own run from the cut slot: a run can't be resumed with its loose ground)
     for done in sorted(set(list(range(every, steps, every)) + [steps])):
         c['evolution'] = [{'meters': cell, 'steps': done}]
+        erode.BREACH_LOG = []
         ev = _evolve(h, edge, K, rain, cell, c)
+        bl = erode.BREACH_LOG
+        erode.BREACH_LOG = None
+        if bl:
+            print(f'           breaches: {sum(x[1] for x in bl)} dams over {len(bl)} steps, {sum(x[2] for x in bl) / 1e6:.2f} Mm3 cut')
         H = ev['height']
         S = ev['soil']
         # the thalweg: the lowest cell across the gorge's band, between 0.5 and 0.9 of its length

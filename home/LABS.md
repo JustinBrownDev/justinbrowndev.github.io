@@ -331,6 +331,13 @@ The model change, if any, comes after.
 - **stands** (the flora corpus's communities scored on full10's own climate and soil fields, 60 m; a centrality tie-break so file order doesn't decide): māmane-naio dry subalpine 16%, upper shrubland 14%, wiliwili dry lowland 11%, wet lowland 7.7%, then a long tail; unfitted 13% (mostly above the corpus's 4000 m ceiling), border (two communities within 10%) 51%; Mascarene stands 8.5%. **Cloud forest ~0**: the 1200-2200 m band is dry in the model's rain (the Canaries climate). Stands need the Hawaiian climate first (the iceage decision).
 - **roots** (the model's root cohesion vs the corpus): `rootCohesionMeters` 1.5 x cover = **26.5 kPa, a critical slope of 90 deg** (no forested slope can slide); the corpus's root traits give 0-2.7 kPa (p50 0.8), critical slopes 17-27 deg; real forest soils ~2-20 kPa. **Likely why the landslides lab finds slides inert.** Candidate: rootCohesion ~0.15 (10x lower), checked on the landslides lab.
 
+### Decided (Justin, 2026-12-07: lean on reality)
+
+- **Cohesion**: real values adopted (construct, island.json): `slides.cohesionMeters` 0.8 -> 0.3 and `vegetation.rootCohesionMeters` 1.5 -> 0.3 (1 m = ~17.7 kPa: ~5 kPa each, inside real forest soils' 2-20 kPa and the corpus's roots). Slides lab: 2.9 -> 73.5 Mm3 failed, scars 0.2% -> 5.5% of the land: 20-30 deg 13% windward / 54% lee, > 30 deg 29% / 94%. **Open defect**: the lee fails more than the windward (real: slides densest on the wettest steep slopes); the slides' wetness comes from drainage area alone, not rain.
+- **Glaciated summit**: in a tropical climate a 4.9 km summit carries ice (iceage, glacial labs: ~156 km2 today). Model work: Hawaiʻi's climate for the ecology (with the corpus types, pfts lab) and glacial erosion and moraine in the bake (the glacial lab's AAR + plastic ice).
+- **Waves' 3D notch**: kept as is. It works where real notches form fast (eolianite, limestone: 27 caves in the lab) and is near-inert in basalt, as real basalt coasts are; basalt sea caves need joint-spaced weakness (seacaves).
+- **'a'a / pahoehoe**: the 8 deg strain-rate threshold (flowfield lab) is the setting when the flow field enters the model.
+
 ### Candidate defaults waiting on labs
 
 With the ice-age record (`seaLevel.record.enabled` true):

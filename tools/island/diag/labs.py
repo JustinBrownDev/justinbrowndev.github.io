@@ -3584,6 +3584,93 @@ def lab_caldera(cfg):
 
 
 # ---------------------------------------------------------------- waterfalls (a prototype: the process is missing)
+def _lips_run(z0, x, A, rock, soft_strip, cell, K, kyr, base_n, kp, hmin, rain, kblock, log_every=2000):
+    """A stream profile whose falls are objects (the waterfalls lab's lips):
+    a fall is a lip cell i with its plunge pool at i-1; its height h the
+    drop from the lip to the pool's bed. Each year the jet's work on the
+    pool, W = q h (q the discharge per metre of channel width: rain x area
+    / width, width 3 m x (area km2)^0.5), first wears the blocks lying in
+    the pool (the hard rock's rate, kp x hard x W, over the pool's length),
+    then, with the pool clear, scours its bed at kp x k(rock) x W (Lamb et
+    al. 2007: falls retreat by plunge-pool erosion and the face's collapse,
+    and the collapsed blocks must be removed first). When the pool is a
+    block (one cell) deeper than the bed below it, the face is undermined
+    and falls: the lip moves one cell upstream, the face's cell drops to
+    the bed below, the old pool fills with the rubble and the rest lies in
+    the new pool as blocks. A
+    lip in soft rock can't stand: it strips back to the hard core under it.
+    Everywhere else stream power (E = K k A^0.5 S). A new fall is born
+    where a step steeper than hmin m between cells appears; a fall lower
+    than hmin / 2 is no longer one. -> (z, falls, history)."""
+    z = z0.copy()
+    nx = z.size
+    width = 3.0 * np.sqrt(A / 1e6)
+    q = rain * A / width
+    falls = []   # dicts: i (lip), B (blocks, m2 a metre of width), born (yr), x0 (m), hist [(yr, x, h)]
+    dt = 10.0
+    hist = []
+    for it in range(int(kyr * 1000 / dt)):
+        yr = it * dt
+        # new falls: steps over hmin not already a fall's lip or pool
+        busy = set()
+        for f in falls:
+            busy.update((f['i'] - 1, f['i'], f['i'] + 1))
+        step = np.nonzero(z[1:] - z[:-1] > hmin)[0] + 1
+        for i in step:
+            if i not in busy and i >= base_n:
+                falls.append({'i': int(i), 'B': 0.0, 'born': yr, 'x0': x[i], 'hist': []})
+                busy.update((i - 1, i, i + 1))
+        # stream power off the falls
+        S = np.maximum((z[1:] - z[:-1]) / cell, 0)
+        k_ = rock(z[1:], x[1:])
+        E = K * k_ * np.sqrt(A[1:]) * S
+        fix = np.zeros(nx, bool)
+        for f in falls:
+            fix[f['i']] = fix[f['i'] - 1] = True
+        E[fix[1:]] = 0
+        z[1:] -= np.minimum(E * dt, np.maximum(z[1:] - z[:-1], 0) * 0.5)
+        z[:base_n] = np.minimum(z[:base_n], z0[:base_n])
+        z[0] = z0[0]
+        keep = []
+        for f in falls:
+            i, j = f['i'], f['i'] - 1
+            # a soft lip strips to the hard core beneath it
+            u = soft_strip(z[i], x[i])
+            if u is not None:
+                z[i] -= u
+            h = z[i] - z[j]
+            if h < hmin / 2 or j < 1:
+                continue
+            W = q[j] * h
+            wear = kp * kblock * W * dt * cell
+            if f['B'] > 0:
+                f['B'] = max(f['B'] - wear, 0.0)
+            else:
+                z[j] -= kp * float(rock(np.array([z[j]]), np.array([x[j]]))[0]) * W * dt
+            zd = z[j - 1]
+            if zd - z[j] >= cell and i + 1 < nx:
+                # the face falls: the lip moves a cell upstream
+                # the face falls to the bed below; the old pool fills with its rubble; the rest lies
+                # in the new pool as blocks (the new pool starts at the bed's level: it must be cut again)
+                vol = (z[i] - zd) * cell
+                fill = (zd - z[j]) * cell
+                z[i] = zd
+                z[j] = zd
+                f['B'] += max(vol - fill, 0.0)
+                f['i'] = i + 1
+                f['hist'].append((yr, x[i + 1], z[i + 1] - z[i]))
+            keep.append(f)
+        # a fall that has climbed into the pool of the one above merges with it
+        keep.sort(key=lambda f: -f['i'])
+        falls = []
+        for f in keep:
+            if not falls or f['i'] < falls[-1]['i'] - 1:
+                falls.append(f)
+        if it % log_every == 0:
+            hist.append((yr, [(x[f['i']], z[f['i']] - z[f['i'] - 1]) for f in falls]))
+    return z, falls, hist
+
+
 def lab_waterfalls(cfg):
     """Knickpoints at a hard cap over soft rock (a prototype; the model has
     no undercutting, so a hard layer makes a steep reach, never a fall).
@@ -3611,8 +3698,8 @@ def lab_waterfalls(cfg):
     nx = x.size
     A = 0.3 * ((Lk * 1000 - x) / 1000) ** 1.7 * 1e6 + cell * cell   # m2: the most at the mouth
     z0 = 50 + x * np.tan(np.radians(4))
-    def rock(zz):   # erodibility at height zz in the dipping pile (cells 1..): soft in the bottom LAB_SOFT m of each flow
-        u = (zz + x[1:] * np.tan(np.radians(dip))) % flow
+    def rock(zz, xx=None):   # erodibility at height zz in the dipping pile (cells 1..): soft in the bottom LAB_SOFT m of each flow
+        u = (zz + (x[1:] if xx is None else xx) * np.tan(np.radians(dip))) % flow
         return np.where(u < soft, 1.0, hard_k)
     res = {}
     for under in ((False, True) if os.environ.get('LAB_UNDERCUT', '1') != '0' else (False,)):
@@ -3659,6 +3746,36 @@ def lab_waterfalls(cfg):
         res[name] = (len(falls), max(falls) if falls else 0.0)
         M(f'falls_{"under" if under else "plain"}', len(falls)); M(f'fall_max_{"under" if under else "plain"}', max(falls) if falls else 0.0)
     print(f'waterfalls: profile {Lk} km at {cell} m; flows {flow} m (soft {soft} m, hard x{hard_k}); dip {dip} deg; base dropped {drop} m; {kyr} kyr')
+    if os.environ.get('LAB_LIPS', '1') != '0':
+        # the falls as objects (_lips_run) on a finer profile (LAB_LIPCELL m, default 5: a block)
+        lc = float(os.environ.get('LAB_LIPCELL', 5))
+        kp, kb = float(os.environ.get('LAB_KP', 1e-9)), float(os.environ.get('LAB_KBLOCK', 1.0))
+        runoff, hmin = float(os.environ.get('LAB_RUNOFF', 2.5)), float(os.environ.get('LAB_HMIN', 10))
+        xl = np.arange(0, Lk * 1000, lc)
+        Al = 0.3 * ((Lk * 1000 - xl) / 1000) ** 1.7 * 1e6 + lc * lc
+        zl0 = 50 + xl * np.tan(np.radians(4))
+        bn = int(round(50 / lc))   # 50 m of lowered floor at the mouth
+        zl0[:bn] -= drop
+        t1 = time.time()
+        def strip(zz, xx):
+            u = (zz + xx * np.tan(np.radians(dip))) % flow
+            return u + 0.01 if u < soft else None
+        zl, falls, hist = _lips_run(zl0, xl, Al, rock, strip, lc, K, kyr, bn, kp, hmin, runoff, kb)
+        T = kyr * 1000
+        for yr, fs in hist[::max(len(hist) // 5, 1)] + hist[-1:]:
+            print(f'    {yr / 1000:5.0f} kyr: ' + (', '.join(f'{xx / 1000:.2f} km {hh:.0f} m' for xx, hh in sorted(fs)) or 'no falls'))
+        rates = []
+        for f in sorted(falls, key=lambda f: f['x0']):
+            age = T - f['born']
+            h = zl[f['i']] - zl[f['i'] - 1]
+            r = (xl[f['i']] - f['x0']) / max(age, 1) * 1000
+            rates.append(r)
+            print(f'    fall born {f["born"] / 1000:.0f} kyr at {f["x0"] / 1000:.2f} km: now {xl[f["i"]] / 1000:.2f} km, {h:.0f} m high, '
+                  f'drains {Al[f["i"]] / 1e6:.1f} km2, {len(f["hist"])} collapses, retreat {r:.2f} mm/yr; blocks in the pool {f["B"]:.0f} m2')
+        hs = [zl[f['i']] - zl[f['i'] - 1] for f in falls]
+        print(f'  lips (objects)     : falls {len(falls)} (heights {", ".join(f"{d:.0f}" for d in sorted(hs)[::-1][:6])} m), '
+              f'retreat p50 {np.median(rates) if rates else 0:.2f} mm/yr; kp {kp:g}, blocks x{kb}, runoff {runoff} m; {time.time() - t1:.0f} s')
+        M('falls_lips', len(falls)); M('fall_max_lips', max(hs) if hs else 0.0); M('retreat_lips_mm', float(np.median(rates)) if rates else 0.0)
 
 
 # ---------------------------------------------------------------- stands (the flora corpus's communities)
@@ -3821,6 +3938,221 @@ def lab_roots(cfg):
     M('root_kpa_p50', float(np.median(ks))); M('root_kpa_p90', float(np.percentile(ks, 90))); M('model_kpa', model_kpa)
 
 
+# ---------------------------------------------------------------- flora: plant types from the corpus
+_PFT_LAYER = {'tree': 'tree', 'drytree': 'tree', 'koa': 'tree', 'ohia': 'tree', 'palm': 'tree', 'fanpalm': 'tree',
+              'pandanus': 'tree', 'mangrove': 'tree', 'bamboo': 'tree', 'shrub': 'shrub', 'succulent': 'shrub',
+              'grass': 'ground', 'sedge': 'ground', 'fern': 'ground', 'fernmat': 'ground', 'herb': 'ground',
+              'rosette': 'ground', 'mat': 'ground', 'creeper': 'ground', 'reed': 'ground'}
+_PFT_ZONES = ((700, 'lowland'), (1900, 'montane'), (3000, 'subalpine'), (1e9, 'alpine'))
+# Mauna Kea's belts (windward: Hilo side; leeward: the saddle and Waimea side), by band: the zone of the
+# dominant tree (or, above the treeline, shrub/ground) and the moisture class expected there
+_MK_WIND = ((0, 700, 'lowland', 'wet'), (700, 1900, 'montane', 'wet'), (1900, 2900, 'subalpine', 'mesic'),
+            (2900, 3500, 'alpine', 'dry'), (3500, 9000, 'alpine', 'dry'))
+_MK_LEE = ((0, 700, 'lowland', 'dry'), (700, 1900, 'montane', 'mesic'), (1900, 2900, 'subalpine', 'dry'),
+           (2900, 9000, 'alpine', 'dry'))
+
+
+def _pft_group(s):
+    """A corpus species' plant type: its layer, then a special niche
+    (mangal, salt coast, wetland) or its zone (by the middle of its
+    elevation range) and its moisture (dry < 1200 mm < mesic < 2500 mm < wet,
+    by the geometric middle of its rain range)."""
+    L = _PFT_LAYER.get(s['form'])
+    if L is None:
+        return None
+    lo, hi = s['elevationM']
+    if s['form'] == 'mangrove':
+        return (L, 'mangal', '')
+    if (s.get('saltTolerance') or 0) >= 0.8 and hi <= 300:
+        return (L, 'coast', '')
+    if (s.get('waterloggingTolerance') or 0) >= 0.8:
+        return (L, 'wetland', '')
+    mid = (lo + hi) / 2
+    zone = next(z for top, z in _PFT_ZONES if mid < top)
+    r = (max(s['rainMmYr'][0], 50) * s['rainMmYr'][1]) ** 0.5
+    return (L, zone, 'dry' if r < 1200 else 'mesic' if r < 2500 else 'wet')
+
+
+def _pft_build(flora, water_of, T0, lapse, old):
+    """The corpus's species grouped (_pft_group) into plant types, each
+    type's niche the median of its members' (elevation read as temperature
+    at the lab's climate; rain read as the ecology's water index through
+    water_of, the run's own rain-to-water relation), its height, colour and
+    light need from its members. -> (pfts, members {name: [ids]})."""
+    groups = {}
+    for s in flora:
+        g = _pft_group(s)
+        if g:
+            groups.setdefault(g, []).append(s)
+    oldp = {p['name']: p for p in old}
+    pfts, members = [], {}
+    cover = {'tree': 0.9, 'shrub': 0.7, 'ground': 0.9}
+    shade = {'tree': 0.8, 'shrub': 0.35, 'ground': 0.0}
+    for (L, zone, wet), ss in sorted(groups.items()):
+        name = f'{L}-{zone}' + (f'-{wet}' if wet else '')
+        elo = float(np.median([s['elevationM'][0] for s in ss]))
+        ehi = float(np.median([s['elevationM'][1] for s in ss]))
+        rlo = float(np.median([s['rainMmYr'][0] for s in ss]))
+        rhi = float(np.median([s['rainMmYr'][1] for s in ss]))
+        tw, tc = T0 - lapse * max(ehi, 0), T0 - lapse * max(elo, 0)
+        env = {'temp': [tw - 1.5, tw, None if elo <= 50 else tc, None if elo <= 50 else tc + 1.5]}
+        wlo, whi = water_of(rlo), water_of(rhi)
+        env['water'] = [wlo * 0.7, wlo, None if rhi >= 5000 else whi, None if rhi >= 5000 else whi * 1.4]
+        if wet == 'wet':
+            env['drought'] = [None, None, 0.3, 0.6]
+        elif wet == 'mesic':
+            env['drought'] = [None, None, 0.6, 0.85]
+        st = float(np.median([s.get('saltTolerance') or 0 for s in ss]))
+        if st < 0.8:
+            env['salt'] = [None, None, 0.1 + 0.5 * st, 0.35 + 0.5 * st]
+        fl = float(np.median([s.get('waterloggingTolerance') or 0 for s in ss]))
+        if fl < 0.8:
+            env['flood'] = [None, None, 0.2 + 0.5 * fl, 0.5 + 0.5 * fl]
+        env['slope'] = [None, None, 1.0, 1.5] if L == 'tree' else [None, None, 1.4, 2.0]
+        if zone == 'mangal':   # the tide, calm water and mud: the model's own mangrove niche
+            env = dict(oldp['mangrove']['env']); env['temp'] = [tw - 1.5, tw, None, None]
+        if zone == 'coast':
+            env.pop('water'); env['salt'] = [0.15, 0.4, None, None]
+        if zone == 'wetland':
+            env = {'temp': env['temp'], 'hand': [None, None, 0.5, 1.5], 'slope': [None, None, 0.1, 0.25]}
+        lt = [s.get('light') for s in ss]
+        ml = 0.0 if L == 'tree' else float(np.median([{'shade': 0.0, 'partial': 0.2}.get(x, 0.45) for x in lt]))
+        col = np.median([[int(s['visual']['foliageColor'][i:i + 2], 16) for i in (1, 3, 5)] for s in ss], 0)
+        pfts.append({'name': name, 'layer': L, 'about': f'{len(ss)} corpus species',
+                     'height': float(np.median([s['heightM'] for s in ss])), 'maxCover': cover[L], 'vigor': 1.0,
+                     'shadeCast': shade[L], 'minLight': ml, 'color': ''.join(f'{int(c):02x}' for c in col), 'env': env})
+        members[name] = [s['id'] for s in ss]
+    return pfts, members
+
+
+def lab_pfts(cfg):
+    """Plant types from the flora corpus (flora/flora.json: 170 species)
+    instead of the Canary 16, zoned by the ecology's own rules on a tall
+    eroded cone (LAB_TOP, default 4200 m: Mauna Kea) in Hawai'i's climate
+    (24.5 C at sea level, 6 C/km, latitude 19.7, rain LAB_RAIN mm 'base
+    orographic', default 250 2000; the summer share of rain 0.3: a weak dry
+    season). The species group into types by layer, zone and moisture
+    (_pft_group); each type's niche is its members' median, elevation read
+    as temperature, rain read as the run's own water index. Real: Mauna
+    Kea's belts (windward wet lowland forest, montane 'ohi'a-koa with the
+    cloud belt, mamane-naio subalpine woodland, the treeline ~2900 m,
+    alpine shrub and grass, alpine desert above ~3500 m; leeward dry
+    lowland, mesic koa, mamane-naio). Metrics: the number of types and
+    their members; by 250 m band and side the dominant type per layer;
+    the zone match (the share of land whose dominant type's zone and
+    moisture are Mauna Kea's for that band and side), against the Canary
+    16 in the same climate; the treeline; forest share."""
+    cell = float(os.environ.get('LAB_CELL', 90))
+    steps = int(os.environ.get('LAB_STEPS', 100))
+    top = float(os.environ.get('LAB_TOP', 4200))
+    import ecology
+    t0 = time.time()
+    cache = os.environ.get('LAB_CACHE', f'S:/jweb-island/exp/labs/pfts-cone{top:.0f}.npz')
+    if os.path.exists(cache):
+        z = np.load(cache)
+        ev = {k: z[k] for k in ('height', 'soil', 'coarse', 'saprolite')}
+        n = ev['height'].shape[0]
+        c0 = n // 2 * cell
+    else:
+        ev, h0, r, n, c0 = _cone(cfg, 22000.0, top, cell, steps)
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        np.savez_compressed(cache, **{k: ev[k] for k in ('height', 'soil', 'coarse', 'saprolite')})
+    H = ev['height']
+    here = os.path.dirname(HERE)
+    ecfg = json.load(open(os.path.join(here, 'ecology.json')))
+    T0, lapse = 24.5, 6.0
+    rb, ro = (float(x) for x in os.environ.get('LAB_RAIN', '250 2000').split())
+    ecfg['latitude'] = 19.7
+    ecfg['climate'].update(seaLevelTemp=T0, lapseRate=lapse, rainBaseMm=rb, rainOrographicMm=ro)
+    ecfg['climate']['summer']['rainShare'] = float(os.environ.get('LAB_SUMMER', 0.3))
+    flora = json.load(open(os.path.join(here, 'flora', 'flora.json')))
+    inp = dict(height=H, soil=ev['soil'], coarse=ev['coarse'], saprolite=ev['saprolite'], water=np.full(H.shape, np.nan), sea=H <= 0)
+    vy, vx = erode.wind_vector(cfg)
+    Y, X = np.mgrid[0:n, 0:n] * cell
+    wind = ((Y - c0) * vy + (X - c0) * vx) < 0
+    print(f'pfts: cone {top:.0f} m at {cell:.0f} m; Hawaii climate {T0} C, {lapse} C/km, rain {rb:.0f} + {ro:.0f} x orographic')
+
+    def run(pfts):
+        e = dict(ecfg); e['pfts'] = pfts
+        return ecology.simulate(inp, e, cfg, cell, log=lambda *a: None)
+
+    old = ecfg['pfts']
+    r0 = run(old)
+    land = r0['land']
+    fl = r0['fields']
+    # the run's own rain -> water index (fog drip and run-on included): the median per rain bin
+    P, W = fl['rain'][land].astype(float), fl['water'][land].astype(float)
+    qs = np.percentile(P, np.linspace(1, 99, 25))
+    wm = np.array([np.median(W[(P >= a) & (P < b)]) if ((P >= a) & (P < b)).sum() > 10 else np.nan for a, b in zip(qs[:-1], qs[1:])])
+    pm = (qs[:-1] + qs[1:]) / 2
+    ok = np.isfinite(wm)
+    pm, wm = pm[ok], wm[ok]
+    lo_r, hi_r = wm[0] / pm[0], wm[-1] / pm[-1]
+    water_of = lambda r: float(np.interp(r, pm, wm)) if pm[0] <= r <= pm[-1] else r * (lo_r if r < pm[0] else hi_r)
+    for side, m in (('windward', wind), ('leeward', ~wind)):
+        print(f'  {side} climate: ' + '; '.join(
+            f'{b:.0f} m rain {np.median(fl["rain"][land & m & (H >= b) & (H < b + 500)]):.0f} water {np.median(fl["water"][land & m & (H >= b) & (H < b + 500)]):.2f} drought {np.median(fl["drought"][land & m & (H >= b) & (H < b + 500)]):.2f}'
+            for b in range(0, int(H.max()), 1000) if (land & m & (H >= b) & (H < b + 500)).sum() > 20))
+    new, mem = _pft_build(flora, water_of, T0, lapse, old)
+    print(f'  {len(new)} types from {sum(len(v) for v in mem.values())} of {len(flora)} species '
+          f'(skipped: seagrass, epiphytes, climbers, orchids): ' + ', '.join(f'{k} {len(v)}' for k, v in mem.items()))
+    r1 = run(new)
+
+    def zone_of(name):
+        for z in ('lowland', 'montane', 'subalpine', 'alpine'):
+            if z in name:
+                return z, ('dry' if 'dry' in name else 'mesic' if 'mesic' in name else 'wet' if 'wet' in name else '')
+        return None, None
+
+    def old_zone(name):   # the Canary 16 read as Hawaiian belts, for the same score
+        return {'laurel': ('montane', 'wet'), 'heath': ('montane', 'mesic'), 'pine': ('subalpine', 'dry'),
+                'thermophile': ('lowland', 'dry'), 'palm': ('lowland', 'dry'), 'willow': ('lowland', 'wet'),
+                'spurge': ('lowland', 'dry'), 'cistus': ('lowland', 'dry'), 'broom': ('alpine', 'dry'),
+                'saltscrub': (None, None), 'mangrove': (None, None), 'grass': ('lowland', 'dry'),
+                'herb': ('montane', 'mesic'), 'fern': ('montane', 'wet'), 'reed': (None, None),
+                'moss': ('montane', 'wet'), 'lichen': ('alpine', 'dry')}.get(name, (None, None))
+
+    def report(res, pfts, zf, label):
+        lay = res['layers']
+        names = [p['name'] for p in pfts]
+        tree = lay['tree']['cover']
+        tot = hit = hitz = 0
+        tl = {}
+        print(f'  {label}:')
+        for side, m, ref in (('windward', wind, _MK_WIND), ('leeward', ~wind, _MK_LEE)):
+            print(f'    {side}:')
+            for b0 in range(0, int(H.max()), 250):
+                z = land & m & (H >= b0) & (H < b0 + 250)
+                if z.sum() < 20:
+                    continue
+                want = next(r for r in ref if r[0] <= b0 < r[1])
+                # the visible type: the tree layer's where trees cover > 0.3, else the shrub's > 0.2, else the ground's
+                tc, sc = lay['tree']['cover'], lay['shrub']['cover']
+                vis = np.where(tc > 0.3, lay['tree']['dominant'], np.where(sc > 0.2, lay['shrub']['dominant'], lay['ground']['dominant']))
+                d = vis[z]
+                d = d[d < 255]
+                zz = [zf(names[i]) for i in d]
+                hz = sum(1 for a, w in zz if a == want[2])
+                hm = sum(1 for a, w in zz if a == want[2] and (w == want[3] or not w))
+                tot += z.sum(); hit += hm; hitz += hz
+                dom = {L: (names[np.bincount(lay[L]['dominant'][z][lay[L]['dominant'][z] < 255]).argmax()]
+                           if (lay[L]['dominant'][z] < 255).any() else '-') for L in lay}
+                if float(tree[z].mean()) > 0.3:
+                    tl[side] = b0 + 250
+                print(f'      {b0:5.0f}: ' + ', '.join(f'{L} {lay[L]["cover"][z].mean():.2f} ({dom[L]})' for L in lay)
+                      + f'; want {want[2]} {want[3]}: zone {hz / max(z.sum(), 1):.0%}, +moisture {hm / max(z.sum(), 1):.0%}')
+        print(f'    zone match {hitz / tot:.0%}, zone and moisture {hit / tot:.0%}; treeline windward {tl.get("windward", 0)} m, '
+              f'leeward {tl.get("leeward", 0)} m; forest (tree > 0.5) {np.mean(tree[land] > 0.5):.0%}')
+        return hitz / tot, hit / tot, tl
+
+    z0, m0, tl0 = report(r0, old, old_zone, 'the Canary 16 in the Hawaii climate')
+    z1, m1, tl1 = report(r1, new, zone_of, f'the corpus {len(new)}')
+    M('types', len(new)); M('zone_old', z0); M('zone_new', z1); M('zonemoist_old', m0); M('zonemoist_new', m1)
+    M('treeline_wind_new', tl1.get('windward', 0)); M('treeline_lee_new', tl1.get('leeward', 0))
+    json.dump({'pfts': new, 'members': mem}, open('lab-pfts.json', 'w'), indent=1)
+    print(f'pfts: {time.time() - t0:.0f} s; types in lab-pfts.json')
+
+
 # ---------------------------------------------------------------- canopy (browser)
 def lab_canopy(cfg):
     """The forest impression from afar (memory 'forest impression': the
@@ -3900,7 +4232,7 @@ if __name__ == '__main__':
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,
-            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass, 'succession': lab_succession, 'substrate': lab_substrate, 'caldera': lab_caldera, 'waterfalls': lab_waterfalls, 'stands': lab_stands, 'roots': lab_roots}
+            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass, 'succession': lab_succession, 'substrate': lab_substrate, 'caldera': lab_caldera, 'waterfalls': lab_waterfalls, 'stands': lab_stands, 'roots': lab_roots, 'pfts': lab_pfts}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

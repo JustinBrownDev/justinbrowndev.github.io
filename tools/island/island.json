@@ -313,12 +313,12 @@
     "rain": [0.3, 1.0],
     "temp": [2, 8],
     "soil": [0.05, 0.5],
-    "rootCohesionMeters": 1.5,
+    "rootCohesionMeters": 0.3,
     "creepReduction": 0.8,
     "washReduction": 0.8,
     "organicMeters": 0.002
   },
-  "slides": { "cohesionMeters": 0.8, "wetAreaMeters": 400, "waterShare": 0.5, "runoutSlope": 0.15, "riverAreaKm2": 1 },
+  "slides": { "cohesionMeters": 0.3, "wetAreaMeters": 400, "waterShare": 0.5, "runoutSlope": 0.15, "riverAreaKm2": 1 },
   "coarse": {
     "reposeSlope": 0.75,
     "erodibility": 0.25,

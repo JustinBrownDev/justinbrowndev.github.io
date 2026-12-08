@@ -4466,6 +4466,67 @@ def lab_swarms(cfg):
     fig.tight_layout()
     fig.savefig('lab-swarms.png', dpi=60)
 
+
+# ---------------------------------------------------------------- ridges (storm waves on the event clock)
+def lab_ridges(cfg):
+    """Do storm waves on the event clock (erode.storm_ridges, `stormWaves`)
+    throw boulder ridges onto low exposed shores and leave blocks at cliff
+    feet? The infiltration cone (LAB_R, LAB_TOP, LAB_STEPS, LAB_CELL) with its
+    sea; LAB_OFF=1 for the averaged coast. Real: boulder ridges +3-6 m above
+    the sea on Pacific basalt and atoll coasts, tens of m inland; none on
+    sheltered shores. Metrics: blocks > 0.5 m deep within 500 m of the shore
+    (km2), the ground's height there (crest p50/p90 above today's sea) and
+    their distance inland, windward (exposed) vs lee; per step: the largest
+    wave, m3 thrown, plucked from rock, left at cliff feet; the shore's
+    exposure (to set fullExposure)."""
+    cell = float(os.environ.get('LAB_CELL', 60))
+    steps = int(os.environ.get('LAB_STEPS', 150))
+    R, top = float(os.environ.get('LAB_R', 10000)), float(os.environ.get('LAB_TOP', 2500))
+    cfg['stormWaves']['enabled'] = os.environ.get('LAB_OFF', '0') != '1'
+
+    class _L(list):
+        pass
+    lg = _L()
+    lg.waves = []
+    erode.EVENT_LOG = lg
+    t0 = time.time()
+    ev, h0, r, n, c0 = _cone(cfg, R, top, cell, steps)
+    erode.EVENT_LOG = None
+    H, g = ev['height'], ev['coarse']
+    sea = erode.drowned(H, ev['edge'], 0.0) | ev['edge']
+    land = ~sea
+    dist = nd.distance_transform_edt(land) * cell
+    band = land & (dist <= 500)
+    blk = band & (g > 0.5)
+    ex = erode.broken_exposure(sea, -H, cell, cfg, cfg['seafloor'], raw_only=False)[0]
+    shore = sea & nd.binary_dilation(land)
+    print(f'ridges ({"storm waves on" if cfg["stormWaves"]["enabled"] else "OFF: the averaged coast"}): {time.time() - t0:.0f} s; {steps} steps at {cell:.0f} m')
+    print(f'  shore exposure p10/50/90 {np.percentile(ex[shore], [10, 50, 90]).round(2)} (fullExposure {cfg["stormWaves"]["fullExposure"]})')
+    exposed = np.zeros_like(land)
+    if shore.any():
+        _, (iy, ix) = nd.distance_transform_edt(~shore, return_indices=True)
+        exposed = ex[iy, ix] >= np.median(ex[shore])
+    for nm, m_ in (('exposed', blk & exposed), ('sheltered', blk & ~exposed)):
+        a = m_.sum() * cell * cell / 1e6
+        hh = H[m_]
+        print(f'  blocks > 0.5 m within 500 m of the shore, {nm}: {a:.2f} km2; ground p50/p90 {np.percentile(hh, 50) if hh.size else 0:.1f}/{np.percentile(hh, 90) if hh.size else 0:.1f} m, '
+              f'inland p50 {np.median(dist[m_]) if hh.size else 0:.0f} m, depth p90 {np.percentile(g[m_], 90) if hh.size else 0:.1f} m')
+        M(f'blocks_km2_{nm}', a); M(f'crest_p50_{nm}', float(np.percentile(hh, 50)) if hh.size else 0.0)
+    if lg.waves:
+        w = np.array(lg.waves)
+        print(f'  per step: largest wave p50 {np.median(w[:, 1]):.1f} m, max {w[:, 1].max():.1f}; thrown {w[:, 3].sum() / 1e6:.2f} Mm3, '
+              f'plucked from rock {w[:, 2].sum() / 1e6:.2f} Mm3, left at cliff feet {w[:, 4].sum() / 1e6:.2f} Mm3')
+        M('thrown_mm3', w[:, 3].sum() / 1e6); M('cliff_feet_mm3', w[:, 4].sum() / 1e6)
+    plt = plt_()
+    from matplotlib.colors import LightSource
+    fig, ax = plt.subplots(1, 1, figsize=(8, 8))
+    ax.imshow(LightSource(315, 35).shade(H, plt.cm.gist_earth, vert_exag=2, dx=cell, dy=cell, vmin=-200, vmax=top + 200))
+    yy, xx = np.nonzero(blk)
+    ax.scatter(xx, yy, s=3, c='r')
+    ax.set_title('blocks > 0.5 m within 500 m of the shore (red)')
+    fig.tight_layout()
+    fig.savefig('lab-ridges.png', dpi=60)
+
 if __name__ == '__main__':
     import procutil
     procutil.background()   # below-normal priority, line-buffered (labs run a few at a time beside other jobs)
@@ -4488,7 +4549,7 @@ if __name__ == '__main__':
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,
-            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass, 'succession': lab_succession, 'substrate': lab_substrate, 'caldera': lab_caldera, 'waterfalls': lab_waterfalls, 'stands': lab_stands, 'roots': lab_roots, 'pfts': lab_pfts, 'infiltration': lab_infiltration, 'floods': lab_floods, 'swarms': lab_swarms}
+            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass, 'succession': lab_succession, 'substrate': lab_substrate, 'caldera': lab_caldera, 'waterfalls': lab_waterfalls, 'stands': lab_stands, 'roots': lab_roots, 'pfts': lab_pfts, 'infiltration': lab_infiltration, 'floods': lab_floods, 'swarms': lab_swarms, 'ridges': lab_ridges}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

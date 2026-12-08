@@ -805,6 +805,105 @@ INFIL_LOG = None   # (labs: a list to collect (step, overland share) each step; 
 EVENT_LOG = None   # (labs: a list to collect each step's great storm: (step, centre (x, z) m, peak mm, slid m3))
 
 
+
+@njit(cache=True)
+def _ridge_kernel(b, s, g, sea, E, vy, vx, L, cell, hs, vol, runup, hmove, full_e, reach, out):
+    """Storm waves throw blocks to their run-up (storm_ridges). For each
+    wave height hs[j] (smallest first, so the ridge the small ones build
+    stands in the big ones' way): every sea cell beside land takes the
+    wave at its exposure (E / full_e, at most 1); above hmove it plucks
+    vol[j] x (h - hmove) m3 a metre of shore (its blocks and gravel first,
+    then the rock: joint blocks quarried off the platform) and throws it
+    landward (against the waves' direction vy, vx) to the farthest ground
+    still under its run-up (L + runup x h), within reach cells; where the
+    shore itself stands above it (a cliff) the blocks stay at its foot.
+    out: [plucked from rock m3, thrown m3, left at cliff feet m3]."""
+    H, W = b.shape
+    for j in range(hs.shape[0]):
+        for y in range(1, H - 1):
+            for x in range(1, W - 1):
+                if not sea[y, x] or E[y, x] <= 0.0:
+                    continue
+                if not (not sea[y - 1, x] or not sea[y + 1, x] or not sea[y, x - 1] or not sea[y, x + 1]):
+                    continue
+                h = hs[j] * min(1.0, E[y, x] / full_e)
+                if h <= hmove:
+                    continue
+                dy, dx = -vy[y, x], -vx[y, x]
+                n = (dy * dy + dx * dx) ** 0.5
+                if n < 1e-6:
+                    continue
+                dy /= n
+                dx /= n
+                R = L + runup * h
+                V = vol[j] * (h - hmove) * cell
+                # pluck: loose blocks first, then the rock
+                d = V / (cell * cell)
+                tg = min(g[y, x], d)
+                g[y, x] -= tg
+                s[y, x] -= tg
+                b[y, x] -= d - tg
+                out[0] += (d - tg) * cell * cell
+                # march landward to the run-up limit
+                py, px = y + 0.5, x + 0.5
+                ty, tx = -1, -1
+                cliff = False
+                on_land = False
+                for k in range(reach * 2):
+                    py += dy * 0.5
+                    px += dx * 0.5
+                    iy, ix = int(py), int(px)
+                    if iy < 1 or ix < 1 or iy >= H - 1 or ix >= W - 1:
+                        break
+                    if sea[iy, ix]:
+                        if on_land:
+                            break
+                        continue
+                    z = b[iy, ix] + s[iy, ix]
+                    if z >= R:
+                        if not on_land:
+                            cliff = True
+                        break
+                    on_land = True
+                    ty, tx = iy, ix
+                if ty < 0:
+                    ty, tx = y, x
+                    if cliff:
+                        out[2] += d * cell * cell
+                else:
+                    out[1] += d * cell * cell
+                s[ty, tx] += d
+                g[ty, tx] += d
+
+
+def storm_ridges(b, s, g, sea, E, vy, vx, L, cell, t, wc, kyr_per_step):
+    """Storm waves on the event clock (`stormWaves`): the step's waves as
+    bins of the annual maximum (a Gumbel law, mode modeMeters, scale
+    scaleMeters: Hawai'i's winter swell), from exceedance 0.5 a year down
+    to once in the step, then the step's own largest (its quantile a hash
+    of the step: one world, no randomness), each throwing blocks to its
+    run-up (Nott 2003: blocks off a platform above ~hmove; the storms lab's
+    law, blockM3 a metre of shore per metre of wave a year). Real: boulder
+    ridges +3-6 m on Pacific basalt and atoll coasts; cliff-top storm
+    deposits on the exposed Atlantic (Aran Islands, Cox et al. 2012).
+    Returns [plucked from rock, thrown, left at cliff feet] m3."""
+    years = kyr_per_step * 1000.0
+    nb = wc['bins']
+    e = np.logspace(np.log10(0.5), np.log10(1.0 / years), nb + 1)
+    pm = np.sqrt(e[:-1] * e[1:])
+    w = e[:-1] - e[1:]
+    gum = lambda p: wc['modeMeters'] - wc['scaleMeters'] * np.log(-np.log(1.0 - p))
+    u = min(max((float(geology.hash01_at(int(t), 13, 4713)) + 1) / 2, 1e-9), 1 - 1e-9)
+    hmax = wc['modeMeters'] - wc['scaleMeters'] * np.log(-np.log(u) / years)   # the step's block maximum
+    # (no wave past what the ocean has shown: the largest significant wave heights measured, ~19 m)
+    hs = np.minimum(np.append(gum(pm), hmax), wc['maxWaveMeters'])
+    vol = np.append(years * w * wc['blockM3'], wc['blockM3'])
+    out = np.zeros(3)
+    _ridge_kernel(b, s, g, sea, E.astype(np.float64), vy.astype(np.float64), vx.astype(np.float64), float(L), float(cell),
+                  hs.astype(np.float64), vol.astype(np.float64), float(wc['runup']), float(wc['moveMeters']),
+                  float(wc['fullExposure']), int(round(wc['reachMeters'] / cell)), out)
+    return out, float(hmax)
+
 def storm_event(t, X, Z, P_mm, land, cell, ec, stm):
     """The step's great storm (`events`: the event clock). Each step's
     largest rain day, a fixed function of the step (a hash: no random
@@ -1175,6 +1274,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     ic = cfg.get('infiltration') if (cfg.get('infiltration') or {}).get('enabled') else None
     fc = cfg.get('floods') if (cfg.get('floods') or {}).get('enabled') else None
     ec = cfg.get('events') if (cfg.get('events') or {}).get('enabled') else None
+    wcs = cfg.get('stormWaves') if (cfg.get('stormWaves') or {}).get('enabled') else None
     bc = cfg.get('baseflow') if (cfg.get('baseflow') or {}).get('enabled') else None
     stm = eco_cl = None
     spring_vol = None   # (the springs' water, m3 a year per cell: `baseflow`, found every everySteps)
@@ -1466,6 +1566,12 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
                      sf.get('footReachMeters', 0.0))
         sea_f[edge] = 0.0                  # the open ocean takes what reaches it
         tm('sea bed')
+        if wcs is not None:
+            # storm waves on the event clock throw blocks up to their run-up (`stormWaves`)
+            rr, hmx = storm_ridges(b, s, g, sea_k, expo, wave_y, wave_x, L, cell, t, wcs, wcs['kyrPerStep'])
+            if EVENT_LOG is not None and hasattr(EVENT_LOG, 'waves'):
+                EVENT_LOG.waves.append((t, hmx, *rr))
+            tm('storm waves')
         if hc:
             # the waves' work on bare rock at the waterline, at its level in the rock's frame
             wk, lv = timeline.waterline_work(b, s, fixed, edge, expo, float(L), uplift, hc)

@@ -1893,13 +1893,13 @@ def lab_rifts(cfg):
     along the neighbour's flank), whether it read as buttressed, the old
     one's against the track."""
     total = int(os.environ.get('LAB_STEPS', 300))
-    n = int(os.environ.get('LAB_CELLS', 500))
+    n = int(os.environ.get('LAB_CELLS', 700))
     C = cfg['construction']['flows']['gridMeters']
     c0 = n // 2 * C
     cfg['construction']['hotspot'].update(startShare=0.0, endShare=0.35, fluxGrowth=1.0)
     old, young = (c0, c0 - 12500.0), (c0, c0 + 12500.0)
     t0 = time.time()
-    h, fl, con, sunk, C = _build(cfg, [old, young], total, n, lava_km3=float(os.environ.get('LAB_KM3', 1500)))
+    h, fl, con, sunk, C = _build(cfg, [old, young], total, n, lava_km3=float(os.environ.get('LAB_KM3', cfg['construction']['volcano']['volumeKm3'])))
     out = []
     for i, nm in ((0, 'old'), (1, 'young')):
         v = con.v[i]
@@ -1929,14 +1929,14 @@ def lab_flexure(cfg):
     the end (mm/yr at LAB_KYR_PER_STEP), how long the sinking lags the
     load."""
     total = int(os.environ.get('LAB_STEPS', 300))
-    n = int(os.environ.get('LAB_CELLS', 500))
+    n = int(os.environ.get('LAB_CELLS', 700))
     C = cfg['construction']['flows']['gridMeters']
     c0 = n // 2 * C
     cfg['construction']['hotspot'].update(startShare=0.0, endShare=0.0)
     t0 = time.time()
     cc = cfg['construction']
     # record the sinking through time at the summit
-    h, fl, con, sunk, C = _build(cfg, [(c0, c0)], total, n, flexure=True, lava_km3=float(os.environ.get('LAB_KM3', 1500)))
+    h, fl, con, sunk, C = _build(cfg, [(c0, c0)], total, n, flexure=True, lava_km3=float(os.environ.get('LAB_KM3', cfg['construction']['volcano']['volumeKm3'])))
     Y, X = np.mgrid[0:n, 0:n] * C
     r = np.hypot(Y - c0, X - c0)
     D = h + sunk - fl
@@ -1997,12 +1997,12 @@ def lab_cones(cfg):
     surroundings within 1 km), their height and steepest side; the cap's
     thickness."""
     total = int(os.environ.get('LAB_STEPS', 300))
-    n = int(os.environ.get('LAB_CELLS', 400))
+    n = int(os.environ.get('LAB_CELLS', 700))
     C = cfg['construction']['flows']['gridMeters']
     c0 = n // 2 * C
     cfg['construction']['hotspot'].update(startShare=0.0, endShare=0.0)
     t0 = time.time()
-    h, fl, con, sunk, C = _build(cfg, [(c0, c0)], total, n, post=True, lava_km3=float(os.environ.get('LAB_KM3', 1000)))
+    h, fl, con, sunk, C = _build(cfg, [(c0, c0)], total, n, post=True, lava_km3=float(os.environ.get('LAB_KM3', cfg['construction']['volcano']['volumeKm3'])))
     base = nd.grey_opening(h, size=int(1000 / C) | 1)
     prom = h - base
     pk = (h == nd.maximum_filter(h, size=int(600 / C) | 1)) & (prom > 30)
@@ -2028,13 +2028,13 @@ def lab_lavadelta(cfg):
     rising from a 2000 m floor through the sea. Metrics: slope above
     (0-500 m) and below (-500-0 m) the sea, the break's ratio."""
     total = int(os.environ.get('LAB_STEPS', 300))
-    n = int(os.environ.get('LAB_CELLS', 500))
+    n = int(os.environ.get('LAB_CELLS', 700))
     cfg['construction']['baseDepthMeters'] = float(os.environ.get('LAB_FLOOR', 2000))
     C = cfg['construction']['flows']['gridMeters']
     c0 = n // 2 * C
     cfg['construction']['hotspot'].update(startShare=0.0, endShare=0.0)
     t0 = time.time()
-    h, fl, con, sunk, C = _build(cfg, [(c0, c0)], total, n, lava_km3=float(os.environ.get('LAB_KM3', 800)))
+    h, fl, con, sunk, C = _build(cfg, [(c0, c0)], total, n, lava_km3=float(os.environ.get('LAB_KM3', cfg['construction']['volcano']['volumeKm3'] / 2)))
     sl = _slope_deg(h, C)
     above = (h > 0) & (h < 500)
     below = (h > -500) & (h < 0)
@@ -2060,12 +2060,12 @@ def lab_plateau(cfg):
     above 1000 m with slope < 5 deg, its share of the ground above 1000 m,
     the cap's edge (steep rim: the full10 'mesa' defect)."""
     total = int(os.environ.get('LAB_STEPS', 300))
-    n = int(os.environ.get('LAB_CELLS', 500))
+    n = int(os.environ.get('LAB_CELLS', 700))
     C = cfg['construction']['flows']['gridMeters']
     c0 = n // 2 * C
     cfg['construction']['hotspot'].update(startShare=0.0, endShare=0.0)
     t0 = time.time()
-    h, fl, con, sunk, C = _build(cfg, [(c0, c0)], total, n, post=True, lava_km3=float(os.environ.get('LAB_KM3', 1500)))
+    h, fl, con, sunk, C = _build(cfg, [(c0, c0)], total, n, post=True, lava_km3=float(os.environ.get('LAB_KM3', cfg['construction']['volcano']['volumeKm3'])))
     h = h - fl.max() + 0.0 if os.environ.get('LAB_RELATIVE') else h
     sl = _slope_deg(h, C)
     hi = h > 1000
@@ -2660,7 +2660,7 @@ def lab_canopy(cfg):
     up to the treeline. Shoots far views of the current browser island
     (server on ISLAND_PORT, default 8123, serving the master worktree's assets; diag/shoot.mjs,
     headless Chrome) from LAB_ALT m (default 3000) at 8 azimuths around the
-    island, 25 km out, looking at its centre, and classes each pixel
+    island, LAB_DIST (default 5 km) past the map's edge, looking at its centre, and classes each pixel
     (sky, sea, dark canopy, light vegetation, bare). Metrics: canopy share of
     the land in view, by view; the island's mean."""
     import subprocess, tempfile
@@ -2668,10 +2668,12 @@ def lab_canopy(cfg):
     meta_p = os.environ.get('LAB_META', os.path.join(os.path.dirname(HERE), 'out', 'island.meta.json'))
     W_, H_ = json.load(open(meta_p))['sizeMeters']
     cx, cz = W_ / 2, H_ / 2
-    alt, dist = float(os.environ.get('LAB_ALT', 3000)), float(os.environ.get('LAB_DIST', 25000))
+    # from offshore: LAB_DIST (default 5 km) past the map's edge on each azimuth
+    alt, off = float(os.environ.get('LAB_ALT', 3000)), float(os.environ.get('LAB_DIST', 5000))
     views = []
     for k in range(8):
         a = np.radians(45 * k)
+        dist = min(W_ / 2 / max(abs(np.sin(a)), 1e-9), H_ / 2 / max(abs(np.cos(a)), 1e-9)) + off
         views.append({'name': f'az{45 * k:03d}', 'x': cx + dist * np.sin(a), 'z': cz - dist * np.cos(a), 'y': alt,
                       'lx': cx, 'lz': cz, 'ly': 0, 'fov': 50})
     out = os.path.abspath('canopy-shots')
@@ -2685,7 +2687,7 @@ def lab_canopy(cfg):
         sys.exit(1)
     shares = []
     for v in views:
-        p = os.path.join(out, v['name'] + '.png')
+        p = os.path.join(out, v['name'] + '.jpg')   # shoot.mjs writes jpeg
         if not os.path.exists(p):
             continue
         im = np.asarray(Image.open(p).convert('RGB')).astype(float) / 255
@@ -2702,7 +2704,7 @@ def lab_canopy(cfg):
         print(f'  {v["name"]}: land {land.mean():.0%} of the frame, canopy {sh:.0%} of it, light vegetation {(veg & ~canopy).sum() / max(land.sum(), 1):.0%}, '
               f'bare/other {(land & ~veg).sum() / max(land.sum(), 1):.0%}')
         M(f'canopy_{v["name"]}', sh)
-    print(f'canopy: {time.time() - t0:.0f} s; 8 views from {alt:.0f} m, {dist / 1e3:.0f} km out; canopy share of the land in view mean {np.mean(shares) if shares else 0:.0%}')
+    print(f'canopy: {time.time() - t0:.0f} s; 8 views from {alt:.0f} m, {off / 1e3:.0f} km past the map edge; canopy share of the land in view mean {np.mean(shares) if shares else 0:.0%}')
     M('canopy_mean', np.mean(shares) if shares else None)
 
 

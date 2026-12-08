@@ -511,7 +511,7 @@ def _creep(b, s, g, kd, fixed, crit, cc):
 
 
 @njit(cache=True)
-def _talus(b, s, g, fixed, max_drop, iters):
+def _talus(b, s, g, fixed, max_drop, iters, loose_only=False):
     """Slumping: any cell more than max_drop[y, x] (per cell of distance) above
     a neighbour sheds half its largest excess, loose material first then
     rock, shared among all the neighbours it stands too high above in
@@ -525,7 +525,9 @@ def _talus(b, s, g, fixed, max_drop, iters):
     in full piled single cells hundreds of metres above everything around
     them). What falls lands as loose material: rock as blocks (coarse),
     loose material with the mix it had. Loose material only holds its angle
-    of repose; strong bare rock can stand far steeper (cliffs)."""
+    of repose; strong bare rock can stand far steeper (cliffs). loose_only:
+    only loose material moves (a cell sheds at most what it holds), the rock
+    under it stays (`talusTwoPhase`'s first phase)."""
     H, W = b.shape
     db = np.zeros((H, W))
     ds = np.zeros((H, W))
@@ -595,6 +597,8 @@ def _talus(b, s, g, fixed, max_drop, iters):
                 for k in range(8):
                     if ex[k] > 0:
                         mv += best * 0.5 * ex[k] / tot * take[y + DY[k], x + DX[k]]
+                if loose_only and mv > s[y, x]:
+                    mv = s[y, x]
                 if mv <= 0:
                     continue
                 fs = min(mv, s[y, x])
@@ -1281,12 +1285,19 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         # rock lands as blocks
         share = np.where(s > 0, g / np.maximum(s, 1e-9), 0.0)
         repose = cfg['talusSlope'] + (co['reposeSlope'] - cfg['talusSlope']) * share
-        stand = np.where(s > cfg['soilThinMeters'], repose,
-                         cfg['talusSlope'] + (cfg['rockMaxSlope'] - cfg['talusSlope']) * hs ** 2)
+        rmin = cfg.get('rockMinSlope') or cfg['talusSlope']
+        rock_stand = rmin + (cfg['rockMaxSlope'] - rmin) * hs ** cfg.get('rockSlopeExponent', 2)
         # (under the sea too: the fronts of deltas and shelves slump at their repose)
         _DBG and it < 6 and log(f'    dbg pre-talus: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
         _SPK and cell <= _SPK_CELL and _spikes('pre-talus', b + s, t, log)
-        _talus(b, s, g, edge, stand * cell, talus_passes)
+        if cfg.get('talusTwoPhase'):
+            # the loose layer slides off at its repose, the rock under it stays; then the rock fails only
+            # where the ground stands steeper than the rock can (a dusting of soil on a cliff is not a scree slope)
+            _talus(b, s, g, edge, repose * cell, talus_passes, True)
+            _talus(b, s, g, edge, rock_stand * cell, talus_passes)
+        else:
+            stand = np.where(s > cfg['soilThinMeters'], repose, rock_stand)
+            _talus(b, s, g, edge, stand * cell, talus_passes)
         tm('talus')
         # wind: abrade exposed crests (fines, and slowly rock), drop it downwind
         h = b + s

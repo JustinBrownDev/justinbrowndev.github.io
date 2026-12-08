@@ -1412,6 +1412,15 @@ def lab_slides(cfg):
             z = land & m & (sl >= a) & (sl < b)
             if z.sum() > 20:
                 print(f'    {a:2d}-{b:2d} deg {side:8s}: scar share {np.mean(scar[z]):.1%}, failed p90 {np.percentile(lo[z], 90):.2f} m')
+    # why one side fails more: what it holds and gets, on the steep ground (the lee/windward question, 2026-12-07)
+    rain_ = erode.rainfall(h0, h0 <= 0, cell, cfg)
+    for a, b in ((20, 30), (30, 90)):
+        for side, m in (('windward', wind), ('lee', ~wind)):
+            z = land & m & (sl >= a) & (sl < b)
+            if z.sum() > 20:
+                print(f'    {a:2d}-{b:2d} deg {side:8s}: loose p50/p90 {np.median(ev["soil"][z]):.2f}/{np.percentile(ev["soil"][z], 90):.2f} m, '
+                      f'coarse share {np.median(np.where(ev["soil"][z] > 0.05, ev["coarse"][z] / np.maximum(ev["soil"][z], 1e-9), 0)):.2f}, '
+                      f'saprolite p50 {np.median(ev["saprolite"][z]):.2f} m, rain p50 {np.median(rain_[z]):.2f}')
     M('failed_mm3', _mm3(lo, cell)); M('incision_mm3', _mm3(li, cell)); M('scar_km2', _km2(scar, cell))
     M('scar_share', scar.sum() / max(land.sum(), 1)); M('slide_steps', ev.get('trace', {}).get('slide', {}).get('steps', 0))
     _fig('slides', [('shade', (H, cell, -300, top, 'the cone after the run')), ('img', (np.where(land, lo, np.nan), 'ground lowered by slides (m)', 'magma'))])
@@ -1462,6 +1471,19 @@ def lab_talus(cfg):
     foot = land & (r > rwall) & (r < rwall + 400)
     plain = land & (r > rwall + 800) & (H < 40)
     cs = np.where(ev['soil'] > 0.05, ev['coarse'] / np.maximum(ev['soil'], 1e-9), 0)
+    # (2026-12-07 late: the foot window above sat on the wall's face. The wall: ground between a quarter and
+    # nine tenths of the mesa's height; the apron: loose > 5 m below that, its head (nearest third) and toe)
+    wall = land & (H > 0.25 * top) & (H < 0.9 * top) & (r > R - 1500)
+    apron = land & (H <= 0.25 * top) & (ev['soil'] > 5) & (r > R - 500) & (r < R + 2500)
+    if apron.any():
+        ra_ = r[apron]
+        q1, q2 = np.percentile(ra_, [33, 67])
+        head, toe = apron & (r <= q1), apron & (r >= q2)
+        print(f'  wall (H {0.25 * top:.0f}-{0.9 * top:.0f} m): slope p50/p90 {np.percentile(sl[wall], 50):.0f}/{np.percentile(sl[wall], 90):.0f} deg, '
+              f'loose p50 {np.median(ev["soil"][wall]):.1f} m, width {np.ptp(r[wall]) if wall.any() else 0:.0f} m; '
+              f'apron slope p50 {np.median(sl[apron]):.0f} deg, coarse share head {np.median(cs[head]):.2f} toe {np.median(cs[toe]):.2f}')
+        M('wall_slope_p50', np.percentile(sl[wall], 50)); M('wall_slope_p90', np.percentile(sl[wall], 90))
+        M('wall_loose_p50', np.median(ev['soil'][wall])); M('apron_head_coarse', np.median(cs[head])); M('apron_toe_coarse', np.median(cs[toe]))
     print(f'talus: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; mesa {top:.0f} m; '
           f'repose fines {np.degrees(np.arctan(cfg["talusSlope"])):.0f} deg, blocks {np.degrees(np.arctan(cfg["coarse"]["reposeSlope"])):.0f} deg, rock max {np.degrees(np.arctan(cfg["rockMaxSlope"])):.0f} deg')
     print(f'  talus moved {_mm3(lo, cell):.2f} Mm3 (rock {_mm3(rk, cell):.2f}) on {ev.get("trace", {}).get("talus", {}).get("steps", 0)} steps; '

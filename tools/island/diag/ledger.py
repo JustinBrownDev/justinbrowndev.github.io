@@ -148,6 +148,18 @@ def _finish():
     r['peak_mb'] = _peak_mb()
     out = ''.join(r.pop('_out'))
     r['output'] = out[-20000:]
+    # runs started in the same second (parallel variants) get the same id: claim a free one, first come first
+    # served (2026-12-07: three talus variants wrote one record)
+    os.makedirs(RUNS, exist_ok=True)
+    base_id, k = r['id'], 1
+    while True:
+        try:
+            fd = os.open(os.path.join(RUNS, r['id'] + '.json'), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.close(fd)
+            break
+        except FileExistsError:
+            k += 1
+            r['id'] = f'{base_id}-{k}'
     pics = []
     for p in sorted(glob.glob(os.path.join(r['outdir'], '*.png'))):
         if os.path.getmtime(p) >= t0 - 1:
@@ -159,7 +171,6 @@ def _finish():
             except OSError:
                 pass
     r['pictures'] = pics
-    os.makedirs(RUNS, exist_ok=True)
     path = os.path.join(RUNS, r['id'] + '.json')
     with open(path, 'w', encoding='utf-8') as f:
         json.dump(r, f, indent=1, ensure_ascii=False)

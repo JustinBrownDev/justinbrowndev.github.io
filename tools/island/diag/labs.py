@@ -4413,6 +4413,59 @@ def lab_floods(cfg):
     fig.tight_layout()
     fig.savefig('lab-floods.png', dpi=60)
 
+
+# ---------------------------------------------------------------- swarms (dated storms trigger slides)
+def lab_swarms(cfg):
+    """Does each step's great storm (erode.storm_event, `events`) trigger
+    landslide swarms under its footprint, stronger on the wet windward than
+    the dry lee? The slides lab's question on the infiltration cone (LAB_R,
+    LAB_TOP, LAB_STEPS, LAB_CELL; starting bare, soil grows), the event clock
+    on unless LAB_OFF=1. Real: rainfall-triggered swarms (Kaua'i April 2018,
+    ~1.3 m in 24 h: hundreds of slides on the north shore; O'ahu's New Year's
+    1988 storm); scars densest on the wettest steep slopes. Metrics: slid
+    volume over the run, windward vs lee (wet / dry half); how episodic it
+    is (the steps' slid volume: CV, the top 10% of steps' share); the
+    correlation of a step's slid volume with its storm's peak; the last
+    storms' centres on the map."""
+    cell = float(os.environ.get('LAB_CELL', 60))
+    steps = int(os.environ.get('LAB_STEPS', 150))
+    R, top = float(os.environ.get('LAB_R', 10000)), float(os.environ.get('LAB_TOP', 2500))
+    cfg['events']['enabled'] = os.environ.get('LAB_OFF', '0') != '1'
+    cfg['soilInitialMeters'] = 0.0
+    log_ = []
+    erode.EVENT_LOG = log_
+    t0 = time.time()
+    ev, h0, r, n, c0 = _cone(cfg, R, top, cell, steps)
+    erode.EVENT_LOG = None
+    H, rain = ev['height'], ev['rain']
+    land = H > 0
+    wet = rain > np.median(rain[land])
+    low, _, _ = _traced(ev, 'slide')
+    sl_w, sl_l = low[land & wet].sum() * cell * cell / 1e6, low[land & ~wet].sum() * cell * cell / 1e6
+    print(f'swarms ({"events on" if cfg["events"]["enabled"] else "OFF: the design storm everywhere"}): {time.time() - t0:.0f} s; '
+          f'{steps} steps at {cell:.0f} m; slid {sl_w + sl_l:.1f} Mm3: windward {sl_w:.1f}, lee {sl_l:.1f} (ratio {sl_w / max(sl_l, 1e-9):.1f})')
+    M('slid_mm3', sl_w + sl_l); M('slid_wind_lee', sl_w / max(sl_l, 1e-9))
+    if log_:
+        v = np.array([e[3] for e in log_]) / 1e6
+        pk = np.array([e[2] for e in log_])
+        top10 = np.sort(v)[::-1][:max(1, len(v) // 10)].sum() / max(v.sum(), 1e-9)
+        cv = v.std() / max(v.mean(), 1e-9)
+        cr = np.corrcoef(v, pk)[0, 1] if v.std() > 0 else 0
+        print(f'  per step: slid p50 {np.median(v):.2f} Mm3, max {v.max():.2f}; CV {cv:.2f}; top 10% of steps {top10:.0%} of it; '
+              f'peak day p50 {np.median(pk):.0f} mm, max {pk.max():.0f}; corr(slid, peak) {cr:.2f}')
+        M('step_cv', cv); M('top10_share', top10); M('corr_peak', cr)
+    plt = plt_()
+    from matplotlib.colors import LightSource
+    fig, axs = plt.subplots(1, 2, figsize=(14, 7))
+    axs[0].imshow(LightSource(315, 35).shade(H, plt.cm.gist_earth, vert_exag=2, dx=cell, dy=cell, vmin=-200, vmax=top + 200))
+    im = axs[1].imshow(np.where(land, low, np.nan), cmap='magma_r', vmax=np.percentile(low[land], 99) + 1e-9)
+    fig.colorbar(im, ax=axs[1], shrink=0.7)
+    for e in log_[-5:]:
+        axs[1].plot(e[1][0] / cell, e[1][1] / cell, 'c+', ms=14)
+    axs[1].set_title('slid depth over the run; + the last 5 storms')
+    fig.tight_layout()
+    fig.savefig('lab-swarms.png', dpi=60)
+
 if __name__ == '__main__':
     import procutil
     procutil.background()   # below-normal priority, line-buffered (labs run a few at a time beside other jobs)
@@ -4435,7 +4488,7 @@ if __name__ == '__main__':
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,
-            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass, 'succession': lab_succession, 'substrate': lab_substrate, 'caldera': lab_caldera, 'waterfalls': lab_waterfalls, 'stands': lab_stands, 'roots': lab_roots, 'pfts': lab_pfts, 'infiltration': lab_infiltration, 'floods': lab_floods}
+            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass, 'succession': lab_succession, 'substrate': lab_substrate, 'caldera': lab_caldera, 'waterfalls': lab_waterfalls, 'stands': lab_stands, 'roots': lab_roots, 'pfts': lab_pfts, 'infiltration': lab_infiltration, 'floods': lab_floods, 'swarms': lab_swarms}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

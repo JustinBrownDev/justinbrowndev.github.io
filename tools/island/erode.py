@@ -629,7 +629,7 @@ def _talus(b, s, g, fixed, max_drop, iters, loose_only=False):
 
 
 @njit(cache=True)
-def _slide(b, s, g, f, order, recv, dist, Q, cell, coh, wet_area, water, tan_f, tan_g, runout, q_river, spread, fixed, sea_f, sea_g, to_f, to_g):
+def _slide(b, s, g, f, order, recv, dist, Q, Qw, cell, coh, wet_area, water, tan_f, tan_g, runout, q_river, spread, fixed, sea_f, sea_g, to_f, to_g):
     """Shallow landslides and debris flows. The loose layer on a slope is
     held by friction and, for fines, cohesion (soil and roots); water in it
     takes part of the friction away (infinite-slope stability, as in
@@ -638,7 +638,8 @@ def _slide(b, s, g, f, order, recv, dist, Q, cell, coh, wet_area, water, tan_f, 
     (cos^2 * (slope - tan_phi * (1 - water * m))), with tan_phi between the
     fines' and the coarse's, and m how saturated it gets: the upslope area
     per metre of contour over wet_area / sin(slope) (hollows saturate,
-    noses don't). What fails runs down the flow path as a debris flow and
+    noses don't; Qw: the flow that wets the soil, Q's mean rain, or an
+    event's storm: `events`). What fails runs down the flow path as a debris flow and
     stops where the ground eases below `runout`, filling up to that gradient
     (debris fans at the foot of slopes and in valley floors, where the rivers
     take it on), the rest running on. Highest cell
@@ -684,7 +685,7 @@ def _slide(b, s, g, f, order, recv, dist, Q, cell, coh, wet_area, water, tan_f, 
             share = gf[i] / sf[i]
             tphi = tan_f + (tan_g - tan_f) * share
             sin_t = slope / np.sqrt(1 + slope * slope)
-            m = min(1.0, Q[i] / cell / (wet_area * sin_t))
+            m = min(1.0, Qw[i] / cell / (wet_area * sin_t))
             tphi *= 1.0 - water * m
             if slope > tphi:
                 cos2 = 1.0 / (1 + slope * slope)
@@ -801,6 +802,36 @@ _HISTORY = timeline.History()   # the waves' work on bare rock at each waterline
 _FINE = [30.0]   # the evolution's finest cell (m): History records are kept at it
 _FRAMES = frames.Recorder()   # the ground every few steps, for watching the run (diag/animate.py; evolve resets it)
 INFIL_LOG = None   # (labs: a list to collect (step, overland share) each step; read-only)
+EVENT_LOG = None   # (labs: a list to collect each step's great storm: (step, centre (x, z) m, peak mm, slid m3))
+
+
+def storm_event(t, X, Z, P_mm, land, cell, ec, stm):
+    """The step's great storm (`events`: the event clock). Each step's
+    largest rain day, a fixed function of the step (a hash: no random
+    numbers): its centre somewhere over the land, its peak the largest day
+    of the step's span (kyrPerStep x wetDays days of the local storm law: a
+    block maximum, its quantile from the hash), falling off over
+    footprintMeters (a storm cell or a hurricane's rain band: Kaua'i's April
+    2018 storm, ~1.3 m in 24 h over the north shore, hundreds of slides);
+    elsewhere an ordinary year's largest day. Returns (mm that day per cell,
+    centre (x, z) m)."""
+    from scipy.special import gamma
+    k, wd = stm['stormShape'], stm['wetDays']
+    s = np.maximum(P_mm, 0) / wd / gamma(1 + 1 / k)
+    ys, xs = np.nonzero(land)
+    if ys.size == 0:
+        return np.zeros_like(X), (0.0, 0.0)
+    pick = int((geology.hash01_at(int(t), 7, 4711) + 1) / 2 * ys.size) % ys.size
+    cx, cz = X[ys[pick], xs[pick]], Z[ys[pick], xs[pick]]
+    u = min(max((float(geology.hash01_at(int(t), 11, 4712)) + 1) / 2, 1e-6), 1 - 1e-6)
+    n_days = wd * stm['kyrPerStep'] * 1000.0
+    p_max = -np.log(u) / n_days                        # the block maximum's daily exceedance
+    # (the storm law's tail can't run past what the air can hold: the probable maximum precipitation;
+    # the world's 24-h record is 1825 mm, Foc-Foc, Reunion, 1966)
+    d_max = np.minimum(s * (-np.log(p_max)) ** (1 / k), ec['pmpMm'])
+    d_typ = np.minimum(s * np.log(wd) ** (1 / k), ec['pmpMm'])   # an ordinary year's largest day
+    wgt = np.exp(-((X - cx) ** 2 + (Z - cz) ** 2) / (2 * (ec['footprintMeters'] / 2) ** 2))
+    return d_typ + (d_max - d_typ) * wgt, (float(cx), float(cz))
 
 
 def infiltration_capacity(age_kyr, climate, ic):
@@ -1143,10 +1174,11 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     kc = cfg.get('karst') if (cfg.get('karst') or {}).get('enabled') else None
     ic = cfg.get('infiltration') if (cfg.get('infiltration') or {}).get('enabled') else None
     fc = cfg.get('floods') if (cfg.get('floods') or {}).get('enabled') else None
+    ec = cfg.get('events') if (cfg.get('events') or {}).get('enabled') else None
     bc = cfg.get('baseflow') if (cfg.get('baseflow') or {}).get('enabled') else None
     stm = eco_cl = None
     spring_vol = None   # (the springs' water, m3 a year per cell: `baseflow`, found every everySteps)
-    if ic is not None or fc is not None or bc is not None:
+    if ic is not None or fc is not None or bc is not None or ec is not None:
         import json as _json   # (the rain in mm: the ecology's climate, the one the water table reads)
         eco_cl = _json.load(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'ecology.json')))['climate']
         stm = dict(cfg['infiltration'])   # (the storm law: floods and springs read it even with infiltration off)
@@ -1321,9 +1353,18 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         coh = (sl['cohesionMeters'] + (vg['rootCohesionMeters'] if vg else 0.0) * cover).ravel()
         _DBG and it < 6 and log(f'    dbg pre-slide: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
         _SPK and cell <= _SPK_CELL and _spikes('pre-slide', b + s, t, log)
-        _slide(b, s, g, f.ravel(), order, recv, dist * cell, Q, cell, coh, sl['wetAreaMeters'],
+        Qw = Q
+        if ec is not None:
+            # the step's great storm (`events`): the soil saturates under that day's rain, not one
+            # design storm everywhere
+            ev_mm, ev_c = storm_event(t, X, Z, P_mm, ~fixed, cell, ec, stm)
+            Qw = accum_plain((ev_mm / ec['designStormMm'] * cell * cell).ravel())
+            s_pre = s.sum()
+        _slide(b, s, g, f.ravel(), order, recv, dist * cell, Q, Qw, cell, coh, sl['wetAreaMeters'],
                sl['waterShare'], cfg['talusSlope'], co['reposeSlope'], sl['runoutSlope'],
                sl['riverAreaKm2'] * 1e6, cfg['flowSpreadExponent'], fixedf, sea_f.ravel(), sea_g.ravel(), slide_f, slide_g)
+        if ec is not None and EVENT_LOG is not None:
+            EVENT_LOG.append((t, ev_c, float(ev_mm.max()), float(s_pre - s.sum()) * cell * cell))
         tm('slide')
         fines0 = s - g
         Ks = (K * (1 - (vg['washReduction'] if vg else 0.0) * cover)).ravel()

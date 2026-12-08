@@ -119,6 +119,14 @@
     "bodyExceedance": 0.7,
     "tailExceedance": 1e-5
   },
+  "events": {
+    "_doc": "The event clock (erode.storm_event): each step's great storm, a fixed function of the step (hashes, no random numbers): centred over a land cell, its peak the block maximum of the step's span (infiltration's kyrPerStep x wetDays days of the local storm law), falling off over footprintMeters (a storm cell or hurricane rain band: Kaua'i April 2018, ~1.3 m in 24 h, hundreds of slides on the north shore); elsewhere an ordinary year's largest day. Slides saturate under that day's rain (SHALSTAB's q): slides.wetAreaMeters is the soil's transmissivity over designStormMm (400 m: ~65 m2/day of forest soil, Montgomery & Dietrich, over a 160 mm day), so a step's storm at the design depth wets as the old model did everywhere. Off = the design storm everywhere, every step.",
+    "enabled": false,
+    "footprintMeters": 15000,
+    "designStormMm": 160,
+    "pmpMm": 1800,
+    "_pmpMm": "The probable maximum precipitation: no day's rain past it (the storm law's tail, extrapolated to a step's ~500,000 days, reached 4842 mm; the world's 24-h record is 1825 mm, Reunion 1966)."
+  },
   "baseflow": {
     "_doc": "The water table inside the run (erode.water_table_springs): every everySteps, what soaks in (Budyko's surplus less the storms' runoff) recharges a steady water table (groundwater.solve, on cellMeters cells, the groundwater block's conductivities) held by the sea and the channels' beds; where it meets a bed or the ground it comes out as springs, added to the rivers as baseflow (and to the floods' every day). Off = what soaks in leaves the island underground.",
     "enabled": false,

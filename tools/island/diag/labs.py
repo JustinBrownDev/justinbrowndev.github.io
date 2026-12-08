@@ -4236,6 +4236,81 @@ def lab_canopy(cfg):
     M('canopy_mean', np.mean(shares) if shares else None)
 
 
+# ---------------------------------------------------------------- infiltration (storms into young lava)
+def lab_infiltration(cfg):
+    """Does young lava drink its storms, and do channels come only as
+    weathering clogs it? (erode.overland_share; `infiltration` in
+    island.json, on here unless LAB_OFF=1.) A cone (LAB_R m, default 10 km,
+    LAB_TOP m high, default 2500: through the inversion) under the bake's
+    orographic rain, eroded LAB_STEPS steps at LAB_CELL m from bare fresh
+    rock (the cone is all one age: lava last covered it at the start, plus
+    infiltration.startAgeKyr). Real: Mauna Loa and Kona (surfaces < ~10
+    kyr) carry almost no streams, Hilo's young flows only a few (the most
+    rain); Kohala (~250-450 kyr) is cut by deep windward valleys and few lee
+    gulches; Kaua'i (~4-5 Myr) densely everywhere (Lohse & Dietrich 2005;
+    the Oregon Cascades, Jefferson et al.). Metrics: valleys crossing rings at
+    0.3/0.55/0.8 R (runs cut at least 10 m below the starting cone and 5 m
+    below the ring's own smoothed profile), windward (wetter half) vs lee; volume eroded; the runoff share
+    on land over the run (p50 windward and lee, at a few steps)."""
+    cell = float(os.environ.get('LAB_CELL', 60))
+    steps = int(os.environ.get('LAB_STEPS', 150))
+    R, top = float(os.environ.get('LAB_R', 10000)), float(os.environ.get('LAB_TOP', 2500))
+    cfg['infiltration']['enabled'] = os.environ.get('LAB_OFF', '0') != '1'
+    cfg['soilInitialMeters'] = 0.0   # fresh lava: no starting blanket
+    class _Thin(list):   # every 10th step's runoff share (the whole run's would fill the memory)
+        def append(self, it):
+            if it[0] % 10 == 0:
+                super().append((it[0], it[1].astype(np.float32)))
+    erode.INFIL_LOG = _Thin() if cfg['infiltration']['enabled'] else None
+    t0 = time.time()
+    ev, h0, r, n, c0 = _cone(cfg, R, top, cell, steps)
+    log_ = erode.INFIL_LOG or []
+    erode.INFIL_LOG = None
+    H, rain = ev['height'], ev['rain']
+    land = H > 0
+    wet = rain > np.median(rain[land])
+    Y, X = np.mgrid[0:n, 0:n] * cell
+    az = np.arctan2(Y - c0, X - c0)
+    kyr = steps * cfg['infiltration']['kyrPerStep']
+    print(f'infiltration ({"on" if cfg["infiltration"]["enabled"] else "OFF"}): {time.time() - t0:.0f} s; cone {top:.0f} m, R {R / 1e3:.0f} km, '
+          f'{steps} steps at {cell:.0f} m (~{kyr:.0f} kyr); eroded {np.maximum(h0 - H, 0)[land].sum() * cell * cell / 1e9:.2f} km3')
+    for fr in (0.3, 0.55, 0.8):
+        # sample the ring at ~cell spacing; a valley is a run >= 10 m under the ring's smoothed profile
+        m_ = max(64, int(2 * np.pi * fr * R / cell))
+        th = np.linspace(-np.pi, np.pi, m_, endpoint=False)
+        yy, xx = c0 + fr * R * np.sin(th), c0 + fr * R * np.cos(th)
+        z = nd.map_coordinates(H, [yy / cell, xx / cell], order=1)
+        wr = nd.map_coordinates(wet.astype(float), [yy / cell, xx / cell], order=0) > 0.5
+        base = nd.uniform_filter1d(nd.maximum_filter1d(z, max(3, int(1500 / cell)), mode='wrap'), max(3, int(1500 / cell)), mode='wrap')
+        cut = nd.map_coordinates(h0, [yy / cell, xx / cell], order=1) - z   # what erosion took (the start's roughness is not a valley)
+        dep = (cut > 10) & (base - z > 5)
+        starts = dep & ~np.roll(dep, 1)
+        nw, nl = int((starts & wr).sum()), int((starts & ~wr).sum())
+        ring_h = float(np.median(nd.map_coordinates(h0, [yy / cell, xx / cell], order=1)))
+        print(f'  ring {fr:.2f} R (~{ring_h:.0f} m): valleys windward {nw}, lee {nl}; cut p90 {np.percentile(cut, 90):.0f} m')
+        M(f'valleys_{int(fr * 100)}_wind', nw); M(f'valleys_{int(fr * 100)}_lee', nl)
+    if log_:
+        for t, phi in log_[::max(1, len(log_) // 5)] + [log_[-1]]:
+            l_ = land
+            print(f'  step {t} (~{t * cfg["infiltration"]["kyrPerStep"]:.0f} kyr): runoff share p50 windward {np.median(phi[l_ & wet]):.3f}, lee {np.median(phi[l_ & ~wet]):.3f}; '
+                  f'of all the rain {(phi * rain)[l_].sum() / rain[l_].sum():.3f}')
+        phi = log_[-1][1]
+        M('runoff_wind', float(np.median(phi[land & wet]))); M('runoff_lee', float(np.median(phi[land & ~wet])))
+    M('eroded_km3', float(np.maximum(h0 - H, 0)[land].sum() * cell * cell / 1e9))
+    plt = plt_()
+    from matplotlib.colors import LightSource
+    fig, axs = plt.subplots(1, 2 if log_ else 1, figsize=(14 if log_ else 7, 7))
+    axs = np.atleast_1d(axs)
+    axs[0].imshow(LightSource(315, 35).shade(H, plt.cm.gist_earth, vert_exag=2, dx=cell, dy=cell, vmin=-200, vmax=top + 200))
+    axs[0].set_title(f'~{kyr:.0f} kyr, infiltration {"on" if log_ else "off"}')
+    if log_:
+        im = axs[1].imshow(np.where(land, log_[-1][1], np.nan), cmap='viridis', vmin=0, vmax=1)
+        axs[1].set_title('runoff share at the end')
+        fig.colorbar(im, ax=axs[1], shrink=0.7)
+    fig.tight_layout()
+    fig.savefig('lab-infiltration.png', dpi=60)
+
+
 if __name__ == '__main__':
     import procutil
     procutil.background()   # below-normal priority, line-buffered (labs run a few at a time beside other jobs)
@@ -4258,7 +4333,7 @@ if __name__ == '__main__':
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,
-            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass, 'succession': lab_succession, 'substrate': lab_substrate, 'caldera': lab_caldera, 'waterfalls': lab_waterfalls, 'stands': lab_stands, 'roots': lab_roots, 'pfts': lab_pfts}
+            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass, 'succession': lab_succession, 'substrate': lab_substrate, 'caldera': lab_caldera, 'waterfalls': lab_waterfalls, 'stands': lab_stands, 'roots': lab_roots, 'pfts': lab_pfts, 'infiltration': lab_infiltration}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

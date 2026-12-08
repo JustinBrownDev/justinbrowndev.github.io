@@ -800,6 +800,41 @@ _COLLAPSES = []   # (step, y m, x m, radius m) of each flank collapse this run (
 _HISTORY = timeline.History()   # the waves' work on bare rock at each waterline of the run (evolve resets it)
 _FINE = [30.0]   # the evolution's finest cell (m): History records are kept at it
 _FRAMES = frames.Recorder()   # the ground every few steps, for watching the run (diag/animate.py; evolve resets it)
+INFIL_LOG = None   # (labs: a list to collect (step, overland share) each step; read-only)
+
+
+def infiltration_capacity(age_kyr, climate, ic):
+    """The ground's infiltration capacity, mm a wet day. Fresh lava drinks
+    nearly anything (clinker, cooling joints, tubes: Hawai'i's young flows
+    carry no streams; Kona, Mauna Loa); weathering fills its pores with clay
+    (Lohse & Dietrich 2005 on the Hawaiian chronosequence: water drains
+    straight down in young soils, runs sideways and over the ground in the
+    4 Myr Kaua'i ones; Jefferson et al. on the Oregon Cascades: young lava
+    spring-fed, the older range densely channelled). The clogging runs on
+    the weathering clock (`climate`: fast where wet and warm, as erode's
+    weathering) since lava last covered the ground: capacity decays from
+    freshMmPerDay toward oldMmPerDay over clogKyr at climate 1."""
+    W = np.maximum(age_kyr, 0.0) * climate
+    return ic['oldMmPerDay'] + (ic['freshMmPerDay'] - ic['oldMmPerDay']) * np.exp(-W / ic['clogKyr'])
+
+
+def overland_share(rain, age_kyr, climate, ic):
+    """The share of the year's rain that runs off over the ground: storms,
+    not the mean (`infiltration`). Rain on wet days (wetDays a year) is a
+    stretched exponential in depth d (Weibull, shape stormShape < 1: heavy
+    tails, the 100-year day many times the mean), scaled to the year's rain
+    in mm (the ecology's climate: rainBaseMm + relative rain x
+    rainOrographicMm). What the ground can't drink in a day runs off: the
+    expected excess E[(d - C)+] over the mean is exactly the regularised
+    upper incomplete gamma Q(1/k, (C/s)^k). No random numbers: the whole
+    distribution, every step. The water that soaks in leaves the channels
+    (to the water table and the sea; baseflow below the floods' work)."""
+    from scipy.special import gammaincc, gamma
+    k = ic['stormShape']
+    P = ic['rainBaseMm'] + np.maximum(rain, 0) * ic['rainOrographicMm']
+    s = np.maximum(P / ic['wetDays'], 1e-6) / gamma(1 + 1 / k)
+    C = infiltration_capacity(age_kyr, climate, ic)
+    return gammaincc(1 / k, (C / s) ** k)
 
 
 def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0, rift=None):
@@ -1012,6 +1047,11 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     L_seen = None   # (the sea level the waves' exposure was last worked out at)
     mg = cfg.get('mangal') if (cfg.get('mangal') or {}).get('enabled') else None
     kc = cfg.get('karst') if (cfg.get('karst') or {}).get('enabled') else None
+    ic = cfg.get('infiltration') if (cfg.get('infiltration') or {}).get('enabled') else None
+    if ic is not None and 'rainBaseMm' not in ic:
+        import json as _json   # (the rain in mm: the ecology's climate, the one the water table reads)
+        _ecl = _json.load(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'ecology.json')))['climate']
+        ic = dict(ic, rainBaseMm=_ecl['rainBaseMm'], rainOrographicMm=_ecl['rainOrographicMm'])
     hc = cfg.get('history') if (cfg.get('history') or {}).get('enabled') else None
     volc = timeline.Volcanism(vc, Z, target > 0, total) if vc else None
     tide = cfg['seaLevel'].get('tideMeters', 0.0)
@@ -1090,6 +1130,13 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         # coarse), then rock (hard rock slower)
         tm('sea and volcanism')
         rof = runoff * (1 - timeline.infiltration(stk.top_run(sol), s, kc)).ravel() if kc else runoff   # karst swallows a share
+        if ic is not None:
+            # fresh lava drinks the storms; weathering clogs it (`infiltration`): only the part of
+            # each storm above the ground's capacity runs off and cuts
+            phi = overland_share(rain, (t - last) * ic['kyrPerStep'] + ic['startAgeKyr'], climate, ic)
+            rof = rof * phi.ravel()
+            if INFIL_LOG is not None:
+                INFIL_LOG.append((t, phi))
         f, order = hydro.route(h + rough, outlet)
         recv, dist = hydro.receivers_rho8(f, outlet, rho) if rho is not None else hydro.receivers(f, outlet)
         # tidal creeks (`seafloor.tidalPrism`): the ebb drains the intertidal

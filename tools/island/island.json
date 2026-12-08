@@ -97,6 +97,17 @@
     "bulgeMeters": 150,
     "growthShare": [0.45, 0.95]
   },
+  "infiltration": {
+    "_doc": "Water into the ground, by storms (erode.overland_share, infiltration_capacity): rain on wet days (wetDays a year) is a stretched exponential in depth (Weibull shape stormShape: 0.5 puts Hilo's record day, ~690 mm on a 3200 mm year over 270 wet days, at a ~180-year return); the ground drinks up to its capacity a day and only the excess runs off and cuts. Capacity falls from freshMmPerDay (young lava: clinker, joints, tubes; Mauna Loa and Kona carry no streams) toward oldMmPerDay (clay-clogged old soils: Kaua'i) as the weathering clock (erode's weathering climate x kyr since lava last covered the ground, kyrPerStep a step, plus startAgeKyr) passes clogKyr. The water that soaks in leaves the channels (the water table carries it to the sea; baseflow does little of the cutting). Rain in mm from ecology.json's climate unless rainBaseMm/rainOrographicMm are given. Off = every drop runs off (the old model).",
+    "enabled": false,
+    "stormShape": 0.5,
+    "wetDays": 200,
+    "freshMmPerDay": 1500,
+    "oldMmPerDay": 30,
+    "clogKyr": 100,
+    "kyrPerStep": 2.67,
+    "startAgeKyr": 0
+  },
   "karst": {
     "_doc": "Limestone above the sea (timeline.dissolve, infiltration): dissolves rateMeters a step at relative rain 1 where bare (thinner loose than bareMeters; soilShare of that under soil), and swallows sinkShare of the rain where thicker than fullMeters (less on thin limestone): the water goes underground instead of cutting channels; and a stream crossing it loses up to swallowKm2PerKm (drainage area's worth) of the water coming from upstream per km it crosses, down its ponors (the streams off the volcanic rock sink at the contact: blind valleys, a plateau without surface streams; conduits.py carries them to the sea). In the volume: caves (volume.karstCaves, conduits).",
     "enabled": true,

@@ -3883,6 +3883,8 @@ def lab_lips(cfg):
         if nm == 'no lips':
             os.environ.pop('LAB_EVCACHE', None)
         erode.LIPS_LOG = [] if on else None
+        erode.LIPS_BIRTHS = [] if on else None
+        erode.LIPS_DEATHS = {} if on else None
         erode.LIPS_OUT = None
         t1 = time.time()
         ev = _evolve(h, edge, K, rain, cell, c)
@@ -3926,8 +3928,45 @@ def lab_lips(cfg):
         print(f'           the scarp (half height) back p10/50/90 {np.nanpercentile(back, 10):.0f}/{np.nanpercentile(back, 50):.0f}/{np.nanpercentile(back, 90):.0f} m')
         if on:
             lo = erode.LIPS_LOG
+            bi = erode.LIPS_BIRTHS or []
+            if bi:
+                cl = [b_[0] for b_ in bi]
+                ab = [b_ for b_ in bi if b_[0] == 'above']
+                print(f'           births {len(bi)}: ' + ', '.join(f'{k} {cl.count(k)}' for k in ('above', 'far', 'free'))
+                      + (f'; above a fall: cells to it p50 {np.median([b_[1] for b_ in ab]):.0f}, drop p50 {np.median([b_[2] for b_ in ab]):.0f} m, '
+                         f'drains p50 {np.median([b_[3] for b_ in ab]) / 1e6:.2f} km2' if ab else ''))
+                for k in ('above', 'far', 'free'):
+                    M(f'lips_births_{k}', cl.count(k))
+            if erode.LIPS_DEATHS:
+                print('           deaths: ' + ', '.join(f'{k} {v}' for k, v in sorted(((k_, v_) for k_, v_ in erode.LIPS_DEATHS.items() if not k_.startswith('_')), key=lambda kv: -kv[1])))
+                for k_, (lo_, ra_, n_) in sorted(erode.LIPS_DEATHS.get('_stage', {}).items(), key=lambda kv: kv[1][0]):
+                    if lo_ < -1 or ra_ > 1:
+                        print(f'             stage {k_}: lips lowered {-lo_:.0f} m in all, feet raised {ra_:.0f} m ({n_} lip-steps)')
+                rows = erode.LIPS_DEATHS.get('_rows', [])
+                for c_ in ('find:Q', 'find:reversed', 'find:low'):
+                    r_ = [r for r in rows if r[0] == c_]
+                    if r_:
+                        a_ = np.array([r[1:6] for r in r_], float)
+                        print(f'             {c_}: Q now/before p50 {np.median(a_[:, 0]) / 1e6:.3f}/{np.median(a_[:, 1]) / 1e6:.3f} km2, '
+                              f'drop now/before p50 {np.median(a_[:, 2]):.0f}/{np.median(a_[:, 3]):.0f} m, collapses p50 {np.median(a_[:, 4]):.0f}, '
+                              f'same receiver {np.mean([r[6] for r in r_]):.2f}, never fell {np.mean(a_[:, 4] == 0):.2f}')
+                        for r in r_[:8]:
+                            print(f'               z now {r[7]:.0f} at last find {r[8]:.0f} (same cell {r[10]}), receiver z {r[9]:.0f}, born {r[11]}, collapses {r[5]}; since the step: lip {r[12]:+.1f} m (same cell {r[15]}), old foot {r[13]:+.1f} m, same foot {r[14]}')
             print('           falls through the run (every 20 steps): ' + ', '.join(f'{t}: {n} ({nc} collapses, {nmv} cells)' for t, n, nc, nmv, _ in lo[::20]))
             out = [o for o in (erode.LIPS_OUT or []) if inr[o['lip']]]
+            # the farthest head's stem, down to the sea: its falls (link drops > hmin) and their heights
+            if out:
+                o0 = max(out, key=lambda o: Xf[o['lip']])
+                k = int(o0['lip'])
+                st = []
+                while recv[k] != k and recv[k] >= 0 and len(st) < 2000:
+                    j = int(recv[k])
+                    dz = float(H.ravel()[k] - H.ravel()[j])
+                    if dz > lc['hminMeters']:
+                        st.append((Xf[k] - sx, dz, '*' if any(o['lip'] == k for o in out) else ''))
+                    k = j
+                print('           the farthest head\'s stem: links over hmin (km behind the scarp: m): '
+                      + ', '.join(f'{x / 1e3:.2f}: {d:.0f}{m_}' for x, d, m_ in st[:20]))
             if out:
                 hs_ = np.array([o['h'] for o in out]); P = np.array([o['P'] for o in out]); B = np.array([o['B'] for o in out])
                 rt = np.array([(Xf[o['lip']] - sx) for o in out])
@@ -3937,7 +3976,7 @@ def lab_lips(cfg):
                       f'back from the scarp p50/max {np.median(rt) / 1e3:.2f}/{rt.max() / 1e3:.2f} km, the farthest at {rate:.1f} mm/yr')
                 M('lips_standing', len(out)); M('lips_h_max', float(hs_.max())); M('lips_retreat_km', float(rt.max() / 1e3))
             if os.environ.get('LAB_SAVE'):   # (the ground and its falls, for diag/block3d.py --heights: the volume behind the falls)
-                np.savez(os.environ['LAB_SAVE'], H=np.asarray(H, np.float32), cell=cell, falls=erode.falls_records(erode.LIPS_OUT or []))
+                np.savez(os.environ['LAB_SAVE'], H=np.asarray(H, np.float32), cell=cell, soil=np.asarray(ev['soil'], np.float32), coarse=np.asarray(ev.get('coarse', np.zeros_like(H)), np.float32), X=np.asarray(X, np.float32), sx=sx, falls=erode.falls_records(erode.LIPS_OUT or []))
         M(f'falls_{nm.replace(" ", "_")}', int(fi.size))
         _fig(f'lips-{nm.replace(" ", "")}', [('shade', (H, cell, H.min(), H.max(), f'{nm}'))])
     print(f'lips: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; scarp {sh:.0f} m at {sx / 1e3:.1f} km; tilt {tilt} deg; '

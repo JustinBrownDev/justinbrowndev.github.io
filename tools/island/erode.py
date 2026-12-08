@@ -153,6 +153,27 @@ class _Stages:
         now = _time.perf_counter()
         self.t[name] = self.t.get(name, 0.0) + now - self.last
         self.last = now
+        if LIPS_DEATHS is not None:
+            # (labs) what each stage does to the standing lips' heights and their feet's
+            import sys as _sys
+            f = _sys._getframe(1).f_locals
+            fl = f.get('falls')
+            if fl and getattr(f.get('b'), 'ndim', 0) == 2:
+                zz = (np.asarray(f['b']) + f['s']).ravel()
+                ks = list(fl)
+                ft = [fl[k].get('_fe', -1) for k in ks]
+                cur = {k: (zz[k], zz[j] if j >= 0 else np.nan) for k, j in zip(ks, ft)}
+                if getattr(self, 'lprev', None):
+                    st_ = LIPS_DEATHS.setdefault('_stage', {})
+                    for k, (a_, c_) in cur.items():
+                        if k in self.lprev:
+                            pa, pc = self.lprev[k]
+                            r_ = st_.setdefault(name, [0.0, 0.0, 0])
+                            r_[0] += min(a_ - pa, 0.0)
+                            if c_ == c_ and pc == pc:
+                                r_[1] += max(c_ - pc, 0.0)
+                            r_[2] += 1
+                self.lprev = cur
         if TRACE is not None:
             import sys as _sys
             f = _sys._getframe(1).f_locals
@@ -910,31 +931,89 @@ def _main_donor(recv, Q):
     return don
 
 
-def lips_find(z, recv, dist_m, Q, fixed, falls, lc, qmin):
+def lips_find(z, recv, dist_m, Q, fixed, falls, lc, qmin, s=None, g=None):
     """The falls standing on the grid (`lips`): the lips kept from the steps
     before (while the drop below them stays over half of hminMeters) and new
     ones where a channel link drops more than hminMeters, steeper than
-    minSlopeDeg, onto land. falls: {lip cell: state}, updated in place."""
+    minSlopeDeg, onto land. falls: {lip cell: state}, updated in place.
+    The pool is held open by its jet (`poolKeepsOpen`; s, g given): what
+    raised a standing fall's foot since its last step (its walls' rockfall,
+    creep, the stream's load) is in the pool, not on its floor: it lies there
+    as blocks (B), for the jet to grind before it can deepen the pool, and
+    leaves as fines (the fall's '_pend', put into the load by lips_step)."""
     n = z.size
     j = recv
     ok = (j >= 0) & (j != np.arange(n))
     jj = np.where(ok, j, 0)
+    if s is not None and lc.get('poolKeepsOpen'):
+        for i in falls:
+            f = falls[i]
+            fe = f.get('_fe', -1)
+            if fe >= 0 and fe == int(jj[i]) and not fixed[fe]:
+                d = min(z[fe] - f['_zfe'], s[fe])
+                if d > 0:
+                    gd = g[fe] * d / s[fe]
+                    s[fe] -= d
+                    g[fe] -= gd
+                    z[fe] -= d
+                    f['B'] += d * dist_m[i]
+                    f['_pend'] = (fe, d, gd)
     drop = np.where(ok, z - z[jj], 0.0)
+    # a fall stands on rock: a step in loose ground (a rockfall's dam, a fan's front) is a rapid
+    lm = lc.get('lipLooseMeters')
+    loose = (s > lm) if (s is not None and lm is not None) else np.zeros(n, bool)
     for i in list(falls):
-        if drop[i] < lc['hminMeters'] / 2 or fixed[jj[i]] or Q[i] < qmin:
+        if drop[i] < lc['hminMeters'] / 2 or fixed[jj[i]] or Q[i] < qmin or loose[i]:
+            if '_pend' in falls[i]:
+                fe, d, gd = falls[i].pop('_pend')   # (no fall, no pool: it lies where it fell)
+                s[fe] += d
+                g[fe] += gd
+            if LIPS_DEATHS is not None:
+                c_ = 'find:' + ('fixed' if fixed[jj[i]] else 'Q' if Q[i] < qmin else 'buried' if loose[i] else 'low' if drop[i] > 0 else 'reversed')
+                _death(c_)
+                LIPS_DEATHS.setdefault('_rows', []).append((c_, float(Q[i]), falls[i].get('_q', -1.0), float(drop[i]), falls[i].get('_h', -1.0), falls[i]['col'], int(jj[i]) == falls[i].get('_j', -2), float(z[i]), falls[i].get('_z', np.nan), float(z[jj[i]]), i == falls[i].get('_i', -1), falls[i]['born'], float(z[i]) - falls[i].get('_ze', np.nan), (float(z[falls[i]['_fe']]) - falls[i]['_zfe']) if '_fe' in falls[i] else np.nan, int(jj[i]) == falls[i].get('_fe', -9), i == falls[i].get('_ie', -9)))
             del falls[i]
     busy = set()
     for i in falls:
+        if LIPS_DEATHS is not None:
+            falls[i].update(_q=float(Q[i]), _h=float(drop[i]), _j=int(jj[i]), _z=float(z[i]), _i=i)
         busy.update((i, int(jj[i])))
-    new = np.nonzero(ok & ~fixed & ~fixed[jj] & (Q >= qmin) & (drop >= lc['hminMeters'])
+    new = np.nonzero(ok & ~fixed & ~fixed[jj] & ~loose & (Q >= qmin) & (drop >= lc['hminMeters'])
                      & (drop >= np.tan(np.radians(lc['minSlopeDeg'])) * np.maximum(dist_m, 1e-9)))[0]
+    old = set(falls)
     for i in new[np.argsort(-z[new], kind='stable')]:   # the highest first: a fall's pool can't hold another's lip
         i = int(i)
         if i in busy or int(jj[i]) in busy:
             continue
         falls[i] = {'P': 0.0, 'B': 0.0, 'r': 0.0, 'born': -1, 'col': 0}
         busy.update((i, int(jj[i])))
+        if LIPS_BIRTHS is not None:
+            LIPS_BIRTHS.append(_birth_class(i, z, recv, Q, old))
     return falls
+
+
+LIPS_BIRTHS = None   # (labs: each new fall's place: (class, cells to the fall below, drop, Q))
+LIPS_DEATHS = None   # (labs: {cause: count})
+
+
+def _death(k):
+    LIPS_DEATHS[k] = LIPS_DEATHS.get(k, 0) + 1
+
+
+def _birth_class(i, z, recv, Q, old):
+    """(labs) Where a new fall is born, from its lip down its stream: 'above'
+    a standing fall within 20 cells down its stream (a step in that fall's
+    gorge or a side stream falling into it), 'far' if one stands further
+    down, else 'free' (no standing fall below it)."""
+    k = i
+    for n in range(1, 400):
+        j = int(recv[k])
+        if j < 0 or j == k:
+            break
+        if j in old:
+            return ('above' if n <= 20 else 'far', n, float(z[i] - z[int(recv[i])]), float(Q[i]))
+        k = j
+    return ('free', -1, float(z[i] - z[int(recv[i])]), float(Q[i]))
 
 
 def lips_step(b, s, g, recv, dist_m, Q, krel, fixed, falls, t, lc, cell, ef, eg, qmin):
@@ -964,19 +1043,27 @@ def lips_step(b, s, g, recv, dist_m, Q, krel, fixed, falls, t, lc, cell, ef, eg,
     ro = lc['runoffMetersPerYear']
     ncol = nmove = 0
     out = {}
+    # where each fall's foot is now: a fall that moves up its stream within the step leaves its new foot
+    # (the cell it just dropped) here, so a fall below that climbs to it meets it where it is
     feet = {int(recv[i]): i for i in falls}
+    foot_of = {i: int(recv[i]) for i in falls}
     for i0 in sorted(falls, key=lambda i: -z[i]):
         f = falls[i0]
         if f['born'] < 0:
             f['born'] = t
             f['tc_y'] = t * yrs                        # (the face's age runs from its last fall: the spray's time)
         f['now_y'] = (t + 1) * yrs
+        if '_pend' in f:
+            fe_, d_, _ = f.pop('_pend')
+            ef[fe_] += d_                         # (what fell into the pool leaves, ground to fines)
         i = i0
         alive = True
         for sub in range(nsub):
             j = int(recv[i])
             h = z[i] - z[j]
             if h < lc['hminMeters'] / 2 or fixed[j]:
+                if LIPS_DEATHS is not None:
+                    _death('step:' + ('fixed' if fixed[j] else 'low-moved' if i != i0 else 'low'))
                 alive = False
                 break
             qc = ro * Q[i] / 3.156e7                   # m3/s, the mean
@@ -1008,8 +1095,14 @@ def lips_step(b, s, g, recv, dist_m, Q, krel, fixed, falls, t, lc, cell, ef, eg,
                     nmove += 1
                     f['r'] -= dist_m[i]
                     if k < 0 or fixed[k] or Q[k] < qmin:
+                        if LIPS_DEATHS is not None:
+                            _death('moved:' + ('none' if k < 0 else 'fixed' if fixed[k] else 'Q'))
                         alive = False
                         break
+                    if feet.get(foot_of[i0]) == i0:
+                        del feet[foot_of[i0]]
+                    feet[i] = i0
+                    foot_of[i0] = i
                     if k in feet and feet[k] != i0:
                         # it has climbed into the pool of the fall above: the pool's cell drops to this floor
                         # too, and the two are one fall (the drops add: Hi'ilawe)
@@ -1018,13 +1111,26 @@ def lips_step(b, s, g, recv, dist_m, Q, krel, fixed, falls, t, lc, cell, ef, eg,
                         b[k] -= lr
                         s[k] = g[k] = 0.0
                         z[k] = b[k]
+                        if LIPS_DEATHS is not None:
+                            _death('merged')
                         alive = False
                         break
                     i = k
+        if not alive and feet.get(foot_of[i0]) == i0:
+            del feet[foot_of[i0]]   # (a fall that died or joined the one above has no pool to climb into)
         if alive and i not in out:
+            # (the foot as the step leaves it: what raises it before the next step fell into the pool)
+            f['_fe'] = int(recv[i])
+            f['_zfe'] = float(z[f['_fe']])
+            if LIPS_DEATHS is not None:
+                f['_ze'] = float(z[i]); f['_ie'] = i
             out[i] = f
     # a fall that has climbed into the pool of the one above is part of it now
     pools = {int(recv[i]) for i in out}
+    if LIPS_DEATHS is not None:
+        for i in out:
+            if i in pools:
+                _death('in-pool')
     out = {i: f for i, f in out.items() if i not in pools}
     falls.clear()
     falls.update(out)
@@ -1632,7 +1738,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         if lc is not None:
             # the falls standing (`lips`): stream power leaves their lips alone
             lq = lc['minAreaKm2'] * 1e6
-            lips_find((b + s).ravel(), recv, dist * cell, Q, fixedf, falls, lc, lq)
+            lips_find((b + s).ravel(), recv, dist * cell, Q, fixedf, falls, lc, lq, s.ravel(), g.ravel())
         if fc is not None:
             # floods do the cutting (`floods`): the days' discharges against the bed's threshold
             Qb = accum_plain((spring_vol / (365 * 86400)).ravel()) if spring_vol is not None else None
@@ -1792,6 +1898,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             _talus(b, s, g, edge, rock_stand * cell, talus_passes)
         else:
             stand = np.where(s > cfg['soilThinMeters'], repose, rock_stand)
+            if lc is not None and falls:
+                stand.ravel()[list(falls)] = 1e6   # (a lip under soil is still the fall's rock: not the loose repose)
             _talus(b, s, g, edge, stand * cell, talus_passes)
         tm('talus')
         # wind: abrade exposed crests (fines, and slowly rock), drop it downwind

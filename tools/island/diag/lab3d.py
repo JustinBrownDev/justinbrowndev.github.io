@@ -142,6 +142,8 @@ def measure(f, k0, h, M, C, bias_mean):
 
 
 def main():
+    import ledger
+    ledger.start('lab3d', sys.argv[1:])
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('bake')
     ap.add_argument('--sites', default='auto')

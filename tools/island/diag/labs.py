@@ -31,6 +31,8 @@ from scipy import ndimage as nd
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..'))
 import construct, erode, hydro, timeline  # noqa: E402
+import ledger  # noqa: E402
+M = ledger.metric   # a run's headline numbers, recorded with it (diag/ledger.py)
 
 
 _sea_level = erode.sea_level
@@ -164,6 +166,7 @@ def lab_lava(cfg):
     print(f'  reach harmonics: 4-fold {amp[4]:.3f}, 8-fold {amp[8]:.3f}, others (median 2-16) {noise:.3f}; '
           f'volume harmonics: 4-fold {ampv[4]:.3f}, 8-fold {ampv[8]:.3f}, others {noisev:.3f}')
     print(f'  profile against the straight line, tenths of the reach (+ convex, share of the relief): {np.round(conv, 2)}')
+    M('summit_m', D.max()); M('reach_km', reach / 1e3); M('aspect', ev[1] / ev[0]); M('reach_4fold', amp[4]); M('reach_8fold', amp[8]); M('reach_noise', noise)
     plt = plt_()
     from matplotlib.colors import LightSource
     fig, ax = plt.subplots(1, 3, figsize=(16, 5))
@@ -208,6 +211,7 @@ def lab_rain(cfg):
     k = np.argmax(np.where(land, a, -1))
     print(f'rain: {time.time() - t0:.1f} s; windward/leeward mean {ww / lw:.2f} (wettest {a[land].max():.2f}, driest {a[land].min():.2f} of the land mean; '
           f'ratio {a[land].max() / a[land].min():.1f}); wettest at {h.flat[k]:.0f} m; rotation residual {res:.3f}')
+    M('wind_lee_ratio', ww / lw); M('wet_dry_ratio', a[land].max() / a[land].min()); M('wettest_at_m', h.flat[k]); M('rot_residual', res)
     plt = plt_()
     fig, ax = plt.subplots(1, 3, figsize=(15, 5))
     for i, (f, tt) in enumerate(((a, f'rain, wind from {w0}'), (br, 'wind +30, turned back'), (a - br, 'difference'))):
@@ -362,6 +366,8 @@ def lab_erosion(cfg):
     print(f'  around the ring at {rr / 1e3:.0f} km: valley spacing {spacing:.0f} m, peak sharpness {sharp:.2f} (one sharp peak: a comb); '
           f'deepest valley over the median {secs.max() / max(np.median(secs), 1e-9):.1f}')
     print(f'  incision harmonics by azimuth: 4-fold {amp[4]:.3f}, 8-fold {amp[8]:.3f}, others {noise:.3f}')
+    M('top_m', h.max()); M('valley_depth_mean_m', inc[land].mean()); M('valley_depth_p99_m', np.percentile(inc[land], 99)); M('wind_lee_incision', ww / max(lw, 1e-9))
+    M('valley_spacing_m', spacing); M('peak_sharpness', sharp); M('inc_4fold', amp[4]); M('inc_8fold', amp[8]); M('inc_noise', noise)
     plt = plt_()
     from matplotlib.colors import LightSource
     fig, ax = plt.subplots(1, 3, figsize=(16, 5))
@@ -471,6 +477,7 @@ def lab_makatea(cfg):
         print('  no limestone on land'); return
     print(f'  limestone on land: {L_.sum() * cell * cell / 1e6:.2f} km2, thickness p50/p90 {np.percentile(lime[L_], 50):.1f}/'
           f'{np.percentile(lime[L_], 90):.1f} m, up to {H[L_].max():.0f} m')
+    M('lime_land_km2', L_.sum() * cell * cell / 1e6); M('lime_p50_m', np.percentile(lime[L_], 50)); M('lime_p90_m', np.percentile(lime[L_], 90)); M('lime_top_m', H[L_].max())
     # the rim: along rays, the limestone's highest point against the volcanic ground just inside it
     az = np.linspace(0, 2 * np.pi, 180, endpoint=False)
     rs = np.arange(2000, 14000, cell / 2)
@@ -486,6 +493,7 @@ def lab_makatea(cfg):
     hist, edges_ = np.histogram(H[L_], bins=np.arange(0, H[L_].max() + 5, 5))
     terr = int(np.sum((hist[1:-1] > hist[:-2]) & (hist[1:-1] > hist[2:]) & (hist[1:-1] > 0.05 * hist.max())))
     print(f'  a rim (limestone above the ground inside it) on {rim / len(az):.0%} of rays; terraces (height peaks) {terr}')
+    M('rim_rays', rim / len(az)); M('terraces', terr)
     # the radial section, averaged over azimuth (median): the ground, the limestone's base, its
     # thickness, on land and under the sea, every 250 m out from the summit
     rb = np.arange(4000, 13000, 250)
@@ -604,6 +612,7 @@ def lab_ecology(cfg):
     meadow = land & (grass > 0.5) & (tree < 0.2) & (shrub < 0.3)
     print(f'  treeline (tree cover > 0.3): windward {tl.get("windward", 0):.0f} m, leeward {tl.get("leeward", 0):.0f} m; '
           f'forest (tree > 0.5) on {np.mean(tree[land] > 0.5):.0%} of the land; meadows on {meadow.sum() / land.sum():.0%}')
+    M('treeline_wind_m', tl.get('windward', 0)); M('treeline_lee_m', tl.get('leeward', 0)); M('forest_share', np.mean(tree[land] > 0.5)); M('meadow_share', meadow.sum() / land.sum())
     plt = plt_()
     fig, ax = plt.subplots(1, 2, figsize=(12, 6))
     ax[0].imshow(np.where(land, tree, np.nan), cmap='Greens', vmin=0, vmax=1)
@@ -660,6 +669,7 @@ def lab_rivers(cfg):
     print(f'  {len(net)} channels, drainage density {total / 1e3 / akm2:.2f} km/km2, heads {len(net) / akm2:.2f} per km2; '
           f'on the plain sinuosity p50/max {np.median(sin_) if sin_ else 0:.2f}/{max(sin_) if sin_ else 0:.2f} ({len(sin_)} reaches); '
           f'oxbow lakes {len(oxbows)}')
+    M('channels', len(net)); M('drainage_density', total / 1e3 / akm2); M('sinuosity_p50', np.median(sin_) if sin_ else 0); M('sinuosity_max', max(sin_) if sin_ else 0); M('oxbows', len(oxbows))
     plt = plt_()
     from matplotlib.colors import LightSource
     fig, ax = plt.subplots(1, 1, figsize=(8, 8))
@@ -729,6 +739,7 @@ def lab_groundwater(cfg):
         print(f'  dike complex ({dz.sum() * cell * cell / 1e6:.0f} km2 of land): table above the sea p50/p90 '
               f'{np.median(Hw[dz]):.0f}/{np.percentile(Hw[dz], 90):.0f} m, depth to it p50 {np.median(depth[dz]):.0f} m; '
               f'seeping {sd.sum() / dz.sum():.1%} of it ({np.sum(seep[sd]) * cell * cell / 1e6:.1f} Mm3 a year)')
+        M('dike_table_p50_m', np.median(Hw[dz])); M('dike_table_p90_m', np.percentile(Hw[dz], 90)); M('dike_seep_share', sd.sum() / dz.sum())
         print(f'  outside it (dikes < 0.05): table p50/p90 {np.median(Hw[fz]):.1f}/{np.percentile(Hw[fz], 90):.1f} m; '
               f'land seeping {np.mean(seep[fz] > 0):.1%}')
         # the rift's springs by height: where valleys cut into the high water (Waiahole's tunnels, the windward heads)
@@ -743,6 +754,7 @@ def lab_groundwater(cfg):
     sp = land & (seep > 0)
     print(f'  seeping {sp.mean() / max(land.mean(), 1e-9):.1%} of the land: on river cells {np.mean(riv[sp]) if sp.any() else 0:.0%}, '
           f'within 300 m of the coast {np.mean(dc[sp] < 300) if sp.any() else 0:.0%}')
+    M('seep_share', sp.mean() / max(land.mean(), 1e-9))
     plt = plt_()
     fig, ax = plt.subplots(1, 2, figsize=(12, 6))
     im = ax[0].imshow(np.where(land, depth, np.nan), cmap='viridis_r')
@@ -950,11 +962,13 @@ def lab_reef(cfg):
     print(f'  reef on {ok.mean():.0%} of rays; crest (m from the sea) p10/50/90 '
           + (' '.join(f'{v:.1f}' for v in np.percentile(crest[ok], [10, 50, 90])) if ok.any() else '-')
           + f'; living crest (within {live:.0f} m) on {livec / 360:.0%} of rays')
+    M('reef_rays', ok.mean()); M('living_crest_rays', livec / 360); M('crest_p50_m', np.percentile(crest[ok], 50) if ok.any() else None)
     print(f'  kept up (reef within {live:.0f} m of the surface or under land) on {kept / 360:.0%} of rays; its outer edge '
           f'open water (coral at the margin) on {opened / 360:.0%}, land (mangal, sand) on {(kept - opened) / 360:.0%}; '
           f'reef limestone under land {((lime > 1.0) & (H >= 0) & (r > 0.5 * R)).sum() * cell * cell / 1e6:.2f} km2')
     print(f'  lagoon behind a living crest on {np.sum(lag) / 360:.0%} of rays'
           + (f': width p50 {np.median(lw):.0f} m, depth p50 {np.median(ld):.0f} m' if lw else ''))
+    M('kept_up_rays', kept / 360); M('lagoon_rays', np.sum(lag) / 360); M('lagoon_width_m', np.median(lw) if lw else None); M('lagoon_depth_m', np.median(ld) if lw else None)
     print(f'  on the reef: limestone p50/p90 {np.percentile(lime[reef], 50):.1f}/{np.percentile(lime[reef], 90):.1f} m, '
           f'loose cover p50/p90 {np.percentile(ev["soil"][reef], 50):.1f}/{np.percentile(ev["soil"][reef], 90):.1f} m, '
           f'mud in the water p50/p90 {np.percentile(ev["seaFines"][reef], 50):.3f}/{np.percentile(ev["seaFines"][reef], 90):.3f}'
@@ -974,6 +988,7 @@ def lab_reef(cfg):
     behind = r < np.percentile(r[reef & (H > -live)], 10) if (reef & (H > -live)).any() else np.zeros_like(su, bool)
     print(f'  mangrove ground (the ecology envelope): {su.sum() * cell * cell / 1e6:.2f} km2, of it behind the reef crest '
           f'{(su * behind).sum() * cell * cell / 1e6:.2f} km2; calm (wave < 0.12) shore {np.mean(flds["wave"][(H > 0) & nd.binary_dilation(H <= 0)] < 0.12):.0%}')
+    M('mangrove_ground_km2', su.sum() * cell * cell / 1e6); M('mangrove_behind_reef_km2', (su * behind).sum() * cell * cell / 1e6)
     plt = plt_()
     fig, ax = plt.subplots(1, 2, figsize=(14, 5))
     from matplotlib.colors import LightSource
@@ -1062,6 +1077,7 @@ def lab_karst(cfg):
     print(f'  valleys deeper than {vdeep:.0f} m: on the basalt above the contact {nb_}, on the limestone near the coast {nl_} '
           f'(crossing share {nl_ / max(nb_, 1):.2f}); incision mean basalt {inc[zb].mean():.1f} m, limestone {inc[zl].mean():.1f} m '
           f'(p90 {np.percentile(inc[zl], 90):.1f}); limestone left on {left.sum() / max(zl.sum(), 1):.0%} of its ring')
+    M('valleys_basalt', nb_); M('valleys_lime', nl_); M('crossing_share', nl_ / max(nb_, 1)); M('lime_left_share', left.sum() / max(zl.sum(), 1))
     plt = plt_()
     from matplotlib.colors import LightSource
     fig, ax = plt.subplots(1, 2, figsize=(12, 6))
@@ -1145,6 +1161,9 @@ def lab_coast(cfg):
         if not sh.any():
             return f'{nm}: no shore'
         nm = f'{nm}: rise within 150 m of the shore p50/p90 {np.percentile(relief[sh], 50):.0f}/{np.percentile(relief[sh], 90):.0f} m;'
+        k_ = nm.split()[0]
+        M(f'{k_}_rise_p50_m', np.percentile(relief[sh], 50)); M(f'{k_}_rise_p90_m', np.percentile(relief[sh], 90)); M(f'{k_}_cliff_share', (steep[sh] > 30).mean())
+        M(f'{k_}_tidal_flat_km2', (flat & z).sum() * cell * cell / 1e6); M(f'{k_}_mangrove_km2', (mgr & z).sum() * cell * cell / 1e6); M(f'{k_}_reef_km2', (reef & z).sum() * cell * cell / 1e6)
         return (f'{nm}: shore {sh.sum() * cell / 1e3:.1f} km, cliff {(steep[sh] > 30).mean():.0%} (slope p90 {np.percentile(steep[sh], 90):.0f} deg), '
                 f'sand {ev["sand"][sh].mean():.2f} m, fines {fines[sh].mean():.2f} m; tidal flat with fines {(flat & z).sum() * cell * cell / 1e6:.2f} km2; '
                 f'mangrove ground {(mgr & z).sum() * cell * cell / 1e6:.2f} km2; reef {(reef & z).sum() * cell * cell / 1e6:.2f} km2' + (f' (p50 {np.percentile(dland[reef & z], 50):.0f} m offshore, crest p50 {np.percentile(H[reef & z], 50):.1f} m)' if (reef & z).any() else ''))
@@ -1165,6 +1184,7 @@ def lab_coast(cfg):
           + (f' (up to {H[lime_l].max():.0f} m, thickness p50 {np.percentile(ev["lime"][lime_l], 50):.1f} m)' if lime_l.any() else '')
           + f', eolianite >1 m on {(land & (eol > 1.0)).sum() * cell * cell / 1e6:.2f} km2'
           + (f' (max {eol[land].max():.1f} m)' if land.any() else ''))
+    M('lime_land_km2', lime_l.sum() * cell * cell / 1e6); M('eolianite_land_km2', (land & (eol > 1.0)).sum() * cell * cell / 1e6)
     print('  ' + coast(windz, 'windward open coast'))
     print('  ' + coast(bayz, 'lee bay'))
     plt = plt_()
@@ -1232,6 +1252,7 @@ def lab_tubes(cfg):
     print(f'  {len(out)} caves; length p50 {np.median([np.hypot(np.diff(tb[:, 0]), np.diff(tb[:, 2])).sum() for tb in out]):.0f} m; '
           f'sinuosity p50 {np.median(sin_):.2f}; roof depth p50 {np.median(depth_):.0f} m; '
           f'segments within 5 deg of the grid directions {near8:.0%} (isotropic 22%)')
+    M('caves', len(out)); M('cave_length_p50_m', np.median([np.hypot(np.diff(tb[:, 0]), np.diff(tb[:, 2])).sum() for tb in out])); M('grid_aligned_share', near8)
     plt = plt_()
     from matplotlib.colors import LightSource
     fig, ax = plt.subplots(1, 1, figsize=(8, 8))
@@ -1254,6 +1275,9 @@ if __name__ == '__main__':
     if which == '_memvol':
         _memvol(sys.argv[2], sys.argv[3])
         sys.exit(0)
-    cfg = config(sys.argv[2:])
-    {'lava': lab_lava, 'rain': lab_rain, 'collapse': lab_collapse, 'erosion': lab_erosion, 'coast': lab_coast, 'tubes': lab_tubes, 'karst': lab_karst, 'reef': lab_reef,
-     'makatea': lab_makatea, 'ecology': lab_ecology, 'rivers': lab_rivers, 'groundwater': lab_groundwater, 'memory': lab_memory}[which](cfg)
+    labs = {'lava': lab_lava, 'rain': lab_rain, 'collapse': lab_collapse, 'erosion': lab_erosion, 'coast': lab_coast, 'tubes': lab_tubes, 'karst': lab_karst, 'reef': lab_reef,
+            'makatea': lab_makatea, 'ecology': lab_ecology, 'rivers': lab_rivers, 'groundwater': lab_groundwater, 'memory': lab_memory}
+    if which not in labs:
+        sys.exit(f'no lab {which!r}: {", ".join(labs)}')
+    ledger.start(which)   # every run recorded (diag/ledger.py; LAB_NOTE says why, LAB_LEDGER=0 skips)
+    labs[which](config(sys.argv[2:]))

@@ -90,6 +90,8 @@ def summary(fs):
 
 
 def main():
+    import ledger
+    ledger.start('falls', sys.argv[1:])
     ap = argparse.ArgumentParser()
     ap.add_argument('src')
     ap.add_argument('--min-km2', type=float, default=0.3)

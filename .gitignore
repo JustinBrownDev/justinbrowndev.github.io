@@ -15,6 +15,7 @@ lore/
 !home/ISLAND.md
 !AGENTS.md
 tools/island/out/
+tools/island/diag/ledger/png/
 __pycache__/
 !home/PHENOMENA.md
 !home/HANDOFF.md

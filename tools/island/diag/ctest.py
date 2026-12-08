@@ -8,6 +8,7 @@ os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); sys.pa
 import construct, erode, timeline
 SP = os.environ.get("CTEST_DIR", "S:/jweb-island/exp/ct")   # drawn.npz (the drawn land, the target, from a probe of bake-heightmap) and the outputs
 name = sys.argv[1]
+sys.path.insert(0, 'diag'); import ledger; ledger.start('ctest', sys.argv[1:], outdir=SP)
 cfg = json.load(open('island.json'))
 for kv in sys.argv[2:]:
     k, v = kv.split('=', 1); d = cfg; ks = k.split('.')

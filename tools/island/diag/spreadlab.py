@@ -6,6 +6,7 @@
 import sys, json, time, numpy as np, scipy.ndimage as nd
 sys.path.insert(0, __import__('os').path.join(__import__('os').path.dirname(__file__), '..'))
 import importlib, construct
+import ledger; ledger.start('spread', sys.argv[1:])
 name = sys.argv[1]; steps = int(sys.argv[2]) if len(sys.argv) > 2 else 120
 cc = json.load(open(__import__('os').path.join(__import__('os').path.dirname(__file__), '..', 'island.json')))['construction']
 cc['vertical'].update(spreadShare=1.0)

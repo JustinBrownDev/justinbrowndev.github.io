@@ -21,3 +21,4 @@ Small tools for looking at a bake without the browser, or at the browser without
 - `gwvalley.py EV.npz [depth]`: cut a valley into the groundwater lab's cone and find its springs (Waiahole).
 - `hand.py CONE.npz`: HAND (height above nearest drainage) on the ecology lab's cone (the willow bug).
 - `overhang.py BAKE...`: overhanging ground by height in a ground.bin's finest meshes.
+- `catalog.py`: **every lab the island needs, built or stubbed** (74: what it asks, code, setup, metric, references, where in the design). `python diag/labs.py list|built|stubs|new`; `python diag/labs.py NAME` runs a built lab or prints a stub's card; `python diag/catalog.py md` regenerates the table in home/LABS.md. A new lab: write it in labs.py and set its catalog status to built (labs.py checks the two agree).

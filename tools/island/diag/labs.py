@@ -15,6 +15,8 @@ few minutes each, instead of a bake.
   python diag/labs.py rivers   [key.path=json ...]   rivers and creeks on a cone with a coastal plain: density, meanders, oxbows
   python diag/labs.py groundwater [key.path=json ...] the water table under a cone: basal lens, springs, seeps
   python diag/labs.py memory   [key.path=json ...]   each stage's peak memory and time at a few sizes, extrapolated to the full map
+  python diag/labs.py [list|built|stubs|new]          every lab the island needs, built or stubbed (diag/catalog.py);
+                                                      a stub's name prints its card (what it will ask, set up and measure)
 
 Keys override island.json (as diag/ctest.py). Each writes lab-NAME.png in
 the working directory and prints its metrics. The grid checks:
@@ -1268,7 +1270,11 @@ def lab_tubes(cfg):
 if __name__ == '__main__':
     import procutil
     procutil.background()   # below-normal priority, line-buffered (labs run a few at a time beside other jobs)
-    which = sys.argv[1]
+    import catalog   # every lab, built or stubbed (diag/catalog.py)
+    which = sys.argv[1] if len(sys.argv) > 1 else 'list'
+    if which in ('list', 'stubs', 'new', 'built'):
+        catalog.listing(None if which == 'list' else {'stubs': 'stub'}.get(which, which))
+        sys.exit(0)
     if which == '_memstage':
         _memstage(sys.argv[2], int(sys.argv[3]))
         sys.exit(0)
@@ -1277,7 +1283,15 @@ if __name__ == '__main__':
         sys.exit(0)
     labs = {'lava': lab_lava, 'rain': lab_rain, 'collapse': lab_collapse, 'erosion': lab_erosion, 'coast': lab_coast, 'tubes': lab_tubes, 'karst': lab_karst, 'reef': lab_reef,
             'makatea': lab_makatea, 'ecology': lab_ecology, 'rivers': lab_rivers, 'groundwater': lab_groundwater, 'memory': lab_memory}
+    built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
+    assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:
-        sys.exit(f'no lab {which!r}: {", ".join(labs)}')
+        e = catalog.BY.get(which)
+        if e is None:
+            sys.exit(f'no lab {which!r} (python diag/labs.py list)')
+        print(catalog.card(e))
+        print()
+        sys.exit(f"{which} runs with {e['runner']}" if e['status'] == 'built' else
+                 f"{which} is a {e['status']} lab: not written yet (diag/catalog.py)")
     ledger.start(which)   # every run recorded (diag/ledger.py; LAB_NOTE says why, LAB_LEDGER=0 skips)
     labs[which](config(sys.argv[2:]))

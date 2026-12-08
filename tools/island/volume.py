@@ -152,6 +152,8 @@ def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj,
                     yb = y - LG[i, j, 2]
                     if yb >= BK[i, j, 0] and yb <= BK[i, j, 1]:
                         lim[i * nz + j] = max(lim[i * nz + j], BK[i, j, 2])
+                        if BK[i, j, 2] * vsoft >= 0.5 * h:
+                            anyc = True   # (the softest rock goes vsoft x the cut: a bank's soft bed)
                 if lim[i * nz + j] >= 0.5 * h:
                     anyc = True
         if not anyc:

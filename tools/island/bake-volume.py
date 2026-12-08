@@ -318,7 +318,8 @@ def bank_field(height, f, water, rain, order, recv, chan, step, bk, log=None):
     (lateralRatio), most on the outside of a bend: the lateral attack goes
     as 1 - cos of the turn (Langston & Tucker 2018), straightShare of it on
     a straight reach. The flood: floodRatio x the mean flow (rain-weighted
-    area), its width widthPerSqrtCms x sqrt(Q) (at least minWidth), its depth
+    area) in the channel the mean flow keeps (width widthPerSqrtCms x
+    sqrt(mean Q), at least minWidth), its depth
     by Manning (manningN, the slope over bendMeters up and down the stream).
     Per 2D cell (H, W, 3) float32: (the stage band's bottom, its top, metres
     of cut at speed 1): the channel cell and its eight neighbours, each
@@ -360,7 +361,10 @@ def bank_field(height, f, water, rain, order, recv, chan, step, bk, log=None):
     fr = f.ravel()
     slope = np.maximum((fr[up] - fr[dn]) / (np.maximum(la + lb, 1) * step), 1e-4)
     Qf = bk['floodRatio'] * Q[c]
-    w = np.maximum(bk['widthPerSqrtCms'] * np.sqrt(Qf), bk['minWidth'])
+    # the channel is as wide as its usual flow makes it (as the run's floods: erode.flood_factor); a
+    # flood rises in it (a gorge's walls hold it). (A width for the flood itself spread it as a sheet
+    # over an alluvial plain: 0.1 m deep on a 5 km2 stream, nothing a voxel could hold)
+    w = np.maximum(bk['widthPerSqrtCms'] * np.sqrt(Q[c]), bk['minWidth'])
     D = (Qf * bk['manningN'] / (w * np.sqrt(slope))) ** 0.6
     cut = bk['lateralRatio'] * D
     bed = height.ravel()[c]
@@ -643,7 +647,7 @@ def rock_chunk(args):
     BK = np.zeros((n, n, 3), np.float32)
     if waves and G.get('banks') is not None:
         BK = np.ascontiguousarray(np.stack([_sample(f'banks{q}', X, Z, 0) for q in range(3)], axis=-1), np.float32)
-        if BK[:, :, 2].max() >= 0.25 * h:
+        if BK[:, :, 2].max() * vs >= 0.5 * h:   # (a cut the softest rock reaches a voxel with)
             if NP[2] == 0:
                 NP = np.array([0.0, 0.0, 1.0, 0.0, 0.0, 6.0, 1.0, 1.0])   # (no waves here: the banks alone)
         else:

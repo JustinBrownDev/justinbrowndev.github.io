@@ -108,6 +108,23 @@
     "kyrPerStep": 2.67,
     "startAgeKyr": 0
   },
+  "floods": {
+    "_doc": "Floods do the cutting (erode.flood_factor): the year as days of the storm law (infiltration's stormShape and wetDays, even with infiltration off), each wet day one exceedance bin (bins from bodyExceedance down to tailExceedance a wet day; the same storm over a whole basin), its excess over the ground's capacity gathered down the drainage plus the springs' baseflow; dry days the baseflow alone. A day cuts as Q^m (1 - omega_c / omega)+, omega = rho g Q S / w the unit stream power, w = widthPerSqrtCms x sqrt(mean flow m3/s) (at least minWidth); omega_c rockOmega for the bed rock (a boulder bed: Williams 1983, ~100-300 W/m2 for 0.3-1 m blocks), looseOmega for loose beds. The factor multiplies the incision coefficient against the mean flow. Off = the mean flow cuts (the old model).",
+    "enabled": false,
+    "rockOmega": 100,
+    "looseOmega": 10,
+    "widthPerSqrtCms": 4,
+    "minWidth": 1,
+    "bins": 24,
+    "bodyExceedance": 0.7,
+    "tailExceedance": 1e-5
+  },
+  "baseflow": {
+    "_doc": "The water table inside the run (erode.water_table_springs): every everySteps, what soaks in (Budyko's surplus less the storms' runoff) recharges a steady water table (groundwater.solve, on cellMeters cells, the groundwater block's conductivities) held by the sea and the channels' beds; where it meets a bed or the ground it comes out as springs, added to the rivers as baseflow (and to the floods' every day). Off = what soaks in leaves the island underground.",
+    "enabled": false,
+    "everySteps": 10,
+    "cellMeters": 120
+  },
   "karst": {
     "_doc": "Limestone above the sea (timeline.dissolve, infiltration): dissolves rateMeters a step at relative rain 1 where bare (thinner loose than bareMeters; soilShare of that under soil), and swallows sinkShare of the rain where thicker than fullMeters (less on thin limestone): the water goes underground instead of cutting channels; and a stream crossing it loses up to swallowKm2PerKm (drainage area's worth) of the water coming from upstream per km it crosses, down its ponors (the streams off the volcanic rock sink at the contact: blind valleys, a plateau without surface streams; conduits.py carries them to the sea). In the volume: caves (volume.karstCaves, conduits).",
     "enabled": true,

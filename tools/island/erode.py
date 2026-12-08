@@ -837,6 +837,100 @@ def overland_share(rain, age_kyr, climate, ic):
     return gammaincc(1 / k, (C / s) ** k)
 
 
+def flood_factor(h, recv, dist_m, accum, P_mm, C_mm, phi, Qb_cms, stm, fc, m, cell):
+    """Floods do the cutting (`floods`): the year's water as days, not its
+    mean. Each wet day's storm is one quantile of the storm law (the same
+    quantile over a whole basin: a storm covers it), its excess over each
+    cell's capacity gathered down the drainage as that day's discharge, plus
+    the springs' steady baseflow; dry days carry the baseflow alone. A day
+    cuts only where its unit stream power (rho g Q S / w, w from the mean
+    flow's width) passes the bed's threshold (Lague et al. 2005, DiBiase &
+    Whipple 2011: thresholds make rare floods the whole work and baseflow
+    none): its erosion goes as Q^m (1 - omega_c / omega)+. Returns the
+    factor on the incision coefficient (rock, loose) against the mean flow's
+    Q^m: 1 where the mean flow would do the same work. Deterministic: a fixed
+    set of exceedance bins (bodyExceedance down to tailExceedance a wet
+    day: 1e-5 is a ~500-year day on 200 wet days)."""
+    from scipy.special import gamma
+    k, wd = stm['stormShape'], stm['wetDays']
+    s = (np.maximum(P_mm, 0) / wd / gamma(1 + 1 / k)).ravel()
+    C = np.broadcast_to(C_mm, h.shape).ravel()
+    hf = h.ravel()
+    S = np.where(recv >= 0, np.maximum(hf - hf[np.maximum(recv, 0)], 0) / np.maximum(dist_m, 1e-9), 0.0)
+    Qb = Qb_cms.ravel() if Qb_cms is not None else np.zeros_like(hf)
+    # the mean flow (exact: the storm law's runoff share) sets the channel's width
+    mean = accum((phi * P_mm / 1000 * cell * cell).ravel()) / (365 * 86400) + Qb
+    wdt = np.maximum(fc['widthPerSqrtCms'] * np.sqrt(mean), fc['minWidth'])
+    rg = 1000 * 9.81 * S / wdt
+    oc = (fc['rockOmega'], fc['looseOmega'])
+
+    def work(Q):
+        om = rg * Q
+        Qm = Q ** m
+        return [Qm * np.clip(1 - c / np.maximum(om, 1e-12), 0, 1) if c > 0 else Qm for c in oc]
+    fw = min(wd / 365.0, 1.0)
+    e = np.concatenate([[1.0], np.logspace(np.log10(fc['bodyExceedance']), np.log10(fc['tailExceedance']), fc['bins'] - 1), [0.0]])
+    num = [(1 - fw) * x for x in work(Qb)]
+    for j in range(len(e) - 1):
+        p = np.sqrt(e[j] * e[j + 1]) if e[j + 1] > 0 else e[j] / 2
+        d = s * (-np.log(p)) ** (1 / k)
+        x = np.maximum(d - C, 0)
+        if not x.any():
+            continue
+        Qd = accum(x / 1000 * cell * cell) / 86400 + Qb
+        for n_, wk in zip(num, work(Qd)):
+            n_ += fw * (e[j] - e[j + 1]) * wk
+    ref = np.maximum(mean, 1e-12) ** m
+    return num[0] / ref, num[1] / ref, mean
+
+
+def water_table_springs(h, sea, chan, s, g, w, a, hs, P_mm, phi, Qfine, cell, gw, bc, eco_cl, dikes=None):
+    """The water table inside the run (`baseflow`): what soaks in (Budyko's
+    surplus less the storms' runoff) recharges a steady Dupuit table
+    (groundwater.solve) held by the sea; where it
+    meets the ground the water comes out: springs (mostly valley floors and
+    the coast: a bed gains water only where the table reaches it). Young permeable
+    basalt carries it to the coast (the basal lens: Kona's shore springs);
+    tight ground (saprolite, alluvium, dike compartments) holds it high and
+    feeds the valleys cut into it (Kaua'i's and the Ko'olau's perennial
+    streams). On bc['cellMeters'] cells; each coarse cell's spring water goes
+    to its fine cell with the most flow (the channel). Returns the springs, m3
+    a year per fine cell."""
+    import groundwater
+    f = max(1, int(round(bc['cellMeters'] / cell)))
+    cc = cell * f
+    co = (lambda x: _coarsen(np.asarray(x, np.float64), f)) if f > 1 else (lambda x: np.asarray(x, np.float64))
+    hc = co(h)
+    seac = co(sea) > 0.5
+    Pc, phic = co(P_mm), co(phi)
+    T_ = eco_cl['seaLevelTemp'] - eco_cl['lapseRate'] * np.maximum(hc, 0) / 1000
+    import ecology
+    pet = ecology.potential_evaporation(T_, Pc, 1.0, eco_cl).astype(np.float64)
+    wb = gw['budykoW']
+    ph = pet / np.maximum(Pc, 1)
+    aet = Pc * (1 + ph - (1 + ph ** wb) ** (1 / wb))
+    R = np.maximum(Pc - aet - phic * Pc, 0) / 1000 * ~seac
+    T = groundwater.transmissivity(co(s), co(g), co(w), co(hs), gw, co(a), co(dikes) if dikes is not None else None)
+    # held by the sea alone: a bed gains water only where the table reaches it, so the ground is the
+    # seepage face (solve: held at the ground where it would stand above it); a channel above the
+    # table is not a source (it would loses water to it: not modelled, its water stays in the river)
+    level = np.zeros_like(hc)   # (the sea's level: the caller passes h relative to it)
+    H, out, q = groundwater.solve(hc, T, R, seac, level, cc, gw['iterations'], log=lambda *a_: None, full=True)
+    vol = np.where(~seac, out, 0.0) * cc * cc
+    if f == 1:
+        return vol
+    Hf, Wf = h.shape
+    ph_, pw_ = (-Hf) % f, (-Wf) % f
+    Qp = np.pad(Qfine.reshape(h.shape), ((0, ph_), (0, pw_)), constant_values=-1.0)
+    blk = Qp.reshape(Qp.shape[0] // f, f, Qp.shape[1] // f, f).transpose(0, 2, 1, 3).reshape(Qp.shape[0] // f, Qp.shape[1] // f, f * f)
+    am = blk.argmax(2)
+    I, J = np.mgrid[0:vol.shape[0], 0:vol.shape[1]]
+    rr, cc_ = I * f + am // f, J * f + am % f
+    res = np.zeros(Qp.shape)
+    np.add.at(res, (rr.ravel(), cc_.ravel()), vol.ravel())
+    return res[:Hf, :Wf]
+
+
 def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0, rift=None):
     """A flank collapse (`flankCollapse`), in place: a sector of the volcano
     slides into the sea in one event (Nuuanu and Wailau on Oahu and Molokai,
@@ -1048,10 +1142,17 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     mg = cfg.get('mangal') if (cfg.get('mangal') or {}).get('enabled') else None
     kc = cfg.get('karst') if (cfg.get('karst') or {}).get('enabled') else None
     ic = cfg.get('infiltration') if (cfg.get('infiltration') or {}).get('enabled') else None
-    if ic is not None and 'rainBaseMm' not in ic:
+    fc = cfg.get('floods') if (cfg.get('floods') or {}).get('enabled') else None
+    bc = cfg.get('baseflow') if (cfg.get('baseflow') or {}).get('enabled') else None
+    stm = eco_cl = None
+    spring_vol = None   # (the springs' water, m3 a year per cell: `baseflow`, found every everySteps)
+    if ic is not None or fc is not None or bc is not None:
         import json as _json   # (the rain in mm: the ecology's climate, the one the water table reads)
-        _ecl = _json.load(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'ecology.json')))['climate']
-        ic = dict(ic, rainBaseMm=_ecl['rainBaseMm'], rainOrographicMm=_ecl['rainOrographicMm'])
+        eco_cl = _json.load(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'ecology.json')))['climate']
+        stm = dict(cfg['infiltration'])   # (the storm law: floods and springs read it even with infiltration off)
+        stm.setdefault('rainBaseMm', eco_cl['rainBaseMm'])
+        stm.setdefault('rainOrographicMm', eco_cl['rainOrographicMm'])
+        ic = stm if ic is not None else None
     hc = cfg.get('history') if (cfg.get('history') or {}).get('enabled') else None
     volc = timeline.Volcanism(vc, Z, target > 0, total) if vc else None
     tide = cfg['seaLevel'].get('tideMeters', 0.0)
@@ -1137,6 +1238,13 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             rof = rof * phi.ravel()
             if INFIL_LOG is not None:
                 INFIL_LOG.append((t, phi))
+        if stm is not None:
+            P_mm = stm['rainBaseMm'] + np.maximum(rain, 0) * stm['rainOrographicMm']
+            phi_f = phi if ic is not None else np.ones_like(rain)
+            C_mm = infiltration_capacity((t - last) * ic['kyrPerStep'] + ic['startAgeKyr'], climate, ic) if ic is not None else 0.0
+        if bc is not None and spring_vol is not None:
+            # the springs give back what soaked in, where the water table meets a bed (`baseflow`)
+            rof = rof + (spring_vol * 1000 / stm['rainOrographicMm']).ravel()
         f, order = hydro.route(h + rough, outlet)
         recv, dist = hydro.receivers_rho8(f, outlet, rho) if rho is not None else hydro.receivers(f, outlet)
         # tidal creeks (`seafloor.tidalPrism`): the ebb drains the intertidal
@@ -1183,6 +1291,14 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         hs = hard * (1 - (1 - sp['strength']) * rotted)
         Kb = K * cfg['bedrockErodibility'] * (1 - (1 - geo['hardErodibility']) * hs)
         tm('hardness')
+        accum_plain = lambda wt: hydro.accumulate_spread(f, order, wt, cfg['flowSpreadExponent'])   # (no karst sinks: their record stays the main flow's)
+        if bc is not None and it % bc['everySteps'] == 0:
+            chan = Q.reshape(h.shape) >= cfg['channelMinAreaKm2'] * 1e6
+            spring_vol = water_table_springs(h - L, fixed, chan, s, g, w, a, hs, P_mm, phi_f, Q, cell, cfg['groundwater'], bc, eco_cl,
+                                             con.core(X, Z) if con is not None else None)
+            if INFIL_LOG is not None and hasattr(INFIL_LOG, 'springs'):
+                INFIL_LOG.springs.append((t, spring_vol.copy()))
+            tm('water table')
         # a flank collapse (`flankCollapse`): a sector of the volcano slides into the sea
         fcc = cfg.get('flankCollapse')
         if fcc and fcc.get('enabled') and (t + 1) % fcc['everySteps'] == 0:
@@ -1213,7 +1329,17 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         Ks = (K * (1 - (vg['washReduction'] if vg else 0.0) * cover)).ravel()
         _DBG and it < 6 and log(f'    dbg pre-incise: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
         _SPK and cell <= _SPK_CELL and _spikes('pre-incise', b + s, t, log)
-        _incise(b.ravel(), s.ravel(), g.ravel(), order, recv, dist * cell, Q, Ks, Kb.ravel(), m, fixedf,
+        Kb_i = Kb.ravel()
+        Ks_i = Ks
+        if fc is not None:
+            # floods do the cutting (`floods`): the days' discharges against the bed's threshold
+            Qb = accum_plain((spring_vol / (365 * 86400)).ravel()) if spring_vol is not None else None
+            fr_, fl_, _ = flood_factor(h, recv, dist * cell, accum_plain, P_mm, C_mm, phi_f, Qb, stm, fc, m, cell)
+            Kb_i, Ks_i = Kb_i * np.maximum(fr_, 1e-9), Ks * np.maximum(fl_, 1e-9)   # (the kernel divides by the loose rate)
+            if INFIL_LOG is not None and hasattr(INFIL_LOG, 'floods') and it % 10 == 0:
+                INFIL_LOG.floods.append((t, fr_.reshape(h.shape).astype(np.float32)))
+            tm('floods')
+        _incise(b.ravel(), s.ravel(), g.ravel(), order, recv, dist * cell, Q, Ks_i, Kb_i, m, fixedf,
                 cfg['soilThinMeters'], cfg['channelMinAreaKm2'] * 1e6,
                 cfg['channelMinAreaKm2'] * 1e6 * cfg['channelHeadSlope'] ** cfg['channelSlopeExponent'] if cfg['channelHeadSlope'] > 0 else np.inf,
                 float(cfg['channelSlopeExponent']), co['erodibility'], co['fromIncisedRock'], ef, eg)

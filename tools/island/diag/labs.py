@@ -4311,6 +4311,108 @@ def lab_infiltration(cfg):
     fig.savefig('lab-infiltration.png', dpi=60)
 
 
+
+def _ring_valleys(H, h0, wet, R, c0, cell, tag=''):
+    """Valleys crossing rings at 0.3/0.55/0.8 R: runs cut >= 10 m below the
+    starting cone and 5 m below the ring's smoothed profile, windward (wet)
+    vs lee; recorded as metrics."""
+    for fr in (0.3, 0.55, 0.8):
+        m_ = max(64, int(2 * np.pi * fr * R / cell))
+        th = np.linspace(-np.pi, np.pi, m_, endpoint=False)
+        yy, xx = c0 + fr * R * np.sin(th), c0 + fr * R * np.cos(th)
+        z = nd.map_coordinates(H, [yy / cell, xx / cell], order=1)
+        wr = nd.map_coordinates(wet.astype(float), [yy / cell, xx / cell], order=0) > 0.5
+        base = nd.uniform_filter1d(nd.maximum_filter1d(z, max(3, int(1500 / cell)), mode='wrap'), max(3, int(1500 / cell)), mode='wrap')
+        z0 = nd.map_coordinates(h0, [yy / cell, xx / cell], order=1)
+        cut = z0 - z
+        dep = (cut > 10) & (base - z > 5)
+        starts = dep & ~np.roll(dep, 1)
+        nw, nl = int((starts & wr).sum()), int((starts & ~wr).sum())
+        print(f'  ring {fr:.2f} R (~{np.median(z0):.0f} m): valleys windward {nw}, lee {nl}; cut p90 {np.percentile(cut, 90):.0f} m, max {cut.max():.0f} m')
+        M(f'valleys_{int(fr * 100)}_wind', nw); M(f'valleys_{int(fr * 100)}_lee', nl); M(f'cut_{int(fr * 100)}_p90', float(np.percentile(cut, 90)))
+
+
+# ---------------------------------------------------------------- floods and springs
+def lab_floods(cfg):
+    """Floods do the cutting, and the water table gives back what soaks in
+    (erode.flood_factor, water_table_springs; `floods`, `baseflow`, with
+    `infiltration`). The infiltration lab's cone (LAB_R, LAB_TOP, LAB_STEPS,
+    LAB_CELL), its ground LAB_AGE kyr old at the start (default 1000: clogged,
+    old-island ground; 0: fresh lava). LAB_FLOODS=0 / LAB_SPRINGS=0 /
+    LAB_INFIL=0 switch each off. Real: old windward valleys run all year on
+    springs (Kaua'i, the Ko'olau: dike-held and perched water), young flows'
+    water comes out at the shore (Kona's coastal springs); the work is done
+    by floods over a threshold, baseflow does almost none (Lague et al.
+    2005). Metrics: the rings' valleys and cut depth; eroded volume; springs:
+    water out by height band and the share in channels vs at the coast; the
+    baseflow's share of the rivers' mean flow at the shore; the flood factor
+    on channels (rock: < 1 where the threshold stops the mean flow's work,
+    > 1 where floods do more)."""
+    cell = float(os.environ.get('LAB_CELL', 60))
+    steps = int(os.environ.get('LAB_STEPS', 150))
+    R, top = float(os.environ.get('LAB_R', 10000)), float(os.environ.get('LAB_TOP', 2500))
+    on = lambda k: os.environ.get(k, '1') != '0'
+    cfg['infiltration']['enabled'] = on('LAB_INFIL')
+    cfg['infiltration']['startAgeKyr'] = float(os.environ.get('LAB_AGE', 1000))
+    cfg['floods']['enabled'] = on('LAB_FLOODS')
+    cfg['baseflow']['enabled'] = on('LAB_SPRINGS')
+    cfg['soilInitialMeters'] = 0.0
+
+    class _Log(list):
+        def append(self, it):
+            if it[0] % 10 == 0:
+                super().append((it[0], it[1].astype(np.float32)))
+    lg = _Log()
+    lg.springs, lg.floods = [], []
+    erode.INFIL_LOG = lg
+    t0 = time.time()
+    ev, h0, r, n, c0 = _cone(cfg, R, top, cell, steps)
+    erode.INFIL_LOG = None
+    H, rain = ev['height'], ev['rain']
+    land = H > 0
+    wet = rain > np.median(rain[land])
+    flags = ', '.join(f'{k} {"on" if cfg[k]["enabled"] else "off"}' for k in ('infiltration', 'floods', 'baseflow'))
+    print(f'floods: {time.time() - t0:.0f} s; cone {top:.0f} m, {steps} steps at {cell:.0f} m (~{steps * cfg["infiltration"]["kyrPerStep"]:.0f} kyr), '
+          f'ground {cfg["infiltration"]["startAgeKyr"]:.0f} kyr old at the start; {flags}; eroded {np.maximum(h0 - H, 0)[land].sum() * cell * cell / 1e9:.2f} km3')
+    M('eroded_km3', float(np.maximum(h0 - H, 0)[land].sum() * cell * cell / 1e9))
+    _ring_valleys(H, h0, wet, R, c0, cell)
+    if lg:
+        phi = lg[-1][1]
+        P = cfg['infiltration'].get('rainBaseMm', 200) + np.maximum(rain, 0) * 1400
+        print(f'  runoff share p50 windward {np.median(phi[land & wet]):.3f}, lee {np.median(phi[land & ~wet]):.3f}')
+    if lg.springs:
+        t_, sv = lg.springs[-1]
+        tot = sv[land].sum()
+        hb = H
+        bands = [(-1e9, 20), (20, 300), (300, 1000), (1000, 1e9)]
+        sh = [sv[land & (hb >= a) & (hb < b_)].sum() / max(tot, 1e-9) for a, b_ in bands]
+        coast = nd.binary_dilation(~land, iterations=2) & land
+        print(f'  springs (step {t_}): {tot / 1e6:.1f} Mm3/yr; by height <20 m {sh[0]:.0%}, 20-300 {sh[1]:.0%}, 300-1000 {sh[2]:.0%}, >1000 {sh[3]:.0%}; '
+              f'at the coast {sv[coast].sum() / max(tot, 1e-9):.0%}; windward {sv[land & wet].sum() / max(tot, 1e-9):.0%}')
+        M('springs_mm3', tot / 1e6); M('springs_coast', float(sv[coast].sum() / max(tot, 1e-9))); M('springs_above300', sh[2] + sh[3])
+    if lg.floods:
+        t_, fr = lg.floods[-1]
+        # channels: the end's mean flow over the channel threshold
+        f_, order = hydro.route(H, ~land)
+        A = hydro.accumulate_spread(f_, order, (rain * cell * cell).ravel(), cfg['flowSpreadExponent']).reshape(H.shape)
+        ch = land & (A >= cfg['channelMinAreaKm2'] * 1e6)
+        q = np.percentile(fr[ch], [10, 50, 90])
+        print(f'  flood factor on channels (rock; step {t_}): p10/50/90 {q.round(2)}')
+        M('flood_rock_p50', float(q[1]))
+    plt = plt_()
+    from matplotlib.colors import LightSource
+    fig, axs = plt.subplots(1, 2, figsize=(14, 7))
+    axs[0].imshow(LightSource(315, 35).shade(H, plt.cm.gist_earth, vert_exag=2, dx=cell, dy=cell, vmin=-200, vmax=top + 200))
+    axs[0].set_title(flags)
+    if lg.springs:
+        sv = lg.springs[-1][1]
+        axs[1].imshow(LightSource(315, 35).hillshade(H, vert_exag=2, dx=cell, dy=cell), cmap='gray')
+        yy, xx = np.nonzero(sv > 0)
+        axs[1].scatter(xx, yy, s=2 + 30 * sv[yy, xx] / sv.max(), c='c')
+        axs[1].set_title('springs')
+    fig.tight_layout()
+    fig.savefig('lab-floods.png', dpi=60)
+
 if __name__ == '__main__':
     import procutil
     procutil.background()   # below-normal priority, line-buffered (labs run a few at a time beside other jobs)
@@ -4333,7 +4435,7 @@ if __name__ == '__main__':
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,
-            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass, 'succession': lab_succession, 'substrate': lab_substrate, 'caldera': lab_caldera, 'waterfalls': lab_waterfalls, 'stands': lab_stands, 'roots': lab_roots, 'pfts': lab_pfts, 'infiltration': lab_infiltration}
+            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass, 'succession': lab_succession, 'substrate': lab_substrate, 'caldera': lab_caldera, 'waterfalls': lab_waterfalls, 'stands': lab_stands, 'roots': lab_roots, 'pfts': lab_pfts, 'infiltration': lab_infiltration, 'floods': lab_floods}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

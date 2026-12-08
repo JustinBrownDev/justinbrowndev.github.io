@@ -111,7 +111,7 @@ def _system(T, fixed, cell):
     return sparse.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n))
 
 
-def solve(ground, T, R, held, held_level, cell, iterations, log=print):
+def solve(ground, T, R, held, held_level, cell, iterations, log=print, full=False):
     """Steady water table H (m) on the grid. held: cells whose water level is
     given (sea, rivers, lakes: held_level). Where H would stand above the
     ground it is held there (seepage); a seepage cell the water flows into
@@ -137,6 +137,8 @@ def solve(ground, T, R, held, held_level, cell, iterations, log=print):
         seep = (seep & ~release) | over
     q = (_system(T, np.zeros(ground.shape, bool), cell) @ H.ravel()).reshape(ground.shape) + R
     out = np.where(seep, np.maximum(q, 0), 0.0)
+    if full:
+        return H, out, q   # (q: the net outflow everywhere: > 0 at the held cells the water leaves by)
     return H, out
 
 

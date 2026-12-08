@@ -3653,6 +3653,166 @@ def lab_waterfalls(cfg):
     print(f'waterfalls: profile {Lk} km at {cell} m; flows {flow} m (soft {soft} m, hard x{hard_k}); dip {dip} deg; base dropped {drop} m; {kyr} kyr')
 
 
+# ---------------------------------------------------------------- stands (the flora corpus's communities)
+def _stand_fields(bake):
+    """A bake's land at 60 m with the site variables the corpus's communities
+    read (flora/communities.json environmentWindows): elevation, rain, substrate
+    age (_ages), soil depth, cloud (the fog field, normalised), slope, distance
+    to the coast and to a stream, waterlogging (the water table within 0.5 m),
+    wind exposure, snow (above the iceage lab's snowline today)."""
+    H, years, rain, tc, cell = _ages(bake)
+    meta = json.load(open(os.path.join(bake, 'island.meta.json')))
+    f = max(1, int(round(60 / meta['metersPerSample'])))
+    v = np.load(os.path.join(bake, 'volume.npz'))
+    e = np.load(os.path.join(bake, 'ecology.npz'))
+    gw = np.load(os.path.join(bake, 'groundwater.npz'))
+    land = H > 1
+    sea = ~land
+    fog = e['field_fog'][::f, ::f].astype(np.float64)
+    area = e['field_area'][::f, ::f].astype(np.float64)
+    wind = e['field_wind'][::f, ::f].astype(np.float64)
+    sl = _slope_deg(H, cell)
+    stream = land & (area > 1.0)   # km2 of drainage
+    T0, lapse = float(os.environ.get('LAB_T0', 24.5)), float(os.environ.get('LAB_LAPSE', 6.0)) / 1000
+    ela = (T0 + 2) / lapse
+    F = {'elevationM': H, 'rainMmYr': rain, 'substrateAgeYr': years,
+         'soilDepthM': v['soil'][::f, ::f].astype(np.float64),
+         'cloudFrequency01': np.clip(fog / max(np.percentile(fog[land], 99), 1e-9), 0, 1),
+         'slopeDeg': sl, 'distanceCoastM': nd.distance_transform_edt(land) * cell,
+         'distanceStreamM': nd.distance_transform_edt(~stream) * cell,
+         'waterlogging01': np.clip(1 - gw['depth'][::f, ::f].astype(np.float64) / 0.5, 0, 1),
+         'windExposure01': np.clip(wind, 0, 1), 'snowCover01': (H > ela).astype(float)}
+    return F, land, cell, tc
+
+
+def _stand_scores(F, land, comms, feather=0.2):
+    """Each terrestrial community's fit per cell: 1 inside every window it has,
+    falling off linearly over `feather` of the window's width outside it."""
+    out = []
+    for c in comms:
+        sc = np.ones(land.shape)
+        wins = dict(c.get('environmentWindows') or {})
+        wins['elevationM'] = c['elevationM']; wins['rainMmYr'] = c['rainMmYr']
+        for k, (lo, hi) in wins.items():
+            if k not in F:
+                continue
+            x = F[k]
+            w = max((hi - lo) * feather, 1e-6)
+            sc *= np.clip(1 - np.maximum(lo - x, 0) / w, 0, 1) * np.clip(1 - np.maximum(x - hi, 0) / w, 0, 1)
+            # inside: the window's middle fits best (so overlapping communities part by their centres,
+            # not by their order in the file)
+            mid, half = (lo + hi) / 2, max((hi - lo) / 2, 1e-6)
+            sc *= 1 - 0.3 * np.clip(np.abs(x - mid) / half, 0, 1) ** 2
+        out.append(sc * land)
+    return np.array(out)
+
+
+def lab_stands(cfg):
+    """The flora corpus's stands on a bake (flora/communities.json: 34
+    terrestrial communities, each with elevation and rain windows and its
+    own site windows: substrate age, soil depth, cloud, slope, coast,
+    stream, waterlogging, wind, snow). Each cell takes the best-fitting
+    community (windows feathered over LAB_FEATHER, default 0.2, of their
+    width), a border where the second is within LAB_MIX (default 0.1); the
+    corpus's elevations are for a ~4000 m island at Hawai'i's lapse (6
+    C/km, 24.5 C), so they read as temperatures. Real: Mauna Kea's and
+    Haleakala's belts (wet lowland, montane 'ohi'a-koa, cloud forest,
+    mamane-naio above the inversion, alpine cinder). Metrics: each
+    community's share of the land, the unfitted share (no community above
+    0.05), patch size, border share, and Hawaiian vs Mascarene stands."""
+    bake = os.environ.get('LAB_BAKE', os.path.join(os.path.dirname(HERE), 'out'))
+    comms = [c for c in json.load(open(os.path.join(os.path.dirname(HERE), 'flora', 'communities.json'))) if c.get('domain') == 'terrestrial']
+    F, land, cell, tc = _stand_fields(bake)
+    S = _stand_scores(F, land, comms, float(os.environ.get('LAB_FEATHER', 0.2)))
+    best = np.argmax(S, 0)
+    top = np.take_along_axis(S, best[None], 0)[0]
+    S2 = np.sort(S, 0)
+    second = S2[-2]
+    none = land & (top < 0.05)
+    border = land & ~none & (second > top - float(os.environ.get('LAB_MIX', 0.1)))
+    a = cell * cell / 1e6
+    print(f'stands: bake {bake} at {cell:.0f} m; {len(comms)} terrestrial communities; land {land.sum() * a:.0f} km2')
+    print(f'  unfitted {none.sum() / land.sum():.0%}; border (two within 0.1) {border.sum() / land.sum():.0%}')
+    rows = []
+    for i, c in enumerate(comms):
+        m = land & ~none & (best == i)
+        if m.any():
+            lab_, k = nd.label(m)
+            sizes = np.bincount(lab_.ravel())[1:] * a
+            aw = np.sum(sizes ** 2) / max(sizes.sum(), 1e-9)   # the patch the average cell sits in
+            rows.append((m.sum() / land.sum(), c['id'], c.get('analogPreference'), k, aw, np.median(F['elevationM'][m])))
+    for sh, cid, an, k, ps, el in sorted(rows, reverse=True):
+        print(f'    {cid:24s} {sh:5.1%}  ({an}; {k} patches, the average cell in one of {ps:.2f} km2; at p50 {el:.0f} m)')
+    hw = sum(r[0] for r in rows if r[2] == 'hawaiian'); ms = sum(r[0] for r in rows if r[2] == 'mascarene')
+    print(f'  hawaiian {hw:.0%}, mascarene {ms:.0%} of the land')
+    M('unfitted_share', none.sum() / land.sum()); M('border_share', border.sum() / land.sum()); M('communities_used', len(rows))
+    M('hawaiian_share', hw); M('mascarene_share', ms)
+
+
+# ---------------------------------------------------------------- roots (the corpus's root priors against rootCohesionMeters)
+def lab_roots(cfg):
+    """Root cohesion by stand (the flora corpus's root priors, flora/flora.json
+    root: tensile strength, root area ratio, depth, profile; mixed as
+    flora/ecology.mjs mixedRootCohesionKPa: Wu's c = T x RAR, decaying with
+    depth, occupancies normalised when they overlap) against the model's one
+    vegetation.rootCohesionMeters (x cover; in metres of soil: c / (rho g)).
+    Per terrestrial community: each layer's members, occupancy = the
+    layer's cover (landscapeLOD approxCoverRange01 mid, or the fractional
+    budget's mid) x member weight; cohesion at LAB_DEPTH (default 0.5 m) in
+    soil LAB_SOIL m deep (default 1); the critical slope of a saturated
+    LAB_SOIL m soil on an infinite slope (friction LAB_PHI, default 35 deg):
+    tan(t) = tan(phi)(1 - m rho_w / rho) + c / (rho g z cos^2 t), iterated.
+    Real: forest root cohesion ~2-20 kPa (Schmidt et al. 2001; Sidle and
+    Ochiai 2006), grass ~1-5, bare 0. Metrics: per community the cohesion
+    and critical slope, the model's at full cover."""
+    fl = {x['id']: x for x in json.load(open(os.path.join(os.path.dirname(HERE), 'flora', 'flora.json')))}
+    comms = [c for c in json.load(open(os.path.join(os.path.dirname(HERE), 'flora', 'communities.json'))) if c.get('domain') == 'terrestrial']
+    dz, Z = float(os.environ.get('LAB_DEPTH', 0.5)), float(os.environ.get('LAB_SOIL', 1.0))
+    phi = np.radians(float(os.environ.get('LAB_PHI', 35)))
+    rho, g = 1800.0, 9.81
+    def root_kpa(p, occ):
+        r = p.get('root') or {}
+        D = min(r.get('depthM', 0), Z)
+        if D <= 0 or dz >= D:
+            return 0.0
+        k = 2 if r.get('profile') == 'deep_exponential' else 4
+        return 1000 * r.get('tensileMPa', 0) * r.get('surfaceRAR', 0) * np.exp(-k * dz / D) * occ * 0.3   # orientation 0.3 (the helper's default)
+    def crit(c_kpa):
+        t = phi
+        for _ in range(50):
+            t = np.arctan(np.tan(phi) * (1 - 1000 / rho) + c_kpa * 1000 / (rho * g * Z * np.cos(t) ** 2))
+        return np.degrees(t)
+    vg = cfg.get('vegetation') or {}
+    model_m = float(vg.get('rootCohesionMeters', 1.5))
+    model_kpa = model_m * rho * g / 1000
+    print(f'roots: cohesion at {dz} m in {Z} m of soil; friction {np.degrees(phi):.0f} deg, saturated; '
+          f'the model: rootCohesionMeters {model_m} x cover = {model_kpa:.1f} kPa at full cover (critical slope {crit(model_kpa):.0f} deg; bare {crit(0):.0f} deg)')
+    rows = []
+    lod = {}
+    for c in comms:
+        covers = {s['layer']: np.mean(s['approxCoverRange01']) for s in (c.get('landscapeLOD') or {}).get('strata', []) if s.get('approxCoverRange01')}
+        contrib = []
+        for L in c['layers']:
+            cov = covers.get(L['layer'])
+            if cov is None and L['budgetUnit'] == 'fractional_cover':
+                cov = np.mean(L['budgetRange'])
+            if cov is None or L['budgetUnit'] == 'fraction_of_eligible_hosts':
+                continue
+            for mbr in L['members']:
+                p = fl.get(mbr['speciesId'])
+                if p:
+                    contrib.append((p, cov * mbr['relativeWeight']))
+        tot = sum(o for _, o in contrib)
+        den = max(1.0, tot)
+        ck = sum(root_kpa(p, o / den) for p, o in contrib)
+        rows.append((ck, c['id']))
+    ks = np.array([r[0] for r in rows])
+    for ck, cid in sorted(rows, reverse=True):
+        print(f'    {cid:24s} {ck:6.1f} kPa  critical slope {crit(ck):4.0f} deg')
+    print(f'  the corpus: p10/p50/p90 {np.percentile(ks, 10):.1f}/{np.percentile(ks, 50):.1f}/{np.percentile(ks, 90):.1f} kPa against the model one {model_kpa:.1f} x cover')
+    M('root_kpa_p50', float(np.median(ks))); M('root_kpa_p90', float(np.percentile(ks, 90))); M('model_kpa', model_kpa)
+
+
 # ---------------------------------------------------------------- canopy (browser)
 def lab_canopy(cfg):
     """The forest impression from afar (memory 'forest impression': the
@@ -3732,7 +3892,7 @@ if __name__ == '__main__':
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,
-            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass, 'succession': lab_succession, 'substrate': lab_substrate, 'caldera': lab_caldera, 'waterfalls': lab_waterfalls}
+            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched, 'seagrass': lab_seagrass, 'succession': lab_succession, 'substrate': lab_substrate, 'caldera': lab_caldera, 'waterfalls': lab_waterfalls, 'stands': lab_stands, 'roots': lab_roots}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

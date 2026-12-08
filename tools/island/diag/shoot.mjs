@@ -10,7 +10,7 @@ import { join } from 'node:path';
 const [viewsFile, outDir] = process.argv.slice(2);
 const views = JSON.parse(readFileSync(viewsFile, 'utf8'));
 mkdirSync(outDir, { recursive: true });
-const port = 9333;
+const port = +(process.env.CHROME_PORT || 8521);   // Chrome's debugging port (Windows reserves wide ranges: netsh ... excludedportrange)
 const prof = join(tmpdir(), 'island-shoot-' + Date.now());
 const chrome = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', [
   '--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--remote-debugging-port=${port}`,
@@ -26,7 +26,7 @@ ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id
 const send = (method, params = {}) => new Promise(r => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 const ev = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails)); return r.result.result.value; };
 
-await send('Page.navigate', { url: 'http://127.0.0.1:8123/' });
+await send('Page.navigate', { url: `http://127.0.0.1:${process.env.ISLAND_PORT || 8123}/` });
 for (let i = 0; i < 600; i++) { await delay(1000); try { if (await ev('!!(window.__world && window.__world.terrain)')) break; } catch {} }
 await delay(3000);
 console.log('loaded');

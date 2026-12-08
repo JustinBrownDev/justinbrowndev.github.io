@@ -2472,6 +2472,240 @@ def lab_conduits(cfg):
     fig.tight_layout(); fig.savefig('lab-conduits.png', dpi=60)
 
 
+# ---------------------------------------------------------------- checks (on a bake)
+def lab_checks(cfg):
+    """The audit's measures for check.py (ISLAND.md 'Measures to add'), run on a
+    bake's outputs (LAB_BAKE, default tools/island/out) at 60 m, so they can be
+    tried and tuned here before they go into check.py as gates. Measures:
+    every major valley carries a river (rivers.json); valleys crossed per
+    contour band; coarse share on the shore by side (windward/lee, north/
+    middle/south thirds); lakes' depth and the slope of the ground around them;
+    near-planar 1 km windows on steep ground (a sign of smoothed or uplifted
+    planes, not carved ground). Not yet: the 3D measures (bare share by slope
+    band 3D vs 2D, mesh minus 2D height by soil depth) need the mesh."""
+    bake = os.environ.get('LAB_BAKE', os.path.join(os.path.dirname(HERE), 'out'))
+    meta = json.load(open(os.path.join(bake, 'island.meta.json')))
+    step = meta['metersPerSample']
+    t0 = time.time()
+    z = np.load(os.path.join(bake, 'volume.npz'))
+    f = max(1, int(round(60 / step)))
+    cell = step * f
+    sub = lambda a: a[::f, ::f].astype(np.float64)
+    H, soil, coarse, water = sub(z['height']), sub(z['soil']), sub(z['coarse']), sub(z['water'])
+    sea = z['sea'][::f, ::f].astype(bool)
+    land = ~sea
+    n0, n1 = H.shape
+    sl = _slope_deg(H, cell)
+    print(f'checks: bake {bake} ({meta["samples"]} at {step} m, read at {cell:.0f} m), {time.time() - t0:.0f} s to load')
+    # 1. every major valley carries a river
+    riv = np.zeros_like(sea)
+    for course in json.load(open(os.path.join(bake, 'rivers.json'))):
+        p = np.asarray(course)
+        riv[np.clip((p[:, 1] / cell).astype(int), 0, n0 - 1), np.clip((p[:, 0] / cell).astype(int), 0, n1 - 1)] = True
+    valley = land & (H < erode.lowpass(H, cell, 1000.0) - 30)
+    vl, k = nd.label(valley)
+    sizes = nd.sum(valley, vl, range(1, k + 1)) * cell * cell / 1e6
+    big = np.nonzero(sizes > 0.5)[0] + 1
+    near = nd.binary_dilation(riv, iterations=max(1, int(150 / cell)))
+    hit = nd.maximum(near, vl, big) if len(big) else []
+    share = float(np.mean(hit)) if len(big) else 0.0
+    print(f'  major valleys (> 30 m deep against 1 km, > 0.5 km2): {len(big)}, with a river within 150 m: {share:.0%}')
+    M('valleys', len(big)); M('valleys_with_river', share)
+    # 2. valleys crossed per contour band
+    out = []
+    for L_ in (100, 300, 600, 1000, 1500, 2000, 3000):
+        band = land & (np.abs(H - L_) < 20)
+        if band.sum() < 50:
+            continue
+        _, nv = nd.label(valley & band)
+        km = band.sum() * cell / 40 / 1e3 * cell        # the contour's length: band area over its width (40 m)
+        out.append(f'{L_} m: {nv} ({nv / max(km, 1e-9):.2f}/km)')
+        M(f'valleys_at_{L_}', nv)
+    print('  valleys crossed per contour: ' + ', '.join(out))
+    # 3. coarse on the shore by side
+    shore = land & nd.binary_dilation(sea, iterations=2)
+    vy, vx = erode.wind_vector(cfg)
+    Y, X = np.mgrid[0:n0, 0:n1]
+    cy, cx = np.mean(Y[land]), np.mean(X[land])
+    wind = ((Y - cy) * vy + (X - cx) * vx) < 0
+    cs = np.where(soil > 0.05, coarse / np.maximum(soil, 1e-9), 0)
+    rows = []
+    for nm, m in (('windward', wind), ('lee', ~wind), ('north', Y < n0 / 3), ('middle', (Y >= n0 / 3) & (Y < 2 * n0 / 3)), ('south', Y >= 2 * n0 / 3)):
+        zz = shore & m
+        if zz.any():
+            rows.append(f'{nm} {np.mean(cs[zz]):.3f}')
+            M(f'shore_coarse_{nm}', np.mean(cs[zz]))
+    print('  coarse share of the shore\'s loose cover (mean): ' + ', '.join(rows))
+    # 4. lakes: depth and the ground around them (the bake's own lakes, meta['lakes']: the water
+    # surface also covers the rivers' channels)
+    wet = land & (water > H + 0.3)
+    ll, _ = nd.label(wet)
+    ids = sorted({int(ll[min(int(q['lookAt'][1] / cell), n0 - 1), min(int(q['lookAt'][0] / cell), n1 - 1)])
+                  for q in meta.get('lakes', [])} - {0})
+    nl = len(ids)
+    lake = np.isin(ll, ids)
+    if nl:
+        dep = np.asarray(nd.maximum(water - H, ll, ids))
+        rim = nd.binary_dilation(lake, iterations=max(1, int(200 / cell))) & ~lake & land
+        print(f'  lakes: {len(meta.get("lakes", []))} in the bake ({nl} found at {cell:.0f} m), depth p50/max {np.median(dep):.1f}/{np.max(dep):.1f} m, ground within 200 m slope p50 {np.median(sl[rim]):.1f} deg')
+        M('lakes', nl); M('lake_depth_p50', np.median(dep)); M('lake_rim_slope_p50', np.median(sl[rim]))
+    else:
+        print('  lakes: none'); M('lakes', 0)
+    # 5. near-planar 1 km windows on steep ground
+    w = max(3, int(1000 / cell))
+    plan, steep = 0, 0
+    for i in range(0, n0 - w, w):
+        for j in range(0, n1 - w, w):
+            hw = H[i:i + w, j:j + w]
+            if not land[i:i + w, j:j + w].all() or sl[i:i + w, j:j + w].mean() < 20:
+                continue
+            steep += 1
+            yy, xx = np.mgrid[0:w, 0:w]
+            A = np.c_[yy.ravel(), xx.ravel(), np.ones(w * w)]
+            res = hw.ravel() - A @ np.linalg.lstsq(A, hw.ravel(), rcond=None)[0]
+            plan += np.sqrt(np.mean(res ** 2)) < 5
+    print(f'  steep 1 km windows (mean slope > 20 deg): {steep}, near-planar (rms off a plane < 5 m): {plan} ({plan / max(steep, 1):.0%})')
+    M('steep_windows', steep); M('planar_share', plan / max(steep, 1))
+    print('  not yet: 3D bare share by slope band vs 2D; mesh minus 2D height by soil depth (need the mesh)')
+
+
+# ---------------------------------------------------------------- ground (the mesh as the browser lights it)
+def lab_ground(cfg):
+    """The ground's normal seams and palette, read from a bake's ground.bin
+    (LAB_BAKE, default tools/island/out) as terrain.js draws it: each of the
+    file's ground pieces gets three.js computeVertexNormals on its own, so a
+    vertex on the edge between two pieces is lit with a normal from one side
+    only, and the same point on the neighbour piece with another. Measures, at
+    every point shared by more than one piece: the angle between the pieces'
+    normals there, and the step in Lambert light under a 45 deg sun (what the
+    eye sees as a line), weighted off where the rock facet replaces the vertex
+    normal with the face's own. Points repeated inside one piece (creases)
+    the same way. Palette: the vertex colours' sRGB lightness and saturation,
+    bare rock against soil; whether it reads well is Justin's call."""
+    import surface   # tools/island/surface.py: load_ground, vertex_normals
+    bake = os.environ.get('LAB_BAKE', os.path.join(os.path.dirname(HERE), 'out'))
+    path = os.path.join(bake, 'ground.bin')
+    t0 = time.time()
+    pieces, _ = surface.load_ground(path)
+    buf = open(path, 'rb').read()
+    pos, nrm, pid, facet, col = [], [], [], [], []
+    import struct
+    for k, p in enumerate(pieces):
+        n = surface.vertex_normals(p['pos'], p['tri'])
+        pos.append(p['pos']); nrm.append(n); pid.append(np.full(len(n), k, np.int32)); facet.append(p['facet'])
+    # the colours: re-read after the positions (load_ground skips them)
+    o, pad = 8, (lambda n: (n + 3) & ~3)
+    for m in range(struct.unpack_from('<I', buf, 4)[0]):
+        kind, nv, nt, ib = struct.unpack_from('<4I', buf, o)
+        o += 40 + pad(nv * 6)
+        if kind == 0:
+            col.append(np.frombuffer(buf, np.uint8, nv * 3, o).reshape(nv, 3)); o += pad(nv * 3) + pad(nv)
+        o += pad(nt * 3 * ib)
+    pos, nrm, pid, facet, col = (np.concatenate(a) for a in (pos, nrm, pid, facet, col))
+    print(f'ground: {path}, {len(pieces)} pieces, {len(pos):,} vertices, {time.time() - t0:.0f} s to load')
+    # weld: one key per point (1 cm)
+    q = np.round(pos.astype(np.float64) * 100).astype(np.int64)
+    q -= q.min(0)
+    key = (q[:, 0] * (q[:, 1].max() + 1) + q[:, 1]) * (q[:, 2].max() + 1) + q[:, 2]
+    order = np.argsort(key, kind='stable')
+    ks = key[order]
+    first = np.r_[True, ks[1:] != ks[:-1]]
+    grp = np.cumsum(first) - 1
+    gsize = np.bincount(grp)
+    shared = gsize[grp] > 1
+    o_sh = order[shared]
+    g_sh = grp[shared]
+    # each repeated vertex against the first of its point
+    head = np.zeros(grp.max() + 1, np.int64); head[grp[first]] = order[first]
+    a, b = head[g_sh], o_sh
+    keep = a != b
+    a, b = a[keep], b[keep]
+    cross = pid[a] != pid[b]
+    ang = np.degrees(np.arccos(np.clip(np.sum(nrm[a] * nrm[b], 1), -1, 1)))
+    sun = np.array([np.cos(np.radians(45)) * 0.6, np.sin(np.radians(45)), np.cos(np.radians(45)) * 0.8])
+    sun /= np.linalg.norm(sun)
+    dl = np.abs((nrm[a] - nrm[b]) @ sun)
+    soft = 1 - np.maximum(facet[a], facet[b])   # the rock facet draws the face normal instead
+    for name, m in (('between pieces', cross), ('inside a piece (creases)', ~cross)):
+        if not m.any():
+            print(f'  {name}: none'); continue
+        w = soft[m]
+        print(f'  {name}: {m.sum():,} repeated vertices; normal angle p50/p90/max {np.percentile(ang[m], 50):.1f}/'
+              f'{np.percentile(ang[m], 90):.1f}/{ang[m].max():.1f} deg; light step p50/p90 {np.percentile(dl[m], 50):.3f}/'
+              f'{np.percentile(dl[m], 90):.3f} (soft-shaded share {np.mean(w > 0.5):.0%}); seen steps (>0.05 light, soft) '
+              f'{np.mean((dl[m] > 0.05) & (w > 0.5)):.0%}')
+    M('seam_vertices', int(cross.sum())); M('seam_angle_p90', float(np.percentile(ang[cross], 90)) if cross.any() else 0.0)
+    M('seam_seen_share', float(np.mean((dl[cross] > 0.05) & (soft[cross] > 0.5))) if cross.any() else 0.0)
+    # the palette: sRGB as stored; lightness and saturation, rock against soil
+    c = col.astype(np.float64) / 255
+    mx, mn = c.max(1), c.min(1)
+    light = 0.2126 * c[:, 0] + 0.7152 * c[:, 1] + 0.0722 * c[:, 2]
+    sat = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-9), 0)
+    for name, m in (('bare rock (facet > 0.5)', facet > 0.5), ('soil', facet <= 0.5)):
+        if not m.any():
+            continue
+        print(f'  palette, {name}: {m.mean():.0%} of vertices; sRGB lightness p10/p50/p90 {np.percentile(light[m], 10):.2f}/'
+              f'{np.percentile(light[m], 50):.2f}/{np.percentile(light[m], 90):.2f}; saturation p50 {np.percentile(sat[m], 50):.2f}; '
+              f'mean colour #{"".join(f"{int(v * 255):02x}" for v in c[m].mean(0))}')
+    M('rock_light_p50', float(np.percentile(light[facet > 0.5], 50)) if (facet > 0.5).any() else 0.0)
+    M('soil_light_p50', float(np.percentile(light[facet <= 0.5], 50)))
+
+
+# ---------------------------------------------------------------- canopy (browser)
+def lab_canopy(cfg):
+    """The forest impression from afar (memory 'forest impression': the
+    island blanketed in trees from a distance, with few polygons;
+    home/forest.js crowns over the ground's colour). Real: windward Hawai'i
+    and Reunion read as unbroken dark green from offshore and from the air
+    up to the treeline. Shoots far views of the current browser island
+    (server on ISLAND_PORT, default 8123, serving the master worktree's assets; diag/shoot.mjs,
+    headless Chrome) from LAB_ALT m (default 3000) at 8 azimuths around the
+    island, 25 km out, looking at its centre, and classes each pixel
+    (sky, sea, dark canopy, light vegetation, bare). Metrics: canopy share of
+    the land in view, by view; the island's mean."""
+    import subprocess, tempfile
+    from PIL import Image
+    meta_p = os.environ.get('LAB_META', os.path.join(os.path.dirname(HERE), 'out', 'island.meta.json'))
+    W_, H_ = json.load(open(meta_p))['sizeMeters']
+    cx, cz = W_ / 2, H_ / 2
+    alt, dist = float(os.environ.get('LAB_ALT', 3000)), float(os.environ.get('LAB_DIST', 25000))
+    views = []
+    for k in range(8):
+        a = np.radians(45 * k)
+        views.append({'name': f'az{45 * k:03d}', 'x': cx + dist * np.sin(a), 'z': cz - dist * np.cos(a), 'y': alt,
+                      'lx': cx, 'lz': cz, 'ly': 0, 'fov': 50})
+    out = os.path.abspath('canopy-shots')
+    vf = os.path.join(out, 'views.json')
+    os.makedirs(out, exist_ok=True)
+    json.dump(views, open(vf, 'w'))
+    t0 = time.time()
+    r = subprocess.run(['node', os.path.join(HERE, 'shoot.mjs'), vf, out], capture_output=True, text=True, timeout=1800)
+    if r.returncode:
+        print('canopy: shoot.mjs failed (is the server up on ISLAND_PORT? node tools/visual-harness/serve.mjs --port PORT (8123 may be reserved by Windows: try 8510))\n' + r.stderr[-800:])
+        sys.exit(1)
+    shares = []
+    for v in views:
+        p = os.path.join(out, v['name'] + '.png')
+        if not os.path.exists(p):
+            continue
+        im = np.asarray(Image.open(p).convert('RGB')).astype(float) / 255
+        R, G, B = im[..., 0], im[..., 1], im[..., 2]
+        mx, mn = im.max(2), im.min(2)
+        sat = (mx - mn) / np.maximum(mx, 1e-6)
+        hue = np.degrees(np.arctan2(np.sqrt(3) * (G - B), 2 * R - G - B)) % 360
+        sky_sea = (hue > 170) & (hue < 260) & (sat > 0.12)
+        veg = (hue > 60) & (hue < 170) & (sat > 0.15)
+        canopy = veg & (mx < 0.45)
+        land = ~sky_sea & (mx > 0.03)
+        sh = canopy.sum() / max(land.sum(), 1)
+        shares.append(sh)
+        print(f'  {v["name"]}: land {land.mean():.0%} of the frame, canopy {sh:.0%} of it, light vegetation {(veg & ~canopy).sum() / max(land.sum(), 1):.0%}, '
+              f'bare/other {(land & ~veg).sum() / max(land.sum(), 1):.0%}')
+        M(f'canopy_{v["name"]}', sh)
+    print(f'canopy: {time.time() - t0:.0f} s; 8 views from {alt:.0f} m, {dist / 1e3:.0f} km out; canopy share of the land in view mean {np.mean(shares) if shares else 0:.0%}')
+    M('canopy_mean', np.mean(shares) if shares else None)
+
+
 if __name__ == '__main__':
     import procutil
     procutil.background()   # below-normal priority, line-buffered (labs run a few at a time beside other jobs)
@@ -2493,7 +2727,8 @@ if __name__ == '__main__':
             'rifts': lab_rifts, 'flexure': lab_flexure, 'farload': lab_farload, 'cones': lab_cones, 'lavadelta': lab_lavadelta,
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
-            'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits}
+            'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,
+            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

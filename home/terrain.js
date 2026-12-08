@@ -16,6 +16,7 @@ export const TERRAIN_DEFAULTS = Object.freeze({
     collisionRadius: 80,    // ground meshes within this many metres of the player get collision
     waterColor: 0x3a86c8,   // rivers (lakes take the sea's surface, `lakeSurface`; the sea is a plane in main.js)
     waterOpacity: 0.85,
+    weldNormals: true,      // one normal per point shared by ground pieces (summed over all of them): no light step along their edges
     lakeMapMeters: 30,      // grid of the lake-surface map that the ground under a lake reads its depth from
     heightCell: 16,         // grid (m) for finding the ground under a point
     srgbVertexColors: true, // decode the bake's sRGB vertex colours (false: the old washed-out look)
@@ -137,6 +138,65 @@ bool seaAt(vec2 xz) {
     return c >= 0.25;
 }
 `;
+
+// Ground pieces meet along shared points (bit for bit the same position), but
+// each piece's normals were computed from its own triangles only, so along
+// every edge between pieces the light stepped (the ground lab: a seen step at
+// 16% of shared points). Here each point's normal is the area-weighted sum of
+// the faces around it in every piece that holds it. Points are matched by a
+// hash of their three float bit patterns (open addressing, typed arrays only).
+export function weldNormals(geos) {
+    let total = 0;
+    for (const g of geos) total += g.attributes.position.count;
+    let cap = 1;
+    while (cap < total * 2) cap <<= 1;
+    const table = new Int32Array(cap).fill(-1);       // slot -> global id of the first point seen there
+    const P = new Uint32Array(total * 3);               // every point's bits (to compare on a hit)
+    const acc = new Float32Array(total * 3);            // summed face normals, at each point's first copy
+    const rep = new Int32Array(total);
+    let base = 0;
+    for (const g of geos) {
+        const pos = g.attributes.position.array, n = g.attributes.position.count;
+        const bits = new Uint32Array(pos.buffer, pos.byteOffset, n * 3);
+        P.set(bits, base * 3);
+        for (let v = 0; v < n; v++) {
+            const a = bits[3 * v], b = bits[3 * v + 1], c = bits[3 * v + 2];
+            let h = (Math.imul(a, 0x9E3779B1) ^ Math.imul(b, 0x85EBCA77) ^ Math.imul(c, 0xC2B2AE3D)) >>> 0;
+            h = (h ^ (h >>> 15)) & (cap - 1);
+            for (;;) {
+                const t = table[h];
+                if (t < 0) { table[h] = base + v; rep[base + v] = base + v; break; }
+                if (P[3 * t] === a && P[3 * t + 1] === b && P[3 * t + 2] === c) { rep[base + v] = t; break; }
+                h = (h + 1) & (cap - 1);
+            }
+        }
+        const idx = g.index.array;
+        for (let i = 0; i < idx.length; i += 3) {
+            const i0 = idx[i] * 3, i1 = idx[i + 1] * 3, i2 = idx[i + 2] * 3;
+            const ux = pos[i1] - pos[i0], uy = pos[i1 + 1] - pos[i0 + 1], uz = pos[i1 + 2] - pos[i0 + 2];
+            const vx = pos[i2] - pos[i0], vy = pos[i2 + 1] - pos[i0 + 1], vz = pos[i2 + 2] - pos[i0 + 2];
+            const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;   // (twice the area, as computeVertexNormals weights)
+            let r = rep[base + idx[i]] * 3;
+            acc[r] += nx; acc[r + 1] += ny; acc[r + 2] += nz;
+            r = rep[base + idx[i + 1]] * 3;
+            acc[r] += nx; acc[r + 1] += ny; acc[r + 2] += nz;
+            r = rep[base + idx[i + 2]] * 3;
+            acc[r] += nx; acc[r + 1] += ny; acc[r + 2] += nz;
+        }
+        base += n;
+    }
+    base = 0;
+    for (const g of geos) {
+        const nrm = g.attributes.normal.array, n = g.attributes.position.count;
+        for (let v = 0; v < n; v++) {
+            const r = rep[base + v] * 3;
+            const x = acc[r], y = acc[r + 1], z = acc[r + 2], l = Math.hypot(x, y, z);
+            if (l > 0) { nrm[3 * v] = x / l; nrm[3 * v + 1] = y / l; nrm[3 * v + 2] = z / l; }
+        }
+        g.attributes.normal.needsUpdate = true;
+        base += n;
+    }
+}
 
 export async function createTerrain({ scene, collision, renderer = null, lakeSurface = null, overrides = {} }) {
     const cfg = { ...TERRAIN_DEFAULTS, ...overrides };
@@ -354,6 +414,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
                 grounds.push({ mesh, index: m, key: 'ground' + m, x0: org[0], z0: org[2], x1: org[0] + size[0], z1: org[2] + size[2], bins: null });
             }
         }
+        if (cfg.weldNormals) weldNormals(grounds.map(gm => gm.mesh.geometry));
     }
     // The lakes' surface, seen from straight above, into a map the ground reads its water depth from
     // (the sea's is just its height below 0 m). Stored as the height above the lowest ground plus 1 m,

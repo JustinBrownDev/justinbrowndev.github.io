@@ -108,7 +108,7 @@ CATALOG = [
     L('sapping', 'built', G_WAT, 'Does seepage at a wall foot eat valley heads back into amphitheatres?', '(none; groundwater gives the seeps)',
       'a valley cut into the dike-held water', 'head width/curvature, wall height, retreat rate', "Waipi'o, Na Pali",
       'ISLAND map: no home (sapping); palette: amphitheatre valleys'),
-    L('wetlands', 'new', G_WAT, 'Does waterlogged ground make bog and freshwater marsh (plateau bog, behind beach ridges)?',
+    L('wetlands', 'built', G_WAT, 'Does waterlogged ground make bog and freshwater marsh (plateau bog, behind beach ridges)?',
       '(ecology water; no bog or marsh process)', 'a wet flat plateau; a ridge-dammed flat', 'bog/marsh area, peat',
       "Alaka'i Swamp", 'palette: highland bog; ISLAND map: freshwater marsh behind beach ridges'),
     # ------------------------------------------------------------------ hillslopes and soil

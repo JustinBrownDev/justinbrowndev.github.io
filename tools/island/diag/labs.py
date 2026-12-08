@@ -3047,6 +3047,53 @@ def lab_sapping(cfg):
     _fig('sapping', [('img', (out['sapping'].astype(float), 'by seepage', 'Greys')), ('img', (out['runoff'].astype(float), 'by runoff', 'Greys'))])
 
 
+# ---------------------------------------------------------------- wetlands (a prototype: the process is missing)
+def lab_wetlands(cfg):
+    """Bog and freshwater marsh (a prototype; the model has no wetland). On a
+    bake's own fields (LAB_BAKE: groundwater.npz, the ecology's climate and
+    slope), at the groundwater's cell: marsh (fen) where the water table
+    stands within LAB_MARSH_M (default 0.5) m of flat ground (slope below
+    LAB_FLAT, default 0.04), whatever the climate; bog where the rain
+    and fog beat the evaporation LAB_BOG_PPET (default 2) times over on flat
+    ground, cool enough (below LAB_BOG_T, default 17 C) that litter outlasts
+    its rot, the water held up by the rain alone. Peat over the Holocene
+    (LAB_PEAT_KYR, default 10 kyr) at LAB_PEAT_MM (default 0.5 mm/yr: bogs
+    0.2-1). Real: the Alaka'i Swamp (Kaua'i, 1200-1600 m, ~20 km2 of
+    montane bog on a flat old summit under ~8-11 m of rain), Mauna Kahalawai's
+    Pu'u Kukui bog; lowland marsh behind beach ridges and in valley floors
+    (Kawainui Marsh, ~3 km2). Metrics: bog and marsh area, by altitude; peat."""
+    bake = os.environ.get('LAB_BAKE', os.path.join(os.path.dirname(HERE), 'out'))
+    gw = np.load(os.path.join(bake, 'groundwater.npz'))
+    eco = np.load(os.path.join(bake, 'ecology.npz'))
+    # every array is stored on the bake's grid (the groundwater upsampled from its solve cell): read all at the solve cell
+    gc = float(gw['cellMeters'])
+    vol = np.load(os.path.join(bake, 'volume.npz'))
+    meta = json.load(open(os.path.join(bake, 'island.meta.json')))
+    fv = max(1, int(round(gc / meta['metersPerSample'])))
+    H = vol['height'][::fv, ::fv].astype(np.float64)
+    land = H > 1.0
+    depth = gw['depth'][::fv, ::fv].astype(np.float64)
+    e = lambda k: eco[k][::fv, ::fv].astype(np.float64)
+    T, P, fog, pet, slope, tidal = e('field_temp'), e('field_rain'), e('field_fog'), e('field_pet'), e('field_slope'), e('field_tidal')
+    flat = slope < float(os.environ.get('LAB_FLAT', 0.04))
+    marsh = land & flat & (depth < float(os.environ.get('LAB_MARSH_M', 0.5))) & (tidal < 0.5)
+    ppet = (P + fog) / np.maximum(pet, 1)
+    bog = land & flat & (ppet > float(os.environ.get('LAB_BOG_PPET', 2))) & (T < float(os.environ.get('LAB_BOG_T', 17)))
+    marsh &= ~bog
+    a = gc * gc / 1e6
+    peat = float(os.environ.get('LAB_PEAT_MM', 0.5)) * float(os.environ.get('LAB_PEAT_KYR', 10))   # m
+    print(f'wetlands: bake {bake} at {gc:.0f} m; land {land.sum() * a:.0f} km2, flat {np.sum(land & flat) * a:.0f} km2')
+    print(f'  bog {bog.sum() * a:.1f} km2 (patches > 0.5 km2: {sum(1 for r in nd.find_objects(nd.label(bog)[0]) if r is not None and False) or int(np.sum(np.bincount(nd.label(bog)[0].ravel())[1:] * a > 0.5))}), '
+          f'marsh {marsh.sum() * a:.1f} km2 (patches > 0.5 km2: {int(np.sum(np.bincount(nd.label(marsh)[0].ravel())[1:] * a > 0.5))}); peat ~{peat:.0f} m where it held through the Holocene')
+    for lo, hi in ((0, 50), (50, 300), (300, 1000), (1000, 2000), (2000, 3000), (3000, 6000)):
+        b = land & (H >= lo) & (H < hi)
+        if b.any():
+            print(f'    {lo:4d}-{hi:4d} m: land {b.sum() * a:6.0f} km2, flat {np.sum(b & flat) * a:5.0f}; bog {np.sum(b & bog) * a:5.1f} km2, marsh {np.sum(b & marsh) * a:5.1f} km2; '
+                  f'rain p50 {np.median(P[b]):.0f} mm, P/PET p50 {np.median(ppet[b]):.1f}, table depth p50 {np.median(depth[b]):.1f} m')
+    M('bog_km2', bog.sum() * a); M('marsh_km2', marsh.sum() * a)
+    _fig('wetlands', [('img', (np.where(land, bog * 2.0 + marsh, np.nan), 'marsh (1), bog (2)', 'viridis'))])
+
+
 # ---------------------------------------------------------------- canopy (browser)
 def lab_canopy(cfg):
     """The forest impression from afar (memory 'forest impression': the
@@ -3126,7 +3173,7 @@ if __name__ == '__main__':
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,
-            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping}
+            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

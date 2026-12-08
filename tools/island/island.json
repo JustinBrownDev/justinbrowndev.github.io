@@ -401,6 +401,7 @@
     "offsetPrepassMeters": 8,
     "loose": { "keepSlope": [0.3, 0.8], "fissureMeters": 16, "headroomMeters": 40, "maxMovesPerCell": 40, "shedFall": 0.6 },
     "baseLevel": "drainage",
+    "baseLevelVoids": "keep",
     "seaFloorMeters": -90,
     "edgeMeters": 600,
     "waves": { "meters": 40, "bandMeters": 4, "fromHistory": true, "metersPerWork": 0.1, "spreadMeters": 60, "quarryContrast": 1.0 },

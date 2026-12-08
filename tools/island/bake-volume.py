@@ -545,6 +545,33 @@ def surface_chunk(args):
     """Pass 3: the cached rock with the settled loose material on it
     (between just under the rock's top and the loose surface L), as a mesh."""
     cx, cz, NX, NZ = args
+    g = ground_field(cx, cz)
+    if g is None:
+        return None
+    f, k0, i0, j0, r, L, depth, share = g
+    cfg = G['cfg']
+    vol = cfg['volume']
+    h, C, M = chunk_cells(cfg)
+    keys, pos, tris = volume.surface(f, i0, j0, k0, r, r, C, float(h), NX, NZ)
+    if not len(tris):
+        return None
+    attr = vertex_ground(pos, i0, j0, h, L, depth, share)
+    gi, gj = keys % NX, (keys // NX) % NZ
+    edge = lambda g, c: (g == c * C - 1) | (g == c * C + C - 1)
+    sim = vol['simplify']
+    locked = edge(gi, cx) | edge(gj, cz) | waterline(pos, tris, gi, gj, (sim.get('shoreHoldMeters') or 0) / vol['voxelMeters'])
+    tris = volume.decimate(pos, tris, locked, sim['toleranceMeters'], sim['maxEdgeMeters'], vol['seaFloorMeters'] + 0.5, sim['iterations'])
+    if not len(tris):
+        return None   # (all of it the sea floor's fill, dropped by the simplifier)
+    return compact(keys, pos, tris, attr) + (f.size,)
+
+
+def ground_field(cx, cz):
+    """The solid ground of one chunk in the final frame: the cached rock
+    (moved by the rock's offset, never below the base level) with the loose
+    material on it, as a field (rock and loose < 0), for the surface pass and
+    for anything that reads the volume (diag/volwater.py). Returns (f, k0,
+    i0, j0, r, L, depth, share) or None where nothing was cached (open sea)."""
     path = _cache(G['out'], cx, cz)
     if not os.path.exists(path):
         return None
@@ -566,7 +593,15 @@ def surface_chunk(args):
     # the rock's form centred on the 2D bedrock surface (rock_offset), never below the base level
     f = shift_columns(f, _sample('bias', X, Z, 1) / h, lim)
     yk = (k0 + np.arange(f.shape[2])) * h
-    f = np.minimum(f, np.clip(yk[None, None, :] - _sample('base', X, Z, 1)[:, :, None], -lim, lim)).astype(np.float32)
+    held = np.clip(yk[None, None, :] - _sample('base', X, Z, 1)[:, :, None], -lim, lim)
+    if vol.get('baseLevelVoids', 'keep') == 'fill':
+        f = np.minimum(f, held).astype(np.float32)
+    else:
+        # the base level holds the open ground (no column's top below the channel it drains to), not the
+        # voids under rock: a lava tube, a notch, the space under a ledge were never cut by the weathering
+        # front the base level limits, and filling them took ~85% of the tubes' void out of the ground
+        top0 = volume.rock_top(np.ascontiguousarray(f), k0, h)
+        f = np.where(yk[None, None, :] >= top0[:, :, None] - h, np.minimum(f, held), f).astype(np.float32)
     L = _sample('L', X, Z, 1)
     settled = L
     top = volume.rock_top(f, k0, h)
@@ -603,18 +638,7 @@ def surface_chunk(args):
     # under the rock's top the rock decides (overhangs and caves stay open)
     band = np.maximum(y[None, None, :] - L[:, :, None], (top[:, :, None] - 2 * h) - y[None, None, :])
     f = np.ascontiguousarray(np.clip(np.minimum(f, band), -lim, lim), np.float32)
-    keys, pos, tris = volume.surface(f, i0, j0, k0, r, r, C, float(h), NX, NZ)
-    if not len(tris):
-        return None
-    attr = vertex_ground(pos, i0, j0, h, L, depth, share)
-    gi, gj = keys % NX, (keys // NX) % NZ
-    edge = lambda g, c: (g == c * C - 1) | (g == c * C + C - 1)
-    sim = vol['simplify']
-    locked = edge(gi, cx) | edge(gj, cz) | waterline(pos, tris, gi, gj, (sim.get('shoreHoldMeters') or 0) / vol['voxelMeters'])
-    tris = volume.decimate(pos, tris, locked, sim['toleranceMeters'], sim['maxEdgeMeters'], vol['seaFloorMeters'] + 0.5, sim['iterations'])
-    if not len(tris):
-        return None   # (all of it the sea floor's fill, dropped by the simplifier)
-    return compact(keys, pos, tris, attr) + (f.size,)
+    return f, k0, i0, j0, r, L, depth, share
 
 
 def shift_columns(f, s, lim):

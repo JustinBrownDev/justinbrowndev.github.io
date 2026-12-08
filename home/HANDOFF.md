@@ -72,7 +72,7 @@ before `build-tiles.py`, which writes `assets/island/`.
 
 ## NOW (2026-12-07, late): cleaning and tracking
 
-**Lab results live in `home/LABS.md`** (inventory of what has a lab, what
+**Every lab is catalogued** (`tools/island/diag/catalog.py`: 74 labs, 17 built, 32 stubs where the process exists, 24 new where it doesn't, scale-up later; `python diag/labs.py list`, `python diag/labs.py NAME` prints a stub's card). Next: build the stubs, single-process, no combos yet (Justin, 2026-12-07). **Lab results live in `home/LABS.md`** (inventory of what has a lab, what
 runs unlabbed, what the design concept has that this file never tracked,
 planned combo labs, and each lab's standing result). Every lab run is now
 recorded automatically (`tools/island/diag/ledger.py`, committed records in

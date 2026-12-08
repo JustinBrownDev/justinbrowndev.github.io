@@ -70,7 +70,11 @@ judged apart from the full-resolution steps after it. Promote a full
 chain by copying `out/next` over `out/` (keep the previous as a backup)
 before `build-tiles.py`, which writes `assets/island/`.
 
-## NOW (2026-12-07, late): cleaning and tracking
+## NOW (2026-12-07, night): every stub built; next the new labs
+
+**All 49 existing-process labs are built and have run once** (catalog: 49 built, 0 stubs, 24 new, 1 later). Their findings are in `home/LABS.md` section 3, "The stub sweep", one line each with the real reference; the strongest defects: flexure ~10x too weak, no pyroclastic cones (88 low cones, 19 deg), beaches muddy on every exposure (exposure index saturates), the mangal zone ~1 m high, channel heads a pure area threshold, the sediment plume grid-biased (12.6x), lateral erosion inert, creep creating ~3%, and in the browser, normal seams between ground pieces (16% of shared vertices) and a grey canopy from offshore. Next: the 24 **new** labs (the missing processes), cheapest and broadest first; then combo labs (LABS.md section 2). Not yet: fixing the defects (each is a lever, noted in LABS.md). Commits on island-construct are local until pushed: the office PC needs them.
+
+## Earlier (2026-12-07, late): cleaning and tracking
 
 **Every lab is catalogued** (`tools/island/diag/catalog.py`: 74 labs, 17 built, 32 stubs where the process exists, 24 new where it doesn't, scale-up later; `python diag/labs.py list`, `python diag/labs.py NAME` prints a stub's card). Next: build the stubs, single-process, no combos yet (Justin, 2026-12-07). **Lab results live in `home/LABS.md`** (inventory of what has a lab, what
 runs unlabbed, what the design concept has that this file never tracked,

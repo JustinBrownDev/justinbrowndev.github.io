@@ -28,7 +28,7 @@ built lab or prints a stub's card. Status: **built** (runs), **stub** (the
 process is in the model, the lab isn't written), **new** (the process is
 missing too: the lab is where it gets built), **later** (only with Justin).
 
-74 labs: 17 built, 32 stub, 24 new, 1 later.
+74 labs: 49 built, 0 stub, 24 new, 1 later.
 
 ### Construction
 
@@ -38,15 +38,15 @@ missing too: the lab is where it gets built), **later** (only with Justin).
 | `spread (spreadlab.py)` | built | Is flank spreading free of the grid? | rotation residual, axis-aligned gradient share | Hilina slump | ISLAND step 10 (vertical) | north-toe bars not reproduced yet |
 | `ctest (ctest.py)` | built | What outline and top does construction alone give on the real seeds? | land km2, top, coast jaggedness | the drawing (scale, form, N-S chain only) | ISLAND step 10 |  |
 | `collapse` | built | Which flanks fail, and do sectors come out grid-free? | km3 and factor of safety per cone, rotation residual | Nu'uanu, El Golfo | ISLAND map: no home (flank collapse); palette: giant sea cliffs | needs >=3 km, 12 deg, pore >=0.85; sector edges straight (residual 0.16); off in bakes |
-| `rifts` | stub | Do rifts open across the least stress: along an older neighbour's flank, free flank to the sea? | rift azimuth against the neighbour's direction; vent spread | Kilauea's rifts along Mauna Loa | ISLAND step 10 (rift zones by stress) |  |
-| `flexure` | stub | Does the load sink the island with the right moat, bulge and lag? | moat depth and radius vs the kei solution; subsidence rate over time | Hawaiian moat; Hawai'i 2.6 mm/yr, Kohala ~0.5 Myr | ISLAND step 10 (flexure) |  |
-| `farload` | stub | Does the off-map island's bulge lift the old north as much as real arches do? | lift along the azimuth; terraces left per highstand | Lana'i's lift; Barbados, Huon terraces | old-side fudge (2026-12-07) | t5: the late lift abandoned the north cliffs: balance against cliff retreat |
+| `rifts` | built | Do rifts open across the least stress: along an older neighbour's flank, free flank to the sea? | rift azimuth against the neighbour's direction; vent spread | Kilauea's rifts along Mauna Loa | ISLAND step 10 (rift zones by stress) |  |
+| `flexure` | built | Does the load sink the island with the right moat, bulge and lag? | moat depth and radius vs the kei solution; subsidence rate over time | Hawaiian moat; Hawai'i 2.6 mm/yr, Kohala ~0.5 Myr | ISLAND step 10 (flexure) |  |
+| `farload` | built | Does the off-map island's bulge lift the old north as much as real arches do? | lift along the azimuth; terraces left per highstand | Lana'i's lift; Barbados, Huon terraces | old-side fudge (2026-12-07) | t5: the late lift abandoned the north cliffs: balance against cliff retreat |
 | `caldera` | new | Does a draining summit reservoir collapse into a caldera and pit craters, and refill? | caldera diameter/depth, ring faults, fill | Kilauea, Moku'aweoweo, Sete Cidades | ISLAND step 10 (calderas and cones); palette: caldera lakes |  |
-| `cones` | stub | Do postshield vents build cinder cones at repose, and tuff/littoral cones where they meet water? | cone height/width ratio (~0.18), slope ~30 deg; tuff cone count at the shore | Mauna Kea's cones; Diamond Head; Pu'u Hou | ISLAND step 10; deferred list (tuff, littoral cones) | tuff and littoral cones are new |
+| `cones` | built | Do postshield vents build cinder cones at repose, and tuff/littoral cones where they meet water? | cone height/width ratio (~0.18), slope ~30 deg; tuff cone count at the shore | Mauna Kea's cones; Diamond Head; Pu'u Hou | ISLAND step 10; deferred list (tuff, littoral cones) | tuff and littoral cones are new |
 | `flowfield` | new | Do flows leave a legible mosaic: pahoehoe vs 'a'a, age, kipuka, inverted relief? | share 'a'a by slope/distance; kipuka count and size; flows ponded in valleys | Mauna Loa's flow field; kipuka at Kilauea | ISLAND step 10 (each flow records age and kind); Flora 2 and 4 need it |  |
-| `lavadelta` | stub | Does quenching at the shore make the slope break and lava deltas? | slope above vs below the shoreline; delta area | Kilauea's 2018 delta; Kalapana | ISLAND step 10 (flows: pillows and hyaloclastite) |  |
-| `plateau` | stub | Where does flat high ground come from (shield summits, ponded flows, old caldera floors)? | area above 1000 m with slope < 5 deg; plateau edges | Alaka'i (Kaua'i), Waimea | wins list: highlands; PHENOMENA Highlands (not worked on) |  |
-| `geology` | stub | Do beds, joints and dikes give the hardness contrasts the landforms need? | hardness contrast per bed; joint spacing; dike share | Ko'olau dike complex | ISLAND step 10 (the rock it leaves) |  |
+| `lavadelta` | built | Does quenching at the shore make the slope break and lava deltas? | slope above vs below the shoreline; delta area | Kilauea's 2018 delta; Kalapana | ISLAND step 10 (flows: pillows and hyaloclastite) |  |
+| `plateau` | built | Where does flat high ground come from (shield summits, ponded flows, old caldera floors)? | area above 1000 m with slope < 5 deg; plateau edges | Alaka'i (Kaua'i), Waimea | wins list: highlands; PHENOMENA Highlands (not worked on) |  |
+| `geology` | built | Do beds, joints and dikes give the hardness contrasts the landforms need? | hardness contrast per bed; joint spacing; dike share | Ko'olau dike complex | ISLAND step 10 (the rock it leaves) |  |
 | `columns (lab3d.py)` | new | Do thick cooling flows joint into columns the waves can quarry? | column width, share of faces columnar | Staffa, Svartifoss | palette: scree, columns, sea caves; deferred list |  |
 
 ### Climate
@@ -54,11 +54,11 @@ missing too: the lab is where it gets built), **later** (only with Justin).
 | Lab | Status | Asks | Metric | Model on | From the design | Notes |
 |---|---|---|---|---|---|---|
 | `rain` | built | Does orographic rain give a wet windward, a cloud belt and a dry lee? | windward/lee ratio, wettest/driest, height of the wettest, rotation residual | Wai'ale'ale, Hilo, Kawaihae | ISLAND step 7 (climate split) |  |
-| `fog` | stub | Does the cloud belt put fog drip into the ground, not only into the plants? | fog water added in the belt (mm/yr) vs rain | Anaga, Garajonay | ISLAND map: no home (fog drip); BROWSER-HANDOFF open item | drip as water is new |
+| `fog` | built | Does the cloud belt put fog drip into the ground, not only into the plants? | fog water added in the belt (mm/yr) vs rain | Anaga, Garajonay | ISLAND map: no home (fog drip); BROWSER-HANDOFF open item | drip as water is new |
 | `iceage` | new | Does the climate cool with the ice-age sea, moving belts and the snowline? | snowline and treeline through time | Mauna Kea: ice-age snowline ~3800 m | ISLAND vision (climate changing through time); settled direction |  |
 | `glacial` | new | Does ice above the ice-age snowline carve cirques, leave moraines and a tarn? | cirque count, moraine volume, tarn | Mauna Kea, Lake Waiau; Kinabalu | palette: glacial summit; ISLAND map (climate and glaciers) | needs iceage |
 | `periglacial` | new | Does frost shatter summit rock into scree and sorted ground? | loose coarse made by frost; patterned share | Mauna Kea's summit; Skye | ISLAND map: no home (periglacial ground) | needs iceage |
-| `wind` | stub | Does wind abrasion lower crests and drop the load downwind? | crest lowering, downwind deposit | - | ISLAND (wind) |  |
+| `wind` | built | Does wind abrasion lower crests and drop the load downwind? | crest lowering, downwind deposit | - | ISLAND (wind) |  |
 
 ### Water
 
@@ -66,7 +66,7 @@ missing too: the lab is where it gets built), **later** (only with Justin).
 |---|---|---|---|---|---|---|
 | `groundwater` | built | Is the water table right: basal lens, dike-held water, springs? | table p50/p90 in and out of the dike complex, springs by height, seeping share | Kona, Hilo; Ko'olau, Waiahole | ISLAND step 5 | perched water missing (see perched); rivers' baseflow not yet |
 | `perched` | new | Does tight ground (ash beds, hardpans) perch water above the table? | perched heads, perennial springs high in windward valleys | windward valleys' streams; K'gari's perched lakes | ISLAND step 5 (ash beds spill water at cliff bands); palette: dunes and perched lakes |  |
-| `lakes` | stub | Do hollows become lake, marsh or dry flat by water balance, and do lakes sit on the final ground? | lake area/depth by climate; water above the rim (must be none) | Lake Waiau; Sete Cidades | ISLAND step 5; rules to retire: settle_lakes; check.py: lake depth and slope in flat basins |  |
+| `lakes` | built | Do hollows become lake, marsh or dry flat by water balance, and do lakes sit on the final ground? | lake area/depth by climate; water above the rim (must be none) | Lake Waiau; Sete Cidades | ISLAND step 5; rules to retire: settle_lakes; check.py: lake depth and slope in flat basins |  |
 | `sapping` | new | Does seepage at a wall foot eat valley heads back into amphitheatres? | head width/curvature, wall height, retreat rate | Waipi'o, Na Pali | ISLAND map: no home (sapping); palette: amphitheatre valleys |  |
 | `wetlands` | new | Does waterlogged ground make bog and freshwater marsh (plateau bog, behind beach ridges)? | bog/marsh area, peat | Alaka'i Swamp | palette: highland bog; ISLAND map: freshwater marsh behind beach ridges |  |
 
@@ -75,22 +75,22 @@ missing too: the lab is where it gets built), **later** (only with Justin).
 | Lab | Status | Asks | Metric | Model on | From the design | Notes |
 |---|---|---|---|---|---|---|
 | `erosion` | built | Do rain, rivers, hillslopes and the sea carve a cone into a valley hierarchy? | valley depth, spacing, peak sharpness, wind/lee incision, harmonics | Kaua'i, Kohala | wins: mountains | weak valley hierarchy (deepest over median 2.0) |
-| `slides` | stub | Do landslides scar steep wet slopes, and do roots hold them? | scar density and depth by slope and rain; runout; with/without roots | Ko'olau's slide-scarred walls | ISLAND step 6 |  |
-| `talus` | stub | Does rock shed from steep faces into talus aprons at repose? | apron slope (~34 deg), coarse share at cliff feet | Skye's Cuillin | PHENOMENA Scree | talus caves between blocks (ISLAND step 8) not yet |
-| `soil` | stub | Does soil depth follow rain, slope and age (the wet side deeper)? | soil and saprolite depth by rain tercile and slope | Kaua'i's deep oxisols | ISLAND step 6; audit (wet third held less soil) |  |
-| `duricrust` | stub | Does a crust form on old, stable, seasonally wet ground? | crust area and thickness by rain and stability | ferricrete caps | old-side materials |  |
-| `provenance` | stub | Does loose material keep its kind (soil, colluvium, alluvium, slide debris, lake fill) into the volume? | kinds by place; what reaches the volume | - | ISLAND step 0's remainder (boulder beaches, fans, storm ridges need it) |  |
+| `slides` | built | Do landslides scar steep wet slopes, and do roots hold them? | scar density and depth by slope and rain; runout; with/without roots | Ko'olau's slide-scarred walls | ISLAND step 6 |  |
+| `talus` | built | Does rock shed from steep faces into talus aprons at repose? | apron slope (~34 deg), coarse share at cliff feet | Skye's Cuillin | PHENOMENA Scree | talus caves between blocks (ISLAND step 8) not yet |
+| `soil` | built | Does soil depth follow rain, slope and age (the wet side deeper)? | soil and saprolite depth by rain tercile and slope | Kaua'i's deep oxisols | ISLAND step 6; audit (wet third held less soil) |  |
+| `duricrust` | built | Does a crust form on old, stable, seasonally wet ground? | crust area and thickness by rain and stability | ferricrete caps | old-side materials |  |
+| `provenance` | built | Does loose material keep its kind (soil, colluvium, alluvium, slide debris, lake fill) into the volume? | kinds by place; what reaches the volume | - | ISLAND step 0's remainder (boulder beaches, fans, storm ridges need it) |  |
 
 ### Rivers
 
 | Lab | Status | Asks | Metric | Model on | From the design | Notes |
 |---|---|---|---|---|---|---|
 | `rivers` | built | Do rivers and creeks reach the right density, and meander into oxbows on a plain? | channels, drainage density, sinuosity, oxbows | Kinabatangan | wins: rivers; PHENOMENA Oxbow lakes |  |
-| `channels` | stub | Do channel heads start by slope and area, and do courses sit in their valleys without fixed profiles? | head area by slope; course off the valley floor; every major valley carries a river | - | ISLAND step 4; rules to retire: fixed profile, snap_courses; check.py: every major valley has a river |  |
-| `lateral` | stub | Does lateral erosion widen valley floors by discharge? | floor width by drainage area | - | ISLAND step 7 (meanders and lateral erosion) |  |
+| `channels` | built | Do channel heads start by slope and area, and do courses sit in their valleys without fixed profiles? | head area by slope; course off the valley floor; every major valley carries a river | - | ISLAND step 4; rules to retire: fixed profile, snap_courses; check.py: every major valley has a river |  |
+| `lateral` | built | Does lateral erosion widen valley floors by discharge? | floor width by drainage area | - | ISLAND step 7 (meanders and lateral erosion) |  |
 | `waterfalls` | new | Do knickpoints form at a hard cap over soft rock, retreat, and leave hanging valleys? | falls count, step height, retreat, hanging valleys | Hi'ilawe, Waimea Canyon; Moloka'i north shore | ISLAND map: no home (waterfalls, knickpoints, hanging valleys) |  |
 | `falls (falls.py)` | built | Where are the waterfalls in a heightmap (into the sea, valley heads, on streams)? | counts and heights by kind | Moloka'i | measure |  |
-| `deltas` | stub | Do river mouths build deltas into a bay: lobes, fronts, avulsion? | delta area, front slope, lobes | Rewa delta | PHENOMENA Deltas |  |
+| `deltas` | built | Do river mouths build deltas into a bay: lobes, fronts, avulsion? | delta area, front slope, lobes | Rewa delta | PHENOMENA Deltas |  |
 
 ### Coast and sea
 
@@ -99,12 +99,12 @@ missing too: the lab is where it gets built), **later** (only with Justin).
 | `coast` | built | Cliffs, platforms, beaches and mud: an open coast and a sheltered bay | shore rise, cliff share, tidal flat, mangrove ground, carbonate on land | Hamakua, Kohala | wins: sea cliff; PHENOMENA Sea cliffs | wave breaking needs one shoaling model |
 | `reef` | built | Does a fringing reef on a sinking cone become a barrier with a lagoon? | crest alive, lagoon share/width/depth, limestone, mangrove ground | Bora Bora, Moorea | palette: reefs, lagoons | mangal drowned by the record: back-reef flat aggradation |
 | `makatea` | built | Reef grown while sinking, then lifted: raised limestone | limestone on land, thickness, rim share, terraces | Mangaia, Niue | palette: karst | rim around a lower interior needs time |
-| `mangal` | stub | Does mangal build its ground to the tides in calm warm water, and keep up with the sea? | peat by height band, area at today's level | Pohnpei, Belize, Rewa | wins: mangroves (#2) | lever: back-reef flats aggrading (measure/mgmeas.py) |
-| `beaches` | stub | Are beaches sorted by exposure and made of their source (black, green, white)? | sand/gravel/mud by exposure; colour by source; spits | Punalu'u, Papakolea, reef coasts | wins: beaches; PHENOMENA Beaches |  |
-| `shoaling` | stub | One shoaling model: do waves break on shallow platforms without killing the cliffs? | cliff share with breaking on, shore calm behind the reef | - | HANDOFF open (wave breaking) |  |
-| `tidal` | stub | Do tidal flats build to high water, with creeks and drowned valleys refilled? | flat area to high water, creeks, mud on flats | Pearl Harbor (a ria), Rewa | ISLAND step 7; PHENOMENA Swamps |  |
-| `dunes` | stub | Does the wind build dunes and foredunes downwind of dry beaches? | dune height/reach, foredune, ridges vs blanket | Maspalomas, K'gari; South Manitou's perched dunes | ISLAND step 7 (dunes) | still a blanket, not ridges |
-| `cement` | stub | Does carbonate sand cement into beachrock between tides and eolianite on old dunes? | beachrock and eolianite area/thickness | Bermuda, Maha'ulepu | old-side materials |  |
+| `mangal` | built | Does mangal build its ground to the tides in calm warm water, and keep up with the sea? | peat by height band, area at today's level | Pohnpei, Belize, Rewa | wins: mangroves (#2) | lever: back-reef flats aggrading (measure/mgmeas.py) |
+| `beaches` | built | Are beaches sorted by exposure and made of their source (black, green, white)? | sand/gravel/mud by exposure; colour by source; spits | Punalu'u, Papakolea, reef coasts | wins: beaches; PHENOMENA Beaches |  |
+| `shoaling` | built | One shoaling model: do waves break on shallow platforms without killing the cliffs? | cliff share with breaking on, shore calm behind the reef | - | HANDOFF open (wave breaking) |  |
+| `tidal` | built | Do tidal flats build to high water, with creeks and drowned valleys refilled? | flat area to high water, creeks, mud on flats | Pearl Harbor (a ria), Rewa | ISLAND step 7; PHENOMENA Swamps |  |
+| `dunes` | built | Does the wind build dunes and foredunes downwind of dry beaches? | dune height/reach, foredune, ridges vs blanket | Maspalomas, K'gari; South Manitou's perched dunes | ISLAND step 7 (dunes) | still a blanket, not ridges |
+| `cement` | built | Does carbonate sand cement into beachrock between tides and eolianite on old dunes? | beachrock and eolianite area/thickness | Bermuda, Maha'ulepu | old-side materials |  |
 | `storms` | new | Do rare storms throw boulder ridges and breach barriers (events, not averaged rates)? | boulder ridge height, breaches | - | ISLAND map: no home (events) |  |
 | `parrotfish` | new | Does the reef make white sand (bioerosion) as the carbonate source? | carbonate sand yield vs reef area | reef coasts | ISLAND map: no home (biogenic reef sand) |  |
 
@@ -113,7 +113,7 @@ missing too: the lab is where it gets built), **later** (only with Justin).
 | Lab | Status | Asks | Metric | Model on | From the design | Notes |
 |---|---|---|---|---|---|---|
 | `karst` | built | Do streams off a cone sink into a ring of raised limestone? | valleys crossing the limestone, incision, limestone left | Mangaia, Barbados | palette: karst, caves, cenotes | rivers map routes across limestone; cenotes (roof collapse into a conduit) not yet |
-| `conduits (block3d.py + lab3d.py)` | stub | Do stream caves form where streams sink into soluble rock? | conduit length, depth, closed caves | Harrison's Cave | PHENOMENA Caves |  |
+| `conduits` | built | Do stream caves form where streams sink into soluble rock? | conduit length, depth, closed caves | Harrison's Cave | PHENOMENA Caves | 2D: conduits.conduits on a cone with a limestone ring; in 3D: block3d --stands, bake-volume, lab3d |
 
 ### Caves and the 3D volume
 
@@ -125,7 +125,7 @@ missing too: the lab is where it gets built), **later** (only with Justin).
 | `arches (lab3d.py)` | new | Do headlands notched from both sides become arches and stacks? | arches, stacks | - | ISLAND map: no home (arches and stacks) |  |
 | `fluting (lab3d.py)` | new | Does rain sheeting down near-vertical faces flute them? | flute spacing and depth | Ko'olau pali | ISLAND map: no home (fluted cliffs) |  |
 | `volwater (lab3d.py)` | new | Does water run through the volume: rivers on the lowest open floor (under slabs, through arches), seeps on faces, gullies at 4 m? | water on the open floor under slabs; seep lines on faces; 4 m gullies | - | ISLAND step 8 (water through the volume) | waterfalls physically live here too (water over an overhang, a plunge pool) |
-| `seams (lab3d.py)` | stub | Is the volume the same across chunk edges, and does it hold its invariants? | seam difference; settle mass; watertight surface; frame round trip | - | HANDOFF tech debt 6 and 'tests missing (volume)' | chunk margin ignores speedFactor; _notch heap drops pushes; STACK_K 3 vs 6 |
+| `seams (lab3d.py BAKE --seams auto|cx,cz)` | built | Is the volume the same across chunk edges, and does it hold its invariants? | seam difference; settle mass; watertight surface; frame round trip | - | HANDOFF tech debt 6 and 'tests missing (volume)' | chunk margin ignores speedFactor; _notch heap drops pushes; STACK_K 3 vs 6 |
 
 ### Ecology and flora
 
@@ -137,7 +137,7 @@ missing too: the lab is where it gets built), **later** (only with Justin).
 | `stands` | new | Do communities fill stands, Hawaiian vs Mascarene by fit, mixed on borders? | community per cell, patch lengths, border mixing | Hawaii, Reunion | Flora 4 |  |
 | `roots` | new | Does per-type root cohesion and litter replace the one rootCohesionMeters? | slide threshold by stand | - | Flora 5; ISLAND step 6 |  |
 | `succession` | new | Does vegetation take dated ground through primary succession? | cover and type by age | the Hawaiian chronosequence | ISLAND map: no home (primary succession) |  |
-| `riparian` | stub | Does riverside wetness come from groundwater, not a fixed band? | wet band width by water table | - | ISLAND step 5; rules to retire: riparianMeters, HAND |  |
+| `riparian` | built | Does riverside wetness come from groundwater, not a fixed band? | wet band width by water table | - | ISLAND step 5; rules to retire: riparianMeters, HAND |  |
 | `seagrass` | new | Do seagrass beds grow in lagoons by light at the bottom? | seagrass area by depth | Moorea lagoon | Flora 7 (marine stands) |  |
 
 ### Browser
@@ -145,22 +145,21 @@ missing too: the lab is where it gets built), **later** (only with Justin).
 | Lab | Status | Asks | Metric | Model on | From the design | Notes |
 |---|---|---|---|---|---|---|
 | `plants (browser)` | new | Corpus meshes at LOD 2-3 as fixed prototypes, chosen by hash | triangles per km2, frame time, legibility from afar | - | Flora 6 |  |
-| `canopy (browser)` | stub | Is the island blanketed in trees from afar, with few polygons? | forest coverage read from far views | - | memory: forest impression |  |
+| `canopy` | built | Is the island blanketed in trees from afar, with few polygons? | forest coverage read from far views | - | memory: forest impression | server on 8123 (the master worktree); LAB_META: the shown bake island.meta.json |
 | `seasonal (browser)` | new | Seasonal colour | colour change by type and season | - | ISLAND browser track |  |
-| `ground (browser)` | stub | Ground palette (sRGB-correct) and normal seams | palette checked; seams | - | BROWSER-HANDOFF open items |  |
+| `ground` | built | Ground palette (sRGB-correct) and normal seams | normal angle and light step at points shared by pieces; palette lightness rock vs soil | - | BROWSER-HANDOFF open items | palette taste is Justin |
 
 ### Integration
 
 | Lab | Status | Asks | Metric | Model on | From the design | Notes |
 |---|---|---|---|---|---|---|
 | `memory` | built | Each stage's peak memory and time, extrapolated to the full map | GB and s per stage | - | ISLAND: resources up front | volume main process unmeasured; bake-ecology's surface pass |
-| `checks (check.py)` | stub | The audit's measures for check.py | 3D bare share by slope vs 2D; mesh minus 2D by soil depth; near-planar 1 km windows; valleys per contour band; lake depth/slope in flat basins; coarse on shores by side; every valley a river | - | ISLAND 'Measures to add to check.py' |  |
-| `budget` | stub | Is mass conserved by every process, and where does it leak (coasts, map edge, the level hand-off)? | mass in, out, stored per process per step (leak = 0) | - | HANDOFF tech debt 3 (mass leaks at coasts, budget log) |  |
-| `sweeps` | stub | Are the raster-order sweeps free of directional bias? | rotation residual and 4/8-fold harmonics of each sweep | - | HANDOFF tech debt 7; principle 1 (no grid artefacts) |  |
+| `checks` | built | The audit's measures for check.py | 3D bare share by slope vs 2D; mesh minus 2D by soil depth; near-planar 1 km windows; valleys per contour band; lake depth/slope in flat basins; coarse on shores by side; every valley a river | - | ISLAND 'Measures to add to check.py' | on a bake (LAB_BAKE); the two 3D measures need the mesh |
+| `budget` | built | Is mass conserved by every process, and where does it leak (coasts, map edge, the level hand-off)? | mass in, out, stored per process per step (leak = 0) | - | HANDOFF tech debt 3 (mass leaks at coasts, budget log) |  |
+| `sweeps` | built | Are the raster-order sweeps free of directional bias? | rotation residual and 4/8-fold harmonics of each sweep | - | HANDOFF tech debt 7; principle 1 (no grid artefacts) |  |
 | `scaleup` | later | The island ~2x linear | - | Tenerife, Mallorca | ISLAND step 9: only with Justin |  |
 
-
-## 2. Combo labs (later: after the stubs are built)
+## 2. Combo labs (next after the new labs)
 
 A feature that only appears where several processes meet. Each gets a
 setup that holds just those processes, and a metric for the feature.
@@ -249,6 +248,59 @@ evening); the record from here on is the ledger.
 - rain: windward/lee 5.1, wet/dry 58, wettest at ~1040 m, rotation residual 0.027 (ledger smoke test, 2026-12-07).
 - tubes in 3D: streamline paths curve; roofs mostly fall (~120k m3 a chunk): skylights and trenches.
 - spread: the north-toe bars not reproduced yet.
+
+### The stub sweep (2026-12-07 night): every stub built and run once
+
+Each lab's first run is in the ledger (`python diag/ledger.py --lab NAME`).
+One line per lab: what it found, with the real reference. **Defect** marks
+a model result that disagrees with the real world; it is a lever to pull,
+not yet a fix.
+
+Construction (volume defaults to the config's 6000 km3 on 700 cells; at
+800-1500 km3 the shields never reached the sea, and those runs are noted
+as superseded):
+- **rifts**: the young volcano's rift runs along the old one's contours (0.2 deg off) and reads as buttressed; the old one's runs along the track. Kīlauea's rifts against Mauna Loa: right.
+- **flexure**: summit sank 175 m, 75 m at 45 km; rate at the end 0.06 mm/yr (Hawaiʻi ~2.6); no bulge. **Defect**: ~10x too weak (the Hawaiian moat is km deep; share 0.3 low-passed over 30 km with nothing beyond the map). The farload lab carries the far bulge.
+- **cones**: 88 on land (5443 counting the sea floor's flow lobes), height p50/max 52/77 m, sides p90 19 deg. **Defect**: Mauna Kea ~300 cones, 100-300 m, ~30 deg. The postshield erupts as flows; nothing piles scoria at its angle of repose. A missing process (pyroclastic cones), not a setting.
+- **lavadelta**: slope 4.1 deg above the sea, 7.4 below: break ratio 1.8 (real ~3). Lever: `flows.seaFactor` (4).
+- **plateau**: above 1000 m 357 km2, of it flat 5%; rim > 25 deg 173 km2. Construction alone makes no Alakaʻi: caldera fill and time.
+- **farload** (real map size): north +142 m, centre +103 m, south -206 m, far corner -716 m; tilt 3.5 m/km. HANDOFF had ~60 m of sinking in the south.
+
+Hillslopes and soil:
+- **slides**: 2.9 Mm3 failed against 10,735 Mm3 incised (0.03%); scars on 0.2% of the land, mostly lee 20-30 deg. Effectively inactive.
+- **talus**: moved 1423 Mm3; apron slope p50/p90 26/38 deg; coarse share at the foot 0.09 against the plain's 0.28. **Defect**: backwards (an apron is the coarsest ground there is). Wall retreat -9 m.
+- **soil**: gentle ground wet/dry loose 0.33 (**defect**: the dry side keeps its 15 m initial blanket), saprolite 1.9; steep: loose 1.76, saprolite 3.89 (right way).
+- **wind**: moved 319 Mm3 (creep 1018); crests lowered p50 3.2 m. Strong for a wet island.
+- **duricrust**: crust on 73% of the land, thickness 1.32/1.36 m (at a cap), more on wet (78%) than dry (66%). **Defect**: crust is seasonal-climate and old-flat-surface; here it is a uniform skin.
+- **provenance**: loose kinds kept: coarse, sand, alluvium, other fines; missing colluvium, slide debris, lake fill, fan gravel. Slopes 90% "other fines"; valley floors 34% coarse; coast 14% sand.
+
+Rivers and water:
+- **channels**: 161 channel heads; contributing area p50 0.31-0.36 km2 at every slope band. **Defect**: a pure area threshold; real heads follow A ~ S^-θ (Montgomery and Dietrich 1988), smaller on steeper ground. Every valley > 30 m deep carries a river (30/30).
+- **lateral**: floor width with and without lateral erosion identical (346 vs 349 m for 20+ km2). **Defect**: inert.
+- **riparian**: HAND and the water table agree on 97%; HAND marks 4.8% of the land wet > 1 km from streams (the table 0.4%). The table's strips (p50 201 m) are the physical answer.
+- **lakes**: default 4 lakes of 5 hollows (3.8 km2); dry x0.2: 3 small lakes and a marsh.
+- **fog**: windward belt 593-1394 m (Anaga 600-1500 m), drip 348 mm (8% of rain); lee 580-1063 m.
+- **conduits**: 74, length p50 391 m, sinuosity 1.02, 38% grid-aligned (isotropic 22%). **Defect**: too straight, grid-biased.
+
+Coast:
+- **beaches**: sandy shore 13%; mud p50 1.3-1.7 m on every exposure, exposed shores too. **Defects**: waves don't winnow mud; the exposure index saturates (p50 1.00 for moderate and exposed).
+- **deltas**: 9.0 km2 of land built into a 4 km bay; front slope p50/p90 0.7/13.8 deg (Gilbert foresets 10-25: the steep part right); bay-floor fines p50 0.10 m (thin).
+- **tidal**: a 60 m rise drowns 24 km2; intertidal 25 km2, mud > 0.5 m on 2.6 km2. **Defect**: rias don't fill as estuaries.
+- **mangal** (steady sea): peat > 0.5 m on 5.5 km2, max 13.3 m; on 2% of the intertidal band (-0.75..0.75 m), 53% at +0.75..1.75, 15% at -3..-10 m. **Defects**: the zone sits ~1 m high; thick peat and drowned peat without a rising sea.
+- **cement**: beachrock 0.27 km2 (p90 0.7 m), eolianite 0.42 km2 (p90 7 m, max 15 m); shore sand p50 0 m on this cone.
+- **dunes**: max 1.8 m (one pass after the evolution, not accumulated); dry-side foredunes 77%; none windward; nothing perched on the bluff.
+- **shoaling**: see the ledger (first run died in its second case; rerun).
+
+Integration:
+- **budget** (Mm3, 100 steps): incise -9534, deposit +1985, mouth +4185, plume +4074, sea bed -3551, creep +30 (**defect**: creep creates ~3% of what it moves), saprolite +400 (bulking: real saprolite is isovolumetric), uplift +4365.
+- **sweeps**: work by azimuth over noise: history and plume 4-fold 12.6x (**defect**: the plume follows the grid's axes), uplift 6.2x (tiny), everything else at noise.
+- **geology**: hardness p10/p50/p90 0.10/0.17/0.32; flows ~7 m; joints p50 199 m, strongest repeat 0.13 (irregular); dikes 0.6%.
+- **seams** (lab3d --seams): a cliff chunk differs from its east neighbour on 0.10% of rock voxels; karst 0%.
+- **checks** (full10): 35 major valleys, 71% with a river; valleys crossed per band peak at 300-600 m; shore coarse 0.02-0.03 (no boulder beaches); 545 lakes, depth p50 11.8 m; 22% of steep 1 km windows near-planar.
+
+Browser:
+- **ground** (full10): 90,667 vertices shared between ground pieces; normal angle p50/p90 2.5/15.4 deg; a seen light step (> 0.05, soft-shaded) at 16% of them. **Defect**: terrain.js computes normals per piece; summing across pieces fixes it. Palette: rock lightness p50 0.41 (#87786f), soil 0.54 (#9b9282); taste is Justin's.
+- **canopy** (full10, 3000 m, 5 km past the map edge): canopy 0-3% of the land in view. **Defects**: the island reads grey-olive in the haze, not dark green (Hawaiʻi's windward side from offshore); far tree billboards float as pale specks over the sea (not fogged).
 
 ### Candidate defaults waiting on labs
 

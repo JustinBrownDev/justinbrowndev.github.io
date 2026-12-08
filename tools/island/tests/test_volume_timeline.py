@@ -31,11 +31,13 @@ def _chunk():
     return T, thr, V, LG, z2, X, Z
 
 
-def _notch(T, thr, V, LG, HW, NP, z2, X, Z, E=None):
+def _notch(T, thr, V, LG, HW, NP, z2, X, Z, E=None, BK=None):
     R = np.zeros((nx, nz, 3))
     P = np.zeros(64)
+    NP = np.concatenate([NP, np.ones(max(0, 8 - len(NP)))])   # (quarryContrast 1: none)
+    BK = np.zeros((nx, nz, 3)) if BK is None else BK
     volume._notch(T, V, thr, HW, NP, LG, z2 if E is None else E, h, k0, nx, nz, ny, X, Z, z2, z2,
-                  z2.astype(np.bool_), z2, z2, z2, z2, z2, P, 1.0, 1.0, R)
+                  z2.astype(np.bool_), z2, z2, z2, z2, z2, P, 1.0, 1.0, R, BK)
 
 
 def cut_at(T, i, j, k):
@@ -82,6 +84,39 @@ def test_notch_follows_the_rocks_offset():
     NP = np.array([1.0, 40.0, 1.0, -12.0, 0.0, 6.0])
     _notch(T, thr, V, LG, HW, NP, z2, X, Z)
     assert cut_at(T, 5, 4, 1) and not cut_at(T, 5, 4, 3), 'cut at y = -8 in the pass frame (0 today)'
+
+
+def test_bank_cuts_at_the_flood_stage_only():
+    T, thr, V, LG, z2, X, Z = _chunk()
+    HW = np.zeros((nx, nz, 1))
+    NP = np.array([0.0, 0.0, 1.0, 0.0, 0.0, 6.0])
+    BK = np.zeros((nx, nz, 3))
+    BK[:, :, 0], BK[:, :, 1], BK[:, :, 2] = 2.0, 6.0, 9.0     # stage 2..6 m, 9 m of cut
+    _notch(T, thr, V, LG, HW, NP, z2, X, Z, BK=BK)
+    assert cut_at(T, 5, 4, 4) and cut_at(T, 6, 4, 4) and not cut_at(T, 7, 4, 4), 'y = 4: two cells within 9 m'
+    assert not cut_at(T, 5, 4, 3) and not cut_at(T, 5, 4, 6), 'not below or above the stage'
+
+
+def test_bank_off_identical():
+    T1, thr, V, LG, z2, X, Z = _chunk()
+    T2 = T1.copy()
+    HW = np.zeros((nx, nz, 12))
+    HW[:, :, 3] = 10.0
+    NP = np.array([1.0, 40.0, 1.0, -12.0, 0.0, 6.0])
+    _notch(T1, thr, V, LG, HW, NP, z2, X, Z)
+    _notch(T2, thr, V, LG, HW, NP, z2, X, Z, BK=np.zeros((nx, nz, 3)))
+    assert (T1 == T2).all()
+
+
+def test_bank_and_waves_deeper_wins():
+    T, thr, V, LG, z2, X, Z = _chunk()
+    HW = np.zeros((nx, nz, 12))
+    HW[:, :, 3] = 5.0                                 # waves at y = 0: 5 m
+    NP = np.array([1.0, 40.0, 1.0, -12.0, 0.0, 6.0])
+    BK = np.zeros((nx, nz, 3))
+    BK[:, :, 0], BK[:, :, 1], BK[:, :, 2] = -1.0, 1.0, 13.0
+    _notch(T, thr, V, LG, HW, NP, z2, X, Z, BK=BK)
+    assert cut_at(T, 7, 4, 3) and not cut_at(T, 8, 4, 3), "the bank's 13 m, not the waves' 5"
 
 
 def _caves(sol):

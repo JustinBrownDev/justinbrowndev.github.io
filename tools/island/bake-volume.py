@@ -289,9 +289,110 @@ def prepare(out, cfg):
         for name, a in (('height', height), ('soil', soil), ('coarse', coarse), ('base', base), ('E', E), ('S', S)):
             np.save(os.path.join(prep, name + '.npy'), np.asarray(a, np.float32))
     np.savez(os.path.join(prep, 'tubes.npz'), *[x.astype(np.float64) for x in tb])
+    # undercut banks: the floods cut sideways into the rock of the banks at their stage, most on the
+    # outside of bends (bank_field; volume._notch cuts them as the waves' notches)
+    bk = vol.get('banks') or {}
+    if os.path.exists(os.path.join(prep, 'banks.npy')):
+        os.remove(os.path.join(prep, 'banks.npy'))   # (a stale field must not outlive the setting)
+    if bk.get('enabled'):
+        rain = d['rain'].astype(np.float64) if 'rain' in d else np.ones((H, W))
+        banks = bank_field(height, f, wet, rain, order, recv, chan.reshape(H, W), step, bk, log=print)
+        np.save(os.path.join(prep, 'banks.npy'), banks)
     print(f'prepared {W}x{H}: saprolite p50/p90 on land {np.percentile(sap[~sea], [50, 90]).round(1)} m, '
           f'held by the base level {np.mean((base > E - thr * vref * sec) & ~sea) * 100:.1f}% of the land')
     return step, (H, W)
+
+
+def _last(a):
+    """(the distinct values of a, the index of each one's last occurrence)"""
+    u, first = np.unique(a[::-1], return_index=True)
+    return u, len(a) - 1 - first
+
+
+def bank_field(height, f, water, rain, order, recv, chan, step, bk, log=None):
+    """Undercut banks (volume.banks): where a stream's floods cut sideways
+    into the rock of its banks. A stream cuts down and sideways at once;
+    under steady incision its water stands at any one height for as long as
+    the bed takes to cut a flood's depth, so the notch the floods leave at
+    that height is (lateral rate / vertical rate) x the flood's depth deep
+    (lateralRatio), most on the outside of a bend: the lateral attack goes
+    as 1 - cos of the turn (Langston & Tucker 2018), straightShare of it on
+    a straight reach. The flood: floodRatio x the mean flow (rain-weighted
+    area), its width widthPerSqrtCms x sqrt(Q) (at least minWidth), its depth
+    by Manning (manningN, the slope over bendMeters up and down the stream).
+    Per 2D cell (H, W, 3) float32: (the stage band's bottom, its top, metres
+    of cut at speed 1): the channel cell and its eight neighbours, each
+    neighbour by how far it lies on the bend's outer side; where two
+    channels reach a cell the deeper cut. Channels: chan and at least
+    minAreaKm2 draining, not under standing water (lakes, the sea)."""
+    H, W = height.shape
+    import hydro
+    N = H * W
+    Q = hydro.accumulate(order, recv, (np.maximum(rain, 0) * step * step).ravel()) / 3.15576e7   # m3/s, mean
+    area = hydro.accumulate(order, recv, np.full(N, step * step / 1e6))
+    on = chan.ravel() & ~water.ravel() & (area >= bk['minAreaKm2']) & (recv >= 0)
+    # the main donor of each cell (its largest upstream neighbour): the way up the stream
+    idx = np.flatnonzero(on)
+    idx = idx[np.argsort(area[idx], kind='stable')]
+    md = np.full(N, -1, np.int64)
+    r_, l_ = _last(recv[idx])
+    md[r_] = idx[l_]   # (ascending area: the largest donor)
+    c = np.flatnonzero(on)
+    k = max(1, int(round(bk['bendMeters'] / step)))
+    up, dn = c.copy(), c.copy()
+    for _ in range(k):
+        nu = md[up]
+        up = np.where(nu >= 0, nu, up)
+        nd_ = recv[dn]
+        dn = np.where(nd_ >= 0, nd_, dn)
+    cy, cx = (c // W).astype(np.float64), (c % W).astype(np.float64)
+    ay, ax = cy - up // W, cx - up % W   # in: from upstream to here
+    by, bx = dn // W - cy, dn % W - cx   # out: from here downstream
+    la, lb = np.hypot(ay, ax), np.hypot(by, bx)
+    ok = (la > 0) & (lb > 0)
+    la, lb = np.maximum(la, 1e-9), np.maximum(lb, 1e-9)
+    ay, ax, by, bx = ay / la, ax / la, by / lb, bx / lb
+    bend = np.where(ok, 1 - (ay * by + ax * bx), 0.0)
+    # the outer side: away from the turn (the out direction minus the in points to the inside)
+    oy, ox = -(by - ay), -(bx - ax)
+    lo_ = np.maximum(np.hypot(oy, ox), 1e-9)
+    oy, ox = oy / lo_, ox / lo_
+    fr = f.ravel()
+    slope = np.maximum((fr[up] - fr[dn]) / (np.maximum(la + lb, 1) * step), 1e-4)
+    Qf = bk['floodRatio'] * Q[c]
+    w = np.maximum(bk['widthPerSqrtCms'] * np.sqrt(Qf), bk['minWidth'])
+    D = (Qf * bk['manningN'] / (w * np.sqrt(slope))) ** 0.6
+    cut = bk['lateralRatio'] * D
+    bed = height.ravel()[c]
+    out = np.zeros((H, W, 3), np.float32)
+    rows = []
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            yy, xx = (c // W) + dy, (c % W) + dx
+            inb = (yy >= 0) & (yy < H) & (xx >= 0) & (xx < W)
+            if dy == 0 and dx == 0:
+                side = np.ones(len(c))
+            else:
+                side = np.maximum(0.0, (dy * oy + dx * ox) / math.hypot(dy, dx))
+            m = cut * (bk['straightShare'] + bend * side)
+            sel = inb & (m > 0)
+            rows.append((yy[sel] * W + xx[sel], bed[sel], bed[sel] + D[sel], m[sel]))
+    tgt = np.concatenate([r[0] for r in rows])
+    lo = np.concatenate([r[1] for r in rows])
+    hi = np.concatenate([r[2] for r in rows])
+    m = np.concatenate([r[3] for r in rows])
+    keep = ~water.ravel()[tgt]
+    tgt, lo, hi, m = tgt[keep], lo[keep], hi[keep], np.minimum(m[keep], bk['maxMeters'])
+    o = np.lexsort((tgt, m))   # (ascending cut: the deepest written last; ties by cell, deterministic)
+    flat = out.reshape(N, 3)
+    t_, l_ = _last(tgt[o])
+    o = o[l_]
+    flat[t_, 0], flat[t_, 1], flat[t_, 2] = lo[o], hi[o], m[o]
+    if log:
+        log(f'banks: {len(c)} channel cells; flood depth p50/p90/max {np.percentile(D, [50, 90]).round(2)} / {D.max():.1f} m, '
+            f'bend p50/p90 {np.percentile(bend, [50, 90]).round(2)}; cut p50/p90/max on cells '
+            f'{np.percentile(flat[:, 2][flat[:, 2] > 0], [50, 90]).round(2)} / {flat[:, 2].max():.1f} m')
+    return out
 
 
 def _drain_level(order, recv, chan, lvl, f, W):
@@ -349,6 +450,11 @@ def _init(out, cfg, step, shape):
     G['tubes'] = list(np.load(tp).values()) if os.path.exists(tp) else []
     cp = os.path.join(prep, 'captured.npy')
     G['captured'] = np.load(cp, mmap_mode='r').astype(np.float32) if os.path.exists(cp) else None
+    bp = os.path.join(prep, 'banks.npy')
+    G['banks'] = np.load(bp, mmap_mode='r') if os.path.exists(bp) else None
+    if G['banks'] is not None:
+        for q in range(3):
+            G[f'banks{q}'] = G['banks'][:, :, q]
 
 
 def _sample(name, X, Z, order):
@@ -533,13 +639,22 @@ def rock_chunk(args):
                            kc.get('workScale', 1.0), wv.get('quarryContrast', 1.0)], np.float64)
     else:
         LG = np.zeros((n, n, 3))
+    # undercut banks (volume.banks: bank_field): the floods' stage and cut beside each column, by the 2D cell
+    BK = np.zeros((n, n, 3), np.float32)
+    if waves and G.get('banks') is not None:
+        BK = np.ascontiguousarray(np.stack([_sample(f'banks{q}', X, Z, 0) for q in range(3)], axis=-1), np.float32)
+        if BK[:, :, 2].max() >= 0.25 * h:
+            if NP[2] == 0:
+                NP = np.array([0.0, 0.0, 1.0, 0.0, 0.0, 6.0, 1.0, 1.0])   # (no waves here: the banks alone)
+        else:
+            BK[:] = 0
     # (the sea floor's solid fill and the base level per column, in the pass's frame; the scalar floor under all)
     base_p = np.maximum(_sample('base', X, Z, 1), sea_floor) + bias
     f, fallen = volume.weather(X, Z, S, cosT, thr, np.full((n, n), -1e9), up, folded, vj, und, opn, blk, roof, G['P'],
                                float(h), k0, ny, float(vs), float(vh), float(sea_floor + bias.min()),
                                LG,
                                np.array(vol['collapse']['cantileverMeters'], np.float64), base_p,
-                               _sample('E', X, Z, 1) + bias, R, air, HW, CW, NP)
+                               _sample('E', X, Z, 1) + bias, R, air, HW, CW, NP, BK)
     if pre:
         top = volume.rock_top(np.ascontiguousarray(f), k0, h)[M:M + C, M:M + C]
         return (X[M:M + C, M:M + C].ravel(), Z[M:M + C, M:M + C].ravel(), top.ravel(), f.size,

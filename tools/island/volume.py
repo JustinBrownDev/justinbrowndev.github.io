@@ -124,7 +124,7 @@ def _noise3(x, y, z, cell):
 
 
 @nb.njit(cache=True)
-def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R):
+def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R, BK):
     """The waves' notches at every waterline of the run, in place: HW[i, j, q]
     the waves' work on bare rock per column at the height (final frame)
     NP[3] + q h (timeline.History, spread over the coast's rock); LG[i, j] =
@@ -134,6 +134,9 @@ def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj,
     within NP[0] (m per unit of work) x the work there, at most NP[1] m;
     NP[7] (waves.quarryContrast, 1: none) raises the rock's speed contrast
     for the waves alone (quarrying along joints and weak beds).
+    BK[i, j] = (bottom, top, m): a stream's flood stage beside the column (final
+    frame) and how far its floods cut sideways into the rock at that height
+    (bake-volume.bank_field: undercut banks), cut by the same front.
     Cut samples get T = 0 (air). The roofs are left to the collapse rule."""
     nw = HW.shape[2]
     for k in range(ny):
@@ -145,8 +148,12 @@ def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj,
                 q = int(np.floor((y - LG[i, j, 2] - NP[3]) / h + 0.5))
                 if q >= 0 and q < nw and HW[i, j, q] > 0:
                     lim[i * nz + j] = min(NP[1], NP[0] * HW[i, j, q])
-                    if lim[i * nz + j] >= 0.5 * h:
-                        anyc = True
+                if BK[i, j, 2] > 0:
+                    yb = y - LG[i, j, 2]
+                    if yb >= BK[i, j, 0] and yb <= BK[i, j, 1]:
+                        lim[i * nz + j] = max(lim[i * nz + j], BK[i, j, 2])
+                if lim[i * nz + j] >= 0.5 * h:
+                    anyc = True
         if not anyc:
             continue
         D = np.full(nx * nz, np.inf)
@@ -290,7 +297,7 @@ def splat_history(Wp, r, X0, Z0, h, pc, y0, band):
 
 @nb.njit(cache=True)
 def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
-            h, k0, ny, vsoft, vhard, sea_floor, LG, cant, base, E, R, air, HW, CW, NP):
+            h, k0, ny, vsoft, vhard, sea_floor, LG, cant, base, E, R, air, HW, CW, NP, BK):
     """(f, fallen): f (nx, nz, ny) float32 for the samples (i, j, k) of a
     chunk (sample k at y = (k0 + k) * h); fallen (nx, nz): metres of rock
     per column that collapsed (its debris, for the loose material).
@@ -425,7 +432,7 @@ def weather(X, Z, S, cosT, thr, Hs, up, folded, vj, und, opn, blk, roof, P,
     # the waves' notch at the waterline, from the open water in (before the
     # collapse rule, which drops a roof that reaches too far over it)
     if NP[2] > 0:
-        _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R)
+        _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, R, BK)
 
     # voids that were there before the weathering (lava tubes), by depth
     # under each column's weathered rock top: air[i, j, q] at y = top + (q - nq) h

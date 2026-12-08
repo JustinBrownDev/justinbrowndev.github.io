@@ -141,15 +141,62 @@ def measure(f, k0, h, M, C, bias_mean):
     return res, dmap, ov, cl
 
 
+def seams(bv, bake, step, C, h, M, where):
+    """The seams lab (catalog 'seams'): the volume is built chunk by chunk, each
+    with a margin of M voxels so its core sees its neighbours' rock. If the
+    margin is enough, a chunk computes its neighbour's first core columns the
+    same as the neighbour does; where they differ, the mesh shows a seam (tech
+    debt 6: the margin ignores speedFactor, so soluble and rotted rock can
+    outrun it). Compares rock/air in the columns either side of the shared
+    edge, east and south, aligned by height."""
+    import ledger
+    if where == 'auto':
+        sites = pick_sites(bake, step, C, h, ['cliff', 'karst'])
+        pairs = [xy for xy, _ in sites.values()]
+    else:
+        pairs = [tuple(map(int, where.split(',')))]
+    worst = 0.0
+    for cx, cz in pairs:
+        t0 = time.time()
+        A = bv.rock_chunk((cx, cz, True, False))
+        out = []
+        for nm, (dx, dz) in (('east', (1, 0)), ('south', (0, 1))):
+            B = bv.rock_chunk((cx + dx, cz + dz, True, False))
+            if A is None or B is None:
+                out.append(f'{nm}: open sea'); continue
+            fa, _, ka, _, _ = A
+            fb, _, kb, _, _ = B
+            fa, fb = np.asarray(fa) < 0, np.asarray(fb) < 0          # rock (as measure(): negative = rock)
+            k0 = max(ka, kb)
+            k1 = min(ka + fa.shape[2], kb + fb.shape[2])
+            # the shared edge: A's local C+M is B's local M (along x for east, z for south); 3 columns each side
+            sa = slice(C + M - 3, C + M + 3)
+            sb = slice(M - 3, M + 3)
+            core = slice(M, M + C)
+            if dx:
+                pa, pb = fa[sa, core, k0 - ka:k1 - ka], fb[sb, core, k0 - kb:k1 - kb]
+            else:
+                pa, pb = fa[core, sa, k0 - ka:k1 - ka], fb[core, sb, k0 - kb:k1 - kb]
+            diff = float(np.mean(pa != pb))
+            rock = max(float(np.mean(pa | pb)), 1e-9)
+            worst = max(worst, diff / rock)
+            out.append(f'{nm}: rock/air differ on {diff:.3%} of voxels ({diff / rock:.2%} of the rock)')
+            ledger.metric(f'seam_{cx}_{cz}_{nm}', diff / rock)
+        print(f'seams chunk ({cx},{cz}), {time.time() - t0:.0f} s: ' + '; '.join(out), flush=True)
+    ledger.metric('worst_seam_share', worst)
+
+
 def main():
     import ledger
-    ledger.start('lab3d', sys.argv[1:])
+    ledger.start('seams' if '--seams' in sys.argv else 'lab3d', sys.argv[1:])
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('bake')
     ap.add_argument('--sites', default='auto')
     ap.add_argument('--set', action='append', default=[])
     ap.add_argument('--png')
     ap.add_argument('--tag', default='')
+    ap.add_argument('--seams', help="cx,cz|auto: the seams lab (a chunk and its east and south neighbours: does each "
+                                    "compute the other's first core columns the same?)")
     a = ap.parse_args()
     bv = load_bake_volume()
     cfg = json.load(open(os.path.join(ISL, 'island.json')))
@@ -167,6 +214,8 @@ def main():
     bv._init(a.bake, cfg, step, shape)
     bv.G['film'] = True
     h, C, M = bv.chunk_cells(cfg)
+    if a.seams:
+        return seams(bv, a.bake, step, C, h, M, a.seams)
     if a.sites in ('auto',) or all(s.isalpha() for s in a.sites.split(',')):
         kinds = ['cliff', 'tubes', 'karst', 'wall'] if a.sites == 'auto' else a.sites.split(',')
         sites = pick_sites(a.bake, step, C, h, kinds)

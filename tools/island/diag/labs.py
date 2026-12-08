@@ -33,6 +33,7 @@ from scipy import ndimage as nd
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..'))
 import construct, erode, hydro, timeline  # noqa: E402
+import geology  # noqa: E402
 import ledger  # noqa: E402
 M = ledger.metric   # a run's headline numbers, recorded with it (diag/ledger.py)
 
@@ -1294,6 +1295,1183 @@ def lab_tubes(cfg):
     fig.savefig('lab-tubes.png', dpi=60)
 
 
+# ================================================================ the stub labs, batch 1 (2026-12-07)
+# One process each, on the shared cone (_cone) or a small setup of its own; the trace
+# (erode.TRACE via _evolve: what each stage did to the ground) measures a stage's own work.
+
+def _land_sea(ev):
+    H = ev['height']
+    sea = erode.drowned(H, ev['edge'], 0.0) | ev['edge']
+    return H, sea, ~sea
+
+
+def _slope_deg(H, cell):
+    gy, gx = np.gradient(H, cell)
+    return np.degrees(np.arctan(np.hypot(gx, gy)))
+
+
+def _shade(ax, H, cell, lo=-300, hi=None, title=''):
+    plt = plt_()
+    from matplotlib.colors import LightSource
+    ax.imshow(LightSource(315, 35).shade(H, plt.cm.gist_earth, vert_exag=2, dx=cell, dy=cell, vmin=lo, vmax=hi or float(H.max())))
+    ax.set_title(title, fontsize=9)
+    ax.set_xticks([]); ax.set_yticks([])
+
+
+def _fig(name, panels, size=6):
+    plt = plt_()
+    fig, ax = plt.subplots(1, len(panels), figsize=(size * len(panels), size))
+    ax = np.atleast_1d(ax)
+    for a, (kind, args) in zip(ax, panels):
+        if kind == 'shade':
+            _shade(a, *args)
+        else:
+            arr, title, cmap = args
+            im = a.imshow(arr, cmap=cmap)
+            a.set_title(title, fontsize=9); a.set_xticks([]); a.set_yticks([])
+            fig.colorbar(im, ax=a, fraction=0.046)
+    fig.tight_layout()
+    fig.savefig(f'lab-{name}.png', dpi=60)
+
+
+def _km2(m, cell):
+    return float(m.sum()) * cell * cell / 1e6
+
+
+def _mm3(a, cell):
+    return float(a.sum()) * cell * cell / 1e6
+
+
+def _bay_cone(cfg, cell, steps, top=1500.0, R=12000.0):
+    """The coast lab's setup (a cone with an open windward coast and a lee bay 4 km across, 20 m deep),
+    eroded. -> (ev, h0, r, n, c0, bay mask, windward mask)."""
+    n = int((2 * R + 10000) / cell)
+    cfg['construction']['enabled'] = False
+    if 'volcanism' in cfg:
+        cfg['volcanism']['enabled'] = False
+    cfg['flankCollapse']['enabled'] = False
+    if 'farLoad' in cfg:
+        cfg['farLoad']['enabled'] = False
+    cfg['upliftStart'] = 1.0
+    cfg['evolution'] = [{'meters': cell, 'steps': steps}]
+    if 'frames' in cfg:
+        cfg['frames'] = None
+    Y, X = np.mgrid[0:n, 0:n] * cell
+    c0 = n // 2 * cell
+    r = np.hypot(Y - c0, X - c0)
+    vy, vx = erode.wind_vector(cfg)
+    by, bx = c0 + vy * R * 0.92, c0 + vx * R * 0.92
+    rb = np.hypot(Y - by, X - bx)
+    h = np.where(r < R, top * (1 - r / R) ** 1.2, -(r - R) * 0.15)
+    h = np.where(rb < 4000, np.minimum(h, -20.0 + 60.0 * (rb / 4000.0) ** 2), h)
+    h = np.maximum(h, -1500.0)
+    h = h + np.where(h > 0, 20.0, 0.0) * erode.noise((n, n), cell, 2000.0, 2 * cell, 0.5)
+    e = np.ones((n, n), bool)
+    e[1:-1, 1:-1] = False
+    edge = nd.distance_transform_edt(~e) * cell < 1000
+    K = np.full((n, n), cfg['erosionK'])
+    rain = erode.rainfall(h, h <= 0, cell, cfg)
+    ev = _evolve(h, edge, K, rain, cell, cfg)
+    ev['rain'], ev['edge'] = rain, edge
+    windz = (((Y - c0) * vy + (X - c0) * vx) < -0.5 * R) & (rb >= 5000)
+    return ev, h, r, n, c0, rb < 5000, windz
+
+
+# ---------------------------------------------------------------- slides
+def lab_slides(cfg):
+    """Landslides (erode._slide): loose material deeper than its slope can
+    hold (cohesion `slides.cohesionMeters`, plus roots: vegetation
+    `rootCohesionMeters` times cover) fails when wet and runs out as a debris
+    flow. Real: the Ko'olau's walls are scarred by shallow slides a few m
+    deep, densest on the wettest steep slopes (Hawai'i: 1-10 slides per km2
+    a decade in storms on 30-45 deg). Setup: a steep cone (LAB_TOP 2500 m on
+    LAB_RADIUS 9 km) in the trade wind. Metrics (trace 'slide'): volume
+    failed against the rivers' incision, scar area (ground lowered > 1 m by
+    slides over the run), scar density by slope band and windward/lee,
+    runout deposit."""
+    cell = float(os.environ.get('LAB_CELL', 90))
+    steps = int(os.environ.get('LAB_STEPS', 150))
+    top, R = float(os.environ.get('LAB_TOP', 2500)), float(os.environ.get('LAB_RADIUS', 9000))
+    t0 = time.time()
+    ev, h0, r, n, c0 = _cone(cfg, R, top, cell, steps)
+    H, sea, land = _land_sea(ev)
+    lo, ra, rk = _traced(ev, 'slide')
+    li = _traced(ev, 'incise')[0]
+    sl = _slope_deg(H, cell)
+    vy, vx = erode.wind_vector(cfg)
+    Y, X = np.mgrid[0:n, 0:n] * cell
+    wind = ((Y - c0) * vy + (X - c0) * vx) < 0
+    scar = land & (lo > 1.0)
+    print(f'slides: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; cone {top:.0f} m on {R / 1e3:.0f} km; '
+          f'cohesion {cfg["slides"]["cohesionMeters"]} m + roots {cfg["vegetation"]["rootCohesionMeters"]} m x cover')
+    print(f'  failed {_mm3(lo, cell):.1f} Mm3 (incision {_mm3(li, cell):.1f}: slides {_mm3(lo, cell) / max(_mm3(li, cell), 1e-9):.1%} of it); '
+          f'runout deposit {_mm3(ra, cell):.1f} Mm3; rock in it {_mm3(rk, cell):.1f}; acted on {ev.get("trace", {}).get("slide", {}).get("steps", 0)} steps')
+    print(f'  scars (lowered > 1 m): {_km2(scar, cell):.2f} km2, {scar.sum() / max(land.sum(), 1):.1%} of the land')
+    for a, b in ((0, 10), (10, 20), (20, 30), (30, 90)):
+        for side, m in (('windward', wind), ('lee', ~wind)):
+            z = land & m & (sl >= a) & (sl < b)
+            if z.sum() > 20:
+                print(f'    {a:2d}-{b:2d} deg {side:8s}: scar share {np.mean(scar[z]):.1%}, failed p90 {np.percentile(lo[z], 90):.2f} m')
+    M('failed_mm3', _mm3(lo, cell)); M('incision_mm3', _mm3(li, cell)); M('scar_km2', _km2(scar, cell))
+    M('scar_share', scar.sum() / max(land.sum(), 1)); M('slide_steps', ev.get('trace', {}).get('slide', {}).get('steps', 0))
+    _fig('slides', [('shade', (H, cell, -300, top, 'the cone after the run')), ('img', (np.where(land, lo, np.nan), 'ground lowered by slides (m)', 'magma'))])
+
+
+# ---------------------------------------------------------------- talus
+def lab_talus(cfg):
+    """Talus and scree (erode._talus, coarse): loose material slumps to its
+    angle of repose (fines `talusSlope`, blocks `coarse.reposeSlope`), bare
+    rock stands as steep as its hardness lets it (`rockMaxSlope`), and what
+    falls from rock lands as blocks. Real: scree aprons stand at 32-38 deg
+    under cliffs (Skye's Cuillin, Svinafell), coarse at their foot. Setup: a
+    mesa (LAB_TOP 600 m, radius 5 km) with a near-vertical wall standing on a
+    low plain, eroded. Metrics: the talus stage's work (trace), the apron's
+    slope (p50 of the ground within 400 m of the wall's foot), coarse share
+    at the foot vs the plain, the wall's retreat."""
+    cell = float(os.environ.get('LAB_CELL', 40))
+    steps = int(os.environ.get('LAB_STEPS', 100))
+    top, R = float(os.environ.get('LAB_TOP', 600)), 5000.0
+    n = int((2 * R + 8000) / cell)
+    cfg['construction']['enabled'] = False
+    if 'volcanism' in cfg:
+        cfg['volcanism']['enabled'] = False
+    cfg['flankCollapse']['enabled'] = False
+    cfg['farLoad']['enabled'] = False
+    cfg['upliftStart'] = 1.0
+    cfg['evolution'] = [{'meters': cell, 'steps': steps}]
+    cfg['frames'] = None
+    Y, X = np.mgrid[0:n, 0:n] * cell
+    c0 = n // 2 * cell
+    r = np.hypot(Y - c0, X - c0)
+    h = np.where(r < R, top, np.where(r < R + 1500, 20.0 * (1 - (r - R) / 1500), -(r - R - 1500) * 0.1))
+    h = np.where((r >= R) & (r < R + 300), np.maximum(top * (1 - (r - R) / 300) ** 1.0, 20.0), h)   # the wall (~63 deg)
+    h = np.maximum(h, -800.0) + np.where(h > 0, 10.0, 0.0) * erode.noise((n, n), cell, 1500.0, 2 * cell, 0.5)
+    e = np.ones((n, n), bool); e[1:-1, 1:-1] = False
+    edge = nd.distance_transform_edt(~e) * cell < 600
+    t0 = time.time()
+    rain = erode.rainfall(h, h <= 0, cell, cfg)
+    ev = _evolve(h, edge, np.full((n, n), cfg['erosionK']), rain, cell, cfg)
+    ev['edge'] = edge
+    H, sea, land = _land_sea(ev)
+    lo, ra, rk = _traced(ev, 'talus')
+    sl = _slope_deg(H, cell)
+    # the wall's foot now: by azimuth, the outermost radius above half the mesa's height
+    half = land & (H > top / 2)
+    rwall = np.median([r[half & (np.abs(np.arctan2(Y - c0, X - c0) - a) < 0.05)].max() for a in np.linspace(-3, 3, 60)
+                       if (half & (np.abs(np.arctan2(Y - c0, X - c0) - a) < 0.05)).any()])
+    foot = land & (r > rwall) & (r < rwall + 400)
+    plain = land & (r > rwall + 800) & (H < 40)
+    cs = np.where(ev['soil'] > 0.05, ev['coarse'] / np.maximum(ev['soil'], 1e-9), 0)
+    print(f'talus: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; mesa {top:.0f} m; '
+          f'repose fines {np.degrees(np.arctan(cfg["talusSlope"])):.0f} deg, blocks {np.degrees(np.arctan(cfg["coarse"]["reposeSlope"])):.0f} deg, rock max {np.degrees(np.arctan(cfg["rockMaxSlope"])):.0f} deg')
+    print(f'  talus moved {_mm3(lo, cell):.2f} Mm3 (rock {_mm3(rk, cell):.2f}) on {ev.get("trace", {}).get("talus", {}).get("steps", 0)} steps; '
+          f'wall retreat {rwall - R:.0f} m')
+    print(f'  apron (within 400 m of the foot): slope p50/p90 {np.percentile(sl[foot], 50):.0f}/{np.percentile(sl[foot], 90):.0f} deg, '
+          f'loose p50 {np.median(ev["soil"][foot]):.1f} m, coarse share {np.median(cs[foot]):.2f} (plain {np.median(cs[plain]) if plain.any() else 0:.2f})')
+    M('talus_mm3', _mm3(lo, cell)); M('wall_retreat_m', rwall - R); M('apron_slope_p50', np.percentile(sl[foot], 50))
+    M('apron_coarse', np.median(cs[foot])); M('plain_coarse', np.median(cs[plain]) if plain.any() else None)
+    k = n // 2
+    plt = plt_()
+    fig, ax = plt.subplots(1, 2, figsize=(13, 5))
+    _shade(ax[0], H, cell, -100, top + 50, 'the mesa after the run')
+    xs = np.arange(n) * cell - c0
+    ax[1].plot(xs / 1e3, h[k], 'k:', label='start'); ax[1].plot(xs / 1e3, H[k], 'b', label='end')
+    ax[1].plot(xs / 1e3, H[k] - ev['soil'][k], 'r', lw=0.6, label='rock')
+    ax[1].set_xlim((R - 1500) / 1e3, (R + 1500) / 1e3); ax[1].legend(); ax[1].set_title('section across the wall (km)')
+    fig.tight_layout(); fig.savefig('lab-talus.png', dpi=60)
+
+
+# ---------------------------------------------------------------- soil
+def lab_soil(cfg):
+    """Soil, saprolite and the plants' hold on them (soil production,
+    `saprolite`, `vegetation`: roots, cover slowing creep and wash, litter).
+    Real: soil and the rotted rock under it deepen with rain on stable
+    ground (Kaua'i's wet uplands: saprolite tens of m; the dry lee a metre
+    or two over fresh rock), thin on steep slopes. The audit found the
+    model's wet third held less soil than the dry third (rain-wash). Setup:
+    a cone in the trade wind (rain 0.1-4x the mean). Metrics: loose depth and
+    saprolite p50 by rain tercile on gentle (< 15 deg) and steep land, wet
+    over dry."""
+    cell = float(os.environ.get('LAB_CELL', 90))
+    steps = int(os.environ.get('LAB_STEPS', 150))
+    t0 = time.time()
+    ev, h0, r, n, c0 = _cone(cfg, 12000.0, 2000.0, cell, steps)
+    H, sea, land = _land_sea(ev)
+    sl = _slope_deg(H, cell)
+    rain = ev['rain']
+    q1, q2 = np.percentile(rain[land], [33, 67])
+    print(f'soil: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; cone 2000 m on 12 km')
+    out = {}
+    for slope_nm, sm in (('gentle', sl < 15), ('steep', sl >= 15)):
+        for nm, m in (('dry', rain < q1), ('mid', (rain >= q1) & (rain < q2)), ('wet', rain >= q2)):
+            z = land & sm & m & (H > 50)
+            if z.sum() > 20:
+                out[(slope_nm, nm)] = (np.median(ev['soil'][z]), np.median(ev['saprolite'][z]))
+                print(f'  {slope_nm:6s} {nm:3s} (rain p50 {np.median(rain[z]):.2f}): loose p50 {out[(slope_nm, nm)][0]:.2f} m, '
+                      f'saprolite p50 {out[(slope_nm, nm)][1]:.1f} m')
+    for k in ('gentle', 'steep'):
+        if (k, 'wet') in out and (k, 'dry') in out:
+            wl, ws = out[(k, 'wet')][0] / max(out[(k, 'dry')][0], 1e-9), out[(k, 'wet')][1] / max(out[(k, 'dry')][1], 1e-9)
+            print(f'  {k}: wet over dry loose {wl:.2f}, saprolite {ws:.2f} (real: wet deeper, > 1)')
+            M(f'{k}_wet_dry_loose', wl); M(f'{k}_wet_dry_sap', ws)
+    M('loose_p50_m', np.median(ev['soil'][land])); M('sap_p50_m', np.median(ev['saprolite'][land]))
+    _fig('soil', [('img', (np.where(land, ev['soil'], np.nan), 'loose (m)', 'YlOrBr')),
+                  ('img', (np.where(land, ev['saprolite'], np.nan), 'saprolite (m)', 'YlOrBr')),
+                  ('img', (np.where(land, rain, np.nan), 'rain (relative)', 'Blues'))], size=5)
+
+
+# ---------------------------------------------------------------- wind
+def lab_wind(cfg):
+    """Wind abrasion and carry (`windAbrasion`, `windRockFactor`,
+    `windCarryMeters`): exposed crests are worn (loose first, rock slowly)
+    and the load dropped downwind. Real: on high windy crests deflation
+    strips fines (Mauna Kea's summit, Haleakala's cinder), loess-like
+    drapes in the lee; on a wet forested island its work is small. Metrics
+    (trace 'wind'): volume moved against creep, crests' lowering (the top
+    tenth of local relief) against the rest, downwind deposit."""
+    cell = float(os.environ.get('LAB_CELL', 120))
+    steps = int(os.environ.get('LAB_STEPS', 100))
+    t0 = time.time()
+    ev, h0, r, n, c0 = _cone(cfg, 10000.0, 2500.0, cell, steps)
+    H, sea, land = _land_sea(ev)
+    lo, ra, rk = _traced(ev, 'wind')
+    lc = _traced(ev, 'creep')[0]
+    crest = H - erode.lowpass(H, cell, cfg['windExposureMeters'])
+    top10 = land & (crest > np.percentile(crest[land], 90))
+    print(f'wind: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; abrasion {cfg["windAbrasion"]}, rock factor {cfg["windRockFactor"]}')
+    print(f'  moved {_mm3(lo, cell):.2f} Mm3 (creep {_mm3(lc, cell):.2f}), rock {_mm3(rk, cell):.3f}; '
+          f'crests lowered p50 {np.median(lo[top10]):.3f} m vs elsewhere {np.median(lo[land & ~top10]):.3f} m; '
+          f'raised (downwind) {_mm3(ra, cell):.2f} Mm3')
+    M('wind_mm3', _mm3(lo, cell)); M('creep_mm3', _mm3(lc, cell)); M('crest_lowered_m', np.median(lo[top10]))
+    _fig('wind', [('img', (np.where(land, lo, np.nan), 'lowered by wind (m)', 'magma')), ('img', (np.where(land, ra, np.nan), 'raised by wind (m)', 'viridis'))])
+
+
+# ---------------------------------------------------------------- duricrust
+def lab_duricrust(cfg):
+    """Duricrust (`duricrust`, timeline.duricrust): the top of deep
+    saprolite hardens in place (laterite, ferricrete) on old, stable,
+    seasonally wet ground. Real: ferricrete caps on old planation surfaces
+    (West Africa, the Deccan; on Kaua'i bauxitic crusts on old flat
+    interfluves), metres thick, after ~1 Myr. Setup: a low broad dome
+    (400 m on 15 km), a long run. Metrics: crust area and thickness, by rain
+    tercile and slope; on stable flats vs slopes."""
+    cell = float(os.environ.get('LAB_CELL', 120))
+    steps = int(os.environ.get('LAB_STEPS', 300))
+    t0 = time.time()
+    ev, h0, r, n, c0 = _cone(cfg, 15000.0, 400.0, cell, steps)
+    H, sea, land = _land_sea(ev)
+    cr = ev.get('mat_duricrust')
+    if cr is None:
+        st = ev.get('stack')
+        cr = st.total([timeline.MID['duricrust']]) if st is not None else np.zeros_like(H)
+    sl = _slope_deg(H, cell)
+    rain = ev['rain']
+    on = land & (cr > 0.1)
+    print(f'duricrust: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; dome 400 m on 15 km; '
+          f'rate {cfg["duricrust"]["rateMeters"]} m a step, rain {cfg["duricrust"]["rainMin"]}-{cfg["duricrust"]["rainOpt"]}')
+    print(f'  crust > 0.1 m on {_km2(on, cell):.1f} km2 ({on.sum() / max(land.sum(), 1):.0%} of the land), '
+          f'thickness p50/p90 {np.percentile(cr[on], 50) if on.any() else 0:.2f}/{np.percentile(cr[on], 90) if on.any() else 0:.2f} m; '
+          f'on slopes < 2 deg {np.mean(on[land & (sl < 2)]):.0%}, > 5 deg {np.mean(on[land & (sl > 5)]):.0%}')
+    q1, q2 = np.percentile(rain[land], [33, 67])
+    for nm, m in (('dry', rain < q1), ('mid', (rain >= q1) & (rain < q2)), ('wet', rain >= q2)):
+        z = land & m
+        print(f'    {nm}: crust share {np.mean(on[z]):.0%}, saprolite p50 {np.median(ev["saprolite"][z]):.1f} m')
+    M('crust_km2', _km2(on, cell)); M('crust_share', on.sum() / max(land.sum(), 1)); M('crust_p90_m', np.percentile(cr[on], 90) if on.any() else 0)
+    _fig('duricrust', [('img', (np.where(land, cr, np.nan), 'duricrust (m)', 'Oranges')), ('img', (np.where(land, ev['saprolite'], np.nan), 'saprolite (m)', 'YlOrBr'))])
+
+
+# ---------------------------------------------------------------- cement
+def lab_cement(cfg):
+    """Beachrock and eolianite (`cement`, timeline.cement): carbonate sand
+    (the reef's) cements between the tides into beachrock, and above the
+    sea's reach (dunes, chiefly the low stands') into eolianite. Real:
+    Bermuda's eolianite ridges (tens of m), Maha'ulepu (Kaua'i), beachrock
+    slabs on tropical beaches in a few centuries. Setup: a low cone with its
+    reef, through the old sea cycle (a low stand, then today's). Metrics:
+    beachrock and eolianite area and thickness, the carbonate share of the
+    shore's sand."""
+    cell = float(os.environ.get('LAB_CELL', 60))
+    steps = int(os.environ.get('LAB_STEPS', 200))
+    t0 = time.time()
+    ev, h0, r, n, c0 = _cone(cfg, 7000.0, 600.0, cell, steps)
+    H, sea, land = _land_sea(ev)
+    br, eo = ev.get('mat_beachrock'), ev.get('mat_eolianite')
+    if br is None:
+        st = ev['stack']
+        br, eo = st.total([timeline.MID['beachrock']]), st.total([timeline.MID['eolianite']])
+    shore = land & nd.binary_dilation(sea, iterations=2)
+    cs = ev.get('carbonateShare', np.zeros_like(H))
+    print(f'cement: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; cone 600 m on 7 km with its reef; '
+          f'beachrock {cfg["cement"]["beachrockRate"]}, eolianite {cfg["cement"]["eolianiteRate"]} a step')
+    for nm, a in (('beachrock', br), ('eolianite', eo)):
+        m = a > 0.2
+        print(f'  {nm} > 0.2 m: {_km2(m, cell):.2f} km2 (on land {_km2(m & land, cell):.2f}), thickness p90 {np.percentile(a[m], 90) if m.any() else 0:.1f} m, max {a.max():.1f} m')
+        M(f'{nm}_km2', _km2(m, cell)); M(f'{nm}_max_m', a.max())
+    print(f'  shore sand p50 {np.median(ev["sand"][shore]):.2f} m, carbonate share p50/p90 {np.median(cs[shore]):.2f}/{np.percentile(cs[shore], 90):.2f}')
+    M('shore_carbonate_p50', np.median(cs[shore]))
+    _fig('cement', [('shade', (H, cell, -100, 650, 'after the run')), ('img', (np.where(br + eo > 0.05, br + 2 * eo, np.nan), 'beachrock (1) / eolianite (2) m', 'viridis'))])
+
+
+# ---------------------------------------------------------------- dunes
+def lab_dunes(cfg):
+    """Dunes (shore.dunes, `dunes`; after the evolution, as the bake runs
+    it): the onshore wind lifts the dry surface of the beach sand where too
+    little rain lets plants hold it, and carries it inland until plants,
+    ground rising into the wind, or friction drop it. Real: Maspalomas (dry,
+    bare), K'gari (wet: vegetated parabolic dunes), and South Manitou's
+    perched dunes (sand blown up onto a ~100 m bluff). Setup, seconds: a
+    coastal plain facing the wind, beach sand 3 m deep along the shore, rain
+    rising from dry (south) to wet (north), and a 100 m bluff a km inland
+    on the south half. Metrics: sand moved, dune height and reach by rain,
+    the foredune (deposit within 300 m of the beach), sand perched on the
+    bluff."""
+    import shore
+    cell = float(os.environ.get('LAB_CELL', 30))
+    n = int(12000 / cell)
+    Y, X = np.mgrid[0:n, 0:n] * cell
+    wf = cfg['windFromDegrees']
+    # the coast runs north-south, the sea on the side the wind comes from (rotate the plain to face it)
+    a = np.radians(wf)
+    ux, uy = np.sin(a), -np.cos(a)                     # toward where the wind comes from (x east, y south)
+    d = (X - X.mean()) * ux + (Y - Y.mean()) * uy       # + toward the sea
+    along = -(X - X.mean()) * uy + (Y - Y.mean()) * ux
+    coast = 2000.0
+    h = np.where(d > coast, -(d - coast) * 0.02, (coast - d) * 0.005 + 0.5)
+    bluff = (along < 0) & (d < coast - 1000)
+    h = np.where(bluff, h + 100.0 * np.clip((coast - 1000 - d) / 60, 0, 1), h)
+    h = h + 0.5 * erode.noise((n, n), cell, 600.0, 2 * cell, 0.6)
+    sea = h <= 0
+    sand = np.where(~sea & (d > coast - 250), 3.0, 0.0)
+    rain = 0.3 + 1.4 * (along - along.min()) / (along.max() - along.min())     # dry to wet along the coast
+    t0 = time.time()
+    dd = shore.dunes(h, sea, sand, rain, cell, wf, cfg['dunes'], log=lambda *x: None)
+    gain = np.maximum(dd, 0)
+    inland = coast - d
+    print(f'dunes: {time.time() - t0:.1f} s on {n}x{n} at {cell:.0f} m; beach sand 3 m, rain 0.3-1.7 along the coast, a 100 m bluff 1 km in')
+    print(f'  moved {_mm3(np.maximum(-dd, 0), cell):.2f} Mm3; dunes > 1 m on {_km2(gain > 1, cell):.2f} km2, max {gain.max():.1f} m')
+    for nm, m in (('dry', rain < 0.75), ('mid', (rain >= 0.75) & (rain < 1.25)), ('wet', rain >= 1.25)):
+        z = m & (gain > 0.1) & ~sea
+        if z.any():
+            print(f'    {nm}: dune volume {_mm3(gain * m, cell):.2f} Mm3, reach inland p90 {np.percentile(inland[z], 90):.0f} m, '
+                  f'foredune share {(gain * m * (inland < 550)).sum() / max((gain * m).sum(), 1e-9):.0%}')
+            M(f'{nm}_dune_mm3', _mm3(gain * m, cell)); M(f'{nm}_reach_p90_m', np.percentile(inland[z], 90))
+    top_bluff = bluff & (inland > 1100)
+    print(f'  perched on the bluff top: {_mm3(gain * top_bluff, cell):.3f} Mm3, max {gain[top_bluff].max():.2f} m')
+    M('dune_max_m', gain.max()); M('perched_mm3', _mm3(gain * top_bluff, cell))
+    _fig('dunes', [('shade', (h + dd, cell, -20, 130, 'ground + sand after')), ('img', (np.where(~sea, dd, np.nan), 'sand change (m)', 'RdBu'))])
+
+
+# ---------------------------------------------------------------- deltas
+def lab_deltas(cfg):
+    """Deltas (erode._spread_mouth, _plume, subaqueous): river load landing
+    at a mouth fills to sea level and builds out (blocks and sand at the
+    mouth, mud into the plume), the front slumping at its repose. Real: the
+    Rewa delta (Viti Levu) building into a sheltered bay; Waipi'o's small
+    bayhead delta. Setup: the coast lab's cone with its lee bay (20 m deep).
+    Metrics: new land built in the bay, the mouth stage's deposit (trace),
+    the delta front's slope, mud in the bay."""
+    cell = float(os.environ.get('LAB_CELL', 60))
+    steps = int(os.environ.get('LAB_STEPS', 150))
+    t0 = time.time()
+    ev, h0, r, n, c0, bay, windz = _bay_cone(cfg, cell, steps)
+    H, sea, land = _land_sea(ev)
+    built = bay & (h0 <= 0) & land
+    mo = _traced(ev, 'mouth')[1]
+    front = bay & (H < -2) & (H > -20)
+    sl = _slope_deg(H, cell)
+    fines = ev['soil'] - ev['coarse'] - ev['sand']
+    print(f'deltas: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; the lee bay 4 km across')
+    print(f'  land built in the bay {_km2(built, cell):.2f} km2 (bay water at the start {_km2(bay & (h0 <= 0), cell):.1f} km2); '
+          f'mouth deposits {_mm3(mo * bay, cell):.1f} Mm3 in the bay ({_mm3(mo, cell):.1f} everywhere)')
+    print(f'  delta front (-2..-20 m) slope p50/p90 {np.percentile(sl[front], 50) if front.any() else 0:.1f}/{np.percentile(sl[front], 90) if front.any() else 0:.1f} deg; '
+          f'fines on the bay floor p50 {np.median(fines[bay & sea]) if (bay & sea).any() else 0:.2f} m')
+    M('built_km2', _km2(built, cell)); M('mouth_bay_mm3', _mm3(mo * bay, cell)); M('front_slope_p50', np.percentile(sl[front], 50) if front.any() else None)
+    _fig('deltas', [('shade', (H, cell, -60, 400, 'after the run (the bay: lee side)')), ('img', (np.where(bay, H, np.nan), 'the bay: height (m)', 'terrain'))])
+
+
+# ---------------------------------------------------------------- tidal flats
+def lab_tidal(cfg):
+    """Tidal flats, creeks and rias (seaLevel.tideMeters, the flood tide
+    carrying the plume's mud, tidal creeks, `subaqueous`): valleys cut at a
+    low sea drown as it rises (rias), then fill toward high water. Real:
+    Pearl Harbor (a drowned valley system), the Rewa's flats. Setup: a cone
+    with a coastal plain, the sea low (-60 m) most of the run and rising to
+    today's over its last third. Metrics: ground drowned (land at the start,
+    sea at the end), intertidal ground (within the tide), mud on it, the
+    flats' share of the coast."""
+    cell = float(os.environ.get('LAB_CELL', 60))
+    steps = int(os.environ.get('LAB_STEPS', 200))
+    t0 = time.time()
+    ev, h0, r, n, c0 = _cone(cfg, 8000.0, 1000.0, cell, steps, apron=2000.0,
+                             sea_cfg={'lowMeters': -60, 'fallShare': [0.0, 0.05], 'riseShare': [0.65, 0.9]})
+    H, sea, land = _land_sea(ev)
+    tide = cfg['seaLevel']['tideMeters']
+    inter = (H > -tide / 2) & (H < tide / 2) & ~ev['edge']
+    fines = ev['soil'] - ev['coarse'] - ev['sand']
+    drowned_ = (h0 > 0) & sea
+    print(f'tidal: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; sea -60 m, rising over 0.65-0.9 of the run; tide {tide} m')
+    print(f'  drowned (land at the start, sea now) {_km2(drowned_, cell):.1f} km2; intertidal {_km2(inter, cell):.1f} km2, '
+          f'with mud > 0.5 m {_km2(inter & (fines > 0.5), cell):.1f} km2; sand on it p50 {np.median(ev["sand"][inter]) if inter.any() else 0:.2f} m')
+    M('drowned_km2', _km2(drowned_, cell)); M('intertidal_km2', _km2(inter, cell)); M('mudflat_km2', _km2(inter & (fines > 0.5), cell))
+    _fig('tidal', [('shade', (H, cell, -60, 300, 'after the rise')), ('img', (np.where(inter, fines, np.nan), 'mud on the intertidal (m)', 'copper'))])
+
+
+# ---------------------------------------------------------------- mangal
+def lab_mangal(cfg):
+    """Mangal (`mangal`: mangroves build their ground, peat and the mud their
+    roots hold, toward high water in calm warm water). Real: Pohnpei's and
+    Kosrae's mangal on back-reef flats, Belize's peat keeping up with the
+    Holocene rise (to ~5 mm/yr) and drowned by faster rises. Setup: the coast
+    lab's cone with its lee bay; LAB_SINK m of relative rise over the run
+    (default 0: the old cycle). Metrics: peat (> 0.5 m) area, and the ground
+    by height band around the tides: how much is at mangal height now."""
+    cell = float(os.environ.get('LAB_CELL', 60))
+    steps = int(os.environ.get('LAB_STEPS', 150))
+    sink = float(os.environ.get('LAB_SINK', 0))
+    if sink:
+        cfg['seaLevel'] = dict(cfg['seaLevel'], fallShare=[0, 0.001], riseShare=[0.001, 1], lowMeters=-sink)
+    t0 = time.time()
+    ev, h0, r, n, c0, bay, windz = _bay_cone(cfg, cell, steps)
+    H, sea, land = _land_sea(ev)
+    peat = ev.get('mat_peat')
+    if peat is None:
+        peat = ev['stack'].total([timeline.MID['peat']])
+    print(f'mangal: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; rise {sink:.0f} m over the run; '
+          f'{cfg["mangal"]["metersPerStep"]} m a step, calm {cfg["mangal"]["calmEnergy"]}')
+    print(f'  peat > 0.5 m {_km2(peat > 0.5, cell):.2f} km2 (in the bay {_km2((peat > 0.5) & bay, cell):.2f}), max {peat.max():.1f} m')
+    for lo_, hi_ in ((-10, -3), (-3, -0.75), (-0.75, 0.75), (0.75, 1.75)):
+        m = (H >= lo_) & (H < hi_) & (r < 14000)
+        print(f'    {lo_:6.2f}..{hi_:5.2f} m: {_km2(m, cell):6.2f} km2, peat > 0.5 m on {np.mean(peat[m] > 0.5) if m.any() else 0:.0%}')
+    M('peat_km2', _km2(peat > 0.5, cell)); M('peat_bay_km2', _km2((peat > 0.5) & bay, cell)); M('peat_max_m', peat.max())
+    M('intertidal_km2', _km2((H >= -0.75) & (H < 0.75) & (r < 14000), cell))
+    _fig('mangal', [('shade', (H, cell, -60, 400, 'after the run')), ('img', (np.where(peat > 0.05, peat, np.nan), 'peat (m)', 'Greens'))])
+
+
+# ---------------------------------------------------------------- beaches
+def lab_beaches(cfg):
+    """Beaches by exposure and source (erode._sea_bed: wave sorting, onshore
+    swash, longshore drift; timeline.provenance: the reef's carbonate sand
+    against the rivers' basalt sand). Real: sand in bays, gravel and boulders
+    on exposed coasts and under cliffs, none on headlands; black sand where
+    basalt breaks down (Punalu'u), white where the reef makes it, green
+    where olivine weathers out (Papakolea). Setup: a cone with an irregular
+    coast (headlands and bays from a broad hash noise) with its reef. Metrics:
+    per exposure tercile, the shore's sand, gravel and mud; the carbonate
+    share of the shore's sand by side; sandy shore share."""
+    cell = float(os.environ.get('LAB_CELL', 60))
+    steps = int(os.environ.get('LAB_STEPS', 150))
+    R, top = 9000.0, 1200.0
+    n = int((2 * R + 10000) / cell)
+    cfg['construction']['enabled'] = False
+    if 'volcanism' in cfg:
+        cfg['volcanism']['enabled'] = False
+    cfg['flankCollapse']['enabled'] = False
+    cfg['farLoad']['enabled'] = False
+    cfg['upliftStart'] = 1.0
+    cfg['evolution'] = [{'meters': cell, 'steps': steps}]
+    cfg['frames'] = None
+    Y, X = np.mgrid[0:n, 0:n] * cell
+    c0 = n // 2 * cell
+    r = np.hypot(Y - c0, X - c0)
+    lobes = 1500.0 * erode.noise((n, n), cell, 6000.0, 1500.0, 0.6)         # headlands and bays
+    rr = r + lobes
+    h = np.where(rr < R, top * np.clip(1 - rr / R, 0, 1) ** 1.2 + 5, -(rr - R) * 0.12)
+    h = np.maximum(h, -1200.0) + np.where(h > 0, 15.0, 0.0) * erode.noise((n, n), cell, 2000.0, 2 * cell, 0.5)
+    e = np.ones((n, n), bool); e[1:-1, 1:-1] = False
+    edge = nd.distance_transform_edt(~e) * cell < 1000
+    t0 = time.time()
+    rain = erode.rainfall(h, h <= 0, cell, cfg)
+    ev = _evolve(h, edge, np.full((n, n), cfg['erosionK']), rain, cell, cfg)
+    ev['edge'] = edge
+    H, sea, land = _land_sea(ev)
+    shore = land & nd.binary_dilation(sea)
+    ex = erode._exposure(sea, cell, cfg, cfg['seafloor'])[0]
+    exs = nd.maximum_filter(np.where(sea, ex, 0), size=5)
+    fines = ev['soil'] - ev['coarse'] - ev['sand']
+    cs = ev.get('carbonateShare', np.zeros_like(H))
+    q1, q2 = np.percentile(exs[shore], [33, 67])
+    print(f'beaches: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; a lobed cone {top:.0f} m with its reef')
+    print(f'  sandy shore (sand > 0.5 m) {np.mean(ev["sand"][shore] > 0.5):.0%}; shore {shore.sum() * cell / 1e3:.0f} km')
+    for nm, m in (('sheltered', exs < q1), ('moderate', (exs >= q1) & (exs < q2)), ('exposed', exs >= q2)):
+        z = shore & m
+        print(f'    {nm:9s} (exposure p50 {np.median(exs[z]):.2f}): sand p50 {np.median(ev["sand"][z]):.2f} m, '
+              f'gravel/blocks p50 {np.median(ev["coarse"][z]):.2f} m, mud p50 {np.median(fines[z]):.2f} m, sandy {np.mean(ev["sand"][z] > 0.5):.0%}, '
+              f'carbonate {np.median(cs[z]):.2f}')
+        M(f'{nm}_sand_m', np.median(ev['sand'][z])); M(f'{nm}_coarse_m', np.median(ev['coarse'][z])); M(f'{nm}_mud_m', np.median(fines[z]))
+    M('sandy_share', np.mean(ev['sand'][shore] > 0.5)); M('carbonate_p50', np.median(cs[shore]))
+    _fig('beaches', [('shade', (H, cell, -60, top, 'after the run')), ('img', (np.where(shore, ev['sand'], np.nan), 'shore sand (m)', 'YlOrBr')),
+                     ('img', (np.where(shore, cs, np.nan), 'carbonate share of shore sand', 'Greys'))], size=5)
+
+
+# ---------------------------------------------------------------- lateral erosion
+def lab_lateral(cfg):
+    """Lateral erosion (`lateral`, erode._lateral; Langston & Tucker 2018):
+    the bank on the outside of a channel's turn is worn back, so valleys
+    widen into floors. Real: floors widen downstream with discharge (Waimea,
+    Hanalei: a few hundred m near the mouth, a gorge upstream). Setup: the
+    rivers lab's cone with a plain, run with lateral erosion and without
+    (LAB_COMPARE=0 skips the second run). Metric: valley floor width (ground
+    within 3 m of the channel's height across it) by drainage area, with
+    and without."""
+    cell = float(os.environ.get('LAB_CELL', 60))
+    steps = int(os.environ.get('LAB_STEPS', 120))
+    import copy
+    runs = [('with', True)] + ([('without', False)] if os.environ.get('LAB_COMPARE', '1') != '0' else [])
+    t0 = time.time()
+    res = {}
+    for nm, on in runs:
+        c = copy.deepcopy(cfg)
+        c['lateral']['enabled'] = on
+        if nm == 'without':
+            os.environ.pop('LAB_EVCACHE', None)   # the cache holds the first run
+        ev, h0, r, n, c0 = _cone(c, 8000.0, 1200.0, cell, steps, apron=2000.0)
+        H, sea, land = _land_sea(ev)
+        net, _ = erode.rivers(H, sea, np.zeros_like(sea), ev['rain'], cell, 1e6, cfg['routeRho8'], cfg['riverStubMeters'])
+        widths = {k: [] for k in ('1-5', '5-20', '20+')}
+        for cells, area in net:
+            for (y, x), a in list(zip(cells, area))[::5]:
+                y0, y1, x0, x1 = max(y - 8, 0), min(y + 9, n), max(x - 8, 0), min(x + 9, n)
+                win = H[y0:y1, x0:x1]
+                floor = (win < H[y, x] + 3) & (win > H[y, x] - 3)
+                lab_, _ = nd.label(floor)
+                w = (lab_ == lab_[y - y0, x - x0]).sum() * cell / (y1 - y0)   # floor area over the window's length
+                k = '1-5' if a < 5e6 else '5-20' if a < 20e6 else '20+'
+                widths[k].append(w)
+        res[nm] = {k: float(np.median(v)) if v else 0.0 for k, v in widths.items()}
+        print(f'  {nm} lateral erosion: floor width p50 by drainage (km2) ' + ', '.join(f'{k}: {v:.0f} m' for k, v in res[nm].items()))
+    print(f'lateral: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; rate {cfg["lateral"]["rate"]}')
+    for k, v in res['with'].items():
+        M(f'floor_{k}_m', v)
+        if 'without' in res:
+            M(f'floor_{k}_without_m', res['without'][k])
+
+
+# ================================================================ the stub labs, batch 2 (2026-12-07)
+# construction, geology, climate and water: the construction labs build on the lava grid
+# alone (no erosion), as the lava lab does.
+
+def _build(cfg, summits, total, n, flexure=False, post=False, sea=0.0, lava_km3=None):
+    """Volcanoes built by construction alone on an n x n lava grid. summits: [(x, z) m]. Returns
+    (h, floor, con, sink_total, C)."""
+    cc = cfg['construction']
+    if not flexure:
+        cc['flexure']['share'] = 0.0
+    cc['postshield']['enabled'] = bool(post)
+    cc.setdefault('vertical', {}).update(coreShare=0.0, underplateShare=0.0, swellMeters=0.0, spreadShare=0.0)
+    if lava_km3:
+        cc['volcano']['volumeKm3'] = lava_km3
+    cc['volcano']['lifeShare'] = 0.6
+    C = cc['flows']['gridMeters']
+    con = construct.Construction(cc, summits, total)
+    shape = (n, n)
+    b = con.floor(shape, C)
+    fl = b.copy()
+    z = np.zeros(shape)
+    s, g, w, a, sa, last, uplift = (z.copy() for _ in range(7))
+    stk = timeline.Stack(shape)
+    edge = np.zeros(shape, bool)
+    edge[:2] = edge[-2:] = True
+    edge[:, :2] = edge[:, -2:] = True
+    con.grids(shape, C, b, uplift)
+    sunk = np.zeros(shape)
+    for t in range(total):
+        add, sink = con.step(t, b, s, g, w, a, sa, stk, last, uplift, sea, edge, C)
+        b -= sink
+        sunk += sink
+    return b + s, fl, con, sunk, C
+
+
+# ---------------------------------------------------------------- rifts
+def lab_rifts(cfg):
+    """Rift zones by stress (construct._rifts): a volcano born on an older
+    one's flank opens its rifts across the least compressive stress: along
+    the neighbour's contours (it is buttressed there), its free flank
+    spreading to the sea. Real: Kilauea's two rifts run along Mauna Loa's
+    flank, ~perpendicular to the line between the summits. Setup: an old
+    volcano born first, a young one 25 km away born later. Metrics: the
+    young volcano's rift axis against the contour direction (0 deg =
+    along the neighbour's flank), whether it read as buttressed, the old
+    one's against the track."""
+    total = int(os.environ.get('LAB_STEPS', 300))
+    n = int(os.environ.get('LAB_CELLS', 500))
+    C = cfg['construction']['flows']['gridMeters']
+    c0 = n // 2 * C
+    cfg['construction']['hotspot'].update(startShare=0.0, endShare=0.35, fluxGrowth=1.0)
+    old, young = (c0, c0 - 12500.0), (c0, c0 + 12500.0)
+    t0 = time.time()
+    h, fl, con, sunk, C = _build(cfg, [old, young], total, n, lava_km3=float(os.environ.get('LAB_KM3', 1500)))
+    out = []
+    for i, nm in ((0, 'old'), (1, 'young')):
+        v = con.v[i]
+        if v['rifts'] is None:
+            print(f'  {nm}: never born'); continue
+        line = np.arctan2(young[1] - old[1], young[0] - old[0])      # (dz, dx) angle between the summits
+        along_contour = line + np.pi / 2
+        d = np.degrees(np.abs(np.angle(np.exp(2j * (v['rifts'][0] - along_contour))))) / 2   # axis difference, 0..90
+        out.append(d)
+        print(f'  {nm}: rift azimuth {np.degrees(v["rifts"][0]) % 180:.0f} deg (an axis), buttressed {v.get("buttressed", 0):.0f}; '
+              f'off the contour direction (along the neighbour) {d:.0f} deg; erupted {v["erupted"] / 1e9:.0f} km3')
+        M(f'{nm}_off_contour_deg', d); M(f'{nm}_buttressed', v.get('buttressed', 0))
+    print(f'rifts: {time.time() - t0:.0f} s, {con.flows} flows, {total} steps; summits {h.max():.0f} m top (floor {fl.max():.0f})')
+    _fig('rifts', [('shade', (h, C, fl.max(), h.max(), 'two volcanoes: the old north, the young south'))])
+
+
+# ---------------------------------------------------------------- flexure
+def lab_flexure(cfg):
+    """Flexure (construction.flexure): the load bends the plate, so the
+    ground sinks under the growing volcano (lighter under water), spread
+    over the plate's flexural length, with a lag (relaxSteps). Real: the
+    Hawaiian moat (~1-2 km deep around the Big Island), Hawai'i sinking
+    ~2.6 mm/yr today, Kohala's drowned reefs; real flexure also lifts a
+    bulge ~200-300 km out (tens of m; here only the off-map load's, see
+    farload). Setup: one volcano built alone with flexure on. Metrics:
+    subsidence under the summit and at 2x the reach, the moat, the rate at
+    the end (mm/yr at LAB_KYR_PER_STEP), how long the sinking lags the
+    load."""
+    total = int(os.environ.get('LAB_STEPS', 300))
+    n = int(os.environ.get('LAB_CELLS', 500))
+    C = cfg['construction']['flows']['gridMeters']
+    c0 = n // 2 * C
+    cfg['construction']['hotspot'].update(startShare=0.0, endShare=0.0)
+    t0 = time.time()
+    cc = cfg['construction']
+    # record the sinking through time at the summit
+    h, fl, con, sunk, C = _build(cfg, [(c0, c0)], total, n, flexure=True, lava_km3=float(os.environ.get('LAB_KM3', 1500)))
+    Y, X = np.mgrid[0:n, 0:n] * C
+    r = np.hypot(Y - c0, X - c0)
+    D = h + sunk - fl
+    reach = r[D > 20].max() if (D > 20).any() else 0
+    kyr = float(os.environ.get('LAB_KYR_PER_STEP', 2.67))
+    rate = con.pending[n // 2, n // 2] / max(cc['flexure']['relaxSteps'], 1) / (kyr * 1000) * 1000   # mm/yr: next step's sink
+    print(f'flexure: {time.time() - t0:.0f} s, {total} steps; share {cc["flexure"]["share"]}, flexMeters {cc["flexure"]["flexMeters"]}, relax {cc["flexure"]["relaxSteps"]} steps')
+    print(f'  subsidence: summit {sunk[n // 2, n // 2]:.0f} m, at the reach ({reach / 1e3:.0f} km) {np.median(sunk[np.abs(r - reach) < C]):.0f} m, '
+          f'at 2x {np.median(sunk[np.abs(r - 2 * reach) < C]) if 2 * reach < c0 else float("nan"):.0f} m; uplift anywhere {max(-sunk.min(), 0):.1f} m (no bulge in this model)')
+    print(f'  still pending at the end {con.pending.max():.0f} m: rate now {rate:.2f} mm/yr (Hawaii ~2.6); edifice {D.max():.0f} m, top {h.max():.0f} m')
+    M('summit_sunk_m', sunk[n // 2, n // 2]); M('reach_sunk_m', np.median(sunk[np.abs(r - reach) < C])); M('rate_mm_yr', rate)
+    M('pending_m', con.pending.max()); M('bulge_m', max(-sunk.min(), 0))
+    plt = plt_()
+    fig, ax = plt.subplots(1, 2, figsize=(13, 5))
+    _shade(ax[0], h, C, fl.max() - sunk.max(), h.max(), 'the shield after sinking')
+    k = n // 2; xs = (np.arange(n) * C - c0) / 1e3
+    ax[1].plot(xs, h[k], 'b', label='ground'); ax[1].plot(xs, fl[k] - sunk[k], 'r', label='old floor, sunk'); ax[1].plot(xs, fl[k], 'k:')
+    ax[1].legend(); ax[1].set_title('section (km)')
+    fig.tight_layout(); fig.savefig('lab-flexure.png', dpi=60)
+
+
+# ---------------------------------------------------------------- farload
+def lab_farload(cfg):
+    """The off-map island's bulge (`farLoad`, erode.far_load_field: an
+    elastic plate's kei profile under a point load distanceMeters away,
+    scaled so the crest lifts bulgeMeters): the old north rises late in the
+    run. Real: arches lift tens of m (the Hawaiian arch lifted O'ahu's reefs
+    ~30 m; Mangaia ~ tens of m by Rarotonga); 150 m is a declared fudge.
+    Seconds: the field on the real map. Metrics: the lift at the north,
+    centre and south of the map, the tilt across it, and when it grows
+    (growthShare against the run)."""
+    fl = cfg['farLoad']
+    # the bake's map (full10: 2561 x 3311 cells at 30 m); LAB_MAP=W,H km for another
+    W, Hm = (float(v) * 1000 for v in os.environ.get('LAB_MAP', '76.8,99.3').split(','))
+    cell = 500.0
+    Z, X = np.mgrid[0:int(Hm / cell), 0:int(W / cell)] * cell
+    t0 = time.time()
+    f = erode.far_load_field(Z, X, fl)
+    n = Z.shape[0]
+    rows = {'north': f[:n // 6].mean(), 'centre': f[n // 2 - n // 12:n // 2 + n // 12].mean(), 'south': f[-n // 6:].mean()}
+    print(f'farload: {time.time() - t0:.1f} s; load {fl["distanceMeters"] / 1e3:.0f} km toward {fl["azimuthDegrees"]} deg, alpha {fl["alphaMeters"] / 1e3:.0f} km, '
+          f'crest {fl["bulgeMeters"]} m, growing over {fl["growthShare"]} of the run')
+    print('  lift once complete: ' + ', '.join(f'{k} {v:.0f} m' for k, v in rows.items())
+          + f'; range on the map {f.min():.0f}..{f.max():.0f} m; tilt {(rows["north"] - rows["south"]) / (Hm / 1e3):.1f} m/km')
+    for k, v in rows.items():
+        M(f'{k}_lift_m', v)
+    M('tilt_m_per_km', (rows['north'] - rows['south']) / (Hm / 1e3))
+    _fig('farload', [('img', (f, 'lift once the far load is complete (m), north up', 'RdBu_r'))])
+
+
+# ---------------------------------------------------------------- cones
+def lab_cones(cfg):
+    """Cinder cones (construction postshield: stiff lava from vents scattered
+    about the summit, ventMeters; tuff and littoral cones are not modelled).
+    Real: Mauna Kea's summit carries ~300 cinder cones, each ~100-300 m
+    high, slopes ~30 deg (H/W ~0.18). Setup: one volcano through its life,
+    postshield on. Metrics: cones (peaks standing > 30 m above their
+    surroundings within 1 km), their height and steepest side; the cap's
+    thickness."""
+    total = int(os.environ.get('LAB_STEPS', 300))
+    n = int(os.environ.get('LAB_CELLS', 400))
+    C = cfg['construction']['flows']['gridMeters']
+    c0 = n // 2 * C
+    cfg['construction']['hotspot'].update(startShare=0.0, endShare=0.0)
+    t0 = time.time()
+    h, fl, con, sunk, C = _build(cfg, [(c0, c0)], total, n, post=True, lava_km3=float(os.environ.get('LAB_KM3', 1000)))
+    base = nd.grey_opening(h, size=int(1000 / C) | 1)
+    prom = h - base
+    pk = (h == nd.maximum_filter(h, size=int(600 / C) | 1)) & (prom > 30)
+    sl = _slope_deg(h, C)
+    lab_, k = nd.label(prom > 10)
+    sizes = [prom[lab_ == i].max() for i in range(1, k + 1)] if k else []
+    print(f'cones: {time.time() - t0:.0f} s, {con.flows} flows, {total} steps; postshield from {cfg["construction"]["postshield"]["startShare"]} of the supply, '
+          f'{cfg["construction"]["postshield"]["eruptionKm3"]} km3 eruptions')
+    print(f'  postshield erupted {sum(v["post"] for v in con.v) / 1e9:.0f} km3 of {sum(v["erupted"] for v in con.v) / 1e9:.0f}; '
+          f'cones (peaks > 30 m above 1 km around): {int(pk.sum())}, height p50/max {np.median(prom[pk]) if pk.any() else 0:.0f}/{prom[pk].max() if pk.any() else 0:.0f} m; '
+          f'steepest sides p90 {np.percentile(sl[prom > 10], 90) if (prom > 10).any() else 0:.0f} deg (real ~30)')
+    M('cones', int(pk.sum())); M('cone_height_p50', np.median(prom[pk]) if pk.any() else 0); M('post_km3', sum(v['post'] for v in con.v) / 1e9)
+    _fig('cones', [('shade', (h, C, fl.max(), h.max(), 'the shield and its cap')), ('img', (prom, 'standing above 1 km around (m)', 'magma'))])
+
+
+# ---------------------------------------------------------------- lava deltas
+def lab_lavadelta(cfg):
+    """The slope break at the shoreline and lava deltas (construct._flow's
+    seaFactor: under water lava quenches to pillows and hyaloclastite and
+    piles steeper). Real: Hawaiian shields stand 3-6 deg above the sea and
+    10-20 deg below it (the break at the old shorelines: Moore & Clague);
+    Kilauea's deltas build benches of steep breccia. Setup: one volcano
+    rising from a 2000 m floor through the sea. Metrics: slope above
+    (0-500 m) and below (-500-0 m) the sea, the break's ratio."""
+    total = int(os.environ.get('LAB_STEPS', 300))
+    n = int(os.environ.get('LAB_CELLS', 500))
+    cfg['construction']['baseDepthMeters'] = float(os.environ.get('LAB_FLOOR', 2000))
+    C = cfg['construction']['flows']['gridMeters']
+    c0 = n // 2 * C
+    cfg['construction']['hotspot'].update(startShare=0.0, endShare=0.0)
+    t0 = time.time()
+    h, fl, con, sunk, C = _build(cfg, [(c0, c0)], total, n, lava_km3=float(os.environ.get('LAB_KM3', 800)))
+    sl = _slope_deg(h, C)
+    above = (h > 0) & (h < 500)
+    below = (h > -500) & (h < 0)
+    a, b_ = (np.median(sl[above]) if above.any() else 0), (np.median(sl[below]) if below.any() else 0)
+    print(f'lavadelta: {time.time() - t0:.0f} s, {con.flows} flows; floor -{cfg["construction"]["baseDepthMeters"]:.0f} m, seaFactor {cfg["construction"]["flows"]["seaFactor"]}; top {h.max():.0f} m')
+    print(f'  slope p50 above the sea (0-500 m) {a:.1f} deg, below (-500-0 m) {b_:.1f} deg: break ratio {b_ / max(a, 1e-9):.1f} (real ~3)')
+    M('slope_above_deg', a); M('slope_below_deg', b_); M('break_ratio', b_ / max(a, 1e-9)); M('top_m', h.max())
+    plt = plt_()
+    fig, ax = plt.subplots(1, 2, figsize=(13, 5))
+    _shade(ax[0], h, C, fl.max(), h.max(), 'the shield through the sea')
+    xs = (np.arange(n) * C - c0) / 1e3
+    ax[1].plot(xs, h[n // 2], 'k'); ax[1].axhline(0, color='b'); ax[1].set_title('section (km)')
+    fig.tight_layout(); fig.savefig('lab-lavadelta.png', dpi=60)
+
+
+# ---------------------------------------------------------------- plateau
+def lab_plateau(cfg):
+    """Highlands: where flat high ground comes from on a built volcano
+    (broad shield summits, ponded flows, the postshield cap, old caldera
+    floors; then erosion). Real: the Alaka'i plateau on Kaua'i (~1200 m,
+    flat, boggy), Waimea's plateau, the Kohala summit. Setup: one volcano
+    through its life with postshield on, construction alone. Metrics: area
+    above 1000 m with slope < 5 deg, its share of the ground above 1000 m,
+    the cap's edge (steep rim: the full10 'mesa' defect)."""
+    total = int(os.environ.get('LAB_STEPS', 300))
+    n = int(os.environ.get('LAB_CELLS', 500))
+    C = cfg['construction']['flows']['gridMeters']
+    c0 = n // 2 * C
+    cfg['construction']['hotspot'].update(startShare=0.0, endShare=0.0)
+    t0 = time.time()
+    h, fl, con, sunk, C = _build(cfg, [(c0, c0)], total, n, post=True, lava_km3=float(os.environ.get('LAB_KM3', 1500)))
+    h = h - fl.max() + 0.0 if os.environ.get('LAB_RELATIVE') else h
+    sl = _slope_deg(h, C)
+    hi = h > 1000
+    flat = hi & (sl < 5)
+    rim = hi & (sl > 25)
+    print(f'plateau: {time.time() - t0:.0f} s, {con.flows} flows; top {h.max():.0f} m')
+    print(f'  above 1000 m {_km2(hi, C):.0f} km2, of it flat (< 5 deg) {_km2(flat, C):.0f} km2 ({flat.sum() / max(hi.sum(), 1):.0%}); '
+          f'rim steeper than 25 deg {_km2(rim, C):.1f} km2')
+    M('high_km2', _km2(hi, C)); M('flat_high_km2', _km2(flat, C)); M('flat_share', flat.sum() / max(hi.sum(), 1)); M('steep_rim_km2', _km2(rim, C))
+    _fig('plateau', [('shade', (h, C, 0, h.max(), 'the built shield')), ('img', (np.where(hi, sl, np.nan), 'slope above 1000 m (deg)', 'viridis'))])
+
+
+# ---------------------------------------------------------------- geology
+def lab_geology(cfg):
+    """The rock's structure (geology.py: beds and flows with clinker, dikes,
+    joints): the hardness contrasts the landforms work on, and whether they
+    are irregular, not periodic (principle 1). Real: a lava pile is flows
+    2-10 m thick, a hard core between rubbly clinker; the Ko'olau dike
+    complex has hundreds of dikes per km. Seconds: a vertical section and a
+    plan of the joints and dikes. Metrics: hardness p10/p50/p90 in the
+    section, flow thickness, clinker share, joint spacing and the strongest
+    repeat in it (autocorrelation away from 0: 0 is irregular), dike share."""
+    geo = cfg['geology']
+    t0 = time.time()
+    # section: x along 2 km, b from -300 to 700 m, at 1 m
+    xs = np.arange(0, 2000.0, 2.0)
+    bs = np.arange(-300.0, 700.0, 1.0)
+    B, Xs = np.meshgrid(bs, xs, indexing='ij')
+    hard = geology.strata(B, Xs, np.zeros_like(B), geo)
+    col = hard[:, 500]
+    # flow and clinker: runs of the column's hardness above / below its median
+    soft = col < np.percentile(col, 30)
+    runs = np.diff(np.nonzero(np.diff(soft.astype(int)))[0])
+    # plan: joints and dikes on 4 km at 2 m
+    p = np.arange(0, 4000.0, 2.0)
+    PZ, PX = np.meshgrid(p, p, indexing='ij')
+    jw, blk = geology.joints(PX, PZ, geo)
+    dk = geology.dikes(PX, PZ, geo)
+    row = jw[1000] > 0.5
+    edges = np.nonzero(np.diff(row.astype(int)) == 1)[0]
+    sp = np.diff(edges) * 2.0
+    ac = np.correlate(jw[1000] - jw[1000].mean(), jw[1000] - jw[1000].mean(), 'full')[len(p) - 1:]
+    ac = ac / max(ac[0], 1e-12)
+    rep = float(ac[int(len(ac) * 0.02):int(len(ac) * 0.5)].max())
+    print(f'geology: {time.time() - t0:.1f} s; bedMeters {geo["bedMeters"]}, flowMeters {geo["flowMeters"]}, clinker {geo["clinkerMeters"]} m, '
+          f'joints {geo["jointSpacing"]}, dikes {geo["dikeSpacing"]}')
+    print(f'  section hardness p10/p50/p90 {np.percentile(hard, 10):.2f}/{np.percentile(hard, 50):.2f}/{np.percentile(hard, 90):.2f}; '
+          f'hard/soft runs in a column p50 {np.median(runs) if len(runs) else 0:.1f} m (flows: 2-10 m)')
+    print(f'  joints: open on {np.mean(jw > 0.5):.1%} of the plan, spacing along a line p50/p90 {np.median(sp) if len(sp) else 0:.0f}/{np.percentile(sp, 90) if len(sp) else 0:.0f} m; '
+          f'strongest repeat {rep:.2f} (0 irregular, 1 periodic); dikes on {np.mean(dk > 0.5):.1%} of the plan')
+    M('hard_p10', np.percentile(hard, 10)); M('hard_p90', np.percentile(hard, 90)); M('run_p50_m', np.median(runs) if len(runs) else 0)
+    M('joint_spacing_p50_m', np.median(sp) if len(sp) else 0); M('joint_repeat', rep); M('dike_share', np.mean(dk > 0.5))
+    _fig('geology', [('img', (hard[::-1], 'section: hardness (2 km x 1 km)', 'gray')), ('img', (np.maximum(jw, np.where(dk > 0.5, 2.0, 0)), 'plan: joints (1) and dikes (2), 4 km', 'magma'))])
+
+
+# ---------------------------------------------------------------- fog
+def lab_fog(cfg):
+    """The cloud belt (ecology.fog: the trade-wind deck between base and top
+    intercepted by the ground, depositPerKm, the lee clearing) and the drip
+    it gives (dripMm). Real: Anaga and Garajonay comb 300-900 mm a year out
+    of a cloud sea at 600-1500 m; Hawai'i's belt 600-2500 m on windward
+    slopes. Fog drip feeds the plants in the ecology; it doesn't yet reach
+    the groundwater or the weathering (BROWSER-HANDOFF open item). Setup: a
+    tall cone. Metrics: the belt's heights by side, interception, the drip
+    against the rain in the belt."""
+    import ecology
+    eco = json.load(open(os.path.join(os.path.dirname(HERE), 'ecology.json')))
+    cell = 90.0
+    R, top = 14000.0, 3000.0
+    n = int((2 * R + 8000) / cell)
+    Y, X = np.mgrid[0:n, 0:n] * cell
+    c0 = n // 2 * cell
+    r = np.hypot(Y - c0, X - c0)
+    h = np.where(r < R, top * (1 - r / R) ** 1.2, -(r - R) * 0.15)
+    sea = h <= 0
+    t0 = time.time()
+    wind = erode.wind_vector(cfg)
+    fg = ecology.fog(h, sea, cell, wind, eco['climate']['fog'])
+    import groundwater
+    rain = groundwater.climate(h, erode.rainfall(h, sea, cell, cfg), eco['climate'])[0]   # mm a year
+    vy, vx = wind
+    up = ((Y - c0) * vy + (X - c0) * vx) < 0
+    print(f'fog: {time.time() - t0:.1f} s; deck {eco["climate"]["fog"]["base"]}-{eco["climate"]["fog"]["top"]} m, drip {eco["climate"]["fog"]["dripMm"]} mm at full')
+    for side, m in (('windward', up), ('lee', ~up)):
+        z = ~sea & m & (fg > 0.3)
+        if z.any():
+            print(f'  {side}: belt (fog > 0.3) {np.percentile(h[z], 10):.0f}-{np.percentile(h[z], 90):.0f} m, fog p50 {np.median(fg[z]):.2f}; '
+                  f'rain in it p50 {np.median(rain[z]):.0f} mm, drip {np.median(fg[z]) * eco["climate"]["fog"]["dripMm"]:.0f} mm ({np.median(fg[z]) * eco["climate"]["fog"]["dripMm"] / max(np.median(rain[z]), 1e-9):.0%} of it)')
+            M(f'{side}_belt_lo_m', np.percentile(h[z], 10)); M(f'{side}_belt_hi_m', np.percentile(h[z], 90)); M(f'{side}_fog_p50', np.median(fg[z]))
+            M(f'{side}_drip_share', np.median(fg[z]) * eco['climate']['fog']['dripMm'] / max(np.median(rain[z]), 1e-9))
+        else:
+            print(f'  {side}: no belt')
+            M(f'{side}_belt_lo_m', None)
+    _fig('fog', [('img', (np.where(sea, np.nan, fg), 'fog interception 0..1', 'Blues'))])
+
+
+# ---------------------------------------------------------------- lakes
+def lab_lakes(cfg):
+    """Lakes by water balance (bake-heightmap settle_lakes with
+    `lakeBalance`: a hollow fills only as far as its catchment's surplus
+    against the lake's evaporation; too shallow: marsh). Real: in a wet
+    climate closed hollows fill to spill (Lake Waiau holds water above
+    3900 m on frozen ground; Sete Cidades fills its caldera), in a dry one
+    they hold playas or nothing. Seconds: a slope with hollows of several
+    sizes (0.2-2 km across, 5-60 m deep), under the default rain and a dry
+    one (LAB_RAIN scales the base rain). Metrics: lakes and marshes found,
+    their area and depth against the hollows', water above the rim (must be
+    none)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('bakehm', os.path.join(os.path.dirname(HERE), 'bake-heightmap.py'))
+    bh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bh)
+    cell = 30.0
+    n = int(12000 / cell)
+    Y, X = np.mgrid[0:n, 0:n] * cell
+    h = 50.0 + 0.04 * X + 5.0 * erode.noise((n, n), cell, 3000.0, 2 * cell, 0.6)   # a slope rising inland (west to east)
+    hollows = [(3000, 3000, 200, 8), (3000, 7000, 500, 20), (8000, 3000, 900, 40), (8000, 8000, 1200, 60), (5500, 10000, 350, 5)]
+    for cy, cx, rad, dep in hollows:
+        rr = np.hypot(Y - cy, X - cx)
+        h = np.where(rr < rad, np.minimum(h, h[int(cy / cell), int(cx / cell)] - dep * (1 - (rr / rad) ** 2)), h)
+    sea = np.zeros_like(h, bool)
+    sea[:, :2] = True
+    h[:, :2] = -5.0
+    t0 = time.time()
+    import io, contextlib
+    buf = io.StringIO()
+    res = {}
+    import groundwater
+    clim = groundwater.climate
+    for nm, scale in (('default', 1.0), ('dry', float(os.environ.get('LAB_DRY', 0.2)))):
+        # the lake balance's rain comes from the ecology's climate (mm a year): scaled there
+        groundwater.climate = lambda *a, _s=scale, **k: (lambda P, pet: (P * _s, pet))(*clim(*a, **k))
+        with contextlib.redirect_stdout(buf):
+            labs_, lv = bh.settle_lakes(h, sea, cell, cfg)
+        groundwater.climate = clim
+        k = labs_.max()
+        areas = [_km2(labs_ == i, cell) for i in range(1, k + 1)]
+        depths = [float((lv[i] - h)[labs_ == i].max()) for i in range(1, k + 1)]
+        res[nm] = (k, areas, depths, buf.getvalue().count('marsh'))
+        print(f'  {nm} rain (x{scale}): {k} lakes of {len(hollows)} hollows, area {sum(areas):.2f} km2, depths {np.round(depths, 0).tolist()} m; '
+              f'marsh {res[nm][3]}')
+        buf.truncate(0); buf.seek(0)
+        M(f'{nm}_lakes', k); M(f'{nm}_lake_km2', sum(areas)); M(f'{nm}_marsh', res[nm][3])
+    print(f'lakes: {time.time() - t0:.1f} s; {len(hollows)} hollows 0.2-1.2 km in radius, 5-60 m deep, on a slope')
+
+
+# ---------------------------------------------------------------- channels
+def lab_channels(cfg):
+    """Channel heads by slope and area (`channelMinAreaKm2`, or area x
+    slope^`channelSlopeExponent` past it at `channelHeadSlope`) and the
+    rivers in their valleys. Real: channel heads need less area on steeper
+    ground (Montgomery & Dietrich 1988: A ~ S^-2); every major valley
+    carries a stream. Setup: the erosion cone. Metrics: head drainage area by
+    slope band (should fall as slope rises), the share of valleys (ground
+    over 30 m below its 1 km surroundings) with a river within 120 m."""
+    cell = float(os.environ.get('LAB_CELL', 90))
+    steps = int(os.environ.get('LAB_STEPS', 150))
+    t0 = time.time()
+    ev, h0, r, n, c0 = _cone(cfg, 10000.0, 2000.0, cell, steps)
+    H, sea, land = _land_sea(ev)
+    net, _ = erode.rivers(H, sea, np.zeros_like(sea), ev['rain'], cell, cfg['riverMinDrainageKm2'] * 1e6 / 10, cfg['routeRho8'], cfg['riverStubMeters'])
+    sl = np.tan(np.radians(_slope_deg(H, cell)))
+    heads = [(sl[c[0][0], c[0][1]], a[0]) for c, a in net if len(c)]
+    print(f'channels: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; {len(net)} channels (threshold {cfg["riverMinDrainageKm2"] / 10} km2)')
+    for lo_, hi_ in ((0, 0.1), (0.1, 0.25), (0.25, 0.5), (0.5, 9)):
+        a_ = [a for s_, a in heads if lo_ <= s_ < hi_]
+        if a_:
+            print(f'    head slope {lo_:.2f}-{hi_:.2f}: {len(a_)} heads, area p50 {np.median(a_) / 1e6:.2f} km2')
+            M(f'head_area_s{lo_:.2f}_km2', np.median(a_) / 1e6)
+    riv = np.zeros_like(sea)
+    for c, a in net:
+        riv[c[:, 0], c[:, 1]] = True
+    valley = land & (H < erode.lowpass(H, cell, 1000.0) - 30)
+    near = nd.binary_dilation(riv, iterations=max(1, int(120 / cell)))
+    vl, k = nd.label(valley)
+    big = [i for i in range(1, k + 1) if (vl == i).sum() * cell * cell > 0.2e6]
+    carried = [i for i in big if (near & (vl == i)).any()]
+    print(f'  valleys (> 30 m deep, > 0.2 km2): {len(big)}, with a river: {len(carried)} ({len(carried) / max(len(big), 1):.0%})')
+    M('valleys', len(big)); M('valleys_with_river', len(carried) / max(len(big), 1))
+
+
+# ---------------------------------------------------------------- budget
+def lab_budget(cfg):
+    """The mass budget per stage (erode.TRACE): what each process takes
+    off the ground and puts back over the run. Movers (creep, talus,
+    wind, slides) should give back what they take (net 0 but for what
+    leaves to the sea); sources and sinks should be the ones that are
+    (uplift, weathering in place, the sea's losses). A leak is a mover with
+    a net. Setup: the erosion cone. Metrics: per stage lowered, raised and
+    net (Mm3); the whole domain's change."""
+    cell = float(os.environ.get('LAB_CELL', 120))
+    steps = int(os.environ.get('LAB_STEPS', 100))
+    t0 = time.time()
+    ev, h0, r, n, c0 = _cone(cfg, 10000.0, 2000.0, cell, steps)
+    print(f'budget: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m (Mm3 over the run; net = raised - lowered)')
+    tot = 0.0
+    for st, d in ev.get('trace', {}).items():
+        lo, ra = _mm3(d['lower'], cell), _mm3(d['raise'], cell)
+        if lo or ra:
+            print(f'    {st:24s} lowered {lo:9.2f}  raised {ra:9.2f}  net {ra - lo:+9.2f}')
+            M(f'net_{st.replace(" ", "_")}', ra - lo)
+            tot += ra - lo
+    dom = _mm3(ev['height'] - h0, cell)
+    print(f'  sum of stage nets {tot:+.2f}; the domain changed {dom:+.2f} (the difference: between the trace\'s first stage and the start)')
+    M('domain_mm3', dom)
+
+
+# ---------------------------------------------------------------- sweeps
+def lab_sweeps(cfg):
+    """Directional bias per stage (HANDOFF tech debt 7: raster-order sweeps
+    in the spread under water, the bed's diffusion and the cliff's retreat):
+    on a round cone, each stage's work by azimuth and its 4- and 8-fold
+    harmonics against the other orders (what irregularity gives). The wind
+    and rain make orders 1-2; the grid shows at 4 and 8. Setup: the erosion
+    cone. Metrics: per stage, 4-fold and 8-fold over noise."""
+    cell = float(os.environ.get('LAB_CELL', 90))
+    steps = int(os.environ.get('LAB_STEPS', 120))
+    t0 = time.time()
+    ev, h0, r, n, c0 = _cone(cfg, 9000.0, 1500.0, cell, steps)
+    print(f'sweeps: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; per stage work by azimuth: 4-fold, 8-fold / noise (>> 1: the grid)')
+    worst = 0.0
+    for st, d in ev.get('trace', {}).items():
+        f = d['lower'] + d['raise']
+        if f.sum() <= 0:
+            continue
+        _, amp, noise = harmonics(f, n // 2, n // 2, c0 - 2 * cell, cell)
+        q4, q8 = amp[4] / max(noise, 1e-9), amp[8] / max(noise, 1e-9)
+        worst = max(worst, q4, q8)
+        print(f'    {st:24s} 4-fold {amp[4]:.3f} ({q4:4.1f}x), 8-fold {amp[8]:.3f} ({q8:4.1f}x), noise {noise:.3f}')
+        M(f'q4_{st.replace(" ", "_")}', q4); M(f'q8_{st.replace(" ", "_")}', q8)
+    M('worst_grid_ratio', worst)
+
+
+# ================================================================ the stub labs, batch 3 (2026-12-07)
+
+# ---------------------------------------------------------------- riparian
+def lab_riparian(cfg):
+    """Riverside wetness: the ecology's groundwater term (water within the
+    roots' reach: `water.groundwaterMeters`) from the height above the
+    nearest drainage (HAND, a stand-in: ISLAND step 5's rule to retire) or
+    from the water table (groundwater.py) when the bake has one. Real: the
+    wet band along a stream is wide on a floodplain over a shallow table and
+    narrow in a gorge; on high permeable basalt the table is hundreds of m
+    down and only the streambed is wet (Hawai'i's losing streams). Setup:
+    the groundwater lab's cone, its rivers and table. Metrics: the wet land
+    (groundwater term > 0.5) by each, its width beside the streams, and how
+    much they agree."""
+    import groundwater, ecology
+    cell = float(os.environ.get('LAB_CELL', 90))
+    steps = int(os.environ.get('LAB_STEPS', 100))
+    t0 = time.time()
+    ev, h0, r, n, c0 = _cone(cfg, 12000.0, 2000.0, cell, steps)
+    H, sea, land = _land_sea(ev)
+    gw = cfg['groundwater']
+    eco = json.load(open(os.path.join(os.path.dirname(HERE), 'ecology.json')))
+    net, _ = erode.rivers(H, sea, np.zeros_like(sea), ev['rain'], cell, cfg['riverMinDrainageKm2'] * 1e6, cfg['routeRho8'], cfg['riverStubMeters'])
+    riv = np.zeros_like(sea)
+    for cells, area in net:
+        riv[cells[:, 0], cells[:, 1]] = True
+    held = sea | (riv if gw.get('riversHeld', False) else False)
+    gy, gx = np.gradient(H, cell)
+    P, pet = groundwater.climate(H, ev['rain'], eco['climate'])
+    R_, _ = groundwater.recharge(P, pet, ev['soil'], np.hypot(gx, gy), gw)
+    R_ = np.where(held, 0.0, R_)
+    T = groundwater.transmissivity(ev['soil'], ev['coarse'], ev['saprolite'], ev['hard'], gw, ev['alluvium'], np.zeros_like(H))
+    Hw, seep = groundwater.solve(H, T, R_, held, np.where(sea, 0.0, H), cell, gw['iterations'], log=lambda *a: None)
+    table = np.where(sea, 0.0, np.maximum(H - Hw, 0))
+    area, twi, hand = ecology.drainage(H, sea, np.zeros_like(sea), cell, eco['water'])
+    g0, g1 = eco['water']['groundwaterMeters']
+    wet_hand = land & (1 - ecology.smoothstep(g0, g1, hand) > 0.5)
+    wet_tab = land & (1 - ecology.smoothstep(g0, g1, table) > 0.5)
+    dr = nd.distance_transform_edt(~riv) * cell
+    print(f'riparian: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; groundwaterMeters {g0}-{g1}')
+    for nm, w in (('HAND', wet_hand), ('table', wet_tab)):
+        near = w & (dr < 1000)
+        print(f'  by {nm:5s}: wet {w.sum() / land.sum():.1%} of the land; beside streams (within 1 km) width p50/p90 '
+              f'{np.percentile(dr[near], 50) if near.any() else 0:.0f}/{np.percentile(dr[near], 90) if near.any() else 0:.0f} m from the channel; '
+              f'away from streams (> 1 km) {np.mean(w[land & (dr >= 1000)]):.1%}')
+        M(f'{nm}_wet_share', w.sum() / land.sum()); M(f'{nm}_width_p90_m', np.percentile(dr[near], 90) if near.any() else 0)
+    agree = (wet_hand == wet_tab)[land].mean()
+    print(f'  agree on {agree:.0%} of the land; HAND wet but table dry {np.mean((wet_hand & ~wet_tab)[land]):.1%}, the reverse {np.mean((wet_tab & ~wet_hand)[land]):.1%}')
+    M('agree', agree)
+    _fig('riparian', [('img', (np.where(land, wet_hand + 2 * wet_tab, np.nan), 'wet by HAND (1), table (2), both (3)', 'viridis'))])
+
+
+# ---------------------------------------------------------------- shoaling
+def lab_shoaling(cfg):
+    """Wave breaking (erode.broken_exposure, `seafloor.breakDepthMeters`): the
+    waves break on water shallower than breakDepthMeters (a reef crest, a
+    shallow platform), so the coast behind is calm. The open problem: on
+    the old sea curve, breaking at 2 m took the windward cliffs from 65 to
+    0% (the surf-zone fade and the bed's foot-depth rule spend the waves on
+    the platform twice); with the ice-age record they keep 58%. One
+    shoaling model should give both. Setup: the coast lab's cone and bay,
+    with breaking at LAB_BREAK m (default 2) and without. Metrics: the
+    windward cliff share and shore rise, the bay's calm shore, both ways."""
+    import copy
+    cell = float(os.environ.get('LAB_CELL', 60))
+    steps = int(os.environ.get('LAB_STEPS', 150))
+    brk = float(os.environ.get('LAB_BREAK', 2))
+    t0 = time.time()
+    for nm, bd in (('off', 0.0), (f'at {brk:g} m', brk)):
+        c = copy.deepcopy(cfg)
+        c['seafloor']['breakDepthMeters'] = bd
+        if bd:
+            os.environ.pop('LAB_EVCACHE', None)
+        ev, h0, r, n, c0, bay, windz = _bay_cone(c, cell, steps)
+        H, sea, land = _land_sea(ev)
+        shore = land & nd.binary_dilation(sea)
+        sl = _slope_deg(H, cell)
+        relief = nd.maximum_filter(np.where(land, H, -1e9), size=int(300 / cell) | 1) - np.maximum(H, 0)
+        ws = shore & windz
+        raw = erode.broken_exposure(sea, -H, cell, c, c['seafloor'], raw_only=True)
+        bs = shore & bay
+        calm = np.mean(nd.maximum_filter(np.where(sea, raw, 0), 5)[bs] < 0.12) if bs.any() else 0
+        k = 'off' if not bd else 'on'
+        print(f'  breaking {nm}: windward cliff {(sl[ws] > 30).mean():.0%}, rise p50/p90 {np.percentile(relief[ws], 50):.0f}/{np.percentile(relief[ws], 90):.0f} m; '
+              f'bay shore calm {calm:.0%}')
+        M(f'{k}_cliff_share', (sl[ws] > 30).mean()); M(f'{k}_rise_p50_m', np.percentile(relief[ws], 50)); M(f'{k}_bay_calm', calm)
+    print(f'shoaling: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m (both runs)')
+
+
+# ---------------------------------------------------------------- provenance
+def lab_provenance(cfg):
+    """Loose material by kind (ISLAND step 0's remainder): what the model
+    tells apart today is loose (fines), coarse (blocks and gravel), sand,
+    alluvium (deposited fines), saprolite, the carbonate share of the sand
+    (timeline.provenance) and the stack's laid layers; colluvium, slide
+    debris, lake fill and fan gravel are not their own (boulder beaches,
+    storm ridges and fans need them). Setup: the coast lab's cone and bay.
+    Metrics: how much of the loose cover each kind holds, by setting
+    (slopes, valley floors, the coast)."""
+    cell = float(os.environ.get('LAB_CELL', 60))
+    steps = int(os.environ.get('LAB_STEPS', 150))
+    t0 = time.time()
+    ev, h0, r, n, c0, bay, windz = _bay_cone(cfg, cell, steps)
+    H, sea, land = _land_sea(ev)
+    sl = _slope_deg(H, cell)
+    shore = land & (nd.distance_transform_edt(~sea) * cell < 300)
+    floor = land & ~shore & (sl < 3)
+    slope = land & ~shore & (sl >= 10)
+    soil = ev['soil']
+    kinds = {'coarse': ev['coarse'], 'sand': ev['sand'], 'alluvium': ev.get('alluvium', np.zeros_like(H)),
+             'other fines': np.maximum(soil - ev['coarse'] - ev['sand'] - ev.get('alluvium', 0), 0)}
+    print(f'provenance: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; loose kinds the model keeps: {", ".join(kinds)} '
+          f'(+ saprolite, carbonate share, stack layers); missing: colluvium, slide debris, lake fill, fan gravel')
+    for nm, m in (('slopes > 10 deg', slope), ('valley floors < 3 deg', floor), ('the coast (300 m)', shore)):
+        tot = max(soil[m].sum(), 1e-9)
+        print(f'  {nm:22s} loose p50 {np.median(soil[m]):.2f} m: ' + ', '.join(f'{k} {v[m].sum() / tot:.0%}' for k, v in kinds.items()))
+        for k, v in kinds.items():
+            M(f'{nm.split()[0]}_{k.replace(" ", "_")}_share', v[m].sum() / tot)
+
+
+# ---------------------------------------------------------------- conduits
+def lab_conduits(cfg):
+    """Stream caves (conduits.py): where a stream runs off ground that
+    does not dissolve onto limestone, it sinks (a ponor) and runs on
+    underground toward the sea, a conduit along the water table's gradient.
+    Real: Harrison's Cave (Barbados), Mangaia's stream caves at the contact,
+    the Yucatan's conduits. Seconds, 2D: a cone with a ring of limestone
+    (LAB_LIME m thick from 0.6 of the radius), its drainage, conduits.conduits.
+    Metrics: conduits found, length, depth below the ground, sinuosity, and
+    the share of segments along the grid's 8 directions (isotropic 22%)."""
+    import conduits as cmod
+    cell = 30.0
+    R, top = 6000.0, 400.0
+    n = int((2 * R + 3000) / cell)
+    Y, X = np.mgrid[0:n, 0:n] * cell
+    c0 = n // 2 * cell
+    r = np.hypot(Y - c0, X - c0)
+    E = np.where(r < R, top * (1 - r / R) ** 1.1, -(r - R) * 0.1) + 8.0 * erode.noise((n, n), cell, 1500.0, 2 * cell, 0.6)
+    sea = E <= 0
+    sol = np.where((r > 0.6 * R) & ~sea, float(os.environ.get('LAB_LIME', 40)), 0.0)
+    fill, order = hydro.route(E, sea)
+    r8, _ = hydro.receivers_rho8(fill, sea, erode.rho8_field(E.shape, cell))
+    a8 = hydro.accumulate(order, r8, np.full(E.size, cell * cell / 1e6))
+    t0 = time.time()
+    lines = []
+    out = cmod.conduits(E, sea, sol, r8, a8, cell, cfg['conduits'], log=lambda m: lines.append(m))
+    print(f'conduits: {time.time() - t0:.1f} s; cone {top:.0f} m, limestone {os.environ.get("LAB_LIME", 40)} m from 0.6 R; ' + ' '.join(lines))
+    if not out:
+        print('  no conduits'); M('conduits', 0); return
+    L_, sin_, ang, dep = [], [], [], []
+    for tb in out:
+        tb = np.asarray(tb)
+        dx, dz = np.diff(tb[:, 0]), np.diff(tb[:, 2])
+        seg = np.hypot(dx, dz)
+        L_.append(seg.sum())
+        sin_.append(seg.sum() / max(np.hypot(tb[-1, 0] - tb[0, 0], tb[-1, 2] - tb[0, 2]), 1e-9))
+        ang.append(np.degrees(np.arctan2(dz, dx)) % 45)
+        g = nd.map_coordinates(E, [tb[:, 2] / cell, tb[:, 0] / cell], order=1)
+        dep.append(np.median(g - tb[:, 1]))
+    ang = np.concatenate(ang)
+    near8 = np.mean(np.minimum(ang, 45 - ang) < 5)
+    print(f'  {len(out)} conduits, length p50 {np.median(L_):.0f} m, sinuosity p50 {np.median(sin_):.2f}, depth p50 {np.median(dep):.0f} m; '
+          f'segments within 5 deg of the grid directions {near8:.0%} (isotropic 22%)')
+    M('conduits', len(out)); M('length_p50_m', np.median(L_)); M('sinuosity_p50', np.median(sin_)); M('grid_aligned_share', near8)
+    plt = plt_()
+    fig, ax = plt.subplots(1, 1, figsize=(7, 7))
+    _shade(ax, E, cell, -100, top, 'conduits (red) under the limestone ring')
+    for tb in out:
+        tb = np.asarray(tb)
+        ax.plot(tb[:, 0] / cell, tb[:, 2] / cell, 'r', lw=1)
+    fig.tight_layout(); fig.savefig('lab-conduits.png', dpi=60)
+
+
 if __name__ == '__main__':
     import procutil
     procutil.background()   # below-normal priority, line-buffered (labs run a few at a time beside other jobs)
@@ -1309,7 +2487,13 @@ if __name__ == '__main__':
         _memvol(sys.argv[2], sys.argv[3])
         sys.exit(0)
     labs = {'lava': lab_lava, 'rain': lab_rain, 'collapse': lab_collapse, 'erosion': lab_erosion, 'coast': lab_coast, 'tubes': lab_tubes, 'karst': lab_karst, 'reef': lab_reef,
-            'makatea': lab_makatea, 'ecology': lab_ecology, 'rivers': lab_rivers, 'groundwater': lab_groundwater, 'memory': lab_memory}
+            'makatea': lab_makatea, 'ecology': lab_ecology, 'rivers': lab_rivers, 'groundwater': lab_groundwater, 'memory': lab_memory,
+            'slides': lab_slides, 'talus': lab_talus, 'soil': lab_soil, 'wind': lab_wind, 'duricrust': lab_duricrust, 'cement': lab_cement,
+            'dunes': lab_dunes, 'deltas': lab_deltas, 'tidal': lab_tidal, 'mangal': lab_mangal, 'beaches': lab_beaches, 'lateral': lab_lateral,
+            'rifts': lab_rifts, 'flexure': lab_flexure, 'farload': lab_farload, 'cones': lab_cones, 'lavadelta': lab_lavadelta,
+            'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
+            'budget': lab_budget, 'sweeps': lab_sweeps,
+            'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

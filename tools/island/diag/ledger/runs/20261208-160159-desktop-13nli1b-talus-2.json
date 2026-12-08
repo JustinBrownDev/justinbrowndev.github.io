@@ -1,0 +1,41 @@
+{
+ "id": "20261208-160159-desktop-13nli1b-talus-2",
+ "lab": "talus",
+ "when": "2026-12-08T16:01:59",
+ "host": "DESKTOP-13NLI1B",
+ "commit": "83062be",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/lab-lips-lips.png",
+  "tools/island/lab-lips-nolips.png"
+ ],
+ "diff": "",
+ "island_json": "b3fff85ec3",
+ "ecology_json": "d433128170",
+ "args": [
+  "rockfallMetersPerKyr=1"
+ ],
+ "env": {},
+ "note": "talus with rockfall 1 m/kyr (walls go back at a rate)",
+ "cwd": "S:\\jweb-island\\exp\\labs\\talus3\\r1",
+ "outdir": "S:\\jweb-island\\exp\\labs\\talus3\\r1",
+ "metrics": {
+  "wall_slope_p50": 38.5823,
+  "wall_slope_p90": 41.4906,
+  "wall_loose_p50": 1.3794,
+  "apron_head_coarse": 0.3552,
+  "apron_toe_coarse": 0.4221,
+  "talus_mm3": 1836.0636,
+  "wall_retreat_m": -35.0832,
+  "apron_slope_p50": 32.4117,
+  "apron_coarse": 0.0511,
+  "plain_coarse": 0.4096
+ },
+ "status": "ok",
+ "seconds": 249.2,
+ "peak_mb": 447,
+ "output": "  wall (H 150-540 m): slope p50/p90 39/41 deg, loose p50 1.4 m, width 1833 m; apron slope p50 4 deg, coarse share head 0.36 toe 0.42\ntalus: 248 s, 100 steps at 40 m; mesa 600 m; repose fines 39 deg, blocks 37 deg, rock max 68 deg\n  talus moved 1836.06 Mm3 (rock 2396.54) on 100 steps; wall retreat -35 m\n  apron (within 400 m of the foot): slope p50/p90 32/39 deg, loose p50 2.8 m, coarse share 0.05 (plain 0.41)\n",
+ "pictures": [
+  "C:\\Users\\justi\\jweb-construct\\tools\\island\\diag\\ledger\\png\\20261208-160159-desktop-13nli1b-talus-2-lab-talus.png"
+ ]
+}

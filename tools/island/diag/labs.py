@@ -3300,6 +3300,74 @@ def lab_storms(cfg):
     M('ridge_rays', ridges); M('crest_h_p50', float(np.median(crest_h)) if crest_h else 0.0); M('tall_cliff_rays', tall); M('largest_wave_m', float(hs_top))
 
 
+# ---------------------------------------------------------------- perched water (a prototype: the process is missing)
+def lab_perched(cfg):
+    """Water perched on a tight bed (a prototype; groundwater is one aquifer).
+    The groundwater lab's cone (LAB_CELL 90, LAB_STEPS 100; LAB_EVCACHE
+    reads a kept run) with one buried ash bed (an aquitard): LAB_BED_DEPTH
+    (default 30) m under the ground, between LAB_BED_LO and LAB_BED_HI m
+    (default 600-1800: the band of the old ash), passing LAB_LEAK (default
+    0.2) of the recharge down; the rest runs along it in the rock above
+    (transmissivity LAB_PERCH_T, default 1e5 m2/yr: ~10 m/day through
+    30 m) to where a valley cuts through it: a spring line on the valley
+    walls at the bed's height. Real: perched water on Pahala ash and soil
+    horizons; the windward valleys' perennial streams fed high up (Kohala,
+    East Maui; Mink and Lau); Waipi'o's springs. Metrics: springs (cells
+    where the perched water comes out), their heights and output, against
+    the basal water's springs on the same cone (which come out only near
+    the coast or where valleys reach the dike-held water)."""
+    import groundwater
+    cell = float(os.environ.get('LAB_CELL', 90))
+    steps = int(os.environ.get('LAB_STEPS', 100))
+    t0 = time.time()
+    ev, h0, r, n, c0 = _cone(cfg, 12000.0, 2000.0, cell, steps)
+    H = ev['height']
+    sea = erode.drowned(H, ev['edge'], 0.0) | ev['edge']
+    land = ~sea
+    gw = cfg['groundwater']
+    eco = json.load(open(os.path.join(os.path.dirname(HERE), 'ecology.json')))
+    gy, gx = np.gradient(H, cell)
+    slope = np.hypot(gx, gy)
+    P, pet = groundwater.climate(H, ev['rain'], eco['climate'])
+    R_, _ = groundwater.recharge(P, pet, ev['soil'], slope, gw)
+    R_ = np.where(sea, 0.0, R_)
+    T = groundwater.transmissivity(ev['soil'], ev['coarse'], ev['saprolite'], ev['hard'], gw, ev['alluvium'], None)
+    # the basal water, for comparison
+    Hb, seep_b = groundwater.solve(H, T, R_, sea, np.where(sea, 0.0, H), cell, gw['iterations'], log=lambda *a: None)
+    # the bed: the old surface, buried; a smoothed copy of today's ground, LAB_BED_DEPTH under it, in its band
+    d = float(os.environ.get('LAB_BED_DEPTH', 30)); lo, hi = float(os.environ.get('LAB_BED_LO', 600)), float(os.environ.get('LAB_BED_HI', 1800))
+    smooth = erode.lowpass(H, cell, 1500.0)
+    bed = smooth - d
+    inband = land & (bed > lo) & (bed < hi)
+    cut = inband & (H <= bed + 1.0)   # where a valley has cut down through it
+    under = inband & ~cut
+    leak = float(os.environ.get('LAB_LEAK', 0.2))
+    # the rock above the bed: LAB_PERCH_T m2/yr (default 1e5: ~10 m/day through 30 m), uniform (held cells are identity rows)
+    Tp_ = np.full(H.shape, float(os.environ.get('LAB_PERCH_T', 1e5)))
+    held = ~under   # off the bed (beyond its band, or where it is cut) the perched water drains: held at the bed
+    Hp, seep_p = groundwater.solve(np.where(under, H, bed), Tp_, np.where(under, (1 - leak) * R_, 0.0), held, bed, cell,
+                                    gw['iterations'], log=lambda *a: None)
+    # what leaves the bed at its cut edges: the perched water's springs (the inflow to held cells beside the bed)
+    q = (groundwater._system(Tp_, np.zeros_like(held), cell) @ Hp.ravel()).reshape(H.shape)
+    edge_cells = cut & nd.binary_dilation(under)
+    spring = edge_cells & (q > 0)
+    out = np.where(spring, q, 0.0) * cell * cell / 1e6   # Mm3 a year
+    a = cell * cell / 1e6
+    bs = land & (seep_b > 0)
+    print(f'perched: {time.time() - t0:.0f} s; cone 2000 m, {steps} steps at {cell:.0f} m; a bed {d:.0f} m down, {lo:.0f}-{hi:.0f} m, leaking {leak:.0%}')
+    print(f'  the bed under {under.sum() * a:.0f} km2, cut through by valleys on {cut.sum() * a:.1f} km2')
+    print(f'  perched springs: {int(spring.sum())} cells at heights p10/50/90 '
+          f'{np.percentile(H[spring], [10, 50, 90]).round(0) if spring.any() else "-"} m, {out.sum():.2f} Mm3 a year')
+    print(f'  basal springs (one aquifer): {int(bs.sum())} cells at heights p10/50/90 {np.percentile(H[bs], [10, 50, 90]).round(0) if bs.any() else "-"} m, '
+          f'{(seep_b[bs] * cell * cell / 1e6).sum():.2f} Mm3 a year')
+    print(f'  (recharge on the bed p50 {np.median(R_[under]):.3g} m/yr; perched transmissivity p50 {np.median(Tp_[under]):.3g} m2/yr; '
+          f'basal p50 {np.median(T[land]):.3g}; perched head over the bed max {np.max((Hp - bed)[under]) if under.any() else 0:.2f} m)')
+    pw = under & (Hp - bed > 1)
+    print(f'  perched water > 1 m deep over {pw.sum() * a:.0f} km2 ({pw.sum() / max(under.sum(), 1):.0%} of the bed), p50 {np.median((Hp - bed)[pw]) if pw.any() else 0:.1f} m')
+    M('perched_springs', int(spring.sum())); M('perched_spring_h_p50', float(np.median(H[spring])) if spring.any() else 0.0)
+    M('perched_mm3_yr', float(out.sum())); M('basal_spring_h_p50', float(np.median(H[bs])) if bs.any() else 0.0)
+
+
 # ---------------------------------------------------------------- canopy (browser)
 def lab_canopy(cfg):
     """The forest impression from afar (memory 'forest impression': the
@@ -3379,7 +3447,7 @@ if __name__ == '__main__':
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,
-            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms}
+            'checks': lab_checks, 'canopy': lab_canopy, 'ground': lab_ground, 'iceage': lab_iceage, 'glacial': lab_glacial, 'periglacial': lab_periglacial, 'sapping': lab_sapping, 'wetlands': lab_wetlands, 'parrotfish': lab_parrotfish, 'flowfield': lab_flowfield, 'storms': lab_storms, 'perched': lab_perched}
     built = {e['name'] for e in catalog.CATALOG if e['status'] == 'built' and e['runner'] == 'labs.py'}
     assert built == set(labs), f'catalog and labs.py disagree: {built ^ set(labs)}'
     if which not in labs:

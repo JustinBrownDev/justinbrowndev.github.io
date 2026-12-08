@@ -97,7 +97,7 @@ CATALOG = [
     L('groundwater', 'built', G_WAT, 'Is the water table right: basal lens, dike-held water, springs?', 'groundwater.py',
       'a 2000 m cone, rifts', 'table p50/p90 in and out of the dike complex, springs by height, seeping share',
       "Kona, Hilo; Ko'olau, Waiahole", 'ISLAND step 5', notes="perched water missing (see perched); rivers' baseflow not yet"),
-    L('perched', 'new', G_WAT, 'Does tight ground (ash beds, hardpans) perch water above the table?',
+    L('perched', 'built', G_WAT, 'Does tight ground (ash beds, hardpans) perch water above the table?',
       '(groundwater is one aquifer)', 'a cone with a tight bed; a dune field with a hardpan',
       'perched heads, perennial springs high in windward valleys', "windward valleys' streams; K'gari's perched lakes",
       'ISLAND step 5 (ash beds spill water at cliff bands); palette: dunes and perched lakes'),

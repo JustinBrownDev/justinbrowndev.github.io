@@ -398,17 +398,44 @@ def _evolve(h, edge, K, rain, cell, cfg):
     cache = os.environ.get('LAB_EVCACHE')
     if cache and os.path.exists(cache):
         z = np.load(cache)
-        return {k: z[k] for k in z.files}
+        ev = {k: z[k] for k in z.files if not k.startswith('trace:')}
+        ev['trace'] = _untrace(z)
+        return ev
     n = h.shape[0]
+    # what each stage did to the ground over the run (erode.TRACE: read-only, the run is the same)
+    erode.TRACE = {} if os.environ.get('LAB_TRACE', '1') != '0' else None
     ev = erode.evolve(h, edge, edge, K, rain, np.zeros(h.shape), cell, cfg, log=lambda *a: None)
+    ev['trace'] = erode.TRACE or {}
+    erode.TRACE = None
     if cache:
         keep = {k: v for k, v in ev.items() if isinstance(v, np.ndarray) and v.shape == h.shape}
+        for st, d in ev['trace'].items():
+            for k, v in d.items():
+                keep[f'trace:{st}:{k}'] = np.asarray(v)
         st = ev.get('stack')
         if st is not None and hasattr(st, 'total'):
             for name, mid in timeline.MID.items():
                 keep['mat_' + name] = st.total([mid])
         np.savez_compressed(cache, **keep)
     return ev
+
+
+def _untrace(z):
+    tr = {}
+    for k in z.files:
+        if k.startswith('trace:'):
+            _, st, q = k.split(':')
+            tr.setdefault(st, {})[q] = z[k] if z[k].ndim else z[k].item()
+    return tr
+
+
+def _traced(ev, stage, land=None, cell=None):
+    """A stage's work over the run (erode.TRACE): (lowered, raised, rock taken) fields, m."""
+    d = ev.get('trace', {}).get(stage)
+    if d is None:
+        z = np.zeros_like(ev['height'], dtype=float)
+        return z, z, z
+    return d['lower'], d['raise'], d['rock']
 
 
 def _cone(cfg, R, top, cell, steps, apron=0.0, sink=None, sea_cfg=None):

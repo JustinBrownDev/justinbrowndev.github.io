@@ -134,16 +134,42 @@ import construct
 DY, DX, DD = hydro.DY, hydro.DX, hydro.DD
 
 
+# ERODE_TRACE=1 (the labs): what each stage of the evolution did to the ground over the run, summed
+# per cell: TRACE[stage] = {'lower', 'raise': the ground (rock + loose) lowered / raised, m; 'rock': rock
+# taken, m; 'steps': steps it acted}. Read from the evolution's locals at each stage's timer call: off
+# (the default) it touches nothing, and on it only reads, so the outputs are the same either way.
+TRACE = {} if _os.environ.get('ERODE_TRACE') else None
+
+
 class _Stages:
-    """Wall time per stage of a level's steps (logged once per level; touches no state)."""
+    """Wall time per stage of a level's steps (logged once per level; touches no state); with
+    ERODE_TRACE, each stage's change to the ground (TRACE)."""
     def __init__(self):
         self.t = {}
         self.last = _time.perf_counter()
+        self.prev = None
 
     def __call__(self, name):
         now = _time.perf_counter()
         self.t[name] = self.t.get(name, 0.0) + now - self.last
         self.last = now
+        if TRACE is not None:
+            import sys as _sys
+            f = _sys._getframe(1).f_locals
+            if 'b' in f and 's' in f and getattr(f['b'], 'ndim', 0) == 2:
+                rock = np.array(f['b'], dtype=np.float64)
+                h = rock + f['s']
+                if self.prev is not None and self.prev[0].shape == h.shape:
+                    d, dr = h - self.prev[0], rock - self.prev[1]
+                    r = TRACE.get(name)
+                    if r is None or r['lower'].shape != h.shape:
+                        r = TRACE[name] = {k: np.zeros(h.shape) for k in ('lower', 'raise', 'rock')}
+                        r['steps'] = 0
+                    r['lower'] += np.maximum(-d, 0)
+                    r['raise'] += np.maximum(d, 0)
+                    r['rock'] += np.maximum(-dr, 0)
+                    r['steps'] += bool(np.any(d != 0))
+                self.prev = (h, rock)
 
     def report(self, cell, steps, log):
         tot = sum(self.t.values())

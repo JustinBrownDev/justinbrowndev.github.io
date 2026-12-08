@@ -3804,6 +3804,97 @@ def lab_waterfalls(cfg):
         M('falls_lips', len(falls)); M('fall_max_lips', max(hs) if hs else 0.0); M('retreat_lips_mm', float(np.median(rates)) if rates else 0.0)
 
 
+def _grid_falls(H, Q, recv, dist, qmin, hmin, slope_deg):
+    """Falls read off a grid: channel links dropping >= hmin, steeper than slope_deg."""
+    z = H.ravel()
+    ok = recv != np.arange(z.size)
+    d = np.where(ok, z - z[recv], 0.0)
+    m = ok & (Q >= qmin) & (d >= hmin) & (d >= np.tan(np.radians(slope_deg)) * np.maximum(dist, 1e-9)) & (z[recv] > 0)
+    return np.nonzero(m)[0], d
+
+
+def lab_lips(cfg):
+    """Falls as objects on the 2D grid (`lips`, erode.lips_find/lips_step):
+    a plateau sloping LAB_TILT deg (default 4) to the sea, broken LAB_SCARPX
+    km (default 3) inland by a scarp LAB_SCARP m high (default 200: a fault
+    or an old sea cliff left by uplift), a lower plain at 2% below it; LAB_W
+    x LAB_L km (default 6 x 12) at LAB_CELL m (default 30), LAB_STEPS
+    (default 120) steps, uniform rain (LAB_RAIN x the cone's windward p75).
+    Streams off the plateau meet the scarp: with lips, falls hold their
+    drop and retreat by their pools; off, stream power wears each lip into
+    a steep reach. Real: Kohala's windward valleys, Waipi'o's and Waimanu's
+    heads cut ~8 km back behind falls (Hi'ilawe 440 m), and Moloka'i's north
+    shore. Metrics: falls at the end (count, heights), how far the heads
+    retreated from the scarp, the pools (depth, blocks); with and without."""
+    import copy
+    cell = float(os.environ.get('LAB_CELL', 30))
+    steps = int(os.environ.get('LAB_STEPS', 120))
+    Wk, Lk = float(os.environ.get('LAB_W', 6)), float(os.environ.get('LAB_L', 12))
+    tilt, sx, sh = float(os.environ.get('LAB_TILT', 4)), float(os.environ.get('LAB_SCARPX', 3)) * 1000, float(os.environ.get('LAB_SCARP', 200))
+    ny, nx = int(Wk * 1000 / cell), int(Lk * 1000 / cell)
+    Y, X = np.mgrid[0:ny, 0:nx] * cell
+    X = X.astype(float)
+    shore = 1000.0
+    h = np.where(X < shore, -(shore - X) * 0.1,
+                 np.where(X < sx, 2 + (X - shore) * 0.02, 2 + (sx - shore) * 0.02 + sh + (X - sx) * np.tan(np.radians(tilt))))
+    h = h + np.where(h > 0, 20.0, 0.0) * erode.noise((ny, nx), cell, 2000.0, 2 * cell, 0.5)
+    edge = X < 2 * cell
+    K = np.full((ny, nx), cfg['erosionK'])
+    rr = erode.rainfall(h, h <= 0, cell, cfg)
+    rain = np.full((ny, nx), float(np.percentile(rr[h > 0], 75)) * float(os.environ.get('LAB_RAIN', 1.0)))
+    runs = [('lips', True)] + ([('no lips', False)] if os.environ.get('LAB_COMPARE', '1') != '0' else [])
+    lc = cfg['lips']
+    qmin = lc['minAreaKm2'] * 1e6
+    t0 = time.time()
+    for nm, on in runs:
+        c = copy.deepcopy(cfg)
+        c['construction']['enabled'] = False
+        for k in ('volcanism', 'farLoad'):
+            if k in c:
+                c[k]['enabled'] = False
+        c['flankCollapse']['enabled'] = False
+        c['upliftStart'] = 1.0
+        c['evolution'] = [{'meters': cell, 'steps': steps}]
+        if 'frames' in c:
+            c['frames'] = None
+        c['lips']['enabled'] = on
+        if nm == 'no lips':
+            os.environ.pop('LAB_EVCACHE', None)
+        erode.LIPS_LOG = [] if on else None
+        erode.LIPS_OUT = None
+        t1 = time.time()
+        ev = _evolve(h, edge, K, rain, cell, c)
+        H = ev['height']
+        f, order = hydro.route(H, edge)
+        recv, dist = hydro.receivers(f, edge)
+        Q = hydro.accumulate_spread(f, order, (rain * cell * cell).ravel() / rain.mean(), c['flowSpreadExponent'])
+        fi, d = _grid_falls(H, Q, recv, dist * cell, qmin, lc['hminMeters'], lc['minSlopeDeg'])
+        Xf = X.ravel()
+        ret = Xf[fi] - sx
+        print(f'  {nm:8s} ({time.time() - t1:.0f} s): falls on the grid {fi.size} (heights p50/max {np.median(d[fi]) if fi.size else 0:.0f}/'
+              f'{d[fi].max() if fi.size else 0:.0f} m; drains p50 {np.median(Q[fi]) / 1e6 if fi.size else 0:.2f} km2); '
+              f'heads back from the scarp p50/max {np.median(ret) / 1e3 if fi.size else 0:.2f}/{ret.max() / 1e3 if fi.size else 0:.2f} km')
+        # the scarp's line: the steepest drop per row, how far it stands back
+        top = 2 + (sx - shore) * 0.02 + sh * 0.5
+        back = [(np.nonzero(H[y] > top)[0].min() * cell - sx) if (H[y] > top).any() else np.nan for y in range(ny)]
+        print(f'           the scarp (half height) back p10/50/90 {np.nanpercentile(back, 10):.0f}/{np.nanpercentile(back, 50):.0f}/{np.nanpercentile(back, 90):.0f} m')
+        if on:
+            lo = erode.LIPS_LOG
+            print('           falls through the run (every 20 steps): ' + ', '.join(f'{t}: {n} ({nc} collapses, {nmv} cells)' for t, n, nc, nmv, _ in lo[::20]))
+            out = erode.LIPS_OUT or []
+            if out:
+                hs_ = np.array([o['h'] for o in out]); P = np.array([o['P'] for o in out]); B = np.array([o['B'] for o in out])
+                rt = np.array([(Xf[o['lip']] - sx) for o in out])
+                rate = rt.max() / (steps * lc['kyrPerStep'] * 1000) * 1000   # the farthest head over the run (falls die and are born again)
+                print(f'           standing {len(out)}: heights p50/max {np.median(hs_):.0f}/{hs_.max():.0f} m, pools p50/max {np.median(P):.1f}/{P.max():.1f} m, '
+                      f'blocks p50 {np.median(B):.0f} m2/m, collapses p50 {np.median([o["col"] for o in out]):.0f}; '
+                      f'back from the scarp p50/max {np.median(rt) / 1e3:.2f}/{rt.max() / 1e3:.2f} km, the farthest at {rate:.1f} mm/yr')
+                M('lips_standing', len(out)); M('lips_h_max', float(hs_.max())); M('lips_retreat_km', float(rt.max() / 1e3))
+        M(f'falls_{nm.replace(" ", "_")}', int(fi.size))
+        _fig(f'lips-{nm.replace(" ", "")}', [('shade', (H, cell, H.min(), H.max(), f'{nm}'))])
+    print(f'lips: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m; scarp {sh:.0f} m at {sx / 1e3:.1f} km; tilt {tilt} deg; poolScour {lc["poolScour"]:g}')
+
+
 # ---------------------------------------------------------------- stands (the flora corpus's communities)
 def _stand_fields(bake):
     """A bake's land at 60 m with the site variables the corpus's communities
@@ -4544,7 +4635,7 @@ if __name__ == '__main__':
     labs = {'lava': lab_lava, 'rain': lab_rain, 'collapse': lab_collapse, 'erosion': lab_erosion, 'coast': lab_coast, 'tubes': lab_tubes, 'karst': lab_karst, 'reef': lab_reef,
             'makatea': lab_makatea, 'ecology': lab_ecology, 'rivers': lab_rivers, 'groundwater': lab_groundwater, 'memory': lab_memory,
             'slides': lab_slides, 'talus': lab_talus, 'soil': lab_soil, 'wind': lab_wind, 'duricrust': lab_duricrust, 'cement': lab_cement,
-            'dunes': lab_dunes, 'deltas': lab_deltas, 'tidal': lab_tidal, 'mangal': lab_mangal, 'beaches': lab_beaches, 'lateral': lab_lateral,
+            'dunes': lab_dunes, 'deltas': lab_deltas, 'tidal': lab_tidal, 'mangal': lab_mangal, 'beaches': lab_beaches, 'lateral': lab_lateral, 'lips': lab_lips,
             'rifts': lab_rifts, 'flexure': lab_flexure, 'farload': lab_farload, 'cones': lab_cones, 'lavadelta': lab_lavadelta,
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,

@@ -876,6 +876,142 @@ def _ridge_kernel(b, s, g, sea, E, vy, vx, L, cell, hs, vol, runup, hmove, full_
                 g[ty, tx] += d
 
 
+LIPS_LOG = None    # (labs: a list to collect each step's falls: (step, n, collapses, cells retreated, heights))
+LIPS_OUT = None    # (set at the end of a run with lips on: the falls standing, a list of dicts, for the volume)
+
+
+def _main_donor(recv, Q):
+    """Each cell's upstream neighbour carrying the most water (-1: none)."""
+    n = recv.size
+    idx = np.nonzero(recv != np.arange(n))[0]
+    idx = idx[recv[idx] >= 0]
+    o = np.lexsort((Q[idx], recv[idx]))
+    rs = recv[idx][o]
+    last = np.ones(rs.size, bool)
+    last[:-1] = rs[1:] != rs[:-1]
+    don = np.full(n, -1, np.int64)
+    don[rs[last]] = idx[o][last]
+    return don
+
+
+def lips_find(z, recv, dist_m, Q, fixed, falls, lc, qmin):
+    """The falls standing on the grid (`lips`): the lips kept from the steps
+    before (while the drop below them stays over half of hminMeters) and new
+    ones where a channel link drops more than hminMeters, steeper than
+    minSlopeDeg, onto land. falls: {lip cell: state}, updated in place."""
+    n = z.size
+    j = recv
+    ok = (j >= 0) & (j != np.arange(n))
+    jj = np.where(ok, j, 0)
+    drop = np.where(ok, z - z[jj], 0.0)
+    for i in list(falls):
+        if drop[i] < lc['hminMeters'] / 2 or fixed[jj[i]] or Q[i] < qmin:
+            del falls[i]
+    busy = set()
+    for i in falls:
+        busy.update((i, int(jj[i])))
+    new = np.nonzero(ok & ~fixed & ~fixed[jj] & (Q >= qmin) & (drop >= lc['hminMeters'])
+                     & (drop >= np.tan(np.radians(lc['minSlopeDeg'])) * np.maximum(dist_m, 1e-9)))[0]
+    for i in new[np.argsort(-z[new], kind='stable')]:   # the highest first: a fall's pool can't hold another's lip
+        i = int(i)
+        if i in busy or int(jj[i]) in busy:
+            continue
+        falls[i] = {'P': 0.0, 'B': 0.0, 'r': 0.0, 'born': -1, 'col': 0}
+        busy.update((i, int(jj[i])))
+    return falls
+
+
+def lips_step(b, s, g, recv, dist_m, Q, krel, fixed, falls, t, lc, cell, ef, eg, qmin):
+    """Falls as objects on the grid (`lips`; the waterfalls lab's lips; Lamb
+    et al. 2007, Lamb & Dietrich 2009): a fall is a lip cell over the cell
+    its water lands in, its height the drop between them. Stream power
+    leaves the lip alone (the caller zeroes its rate): a fall retreats by
+    its plunge pool, not by wearing its lip. The jet's work W = q h (q the
+    discharge per metre of channel width, the width widthPerSqrtCms x
+    sqrt(Q m3/s), the floods' Williams width) first wears the blocks lying
+    in the pool (blockWear x poolScour x W), then deepens the pool at
+    poolScour x k(rock) x W. When the pool is a block (blockMeters) deep the
+    face over it is undermined and falls: the face steps back blockMeters,
+    the rubble fills the pool and the rest lies in it as blocks. When the
+    face has stepped back a whole cell, the lip cell drops to its pool's
+    floor (the rock leaves as blocks and gravel, carried down by the
+    deposit pass) and the lip is the next cell up the main stream. The
+    pool's depth is sub-cell: it lives on the fall (P), not on the grid,
+    for the volume to carve. Substeps of subYears over kyrPerStep. -> (n
+    collapses, cells retreated)."""
+    z = b + s
+    don = _main_donor(recv, Q)
+    yrs = lc['kyrPerStep'] * 1000.0
+    nsub = max(1, int(np.ceil(yrs / lc['subYears'])))
+    dt = yrs / nsub
+    blk, kp, kb = lc['blockMeters'], lc['poolScour'], lc['blockWear']
+    ro = lc['runoffMetersPerYear']
+    ncol = nmove = 0
+    out = {}
+    feet = {int(recv[i]): i for i in falls}
+    for i0 in sorted(falls, key=lambda i: -z[i]):
+        f = falls[i0]
+        if f['born'] < 0:
+            f['born'] = t
+        i = i0
+        alive = True
+        for _ in range(nsub):
+            j = int(recv[i])
+            h = z[i] - z[j]
+            if h < lc['hminMeters'] / 2 or fixed[j]:
+                alive = False
+                break
+            qc = ro * Q[i] / 3.156e7                   # m3/s, the mean
+            w = max(lc['widthPerSqrtCms'] * np.sqrt(qc), lc['minWidth'])
+            W = ro * Q[i] / w * h                      # m2/yr x m
+            if f['B'] > 0:
+                f['B'] = max(f['B'] - kp * kb * W * dt * blk, 0.0)
+            else:
+                f['P'] += kp * krel[j] * W * dt
+            if f['P'] >= blk:
+                # the face is undermined and falls
+                ncol += 1
+                f['col'] += 1
+                f['r'] += blk
+                f['B'] += max(h * blk - f['P'] * blk, 0.0)
+                f['P'] = 0.0
+                if f['r'] >= dist_m[i]:
+                    # the lip has stepped back a cell: it drops to the pool's floor
+                    k = int(don[i])
+                    floor = z[j] + 1e-3 * dist_m[i]
+                    lr = max(b[i] - floor, 0.0)
+                    # (the face's rock is the pool's blocks, B: the jet grinds them before they leave, as fines)
+                    ef[i] += s[i] - g[i] + lr
+                    eg[i] += g[i]
+                    b[i] -= lr
+                    s[i] = g[i] = 0.0
+                    z[i] = b[i]
+                    nmove += 1
+                    f['r'] -= dist_m[i]
+                    if k < 0 or fixed[k] or Q[k] < qmin:
+                        alive = False
+                        break
+                    if k in feet and feet[k] != i0:
+                        # it has climbed into the pool of the fall above: the pool's cell drops to this floor
+                        # too, and the two are one fall (the drops add: Hi'ilawe)
+                        lr = max(b[k] - floor, 0.0)
+                        ef[k] += s[k] + lr
+                        b[k] -= lr
+                        s[k] = g[k] = 0.0
+                        z[k] = b[k]
+                        alive = False
+                        break
+                    i = k
+        if alive and i not in out:
+            out[i] = f
+    # a fall that has climbed into the pool of the one above is part of it now
+    pools = {int(recv[i]) for i in out}
+    out = {i: f for i, f in out.items() if i not in pools}
+    falls.clear()
+    falls.update(out)
+    return ncol, nmove
+
+
 def storm_ridges(b, s, g, sea, E, vy, vx, L, cell, t, wc, kyr_per_step):
     """Storm waves on the event clock (`stormWaves`): the step's waves as
     bins of the annual maximum (a Gumbel law, mode modeMeters, scale
@@ -1276,6 +1412,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     ec = cfg.get('events') if (cfg.get('events') or {}).get('enabled') else None
     wcs = cfg.get('stormWaves') if (cfg.get('stormWaves') or {}).get('enabled') else None
     bc = cfg.get('baseflow') if (cfg.get('baseflow') or {}).get('enabled') else None
+    lc = cfg.get('lips') if (cfg.get('lips') or {}).get('enabled') else None
+    falls = {}
     stm = eco_cl = None
     spring_vol = None   # (the springs' water, m3 a year per cell: `baseflow`, found every everySteps)
     if ic is not None or fc is not None or bc is not None or ec is not None:
@@ -1472,6 +1610,10 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         _SPK and cell <= _SPK_CELL and _spikes('pre-incise', b + s, t, log)
         Kb_i = Kb.ravel()
         Ks_i = Ks
+        if lc is not None:
+            # the falls standing (`lips`): stream power leaves their lips alone
+            lq = lc['minAreaKm2'] * 1e6
+            lips_find((b + s).ravel(), recv, dist * cell, Q, fixedf, falls, lc, lq)
         if fc is not None:
             # floods do the cutting (`floods`): the days' discharges against the bed's threshold
             Qb = accum_plain((spring_vol / (365 * 86400)).ravel()) if spring_vol is not None else None
@@ -1480,6 +1622,9 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             if INFIL_LOG is not None and hasattr(INFIL_LOG, 'floods') and it % 10 == 0:
                 INFIL_LOG.floods.append((t, fr_.reshape(h.shape).astype(np.float32)))
             tm('floods')
+        if lc is not None and falls:
+            Kb_i = Kb_i.copy()
+            Kb_i[list(falls)] = 0.0
         _incise(b.ravel(), s.ravel(), g.ravel(), order, recv, dist * cell, Q, Ks_i, Kb_i, m, fixedf,
                 cfg['soilThinMeters'], cfg['channelMinAreaKm2'] * 1e6,
                 cfg['channelMinAreaKm2'] * 1e6 * cfg['channelHeadSlope'] ** cfg['channelSlopeExponent'] if cfg['channelHeadSlope'] > 0 else np.inf,
@@ -1488,6 +1633,13 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         if lt and lt.get('enabled', True):
             _lateral(b, s, g, order, recv, Q, Ks, Kb.ravel(), fixedf, cfg['channelMinAreaKm2'] * 1e6,
                      lt['refAreaKm2'] * 1e6, lt['rate'], lt['exponent'], lt['maxShare'], co['fromIncisedRock'], ef, eg)
+        if lc is not None and falls:
+            krel = (1 - (1 - geo['hardErodibility']) * hs).ravel()
+            nc, nm = lips_step(b.ravel(), s.ravel(), g.ravel(), recv, dist * cell, Q, krel, fixedf, falls, t, lc, cell, ef, eg, lq)
+            if LIPS_LOG is not None:
+                zz = (b + s).ravel()
+                LIPS_LOG.append((t, len(falls), nc, nm, [float(zz[i] - zz[recv[i]]) for i in falls]))
+            tm('lips')
         tm('incise')
         ef += slide_f
         eg += slide_g
@@ -1607,6 +1759,10 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         repose = cfg['talusSlope'] + (co['reposeSlope'] - cfg['talusSlope']) * share
         rmin = cfg.get('rockMinSlope') or cfg['talusSlope']
         rock_stand = rmin + (cfg['rockMaxSlope'] - rmin) * hs ** cfg.get('rockSlopeExponent', 2)
+        if lc is not None and falls:
+            # a fall's face stands (`lips`): it goes back by its pool undermining it, not by slumping
+            rock_stand = rock_stand.copy()
+            rock_stand.ravel()[list(falls)] = 1e6
         # (under the sea too: the fronts of deltas and shelves slump at their repose)
         _DBG and it < 6 and log(f'    dbg pre-talus: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
         _SPK and cell <= _SPK_CELL and _spikes('pre-talus', b + s, t, log)
@@ -1769,6 +1925,11 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             log(f'  {cell:.0f} m layers: ' + '; '.join(parts) + (f'; surface age p10/50/90 '
                 f'{np.percentile(total - last[land], [10, 50, 90]).round(0)} steps' if volc is not None and land.any() else '')
                 + (f'; carbonate sand share at the shore p50/p90 {np.percentile(cshare[cshare > 0], [50, 90]).round(2) if (cshare > 0).any() else 0}' if cm else ''))
+    if lc is not None:
+        global LIPS_OUT
+        zz = (b + s).ravel()
+        LIPS_OUT = [dict(lip=int(i), foot=int(recv[i]), h=float(zz[i] - zz[recv[i]]), Q=float(Q[i]), cell=float(cell),
+                         shape=b.shape, **st) for i, st in falls.items()]
     return (b, s, g, w, uplift, sea_f, sea_g, a, sa, stk, last, carb, terr), hard
 
 

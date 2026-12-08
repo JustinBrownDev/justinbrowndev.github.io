@@ -142,6 +142,21 @@
     "maxWaveMeters": 19,
     "_maxWaveMeters": "No wave past the largest significant wave heights measured (~19 m, North Atlantic): the Gumbel law's block maximum over a step reached 27 m. Open: modeMeters/scaleMeters against Hawai'i's buoy extremes (Waimea 51201), not yet checked."
   },
+  "lips": {
+    "_doc": "Falls as objects (erode.lips_find, lips_step; the waterfalls lab's lips; Lamb et al. 2007): a channel link (drainage >= minAreaKm2) dropping more than hminMeters, steeper than minSlopeDeg, onto land is a fall; stream power leaves its lip alone; the jet's work q h (q per metre of the floods' width, widthPerSqrtCms x sqrt(mean m3/s), runoffMetersPerYear of the routed water) wears the blocks in the pool (x blockWear), then scours it at poolScour x the rock's erodibility; a pool blockMeters deep undermines the face, which falls blockMeters back (rubble fills the pool, the rest lies in it as blocks); a cell's worth of falls and the lip cell drops to the pool's floor, the lip moving up the main stream. Substeps of subYears over kyrPerStep. The pools (depth P, blocks B) stay on the falls for the volume. Off = no falls: stream power wears every lip.",
+    "enabled": false,
+    "hminMeters": 10,
+    "minSlopeDeg": 35,
+    "minAreaKm2": 0.1,
+    "poolScour": 1e-09,
+    "blockWear": 1.0,
+    "blockMeters": 5,
+    "runoffMetersPerYear": 2.5,
+    "widthPerSqrtCms": 4,
+    "minWidth": 1,
+    "subYears": 100,
+    "kyrPerStep": 2.67
+  },
   "baseflow": {
     "_doc": "The water table inside the run (erode.water_table_springs): every everySteps, what soaks in (Budyko's surplus less the storms' runoff) recharges a steady water table (groundwater.solve, on cellMeters cells, the groundwater block's conductivities) held by the sea and the channels' beds; where it meets a bed or the ground it comes out as springs, added to the rivers as baseflow (and to the floods' every day). Off = what soaks in leaves the island underground.",
     "enabled": false,

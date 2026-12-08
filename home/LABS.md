@@ -28,7 +28,7 @@ built lab or prints a stub's card. Status: **built** (runs), **stub** (the
 process is in the model, the lab isn't written), **new** (the process is
 missing too: the lab is where it gets built), **later** (only with Justin).
 
-74 labs: 49 built, 0 stub, 24 new, 1 later.
+74 labs: 58 built, 0 stub, 15 new, 1 later.
 
 ### Construction
 
@@ -43,7 +43,7 @@ missing too: the lab is where it gets built), **later** (only with Justin).
 | `farload` | built | Does the off-map island's bulge lift the old north as much as real arches do? | lift along the azimuth; terraces left per highstand | Lana'i's lift; Barbados, Huon terraces | old-side fudge (2026-12-07) | t5: the late lift abandoned the north cliffs: balance against cliff retreat |
 | `caldera` | new | Does a draining summit reservoir collapse into a caldera and pit craters, and refill? | caldera diameter/depth, ring faults, fill | Kilauea, Moku'aweoweo, Sete Cidades | ISLAND step 10 (calderas and cones); palette: caldera lakes |  |
 | `cones` | built | Do postshield vents build cinder cones at repose, and tuff/littoral cones where they meet water? | cone height/width ratio (~0.18), slope ~30 deg; tuff cone count at the shore | Mauna Kea's cones; Diamond Head; Pu'u Hou | ISLAND step 10; deferred list (tuff, littoral cones) | tuff and littoral cones are new |
-| `flowfield` | new | Do flows leave a legible mosaic: pahoehoe vs 'a'a, age, kipuka, inverted relief? | share 'a'a by slope/distance; kipuka count and size; flows ponded in valleys | Mauna Loa's flow field; kipuka at Kilauea | ISLAND step 10 (each flow records age and kind); Flora 2 and 4 need it |  |
+| `flowfield` | built | Do flows leave a legible mosaic: pahoehoe vs 'a'a, age, kipuka, inverted relief? | share 'a'a by slope/distance; kipuka count and size; flows ponded in valleys | Mauna Loa's flow field; kipuka at Kilauea | ISLAND step 10 (each flow records age and kind); Flora 2 and 4 need it |  |
 | `lavadelta` | built | Does quenching at the shore make the slope break and lava deltas? | slope above vs below the shoreline; delta area | Kilauea's 2018 delta; Kalapana | ISLAND step 10 (flows: pillows and hyaloclastite) |  |
 | `plateau` | built | Where does flat high ground come from (shield summits, ponded flows, old caldera floors)? | area above 1000 m with slope < 5 deg; plateau edges | Alaka'i (Kaua'i), Waimea | wins list: highlands; PHENOMENA Highlands (not worked on) |  |
 | `geology` | built | Do beds, joints and dikes give the hardness contrasts the landforms need? | hardness contrast per bed; joint spacing; dike share | Ko'olau dike complex | ISLAND step 10 (the rock it leaves) |  |
@@ -55,9 +55,9 @@ missing too: the lab is where it gets built), **later** (only with Justin).
 |---|---|---|---|---|---|---|
 | `rain` | built | Does orographic rain give a wet windward, a cloud belt and a dry lee? | windward/lee ratio, wettest/driest, height of the wettest, rotation residual | Wai'ale'ale, Hilo, Kawaihae | ISLAND step 7 (climate split) |  |
 | `fog` | built | Does the cloud belt put fog drip into the ground, not only into the plants? | fog water added in the belt (mm/yr) vs rain | Anaga, Garajonay | ISLAND map: no home (fog drip); BROWSER-HANDOFF open item | drip as water is new |
-| `iceage` | new | Does the climate cool with the ice-age sea, moving belts and the snowline? | snowline and treeline through time | Mauna Kea: ice-age snowline ~3800 m | ISLAND vision (climate changing through time); settled direction |  |
-| `glacial` | new | Does ice above the ice-age snowline carve cirques, leave moraines and a tarn? | cirque count, moraine volume, tarn | Mauna Kea, Lake Waiau; Kinabalu | palette: glacial summit; ISLAND map (climate and glaciers) | needs iceage |
-| `periglacial` | new | Does frost shatter summit rock into scree and sorted ground? | loose coarse made by frost; patterned share | Mauna Kea's summit; Skye | ISLAND map: no home (periglacial ground) | needs iceage |
+| `iceage` | built | Does the climate cool with the ice-age sea, moving belts and the snowline? | snowline and treeline through time | Mauna Kea: ice-age snowline ~3800 m | ISLAND vision (climate changing through time); settled direction |  |
+| `glacial` | built | Does ice above the ice-age snowline carve cirques, leave moraines and a tarn? | cirque count, moraine volume, tarn | Mauna Kea, Lake Waiau; Kinabalu | palette: glacial summit; ISLAND map (climate and glaciers) | needs iceage |
+| `periglacial` | built | Does frost shatter summit rock into scree and sorted ground? | loose coarse made by frost; patterned share | Mauna Kea's summit; Skye | ISLAND map: no home (periglacial ground) | needs iceage |
 | `wind` | built | Does wind abrasion lower crests and drop the load downwind? | crest lowering, downwind deposit | - | ISLAND (wind) |  |
 
 ### Water
@@ -65,10 +65,10 @@ missing too: the lab is where it gets built), **later** (only with Justin).
 | Lab | Status | Asks | Metric | Model on | From the design | Notes |
 |---|---|---|---|---|---|---|
 | `groundwater` | built | Is the water table right: basal lens, dike-held water, springs? | table p50/p90 in and out of the dike complex, springs by height, seeping share | Kona, Hilo; Ko'olau, Waiahole | ISLAND step 5 | perched water missing (see perched); rivers' baseflow not yet |
-| `perched` | new | Does tight ground (ash beds, hardpans) perch water above the table? | perched heads, perennial springs high in windward valleys | windward valleys' streams; K'gari's perched lakes | ISLAND step 5 (ash beds spill water at cliff bands); palette: dunes and perched lakes |  |
+| `perched` | built | Does tight ground (ash beds, hardpans) perch water above the table? | perched heads, perennial springs high in windward valleys | windward valleys' streams; K'gari's perched lakes | ISLAND step 5 (ash beds spill water at cliff bands); palette: dunes and perched lakes |  |
 | `lakes` | built | Do hollows become lake, marsh or dry flat by water balance, and do lakes sit on the final ground? | lake area/depth by climate; water above the rim (must be none) | Lake Waiau; Sete Cidades | ISLAND step 5; rules to retire: settle_lakes; check.py: lake depth and slope in flat basins |  |
-| `sapping` | new | Does seepage at a wall foot eat valley heads back into amphitheatres? | head width/curvature, wall height, retreat rate | Waipi'o, Na Pali | ISLAND map: no home (sapping); palette: amphitheatre valleys |  |
-| `wetlands` | new | Does waterlogged ground make bog and freshwater marsh (plateau bog, behind beach ridges)? | bog/marsh area, peat | Alaka'i Swamp | palette: highland bog; ISLAND map: freshwater marsh behind beach ridges |  |
+| `sapping` | built | Does seepage at a wall foot eat valley heads back into amphitheatres? | head width/curvature, wall height, retreat rate | Waipi'o, Na Pali | ISLAND map: no home (sapping); palette: amphitheatre valleys |  |
+| `wetlands` | built | Does waterlogged ground make bog and freshwater marsh (plateau bog, behind beach ridges)? | bog/marsh area, peat | Alaka'i Swamp | palette: highland bog; ISLAND map: freshwater marsh behind beach ridges |  |
 
 ### Hillslopes and soil
 
@@ -105,8 +105,8 @@ missing too: the lab is where it gets built), **later** (only with Justin).
 | `tidal` | built | Do tidal flats build to high water, with creeks and drowned valleys refilled? | flat area to high water, creeks, mud on flats | Pearl Harbor (a ria), Rewa | ISLAND step 7; PHENOMENA Swamps |  |
 | `dunes` | built | Does the wind build dunes and foredunes downwind of dry beaches? | dune height/reach, foredune, ridges vs blanket | Maspalomas, K'gari; South Manitou's perched dunes | ISLAND step 7 (dunes) | still a blanket, not ridges |
 | `cement` | built | Does carbonate sand cement into beachrock between tides and eolianite on old dunes? | beachrock and eolianite area/thickness | Bermuda, Maha'ulepu | old-side materials |  |
-| `storms` | new | Do rare storms throw boulder ridges and breach barriers (events, not averaged rates)? | boulder ridge height, breaches | - | ISLAND map: no home (events) |  |
-| `parrotfish` | new | Does the reef make white sand (bioerosion) as the carbonate source? | carbonate sand yield vs reef area | reef coasts | ISLAND map: no home (biogenic reef sand) |  |
+| `storms` | built | Do rare storms throw boulder ridges and breach barriers (events, not averaged rates)? | boulder ridge height, breaches | - | ISLAND map: no home (events) |  |
+| `parrotfish` | built | Does the reef make white sand (bioerosion) as the carbonate source? | carbonate sand yield vs reef area | reef coasts | ISLAND map: no home (biogenic reef sand) |  |
 
 ### Carbonate and karst
 
@@ -301,6 +301,23 @@ Integration:
 Browser:
 - **ground** (full10): 90,667 vertices shared between ground pieces; normal angle p50/p90 2.5/15.4 deg; a seen light step (> 0.05, soft-shaded) at 16% of them. **Defect**: terrain.js computes normals per piece; summing across pieces fixes it. Palette: rock lightness p50 0.41 (#87786f), soil 0.54 (#9b9282); taste is Justin's.
 - **canopy** (full10, 3000 m, 5 km past the map edge): canopy 0-3% of the land in view. **Defects**: the island reads grey-olive in the haze, not dark green (Hawaiʻi's windward side from offshore); far tree billboards float as pale specks over the sea (not fogged).
+
+### The new labs (2026-12-07 night): prototypes of missing processes
+
+Each prototypes its process inside the lab (nothing in the model yet), on
+a bake's own fields or a lab fixture, and measures it against a real place.
+The model change, if any, comes after.
+
+- **iceage** (full10's hypsometry, the real sea record): in the Canary climate (19.5 C, 6.5 C/km) the 4876 m summit holds a 221 km2 ice cap today, 542 km2 at the glacial maximum, treeline 2000 m. In Hawaiʻi's (24.5 C, 6 C/km): snowline 4417 m today (Mauna Kea, 4205 m, has none: consistent), **94 km2 of ice today** above it (Puncak Jaya, 4884 m, tropical, glaciated), 3583 m at the maximum with today's 5 C cooling (Mauna Kea's LGM ELA ~3780 m), treeline 3000 m (Mauna Kea 2800-3000). **Decision for Justin**: the summit's height makes a glaciated summit the physical answer in a tropical climate; the ecology's climate is still the Canaries' (the Flora track's blocker).
+- **periglacial** (same clock; frost-cracking window -8..-3 C, 10 C day, 4 C year; slowing under its own scree): frost window from 3600 m today, 2800 m at the maximum; freeze-thaw ground (> 100 days) from 3100 m today (244 km2), 2200 m at the maximum (618 km2); 2-3 m of frost scree above 3000 m over 800 kyr. Mauna Kea: sorted stripes and circles, blocky summit scree, permafrost under Puʻu Wēkiu.
+- **glacial** (shallow ice on full10's summit, 240 m cells): first 2 kyr: 163 km2 of ice to 3216 m, 239 m thick; erosion 15 m in 2 kyr (Kero 1e-4 x sliding: far too fast for Mauna Kea's thin, partly cold-based cap; a frozen bed doesn't slide). 150 kyr: see the ledger.
+- **sapping** (a plateau; the head eaten back by seepage vs runoff): seepage alone gives a valley widening down-valley and tapering to its head (head/mid 0.43), runoff one straight canyon (0.84): **neither makes an amphitheatre**. What's missing: carrying the wall's debris off (Howard) or the plunge pool (Lamb et al. 2006). Row-wise striping is an artefact of the eating rule.
+- **wetlands** (full10's water table, climate, slope): only **21 km2 of 2145 km2 is flat** (< ~2 deg); bog 0.2 km2, marsh 0.9 km2. The wet windward band (rain p50 2.7-3.7 m below 300 m) is all slope; the flattest ground is the dry 2000-3000 m saddle (Pōhakuloa-like). No Alakaʻi without an old flat summit.
+- **parrotfish** (the beaches lab's lobed cone): 26% of the reef is at its ceiling (the flat), making no sand in the model (sand is a share of growth); of the reef's carbonate sand, **99% lies in deeper water, 1% on the shore**: no white reef-sand beaches. Grazing at 0.5 mm/yr over the living reef would add ~10 Mm3 a kyr.
+- **flowfield** (one shield at the config volume, every flow recorded): 24,051 flows; kipuka 2789, p50 0.12 km2, max 25 km2 (Mauna Loa 0.01-10). 'a'a by a strain-rate proxy at 4 deg: 94% (too much: the shield's 5-10 deg flanks all pass); 8 deg: see the ledger.
+- **storms** (a Holocene of annual-maximum waves, Gumbel mode 6 m, by a fixed sequence; blocks to the run-up limit on coast lab results): largest wave 20 m; boulder ridges on 51-85% of rays, crest +6-8 m, 30-60 m inland (Pacific ridges +3-6); 78-89% of rays have a cliff above the largest run-up (blocks at the foot). The averaged coast has none (checks: shore coarse 0.02).
+- **perched** (the groundwater lab's cone with a buried ash bed 30 m down at 600-1800 m, 20% leaking): **springs at 586-754 m** where valleys cut the bed (40 cells, 0.37 Mm3/yr on this cone's 46 mm/yr recharge); the one-aquifer model's springs are all at sea level.
+- **waterfalls** (falls.py on the kept coast runs; status stays new: the knickpoint process isn't built): falls into the sea (hanging valleys, Molokaʻi) only where the cliff outruns the streams: sinking + retreat 100-150 (3 falls, 60-68 m) or breaking (5); none on the record with sinking. Every fall drains < 0.5 km2.
 
 ### Candidate defaults waiting on labs
 

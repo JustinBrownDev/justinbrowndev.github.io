@@ -290,7 +290,7 @@ Rivers and water:
 - **conduits**: 74, length p50 391 m, sinuosity 1.02, 38% grid-aligned (isotropic 22%). **Defect**: too straight, grid-biased.
 
 Coast:
-- **beaches**: sandy shore 13%; mud p50 1.3-1.7 m on every exposure, exposed shores too. **Defects**: waves don't winnow mud; the exposure index saturates (p50 1.00 for moderate and exposed).
+- **beaches**: sandy shore 13%; mud p50 1.3-1.7 m on every exposure, exposed shores too. **Defects**: waves don't winnow mud; the exposure index saturates (p50 1.00 for moderate and exposed). (To check first, 2026-12-08: the lab reads 'mud' as soil less coarse and sand on the *land* cells touching the sea; on 60 m cells that is mostly the hillslope's soil blanket, not the beach; and its exposure takes a 5-cell maximum, which biases high. Measure the swash zone itself before calling it a defect.)
 - **deltas**: 9.0 km2 of land built into a 4 km bay; front slope p50/p90 0.7/13.8 deg (Gilbert foresets 10-25: the steep part right); bay-floor fines p50 0.10 m (thin).
 - **tidal**: a 60 m rise drowns 24 km2; intertidal 25 km2, mud > 0.5 m on 2.6 km2. **Defect**: rias don't fill as estuaries.
 - **mangal** (steady sea): peat > 0.5 m on 5.5 km2, max 13.3 m; on 2% of the intertidal band (-0.75..0.75 m), 53% at +0.75..1.75, 15% at -3..-10 m. **Defects**: the zone sits ~1 m high; thick peat and drowned peat without a rising sea.

@@ -24,4 +24,4 @@ for n in ('kohala','w_maui','molokai_e','kauai'):
     meas(h,c,m,n)
 for b in ('q-base','q-hydro','q-falls'):
     d=np.load(os.path.join(E,b,'evolution.npz')); h=d['height'].astype(float); c=float(d['cellMeters'])
-    meas(h,c,(d['surfaceAge']>=100)&(h>20),'bake '+b+' old')
+    import realvalleys; meas(h,c,realvalleys.oldmask(d['surfaceAge'],h,c),'bake '+b+' old')

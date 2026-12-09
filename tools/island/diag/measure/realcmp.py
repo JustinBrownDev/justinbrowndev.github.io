@@ -37,7 +37,7 @@ for n, lab in real:
 for b in ('q-base', 'q-hydro', 'q-falls'):
     d = np.load(os.path.join(E, b, 'evolution.npz'))
     h = d['height'].astype(np.float64); c = float(d['cellMeters']); age = d['surfaceAge']
-    old = (age >= 100) & (h > 20)
+    import realvalleys; old = realvalleys.oldmask(age, h, c)   # closed over the late lava down the valley floors
     yy, xx = np.nonzero(old)
     y0, y1 = np.percentile(yy, [1, 99]).astype(int); x0, x1 = np.percentile(xx, [1, 99]).astype(int)
     pad = int(3000 / c)

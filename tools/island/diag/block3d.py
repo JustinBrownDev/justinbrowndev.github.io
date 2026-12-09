@@ -48,7 +48,7 @@ def main():
                     "a window of it, --size m square from --at x,z (m), resampled to --cell; its falls go to falls.npy")
     ap.add_argument('--at', default='0,0')
     a = ap.parse_args()
-    import geology, timeline, erode
+    import timeline, erode
     from volume_film import load_bake_volume
     bv = load_bake_volume()
     cfg = json.load(open(os.path.join(ISL, 'island.json'), encoding='utf-8'))

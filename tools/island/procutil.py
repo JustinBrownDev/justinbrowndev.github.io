@@ -9,6 +9,14 @@ buffered, so a log redirected to a file shows progress while it runs.
 import os, sys
 
 
+def work(*parts):
+    """Scratch space for experiments and labs (bakes' variants, lab outputs,
+    caches): $ISLAND_WORK, else tools/island/work (git-ignored)."""
+    root = os.environ.get('ISLAND_WORK') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'work')
+    return os.path.join(root, *parts)
+
+
+
 def background():
     for s in (sys.stdout, sys.stderr):
         try:

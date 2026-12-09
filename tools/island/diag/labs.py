@@ -32,7 +32,7 @@ from scipy import ndimage as nd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..'))
-import construct, erode, hydro, timeline  # noqa: E402
+import construct, erode, hydro, procutil, timeline  # noqa: E402
 import geology  # noqa: E402
 import ledger  # noqa: E402
 M = ledger.metric   # a run's headline numbers, recorded with it (diag/ledger.py)
@@ -820,7 +820,7 @@ def lab_memory(cfg):
         # LAB_VBAKE's chunks of each kind (lab3d's sites), each in its own process: the worker's peak
         # after _init and after the chunk. The bake's peak ~ workers x the worst chunk's peak (+ the main
         # process's own, measured as the _init alone).
-        bake = os.environ.get('LAB_VBAKE', 'S:/jweb-island/exp/labs/v3d/bake')
+        bake = os.environ.get('LAB_VBAKE') or procutil.work('labs', 'v3d', 'bake')
         workers = int(os.environ.get('LAB_WORKERS', 8))
         worst = 0.0
         for site in os.environ.get('LAB_VSITES', 'cliff,tubes,wall').split(','):
@@ -3282,7 +3282,7 @@ def lab_storms(cfg):
     Islands: Cox et al. 2012). Metrics: rays with a ridge, ridge crest
     height and distance from the shore, rays whose cliff stands above the
     largest run-up (blocks only at its foot)."""
-    p = os.environ.get('LAB_NPZ', 'S:/jweb-island/exp/labs/sea-sub-cr100/lab-coast.npz')
+    p = os.environ.get('LAB_NPZ') or procutil.work('labs', 'sea-sub-cr100', 'lab-coast.npz')
     z = np.load(p)
     H, cell = z['height'].astype(np.float64), float(z['cell'])
     n = H.shape[0]
@@ -3416,7 +3416,7 @@ def lab_seagrass(cfg):
     meadows in Pacific lagoons to ~10-20 m; Halophila deeper in clear
     water; none on exposed surf or reef rock. Metrics: meadow area by
     depth band, the lagoon's share, the deepest meadow."""
-    p = os.environ.get('LAB_NPZ', 'S:/jweb-island/exp/labs/reef-mg05c/ev.npz')
+    p = os.environ.get('LAB_NPZ') or procutil.work('labs', 'reef-mg05c', 'ev.npz')
     z = np.load(p)
     cell = float(os.environ.get('LAB_CELL', 60))
     H = z['height'].astype(np.float64)
@@ -4346,7 +4346,7 @@ def lab_pfts(cfg):
     top = float(os.environ.get('LAB_TOP', 4200))
     import ecology
     t0 = time.time()
-    cache = os.environ.get('LAB_CACHE', f'S:/jweb-island/exp/labs/pfts-cone{top:.0f}.npz')
+    cache = os.environ.get('LAB_CACHE') or procutil.work('labs', f'pfts-cone{top:.0f}.npz')
     if os.path.exists(cache):
         z = np.load(cache)
         ev = {k: z[k] for k in ('height', 'soil', 'coarse', 'saprolite')}
@@ -4464,7 +4464,7 @@ def lab_canopy(cfg):
     island, LAB_DIST (default 5 km) past the map's edge, looking at its centre, and classes each pixel
     (sky, sea, dark canopy, light vegetation, bare). Metrics: canopy share of
     the land in view, by view; the island's mean."""
-    import subprocess, tempfile
+    import subprocess
     from PIL import Image
     meta_p = os.environ.get('LAB_META', os.path.join(os.path.dirname(HERE), 'out', 'island.meta.json'))
     W_, H_ = json.load(open(meta_p))['sizeMeters']
@@ -4484,7 +4484,7 @@ def lab_canopy(cfg):
     t0 = time.time()
     r = subprocess.run(['node', os.path.join(HERE, 'shoot.mjs'), vf, out], capture_output=True, text=True, timeout=1800)
     if r.returncode:
-        print('canopy: shoot.mjs failed (is the server up on ISLAND_PORT? node tools/visual-harness/serve.mjs --port PORT (8123 may be reserved by Windows: try 8510))\n' + r.stderr[-800:])
+        print('canopy: shoot.mjs failed (is the server up on ISLAND_PORT? node tools/island/serve.mjs --port PORT (8123 may be reserved by Windows: try 8510))\n' + r.stderr[-800:])
         sys.exit(1)
     shares = []
     for v in views:
@@ -4801,7 +4801,6 @@ def lab_ridges(cfg):
     fig.savefig('lab-ridges.png', dpi=60)
 
 if __name__ == '__main__':
-    import procutil
     procutil.background()   # below-normal priority, line-buffered (labs run a few at a time beside other jobs)
     import catalog   # every lab, built or stubbed (diag/catalog.py)
     which = sys.argv[1] if len(sys.argv) > 1 else 'list'

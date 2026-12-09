@@ -1,7 +1,7 @@
 import os; ISL = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')  # tools/island
 import sys, json, numpy as np
 sys.path.insert(0, ISL)
-import hydro, ecology
+import hydro
 z = np.load(sys.argv[1]); h = z['height'].astype(float); cell = 90.0
 sea = h <= 0
 fill, order = hydro.route(h, sea)

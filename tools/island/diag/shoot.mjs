@@ -12,7 +12,10 @@ const views = JSON.parse(readFileSync(viewsFile, 'utf8'));
 mkdirSync(outDir, { recursive: true });
 const port = +(process.env.CHROME_PORT || 8521);   // Chrome's debugging port (Windows reserves wide ranges: netsh ... excludedportrange)
 const prof = join(tmpdir(), 'island-shoot-' + Date.now());
-const chrome = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', [
+// Chrome or Chromium: $CHROME, else the usual install path for this platform
+const chromePath = process.env.CHROME || ({ win32: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }[process.platform] ?? 'google-chrome');
+const chrome = spawn(chromePath, [
   '--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--remote-debugging-port=${port}`,
   `--user-data-dir=${prof}`, '--window-size=1600,900', '--no-first-run', 'about:blank'], { stdio: 'ignore' });
 

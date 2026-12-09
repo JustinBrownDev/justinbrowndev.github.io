@@ -5,7 +5,7 @@ slope and local relief are measured on both, at the island's resolution, and
 printed per biome next to the reference's numbers.
 
 Usage: python tools/island/compare-topo.py REFERENCE.f32 ROWS COLS METERS_PER_PIXEL [--hillshade OUT.png]
-  e.g. the Carbondale 3DEP grid: T:/FieldlabCanonical/runs/<run>/layers/ground_elevation.f32 5575 3666 5
+  e.g. a USGS 3DEP grid exported as raw float32: ground_elevation.f32 5575 3666 5
 """
 import argparse, json, os
 import numpy as np

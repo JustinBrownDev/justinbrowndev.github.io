@@ -37,11 +37,11 @@ def _notch(T, thr, V, LG, HW, NP, z2, X, Z, E=None, BK=None):
     NP = np.concatenate([NP, np.ones(max(0, 8 - len(NP)))])   # (quarryContrast 1: none)
     BK = np.zeros((nx, nz, 3)) if BK is None else BK
     volume._notch(T, V, thr, HW, NP, LG, z2 if E is None else E, h, k0, nx, nz, ny, X, Z, z2, z2,
-                  z2.astype(np.bool_), z2, z2, z2, z2, z2, P, 1.0, 1.0, R, BK)
+                  z2.astype(np.bool_), z2, z2, z2, z2, z2, P, 1.0, 1.0, R, BK, np.full((nx, nz), -1e9))   # base level far below: nothing held open
 
 
 def cut_at(T, i, j, k):
-    return T[(i * nz + j) * ny + k] == 0.0
+    return T[(i * nz + j) * ny + k] <= 0.0          # 0: air; -2: a band's cut, kept open
 
 
 def test_notch_cuts_at_its_waterline_as_deep_as_its_work():

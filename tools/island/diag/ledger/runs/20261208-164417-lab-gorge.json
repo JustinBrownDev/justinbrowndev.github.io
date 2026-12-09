@@ -1,0 +1,44 @@
+{
+ "id": "20261208-164417-lab-gorge",
+ "lab": "gorge",
+ "when": "2026-12-08T16:44:17",
+ "host": "lab",
+ "commit": "5118329",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/lab-lips-lips.png",
+  "tools/island/lab-lips-nolips.png"
+ ],
+ "diff": "",
+ "island_json": "b3fff85ec3",
+ "ecology_json": "d433128170",
+ "args": [
+  "breach.enabled=true",
+  "floods.enabled=true",
+  "infiltration.enabled=true",
+  "infiltration.startAgeKyr=1000",
+  "erosionK=0.24"
+ ],
+ "env": {},
+ "note": "gorge: breach + trio (old ground)",
+ "cwd": "$WORK/labs/gorge/f1",
+ "outdir": "$WORK/labs/gorge/f1",
+ "metrics": {
+  "gorge_fill_20": 288.0806,
+  "gorge_pits_20": 0,
+  "gorge_width_20": 0.0,
+  "gorge_fill_40": 298.7686,
+  "gorge_pits_40": 8,
+  "gorge_width_40": 0.0,
+  "gorge_fill_60": 87.22,
+  "gorge_pits_60": 28,
+  "gorge_width_60": 90.0
+ },
+ "status": "ok",
+ "seconds": 44.1,
+ "peak_mb": 214,
+ "output": "gorge: 100 x 267 at 30 m, plateau 300 m, slot 1 cell(s) x 4.0 km, rain 0.96\n           breaches: 77 dams over 20 steps, 4.00 Mm3 cut\n  step   20: thalweg fill p50/max 288/305 m, pits 0 of 53 (deepest -0 m), floor slope p50 3.0%, width at half height p50 0 m; on the thalweg (m, raised/lowered): slide +31/-0, incise +0/-3, deposit +2/-0, creep +33/-0, talus +210/-0, wind +1/-0, uplift and hold +2/-0\n           breaches: 223 dams over 40 steps, 21.53 Mm3 cut\n  step   40: thalweg fill p50/max 299/317 m, pits 8 of 53 (deepest 55 m), floor slope p50 3.1%, width at half height p50 0 m; on the thalweg (m, raised/lowered): slide +34/-220, incise +0/-13, breach +0/-2, deposit +12/-0, creep +85/-7, talus +321/-2, wind +1/-0, uplift and hold +5/-0\n           breaches: 434 dams over 60 steps, 39.25 Mm3 cut\n  step   60: thalweg fill p50/max 87/145 m, pits 28 of 53 (deepest 35 m), floor slope p50 -16.6%, width at half height p50 90 m; on the thalweg (m, raised/lowered): slide +125/-1108, incise +0/-33, breach +0/-22, deposit +166/-0, creep +326/-70, talus +686/-10, wind +2/-0, uplift and hold +8/-1\ngorge: 44 s\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261208-164417-lab-gorge-lab-gorge.png"
+ ]
+}

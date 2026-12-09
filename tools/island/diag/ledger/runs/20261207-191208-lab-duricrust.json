@@ -1,0 +1,31 @@
+{
+ "id": "20261207-191208-lab-duricrust",
+ "lab": "duricrust",
+ "when": "2026-12-07T19:12:08",
+ "host": "lab",
+ "commit": "bf1b5a9",
+ "branch": "island-construct",
+ "changed": [],
+ "diff": "",
+ "island_json": "7f6ed3dc79",
+ "ecology_json": "d433128170",
+ "args": [],
+ "env": {
+  "LAB_EVCACHE": "$WORK/labs/b1/duricrust/ev.npz"
+ },
+ "note": "first run of the duricrust lab",
+ "cwd": "$WORK/labs/b1/duricrust",
+ "outdir": "$WORK/labs/b1/duricrust",
+ "metrics": {
+  "crust_km2": 459.8208,
+  "crust_share": 0.7301,
+  "crust_p90_m": 1.3645
+ },
+ "status": "ok",
+ "seconds": 597.7,
+ "peak_mb": 330,
+ "output": "duricrust: 591 s, 300 steps at 120 m; dome 400 m on 15 km; rate 0.005 m a step, rain 0.4-0.8\n  crust > 0.1 m on 459.8 km2 (73% of the land), thickness p50/p90 1.32/1.36 m; on slopes < 2 deg 83%, > 5 deg 41%\n    dry: crust share 66%, saprolite p50 16.7 m\n    mid: crust share 75%, saprolite p50 17.9 m\n    wet: crust share 78%, saprolite p50 19.6 m\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261207-191208-lab-duricrust-lab-duricrust.png"
+ ]
+}

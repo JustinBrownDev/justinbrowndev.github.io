@@ -1,0 +1,29 @@
+{
+ "id": "20261207-211436-lab-lab3d",
+ "lab": "lab3d",
+ "when": "2026-12-07T21:14:36",
+ "host": "lab",
+ "commit": "442c9e0",
+ "branch": "island-construct",
+ "changed": [],
+ "diff": "",
+ "island_json": "7f6ed3dc79",
+ "ecology_json": "d433128170",
+ "args": [
+  "blk-basalt",
+  "--sites",
+  "960,1200",
+  "--png",
+  "png"
+ ],
+ "env": {},
+ "note": "seacaves: basalt cliff block, default stands",
+ "cwd": "$WORK/labs/n1/seacaves",
+ "outdir": "$WORK/labs/n1/seacaves",
+ "metrics": {},
+ "status": "ok",
+ "seconds": 5.8,
+ "peak_mb": 388,
+ "output": "site0 chunk (1,1) [at 960,1200], 4 s: overhang 0.0k m3 on 0.0% of columns, reach max/p90 0/0 m; at sea level 0.0k m3; caves 0 (0.0k m3, largest 0.0k); fallen 0.1k m3\n   voids by height (m: k m3): \n",
+ "pictures": []
+}

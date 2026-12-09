@@ -1,0 +1,33 @@
+{
+ "id": "20261207-213117-lab-lab3d",
+ "lab": "lab3d",
+ "when": "2026-12-07T21:31:17",
+ "host": "lab",
+ "commit": "724997e",
+ "branch": "island-construct",
+ "changed": [],
+ "diff": "",
+ "island_json": "53ad24769a",
+ "ecology_json": "d433128170",
+ "args": [
+  "bake",
+  "--sites",
+  "15420,75780",
+  "--set",
+  "volume.waves.metersPerWork=5",
+  "--set",
+  "volume.waves.meters=200",
+  "--png",
+  "png-arch"
+ ],
+ "env": {},
+ "note": "arches: headland 15420,75780, mpw 5, meters 200",
+ "cwd": "$WORK/labs/v3d",
+ "outdir": "$WORK/labs/v3d",
+ "metrics": {},
+ "status": "ok",
+ "seconds": 19.6,
+ "peak_mb": 1583,
+ "output": "site0 chunk (24,118) [at 15420,75780], 18 s: overhang 19.8k m3 on 0.7% of columns, reach max/p90 168/9 m; at sea level 19.7k m3; caves 1 (0.1k m3, largest 0.1k); fallen 6.0k m3\n   voids by height (m: k m3): -4: 5.1, 0: 11.0, 4: 3.0, 8: 0.4\n",
+ "pictures": []
+}

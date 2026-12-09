@@ -1,0 +1,41 @@
+{
+ "id": "20261208-155720-lab-talus-2",
+ "lab": "talus",
+ "when": "2026-12-08T15:57:20",
+ "host": "lab",
+ "commit": "dfa23b0",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/lab-lips-lips.png",
+  "tools/island/lab-lips-nolips.png"
+ ],
+ "diff": "",
+ "island_json": "b3fff85ec3",
+ "ecology_json": "d433128170",
+ "args": [
+  "talusTwoPhase=true"
+ ],
+ "env": {},
+ "note": "talus two-phase rerun after the mass fix (loose phase created mass)",
+ "cwd": "$WORK/labs/talus3/a",
+ "outdir": "$WORK/labs/talus3/a",
+ "metrics": {
+  "wall_slope_p50": 37.1867,
+  "wall_slope_p90": 41.0661,
+  "wall_loose_p50": 1.515,
+  "apron_head_coarse": 0.3024,
+  "apron_toe_coarse": 0.3512,
+  "talus_mm3": 1613.5933,
+  "wall_retreat_m": -25.4248,
+  "apron_slope_p50": 28.5515,
+  "apron_coarse": 0.0528,
+  "plain_coarse": 0.3366
+ },
+ "status": "ok",
+ "seconds": 247.9,
+ "peak_mb": 446,
+ "output": "  wall (H 150-540 m): slope p50/p90 37/41 deg, loose p50 1.5 m, width 1849 m; apron slope p50 6 deg, coarse share head 0.30 toe 0.35\ntalus: 246 s, 100 steps at 40 m; mesa 600 m; repose fines 39 deg, blocks 37 deg, rock max 68 deg\n  talus moved 1613.59 Mm3 (rock 2554.62) on 100 steps; wall retreat -25 m\n  apron (within 400 m of the foot): slope p50/p90 29/39 deg, loose p50 5.8 m, coarse share 0.05 (plain 0.34)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261208-155720-lab-talus-2-lab-talus.png"
+ ]
+}

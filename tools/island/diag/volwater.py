@@ -496,10 +496,10 @@ def main():
     ap.add_argument('--fall-km2', type=float, default=0.01)
     ap.add_argument('--scan', action='store_true')
     ap.add_argument('--png')
-    ap.add_argument('--tag', default='')
-    ap.add_argument('--work', default='S:/jweb-island/exp/labs/volwater')
-    a = ap.parse_args()
     import procutil
+    ap.add_argument('--tag', default='')
+    ap.add_argument('--work', default=procutil.work('labs', 'volwater'))
+    a = ap.parse_args()
     procutil.background()
     ledger.start('volwater', sys.argv[1:], outdir=a.png)
     bv = load_bake_volume()

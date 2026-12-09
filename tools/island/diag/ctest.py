@@ -6,7 +6,8 @@
 import sys, os, json, time, numpy as np, scipy.ndimage as nd
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); sys.path.insert(0, '.')
 import construct, erode, timeline
-SP = os.environ.get("CTEST_DIR", "S:/jweb-island/exp/ct")   # drawn.npz (the drawn land, the target, from a probe of bake-heightmap) and the outputs
+from procutil import work as _work
+SP = os.environ.get("CTEST_DIR") or _work("exp", "ct")   # drawn.npz (the drawn land, the target, from a probe of bake-heightmap) and the outputs
 name = sys.argv[1]
 sys.path.insert(0, 'diag'); import ledger; ledger.start('ctest', sys.argv[1:], outdir=SP)
 cfg = json.load(open('island.json'))

@@ -1,22 +1,9 @@
-# Working-directory scratch material — specs, raw dumps, lore drafts.
-# None of this is meant to be published to the public site repo.
-*.md
-!README.md
-!STREAMING-WORLD-ARCHITECTURE.md
-neon_superhighway_prompt*.txt
-overpass_queries.txt
-physical_scene_taxonomy.txt
-LLM_SLURP_DUMP.txt
-*.pdf
-lore/
-.noise-cache/
-
-# Island: design doc is tracked; bake intermediates and Python caches are not.
-!home/ISLAND.md
-!AGENTS.md
-tools/island/out/
-tools/island/diag/ledger/png/
+# Python
 __pycache__/
-!home/PHENOMENA.md
-!home/HANDOFF.md
-!tools/island/diag/README.md
+*.pyc
+
+# Island: bake outputs, scratch work and the lab ledger's local pictures
+tools/island/out/
+tools/island/work/
+tools/island/diag/ledger/png/
+tools/island/lab-*.png

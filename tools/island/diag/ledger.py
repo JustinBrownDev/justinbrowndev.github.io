@@ -20,7 +20,7 @@ not committed: their path is in the record).
 LAB_LEDGER=0 turns recording off (a throwaway run); LAB_NOTE="..." says why
 a run was made.
 """
-import atexit, datetime, glob, hashlib, io, json, os, platform, shutil, subprocess, sys, time
+import atexit, datetime, glob, hashlib, io, json, os, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ISL = os.path.normpath(os.path.join(HERE, '..'))
@@ -83,6 +83,23 @@ def _peak_mb():
             return None
 
 
+def _where(p):
+    """A path as the record keeps it: relative to the repo, or to the work root
+    ($ISLAND_WORK, written $WORK), else only its last two parts: no machine's
+    drives or user folders in a record."""
+    p = os.path.abspath(p)
+    repo = os.path.dirname(os.path.dirname(ISL))
+    work = os.path.abspath(os.environ.get('ISLAND_WORK') or os.path.join(ISL, 'work'))
+    for root, tag in ((work, '$WORK'), (repo, '')):
+        try:
+            r = os.path.relpath(p, root)
+        except ValueError:
+            continue
+        if not r.startswith('..'):
+            return (tag + '/' + r if tag else r).replace(os.sep, '/')
+    return '.../' + '/'.join(p.replace(os.sep, '/').rstrip('/').split('/')[-2:])
+
+
 def start(name, args=None, outdir=None):
     """Record this run (call once, first thing in a lab's main). outdir: where
     it writes its pictures, if not the working directory."""
@@ -90,7 +107,7 @@ def start(name, args=None, outdir=None):
     if _run is not None or os.environ.get('LAB_LEDGER', '1') == '0':
         return
     now = datetime.datetime.now()
-    host = platform.node() or 'host'
+    host = os.environ.get('LAB_HOST', 'lab')   # a label, not the machine's name (set it to tell machines apart)
     _run = {
         'id': f"{now:%Y%m%d-%H%M%S}-{host.lower()}-{name}",
         'lab': name,
@@ -105,12 +122,13 @@ def start(name, args=None, outdir=None):
         'args': list(sys.argv[2:] if args is None else args),
         'env': {k: v for k, v in sorted(os.environ.items()) if k.startswith('LAB_') and k not in ('LAB_NOTE', 'LAB_LEDGER')},
         'note': os.environ.get('LAB_NOTE', ''),
-        'cwd': os.getcwd(),
-        'outdir': os.path.abspath(outdir or os.getcwd()),
+        'cwd': _where(os.getcwd()),
+        'outdir': _where(outdir or os.getcwd()),
         'metrics': {},
         'status': 'ok',
     }
     _run['_t0'] = time.time()
+    _run['_outdir'] = os.path.abspath(outdir or os.getcwd())
     _run['_out'] = []
     sys.stdout = _Tee(sys.stdout, _run['_out'])
     hook = sys.excepthook
@@ -144,6 +162,7 @@ def _finish():
     if isinstance(sys.stdout, _Tee):
         sys.stdout = sys.stdout.inner
     t0 = r.pop('_t0')
+    outdir = r.pop('_outdir')
     r['seconds'] = round(time.time() - t0, 1)
     r['peak_mb'] = _peak_mb()
     out = ''.join(r.pop('_out'))
@@ -161,13 +180,13 @@ def _finish():
             k += 1
             r['id'] = f'{base_id}-{k}'
     pics = []
-    for p in sorted(glob.glob(os.path.join(r['outdir'], '*.png'))):
+    for p in sorted(glob.glob(os.path.join(outdir, '*.png'))):
         if os.path.getmtime(p) >= t0 - 1:
             os.makedirs(PNG, exist_ok=True)
             dst = os.path.join(PNG, f"{r['id']}-{os.path.basename(p)}")
             try:
                 shutil.copyfile(p, dst)
-                pics.append(dst)
+                pics.append(_where(dst))
             except OSError:
                 pass
     r['pictures'] = pics

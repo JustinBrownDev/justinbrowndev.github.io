@@ -13,7 +13,7 @@ floods cut: stage band and cut). Per bake, within the bank columns:
                undercut's depth behind its lip)
 and the 2D channel length with an undercut (>= 1 column under rock at
 stage) beside it."""
-import argparse, json, math, os, sys
+import argparse, json, os, sys
 
 import numpy as np
 import scipy.ndimage as nd

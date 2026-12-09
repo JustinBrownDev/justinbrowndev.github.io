@@ -53,7 +53,7 @@ it as you go and leave it current for whoever follows you.
 
 ```
 cd tools/island
-python bake-heightmap.py --quick --out S:/jweb-island/exp/NAME [--set key=json ...]   # 2D, ~70 min, 60 m last level (experiments live on S:)
+python bake-heightmap.py --quick --out S:/jweb-island/exp/NAME [--set key=json ...]   # 2D, ~2.4 h alone, 60 m last level (experiments live on S:)
 python bake-heightmap.py --out S:/jweb-island/exp/NAME                    # 2D full, 30 m last level
 python bake-volume.py && python bake-ecology.py && python build-tiles.py && python check.py
                                                                           # (on out/: see each script's --help for --out)
@@ -70,23 +70,13 @@ judged apart from the full-resolution steps after it. Promote a full
 chain by copying `out/next` over `out/` (keep the previous as a backup)
 before `build-tiles.py`, which writes `assets/island/`.
 
-## When the quick bakes land (2026-12-08, launched ~13:35; ETA q-base ~16:15-16:45, q-hydro and q-lips ~17:00-18:00)
+## Quick bakes of 2026-12-08 (landed; read out in LABS "q-base, q-hydro, q-lips")
 
-Three quick bakes on construct 3aa1fff's code, logs at `S:/jweb-island/exp/NAME-run.log`, outputs in `S:/jweb-island/exp/NAME`:
-`q-base` (defaults), `q-hydro` (`infiltration`, `floods`, `baseflow` on, `erosionK` 0.24: the candidate defaults), `q-lips` (q-hydro + `lips`).
-They are the first bakes with floods and lips on a whole island: no timing to compare.
+The hydro trio **fails its gate**: the young south stays uncut (good), but the old windward cuts less than with the defaults (agecut NE 100-300 kyr in valleys >30 m: 11.7% vs 17.3%; the north volcano's upper radial valleys gone on the map), and it costs 1.6x a step (floods 26-37% of the time). Don't propose turning it on. Next for it: why the windward is starved (the labs said: springs go to the coast on permeable rock, no dike-held water) before any retune of erosionK. q-lips ran the *old* lips code (pools all 0 m deep): it is no test of today's fixes; **q-falls** (defaults + lips + breach + lipLooseMeters 5 + rockfallMetersPerKyr 0.3, the fixed code) is that test, log `$WORK/exp/q-falls-run.log`, ETA ~20:00: read its falls.npy (drops, pool depths) and agecut against q-base.
 
-1. **Did they finish?** Each log ends with the groundwater summary; a crash is a traceback near the end. (A crash in a flood or lips path is a bake-only bug like the `fl_` one: fix, note it, rerun that one alone.)
-2. **Cost.** Wall time from the log file's start to its end (they ran together, so compare them with each other, not with a lone ~70 min quick bake). If q-hydro is more than ~2.5x q-base, profile the floods' 24 accumulations before any full bake (`erode` timers, `tm('floods')`). Peak memory: watch it if one is re-run alone.
-3. **Pictures.** `python diag/seamap.py S:/jweb-island/exp/NAME NAME.png` for each, side by side.
-4. **The hydro check (the candidate defaults' gate):**
-   - the **young south** (the last summits' fresh lava) should stay near uncut in q-hydro: infiltration drinks the storms until weathering clogs it (the `infiltration` lab: no valleys for ~200 kyr). If the south is gullied like q-base, the clock isn't reset by flows in the bake (the `last` field: surface age), and that's the bug to chase;
-   - the **old windward** should cut about as q-base does (erosionK 0.24 was converted to do the old 0.03's work): `python diag/measure/agecut.py S:/jweb-island/exp/q-base S:/jweb-island/exp/q-hydro` (valley depth by surface age and side: the young bands should read near 0 in q-hydro, the old ones as in q-base); `diag/measure/thirds.py` and `mkcliff.py` for the cliffs;
-   - **springs**: water coming out inland in the windward valleys on tight old rock, at the coast on permeable young rock (log lines from the water-table solve; the `floods` lab's pattern).
-   If all three hold, propose to Justin turning the trio on (it is a default change: align first).
-5. **The lips check (q-lips vs q-hydro)** (q-lips runs the lips code from *before* the 2026-12-08 evening fixes: soil-covered lips slumped into their pools, pools filled from their walls; read it as the old rule's result and follow with a quick bake on the fixed lips + `breach` + `lipLooseMeters` 5, LABS 'breach'): the log prints `falls: N standing` and the bake writes `falls.npy` (9 columns: lip x z, foot x z, drop, pool, blocks, retreat r, face age). Look for amphitheatre heads at the old sea cliffs and pali (Waipi'o-like heads behind falls), falls' heights (p50/max), faces' ages (old faces = stalled falls on hard rock: where spray would hollow them). If lips makes nothing on the island, compare its places with `diag/falls.py` on q-hydro (where the 2D grid has steep channel links).
-6. **Into the volume (optional, heavy):** the volume prepare on a full grid is ~7.4 GB; run it alone, on q-lips with `--set volume.falls.enabled=true --set volume.falls.wall=true`, then `diag/lab3d.py` at a few falls' chunks (it now prints each fall's wall and hollow). Only if step 5 shows falls worth seeing.
-7. Write up in LABS.md ("Iterations") and here; commit; ledger is automatic only for labs, so put the bake's settings and timings in the write-up.
+A quick bake alone is ~2.4 h of steps now (t5: 48 min at 120 m + 97 min at 60 m), not 70 min; three side by side 3.5-5 h.
+
+Office (2026-12-08): full12 baking on the office workstation from GitHub main 186269c (bake code identical to construct 0c85b59), full11's favoured settings, new options off; ETA ~21:40. Main on GitHub is now island-only (the city removed; checkpoint commit 186269c).
 
 ## Work left, by how fast it iterates
 

@@ -1,0 +1,133 @@
+{
+  "sources": {
+    "HI_STRAND": {
+      "title": "NatureServe: Hawaii Dry Coastal Strand",
+      "url": "https://explorer.natureserve.org/Taxon/ELEMENT_GLOBAL.2.821170/Hawaii_Dry_Coastal_Strand"
+    },
+    "HI_COAST_FOREST": {
+      "title": "NatureServe: Hawaii Mesic Coastal Forest",
+      "url": "https://explorer.natureserve.org/Taxon/ELEMENT_GLOBAL.2.821167/Hawaii_Mesic_Coastal_Forest"
+    },
+    "HI_DRY": {
+      "title": "NatureServe: Hawaii Lowland Dry Forest",
+      "url": "https://explorer.natureserve.org/Taxon/ELEMENT_GLOBAL.2.821120/Hawaii_Lowland_Dry_Forest"
+    },
+    "HI_MESIC": {
+      "title": "NatureServe: Hawaii Lowland Mesic Forest",
+      "url": "https://explorer.natureserve.org/Taxon/ELEMENT_GLOBAL.2.821132/Hawaii_Lowland_Mesic_Forest"
+    },
+    "HI_WET": {
+      "title": "US Fish and Wildlife Service: 50 CFR part 17, Hawaiian plant critical habitats",
+      "url": "https://www.govinfo.gov/content/pkg/CFR-2024-title50-vol8/xhtml/CFR-2024-title50-vol8-chapI-subchapB.html"
+    },
+    "HI_CLIFF": {
+      "title": "NatureServe: Hawaii Wet Cliff and Ridge Crest Shrubland",
+      "url": "https://explorer.natureserve.org/Taxon/ELEMENT_GLOBAL.2.770638/Hawaii_Wet_Cliff_and_Ridge_Crest_Shrubland"
+    },
+    "HI_BOG": {
+      "title": "USNVC Hawaiian Bog Group G426",
+      "url": "https://data.usgs.gov/usnvc-explorer/unitDetails/860751"
+    },
+    "HI_MARSH": {
+      "title": "USNVC Hawaiian Freshwater Marsh Group G428",
+      "url": "https://data.usgs.gov/usnvc-explorer/unitDetails/860813"
+    },
+    "HI_UPPER": {
+      "title": "USDA Forest Service FEIS: Fire regimes in Hawaiian plant communities",
+      "url": "https://research.fs.usda.gov/feis/fire-regimes/hawaii"
+    },
+    "HI_PLOTS": {
+      "title": "Fortini et al., Hawaiian plant generalist-specialist continuum, 2020",
+      "url": "https://doi.org/10.1371/journal.pone.0228573"
+    },
+    "HI_SUCC": {
+      "title": "Kitayama et al. 1995, Primary succession on eight lava flows",
+      "url": "https://doi.org/10.2307/3236216"
+    },
+    "HI_FERN": {
+      "title": "Palmer et al. review of Hawaiian fern ecology",
+      "url": "https://doi.org/10.1111/jse.12213"
+    },
+    "HI_NUTRIENT": {
+      "title": "Vitousek et al. 1992, Mauna Loa environmental matrix",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/28313086/"
+    },
+    "HI_AGE": {
+      "title": "Mueller-Dombois et al. 2013, Hawaiian rainforest transition states",
+      "url": "https://doi.org/10.5194/bg-10-5171-2013"
+    },
+    "HI_KOA": {
+      "title": "USDA Forest Service, koa silvics",
+      "url": "https://research.fs.usda.gov/silvics/koa"
+    },
+    "HI_DRY_PLOT": {
+      "title": "Litton et al. 2006, Hawaiian dry forest stand characteristics",
+      "url": "https://doi.org/10.1016/j.foreco.2006.05.008"
+    },
+    "HI_UNDER": {
+      "title": "Trophic interactions and feedbacks in Hawaiian forests, Ecosphere",
+      "url": "https://doi.org/10.1002/ecs2.3884"
+    },
+    "RE_ZONES": {
+      "title": "Reunion vegetation and elevation gradients, Plants 2023",
+      "url": "https://doi.org/10.3390/plants12233990"
+    },
+    "RE_LIDAR": {
+      "title": "Tropical forests of Reunion classified from airborne full-waveform LiDAR, 2016",
+      "url": "https://doi.org/10.3390/rs8010043"
+    },
+    "RE_PLOT": {
+      "title": "Biomass and litterfall in a native lowland rainforest: Marelongue Reserve",
+      "url": "https://www.sciencedirect.com/science/article/abs/pii/S0378112707005014"
+    },
+    "RE_HAB": {
+      "title": "Conservatoire Botanique de Mascarin, descriptive habitat typology (2021 version)",
+      "url": "https://atlas.borbonica.re/static/medias/cahiers_habitats/Typologie_des_habitats_naturels_de_la_R%C3%A9union_2021VF.pdf"
+    },
+    "RE_BAMBOO": {
+      "title": "CIRAD Reunion trees and shrubs: Nastus borbonicus",
+      "url": "https://arbres-reunion.cirad.fr/especes/poaceae/nastus_borbonicus_j_f_gmel.html"
+    },
+    "MANGROVE": {
+      "title": "Mangrove zonation and environmental controls; review",
+      "url": "https://www.sciencedirect.com/science/article/pii/S0012825226001170"
+    },
+    "MANGROVE_PAC": {
+      "title": "IUCN 2025 Pacific mangrove knowledge assessment, fig. 15",
+      "url": "https://uicn.fr/wp-content/uploads/2025/09/etat-des-connaissances-sur-les-mangroves-du-pacifique-s-virly-n-duke-e-ruet-garioud.pdf"
+    },
+    "SEA": {
+      "title": "SPC, Vulnerability of tropical Pacific mangroves, seagrass and intertidal flats, chapter 6",
+      "url": "https://www.spc.int/sites/default/files/wordpresscontent/wp-content/uploads/2017/01/FINAL_Chapter6_110930.pdf"
+    },
+    "SEA_LIGHT": {
+      "title": "SPC 2011, seagrass light requirements and depth",
+      "url": "https://fsm-data.sprep.org/system/files/0d6432f6-e238-4403-8eb1-05fe40c451d2/2011_VulnerabilityofmangrovesseagrassandintertidalflatsinthetropicalPacifictoClimateChange_SPC.pdf"
+    },
+    "SEA_MIX": {
+      "title": "UNEP Indonesia dugong/seagrass status: mixed beds and habitats",
+      "url": "https://www.dugongseagrass.org/media/2024/04/Indonesia-Dugong-Seagrass-status.pdf"
+    },
+    "ROOT_METHOD": {
+      "title": "Freschet et al. 2021, A starting guide to root ecology",
+      "url": "https://doi.org/10.1111/nph.17572"
+    },
+    "ROOT_GROOT": {
+      "title": "Global Root Traits (GRooT) Database; suggested future calibration source",
+      "url": "https://groot-database.github.io/GRooT/"
+    },
+    "ROOT_FRED": {
+      "title": "Fine-Root Ecology Database trait inventory; future calibration source",
+      "url": "https://roots.ornl.gov/data-inventory"
+    },
+    "ROOT_MANGROVE": {
+      "title": "Smithsonian Ocean, mangrove aerial root types",
+      "url": "https://ocean.si.edu/ocean-life/plants-algae/mangroves"
+    },
+    "HI_LIMITATION": {
+      "title": "Vitousek and Farrington 1997, nutrient limitation and soil development",
+      "url": "https://hero.epa.gov/reference/2456155/"
+    }
+  },
+  "scope": "Habitat association sources; quantitative assumptions separately labeled. No comprehensive per-species physiological review."
+}

@@ -1,0 +1,878 @@
+{
+  "_doc": "Settings for bake-ecology.py / ecology.py: what grows where, simulated from the landform bake's outputs (browser side; see home/BROWSER-HANDOFF.md). climate.rainBaseMm / rainOrographicMm set how wet the island is (400 / 1100: the chosen middle climate).",
+  "latitude": 28.3,
+  "climate": {
+    "seaLevelTemp": 19.5,
+    "lapseRate": 6.5,
+    "rainBaseMm": 200,
+    "rainOrographicMm": 1400,
+    "fog": {
+      "metersPerSample": 120,
+      "base": 600,
+      "top": 1500,
+      "fade": 150,
+      "blockMeters": 250,
+      "depositPerKm": 0.06,
+      "landDecayPerKm": 0.02,
+      "leeEvaporation": 8.0,
+      "windwardBoost": 0.6,
+      "dripMm": 600,
+      "shade": 0.3
+    },
+    "radiationSmoothMeters": 45,
+    "petAt20Mm": 1300,
+    "petPerDegree": 0.045,
+    "clearSky": { "rainMm": [500, 2500], "gain": 0.8 },
+    "_clearSky": "the lee's clear sky and dry sinking air (ecology.potential_evaporation): the cloud read from the rain (clear below rainMm[0], cloudy above rainMm[1]), the clear sky adding gain to the potential evaporation: ~1300 mm under windward cloud (Hilo), ~2300 mm on a clear lee coast (Kawaihae, Kona: Giambelluca's evaporation atlas 2000-2500 mm). Without it the lee at 550 mm of rain had a water index ~1 (ecology lab) and carried closed forest.",
+    "summer": {
+      "petShare": 0.42,
+      "rainShare": 0.08,
+      "fogShare": 0.7
+    },
+    "salt": {
+      "sprayMeters": 600,
+      "coastMeters": 120,
+      "coastShare": 0.4,
+      "heightMeters": 80
+    },
+    "wind": {
+      "tpiMeters": 600,
+      "tpiScale": 120,
+      "tpiWeight": 0.6,
+      "windwardWeight": 0.25,
+      "altitudeMeters": 2500,
+      "altitudeWeight": 0.35
+    }
+  },
+  "water": {
+    "spreadExponent": 1.1,
+    "channelKm2": 0.3,
+    "channelWidthMeters": 250,
+    "_channelWidthMeters": "a channel (HAND's drainage) also needs converging flow: its catchment wider than this on average along its longest flow path (area / length). A smooth slope gives one cell's width, a cone less, a valley its catchment's width. Without it every cell of a long unchannelled flank passed channelKm2 (a cell's area is its width times the slope's length) and read as streambank (ecology lab: HAND under 2 m on 75-87% of the 1000-2000 m bands, riparian willow across them).",
+    "runon": 0.6,
+    "twiDry": 4.0,
+    "twiWet": 11.0,
+    "awcFinesMmPerM": 150,
+    "awcCoarseMmPerM": 40,
+    "awcSaproliteMmPerM": 80,
+    "rootMeters": 2.0,
+    "seepWet": [
+      0.05,
+      1.0
+    ],
+    "groundwaterMeters": [
+      1.5,
+      6.0
+    ],
+    "floodStagePerKm2": 0.9,
+    "floodStageExponent": 0.3,
+    "tableSmoothMeters": 45,
+    "tide": {
+      "meters": [
+        1.0,
+        2.5
+      ],
+      "reachMeters": 3000
+    },
+    "_tide": "tidal: ground below meters (full .. none) above sea level within reachMeters of the open sea"
+  },
+  "ground": {
+    "_bare": "bare rock is the volume's answer (ground-state.npz rock), or island.json ground.bareLoose on the loose depth",
+    "slopeSmoothMeters": 30,
+    "slide": {
+      "frictionTan": 0.75,
+      "saturationLoss": 0.5,
+      "minFines": 0.2,
+      "ratio": [
+        0.85,
+        1.25
+      ]
+    }
+  },
+  "patch": {
+    "longestMeters": 1200,
+    "shortestMeters": 120,
+    "falloff": 0.7,
+    "amount": 0.35,
+    "coverAmount": 0.45,
+    "coverLongestMeters": 700,
+    "coverShortestMeters": 45
+  },
+  "competition": 3.0,
+  "shrubShade": 0.7,
+  "layers": [
+    "tree",
+    "shrub",
+    "ground"
+  ],
+  "pfts": [
+    {
+      "name": "laurel",
+      "layer": "tree",
+      "about": "laurisilva: evergreen laurel forest of the cloud belt; closed, dark, rounded crowns",
+      "height": 20,
+      "maxCover": 0.95,
+      "vigor": 1.0,
+      "shadeCast": 0.9,
+      "minLight": 0.0,
+      "color": "2c4a24",
+      "env": {
+        "temp": [
+          8,
+          11,
+          19.5,
+          22.5
+        ],
+        "water": [
+          0.7,
+          1.15,
+          null,
+          null
+        ],
+        "drought": [
+          null,
+          null,
+          0.3,
+          0.6
+        ],
+        "fines": [
+          0.03,
+          0.3,
+          null,
+          null
+        ],
+        "slope": [
+          null,
+          null,
+          1.0,
+          1.5
+        ],
+        "wind": [
+          null,
+          null,
+          0.65,
+          0.95
+        ],
+        "salt": [
+          null,
+          null,
+          0.1,
+          0.3
+        ],
+        "disturb": [
+          null,
+          null,
+          0.3,
+          0.7
+        ],
+        "flood": [
+          null,
+          null,
+          0.2,
+          0.5
+        ]
+      }
+    },
+    {
+      "name": "heath",
+      "layer": "tree",
+      "about": "fayal-brezal: tree heath and wax myrtle; shorter, finer, olive; ridges, edges, above the laurel",
+      "height": 8,
+      "maxCover": 0.9,
+      "vigor": 0.75,
+      "shadeCast": 0.8,
+      "minLight": 0.0,
+      "color": "44582f",
+      "env": {
+        "temp": [
+          5,
+          8,
+          15,
+          18
+        ],
+        "water": [
+          0.45,
+          0.8,
+          null,
+          null
+        ],
+        "drought": [
+          null,
+          null,
+          0.45,
+          0.75
+        ],
+        "fines": [
+          0.05,
+          0.3,
+          null,
+          null
+        ],
+        "slope": [
+          null,
+          null,
+          1.3,
+          1.8
+        ],
+        "wind": [
+          null,
+          null,
+          0.75,
+          1.0
+        ],
+        "salt": [
+          null,
+          null,
+          0.15,
+          0.35
+        ],
+        "disturb": [
+          null,
+          null,
+          0.6,
+          0.95
+        ],
+        "flood": [
+          null,
+          null,
+          0.2,
+          0.5
+        ]
+      }
+    },
+    {
+      "name": "pine",
+      "layer": "tree",
+      "about": "Canary pine: open, tall, needle-leaved; dry and high, thin and stony ground, even rock",
+      "height": 25,
+      "maxCover": 0.7,
+      "vigor": 0.6,
+      "shadeCast": 0.5,
+      "minLight": 0.0,
+      "color": "3d5840",
+      "env": {
+        "temp": [
+          2.5,
+          5,
+          16,
+          20
+        ],
+        "water": [
+          0.15,
+          0.35,
+          null,
+          null
+        ],
+        "drought": [
+          null,
+          null,
+          0.85,
+          0.98
+        ],
+        "fines": [
+          0.0,
+          0.03,
+          null,
+          null
+        ],
+        "rock": [
+          null,
+          null,
+          0.6,
+          0.95
+        ],
+        "slope": [
+          null,
+          null,
+          1.5,
+          2.2
+        ],
+        "salt": [
+          null,
+          null,
+          0.1,
+          0.3
+        ],
+        "flood": [
+          null,
+          null,
+          0.2,
+          0.5
+        ]
+      }
+    },
+    {
+      "name": "thermophile",
+      "layer": "tree",
+      "about": "open warm woodland: juniper, wild olive, dragon tree; between the dry coast and the forest",
+      "height": 7,
+      "maxCover": 0.55,
+      "vigor": 0.55,
+      "shadeCast": 0.6,
+      "minLight": 0.0,
+      "color": "56653a",
+      "env": {
+        "temp": [
+          14,
+          16.5,
+          null,
+          null
+        ],
+        "water": [
+          0.12,
+          0.3,
+          0.9,
+          1.4
+        ],
+        "drought": [
+          null,
+          null,
+          0.85,
+          0.97
+        ],
+        "fines": [
+          0.05,
+          0.3,
+          null,
+          null
+        ],
+        "salt": [
+          null,
+          null,
+          0.3,
+          0.6
+        ],
+        "slope": [
+          null,
+          null,
+          1.2,
+          1.8
+        ],
+        "flood": [
+          null,
+          null,
+          0.2,
+          0.5
+        ]
+      }
+    },
+    {
+      "name": "palm",
+      "layer": "tree",
+      "about": "Canary palm: warm ravine floors and lowland groundwater",
+      "height": 13,
+      "maxCover": 0.5,
+      "vigor": 0.8,
+      "shadeCast": 0.5,
+      "minLight": 0.0,
+      "color": "6b7a3c",
+      "env": {
+        "temp": [
+          14,
+          17,
+          null,
+          null
+        ],
+        "hand": [
+          null,
+          null,
+          2.0,
+          6.0
+        ],
+        "water": [
+          0.08,
+          0.2,
+          null,
+          null
+        ],
+        "flood": [
+          null,
+          null,
+          0.4,
+          0.8
+        ],
+        "salt": [
+          null,
+          null,
+          0.4,
+          0.7
+        ]
+      }
+    },
+    {
+      "name": "willow",
+      "layer": "tree",
+      "about": "Canary willow: banks of streams that run",
+      "height": 10,
+      "maxCover": 0.8,
+      "vigor": 0.9,
+      "shadeCast": 0.7,
+      "minLight": 0.0,
+      "color": "587e38",
+      "env": {
+        "temp": [
+          7,
+          10,
+          null,
+          null
+        ],
+        "hand": [
+          null,
+          null,
+          1.0,
+          3.0
+        ],
+        "water": [
+          0.3,
+          0.6,
+          null,
+          null
+        ],
+        "flood": [
+          null,
+          null,
+          0.6,
+          0.9
+        ],
+        "salt": [
+          null,
+          null,
+          0.15,
+          0.3
+        ]
+      }
+    },
+    {
+      "name": "mangrove",
+      "layer": "tree",
+      "about": "mangal on warm tidal mud in calm water (red / black mangrove): bays, lagoons, estuaries, behind reefs; wave is the open fetch the shore faces (erode's raw exposure)",
+      "height": 7,
+      "maxCover": 0.9,
+      "vigor": 1.1,
+      "shadeCast": 0.7,
+      "minLight": 0.6,
+      "color": "3f5f3a",
+      "env": {
+        "tidal": [
+          0.3,
+          0.7,
+          null,
+          null
+        ],
+        "temp": [
+          17,
+          18.5,
+          null,
+          null
+        ],
+        "fines": [
+          0.05,
+          0.3,
+          null,
+          null
+        ],
+        "slope": [
+          null,
+          null,
+          0.08,
+          0.2
+        ],
+        "wave": [
+          null,
+          null,
+          0.12,
+          0.25
+        ]
+      }
+    },
+    {
+      "name": "spurge",
+      "layer": "shrub",
+      "about": "tabaibal / cardonal: succulent spurges, glaucous grey-green; hot dry lowland, rock",
+      "height": 1.5,
+      "maxCover": 0.55,
+      "vigor": 0.6,
+      "shadeCast": 0.3,
+      "minLight": 0.6,
+      "color": "8c9a6c",
+      "env": {
+        "temp": [
+          13,
+          16,
+          null,
+          null
+        ],
+        "water": [
+          null,
+          null,
+          0.35,
+          0.6
+        ],
+        "rock": [
+          null,
+          null,
+          0.85,
+          1.01
+        ],
+        "salt": [
+          null,
+          null,
+          0.5,
+          0.8
+        ],
+        "slope": [
+          null,
+          null,
+          1.6,
+          2.4
+        ]
+      }
+    },
+    {
+      "name": "saltscrub",
+      "layer": "shrub",
+      "about": "coastal halophytes in the salt spray",
+      "height": 0.6,
+      "maxCover": 0.6,
+      "vigor": 0.8,
+      "shadeCast": 0.2,
+      "minLight": 0.7,
+      "color": "9ca37c",
+      "env": {
+        "salt": [
+          0.15,
+          0.4,
+          null,
+          null
+        ],
+        "temp": [
+          10,
+          13,
+          null,
+          null
+        ],
+        "slope": [
+          null,
+          null,
+          1.4,
+          2.2
+        ]
+      }
+    },
+    {
+      "name": "cistus",
+      "layer": "shrub",
+      "about": "rockrose and escobÃ³n: the pine understorey, and scrub where ground is disturbed",
+      "height": 1.5,
+      "maxCover": 0.5,
+      "vigor": 0.6,
+      "shadeCast": 0.3,
+      "minLight": 0.4,
+      "color": "6e7a48",
+      "env": {
+        "temp": [
+          5,
+          9,
+          17,
+          19
+        ],
+        "water": [
+          0.2,
+          0.4,
+          1.0,
+          1.4
+        ],
+        "fines": [
+          0.02,
+          0.1,
+          null,
+          null
+        ],
+        "slope": [
+          null,
+          null,
+          1.3,
+          1.9
+        ]
+      }
+    },
+    {
+      "name": "broom",
+      "layer": "shrub",
+      "about": "summit broom (retama, codeso): pale cushions above the treeline, on cinder and scree",
+      "height": 2.0,
+      "maxCover": 0.35,
+      "vigor": 0.7,
+      "shadeCast": 0.3,
+      "minLight": 0.6,
+      "color": "9a9868",
+      "env": {
+        "temp": [
+          -3,
+          0,
+          6,
+          8.5
+        ],
+        "water": [
+          0.1,
+          0.2,
+          null,
+          null
+        ],
+        "rock": [
+          null,
+          null,
+          0.7,
+          0.95
+        ],
+        "slope": [
+          null,
+          null,
+          1.2,
+          1.8
+        ]
+      }
+    },
+    {
+      "name": "grass",
+      "layer": "ground",
+      "about": "grassland: dry-season golden on the dry side, tussock under the pines",
+      "height": 0.5,
+      "maxCover": 0.9,
+      "vigor": 0.8,
+      "shadeCast": 0.0,
+      "minLight": 0.5,
+      "color": "b9b070",
+      "env": {
+        "temp": [
+          0,
+          4,
+          null,
+          null
+        ],
+        "water": [
+          0.12,
+          0.3,
+          1.2,
+          2.0
+        ],
+        "fines": [
+          0.03,
+          0.15,
+          null,
+          null
+        ],
+        "slope": [
+          null,
+          null,
+          1.0,
+          1.4
+        ],
+        "salt": [
+          null,
+          null,
+          0.3,
+          0.6
+        ],
+        "flood": [
+          null,
+          null,
+          0.5,
+          0.9
+        ]
+      }
+    },
+    {
+      "name": "herb",
+      "layer": "ground",
+      "about": "moist meadow herbs and forbs, green all year",
+      "height": 0.4,
+      "maxCover": 0.9,
+      "vigor": 0.8,
+      "shadeCast": 0.0,
+      "minLight": 0.4,
+      "color": "7a9a4a",
+      "env": {
+        "temp": [
+          0,
+          3,
+          null,
+          null
+        ],
+        "water": [
+          0.6,
+          1.0,
+          null,
+          null
+        ],
+        "drought": [
+          null,
+          null,
+          0.5,
+          0.8
+        ],
+        "fines": [
+          0.1,
+          0.4,
+          null,
+          null
+        ],
+        "slope": [
+          null,
+          null,
+          0.9,
+          1.3
+        ]
+      }
+    },
+    {
+      "name": "fern",
+      "layer": "ground",
+      "about": "ferns: laurel forest floor, bracken in wet clearings and on slide scars",
+      "height": 1.0,
+      "maxCover": 0.75,
+      "vigor": 0.9,
+      "shadeCast": 0.0,
+      "minLight": 0.05,
+      "color": "4f7a32",
+      "env": {
+        "temp": [
+          5,
+          8,
+          null,
+          null
+        ],
+        "water": [
+          0.8,
+          1.2,
+          null,
+          null
+        ],
+        "drought": [
+          null,
+          null,
+          0.3,
+          0.6
+        ],
+        "fines": [
+          0.1,
+          0.4,
+          null,
+          null
+        ],
+        "slope": [
+          null,
+          null,
+          1.3,
+          1.8
+        ]
+      }
+    },
+    {
+      "name": "reed",
+      "layer": "ground",
+      "about": "reeds and sedges: lake margins and wet river flats",
+      "height": 2.0,
+      "maxCover": 0.9,
+      "vigor": 1.0,
+      "shadeCast": 0.0,
+      "minLight": 0.6,
+      "color": "8a9a52",
+      "env": {
+        "hand": [
+          null,
+          null,
+          0.3,
+          1.0
+        ],
+        "fines": [
+          0.1,
+          0.3,
+          null,
+          null
+        ],
+        "slope": [
+          null,
+          null,
+          0.1,
+          0.25
+        ],
+        "temp": [
+          3,
+          6,
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "name": "moss",
+      "layer": "ground",
+      "about": "moss: deep shade and cloud, on soil and rock",
+      "height": 0.05,
+      "maxCover": 0.6,
+      "vigor": 0.5,
+      "shadeCast": 0.0,
+      "minLight": 0.0,
+      "color": "4a6a30",
+      "env": {
+        "fog": [
+          0.15,
+          0.45,
+          null,
+          null
+        ],
+        "drought": [
+          null,
+          null,
+          0.4,
+          0.7
+        ]
+      }
+    },
+    {
+      "name": "lichen",
+      "layer": "ground",
+      "about": "lichen crusts on bare rock: grey to orange, from the cloud belt to the dry coast",
+      "height": 0.0,
+      "maxCover": 0.6,
+      "vigor": 0.4,
+      "shadeCast": 0.0,
+      "minLight": 0.3,
+      "color": "a08c6c",
+      "env": {
+        "rock": [
+          0.3,
+          0.8,
+          null,
+          null
+        ]
+      }
+    }
+  ],
+  "viewColors": {
+    "soil": "8a7458",
+    "rock": "77736b",
+    "scree": "9a9288"
+  },
+  "lighting": {
+    "_doc": "one sun for the bake's shadows and the browser's light (manifest.lighting); horizons marched over the 3D surface",
+    "sunAzimuth": 225,
+    "sunElevation": 35,
+    "sunSoftTan": 0.05,
+    "azimuths": 16,
+    "skyElevations": 6,
+    "horizonMeters": 5000,
+    "stepGrowth": 1.12,
+    "biasMeters": 1.5,
+    "gridMeters": 30
+  },
+  "surface": {
+    "_doc": "plants on the volume's mesh: faces leaning out over air (normal y below these) hold nothing",
+    "leanNormalY": [
+      0.05,
+      0.35
+    ],
+    "_ground": "the ground at each vertex (loose depth, coarse, bareness) is the volume's: ground-state.npz"
+  }
+}

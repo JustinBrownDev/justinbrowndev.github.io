@@ -1,0 +1,35 @@
+{
+ "id": "20261207-212811-lab-lab3d",
+ "lab": "lab3d",
+ "when": "2026-12-07T21:28:11",
+ "host": "lab",
+ "commit": "c010bc5",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/bake-volume.py",
+  "tools/island/island.json",
+  "tools/island/volume.py"
+ ],
+ "diff": "diff --git a/tools/island/bake-volume.py b/tools/island/bake-volume.py\nindex 02784db..5b49cf9 100644\n--- a/tools/island/bake-volume.py\n+++ b/tools/island/bake-volume.py\n@@ -510,7 +510,7 @@ def rock_chunk(args):\n             kc = vol.get('karstCaves') or {}\n             NP = np.array([wv['metersPerWork'], wv['meters'], 1.0, y0,\n                            kc.get('maxShare', 0.0) if kc.get('enabled') else 0.0, kc.get('cellMeters', 6.0),\n-                           kc.get('workScale', 1.0)], np.float64)\n+                           kc.get('workScale', 1.0), wv.get('quarryContrast', 1.0)], np.float64)\n     else:\n         LG = np.zeros((n, n, 3))\n     # (the sea floor's solid fill and the base level per column, in the pass's frame; the scalar floor under all)\ndiff --git a/tools/island/island.json b/tools/island/island.json\nindex 3ead540..8ac7ec9 100644\n--- a/tools/island/island.json\n+++ b/tools/island/island.json\n@@ -403,7 +403,7 @@\n     \"baseLevel\": \"drainage\",\n     \"seaFloorMeters\": -90,\n     \"edgeMeters\": 600,\n-    \"waves\": { \"meters\": 40, \"bandMeters\": 4, \"fromHistory\": true, \"metersPerWork\": 0.1, \"spreadMeters\": 60 },\n+    \"waves\": { \"meters\": 40, \"bandMeters\": 4, \"fromHistory\": true, \"metersPerWork\": 0.1, \"spreadMeters\": 60, \"quarryContrast\": 1.0 },\n     \"karstCaves\": { \"_doc\": \"flank-margin caves: soluble rock dissolved where the freshwater lens met the sea at each old stand; the waves' work there (how long the sea stood) summed and faded inland over marginMeters (Gaussian); share hollowed maxShare x (1 - exp(-work / workScale)) through fixed noise of cellMeters (the rock's uneven porosity)\", \"enabled\": true, \"marginMeters\": 30, \"maxShare\": 0.4, \"workScale\": 8, \"cellMeters\": 14 },\n     \"collapse\": { \"cantileverMeters\": [3, 12] },\n     \"simplify\": { \"toleranceMeters\": 0.35, \"maxEdgeMeters\": 60, \"iterations\": 100, \"shoreHoldMeters\": null },\ndiff --git a/tools/island/volume.py b/tools/island/volume.py\nindex 3b6257e..ff979ba 100644\n--- a/tools/island/volume.py\n+++ b/tools/island/volume.py\n@@ -131,7 +131,9 @@ def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj,\n     (-, the 2D ground surface, the rock's offset) in this pass's frame. Per\n     layer a front from the open air (above the 2D ground) sideways into the\n     rock at the rock's own speed; a sample is cut where the front reaches it\n-    within NP[0] (m per unit of work) x the work there, at most NP[1] m.\n+    within NP[0] (m per unit of work) x the work there, at most NP[1] m;\n+    NP[7] (waves.quarryContrast, 1: none) raises the rock's speed contrast\n+    for the waves alone (quarrying along joints and weak beds).\n     Cut samples get T = 0 (air). The roofs are left to the collapse rule.\"\"\"\n     nw = HW.shape[2]\n     for k in range(ny):\n@@ -195,7 +197,12 @@ def _notch(T, V, thr, HW, NP, LG, E, h, k0, nx, nz, ny, X, Z, S, up, folded, vj,\n                 else:\n                     if lim[qq] <= 0:\n                         continue\n-                    nd_ = d + h / _speed(cc, ii, jj, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, E, R)\n+                    sp_ = _speed(cc, ii, jj, k, k0, h, X, Z, S, up, folded, vj, und, opn, blk, roof, P, vsoft, vratio, V, E, R)\n+                    if NP[7] != 1.0:\n+                        # quarrying: the waves pry out joint-bounded blocks and follow weak beds far\n+                        # faster than they wear intact rock (the speed's contrast raised to NP[7])\n+                        sp_ = vsoft * (sp_ / vsoft) ** NP[7]\n+                    nd_ = d + h / sp_\n                     if nd_ > lim[qq]:\n                         continue\n                 if nd_ < D[qq]:",
+ "island_json": "53ad24769a",
+ "ecology_json": "d433128170",
+ "args": [
+  "bake",
+  "--sites",
+  "cliff",
+  "--set",
+  "volume.waves.quarryContrast=6",
+  "--set",
+  "volume.waves.metersPerWork=0.5"
+ ],
+ "env": {},
+ "note": "seacaves: quarry contrast 6, metersPerWork 0.5, cliff site",
+ "cwd": "$WORK/labs/v3d",
+ "outdir": "$WORK/labs/v3d",
+ "metrics": {},
+ "status": "ok",
+ "seconds": 8.6,
+ "peak_mb": 965,
+ "output": "cliff chunk (94,72) [rise 144 m within 150 m], 7 s: overhang 22.8k m3 on 1.0% of columns, reach max/p90 252/182 m; at sea level 2.8k m3; caves 56 (17.7k m3, largest 1.2k); fallen 0.0k m3\n   voids by height (m: k m3): -100: 1.2, -96: 0.8, -92: 2.2, -88: 1.9, -84: 1.9, -80: 1.5, -76: 1.3, -72: 0.3, -68: 0.3, -64: 0.3, -60: 0.6, -56: 0.6, -52: 1.0, -48: 1.0, -44: 1.0, -40: 0.6, -36: 0.6, -32: 0.3, -28: 0.3, -24: 0.4, -20: 0.8, -16: 1.5, -12: 0.9, -8: 0.3, -4: 0.3, 0: 0.3, 4: 0.3, 8: 0.4, 12: 0.3\n",
+ "pictures": []
+}

@@ -1,0 +1,30 @@
+{
+ "id": "20261207-194437-lab-shoaling",
+ "lab": "shoaling",
+ "when": "2026-12-07T19:44:37",
+ "host": "lab",
+ "commit": "41d9a17",
+ "branch": "island-construct",
+ "changed": [],
+ "diff": "",
+ "island_json": "7f6ed3dc79",
+ "ecology_json": "d433128170",
+ "args": [],
+ "env": {},
+ "note": "shoaling rerun alone (first run died silently in its second case)",
+ "cwd": "$WORK/labs/b4/shoaling",
+ "outdir": "$WORK/labs/b4/shoaling",
+ "metrics": {
+  "off_cliff_share": 0.0,
+  "off_rise_p50_m": 34.2818,
+  "off_bay_calm": 0.0,
+  "on_cliff_share": 0.0,
+  "on_rise_p50_m": 25.735,
+  "on_bay_calm": 0.734
+ },
+ "status": "ok",
+ "seconds": 478.3,
+ "peak_mb": 790,
+ "output": "  breaking off: windward cliff 0%, rise p50/p90 34/55 m; bay shore calm 0%\n  breaking at 2 m: windward cliff 0%, rise p50/p90 26/47 m; bay shore calm 73%\nshoaling: 478 s, 150 steps at 60 m (both runs)\n",
+ "pictures": []
+}

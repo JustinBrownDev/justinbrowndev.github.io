@@ -1,0 +1,12 @@
+{
+ "note":"Candidate transitions, not a universal clock or a simulation algorithm. Climate, rootable soil, available propagules, disturbance and nutrients determine feasibility; years are broad scenario priors, not fixed ages.",
+ "pathways":[
+ {"id":"wet_primary","sourceIds":["HI_SUCC","HI_FERN","HI_AGE"],"sequence":["lava_bare","lava_wet_pioneer","wet_fernland","wet_montane"],"alternatives":["wet_lowland","cloud_forest","mascarene_lowland"],"conditions":"wet enough for woody recruitment; developed soil and shade allow later associates; canopy fern-mat transition is not instantaneous"},
+ {"id":"dry_primary","sourceIds":["HI_DRY","HI_NUTRIENT"],"sequence":["lava_bare","lava_dry_pioneer","wiliwili_woodland","lama_forest"],"alternatives":["dry_grass","mesic_mixed"],"conditions":"moisture deficit, low fertility and repeated fire may keep open savanna; old soils do not guarantee canopy"},
+ {"id":"forest_gap","sourceIds":["HI_KOA","HI_AGE","HI_UNDER"],"sequence":["wet_montane","mesic_gap","wet_fernland","wet_montane"],"alternatives":["koa_montane","mascarene_cloud","tamarin_calumet"],"conditions":"small gaps favor existing seed sources; broad disturbance can reset stand structure; climate must match destination"},
+ {"id":"soil_saturation","sourceIds":["HI_BOG","HI_AGE"],"sequence":["wet_montane","cloud_forest","bog_open"],"alternatives":["vacoa_thicket"],"conditions":"impeded drainage and perched water table; not simply old forest age"},
+ {"id":"coastal_progradation","sourceIds":["HI_STRAND","HI_COAST_FOREST"],"sequence":["foredune","backdune","wet_strand_woodland"],"alternatives":["dry_grass","sea_cliff"],"conditions":"sand stability and reduced salt exposure; erosion can reverse transition"},
+ {"id":"tidal_sediment","sourceIds":["MANGROVE","MANGROVE_PAC","ROOT_MANGROVE"],"sequence":["mangrove_fringe","mangrove_middle","mangrove_back"],"alternatives":["salt_pan_edge","fresh_marsh"],"conditions":"surface elevation, inundation and salinity change with sedimentation and freshwater inputs; no mandatory fixed sequence"},
+ {"id":"inversion_edge","sourceIds":["HI_UPPER"],"sequence":["koa_montane","upper_mesic_transition","mamane_naio","upper_shrub","alpine_cinder","summit_cryptogam"],"alternatives":["reunion_upper_heath"],"conditions":"spatial ecotone under elevation, frost and dryness; not temporal succession unless climate changes"}
+ ]
+}

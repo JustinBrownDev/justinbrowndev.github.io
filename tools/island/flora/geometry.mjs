@@ -1,0 +1,5 @@
+import * as T from 'three';
+import {plantMeshData} from './geometry-core.mjs';
+export {plantMeshData,resolveEcotype} from './geometry-core.mjs';
+export function plantGeometry(plant,options={}){const data=plantMeshData(plant,options),g=new T.BufferGeometry();for(const key of ['position','normal','color'])g.setAttribute(key,new T.BufferAttribute(data[key],3));g.computeBoundingBox();g.computeBoundingSphere();g.userData={speciesId:plant.id,seed:data.seed,lod:data.lod,ecotype:data.ecotype};return g;}
+export function makeBatch(plant,instances,{lod=1,seed=1,ecotype,geometry,material}={}){const geo=geometry??plantGeometry(plant,{seed,lod,ecotype}),mat=material??new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.9});const mesh=new T.InstancedMesh(geo,mat,instances.length),o=new T.Object3D();for(let i=0;i<instances.length;i++){let {x,y,z,scale=1,yaw=0,scaleY=scale,scaleXZ=scale}=instances[i];o.position.set(x,y,z);o.rotation.set(0,yaw,0);o.scale.set(scaleXZ,scaleY,scaleXZ);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);}mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();return mesh;}

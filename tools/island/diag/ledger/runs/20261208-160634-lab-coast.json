@@ -1,0 +1,51 @@
+{
+ "id": "20261208-160634-lab-coast",
+ "lab": "coast",
+ "when": "2026-12-08T16:06:34",
+ "host": "lab",
+ "commit": "38db459",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/lab-lips-lips.png",
+  "tools/island/lab-lips-nolips.png"
+ ],
+ "diff": "",
+ "island_json": "b3fff85ec3",
+ "ecology_json": "d433128170",
+ "args": [
+  "seaLevel.fallShare=[0,0.001]",
+  "seaLevel.riseShare=[0.001,1]",
+  "seaLevel.lowMeters=-150",
+  "farLoad.enabled=false",
+  "rockfallMetersPerKyr=0.3"
+ ],
+ "env": {
+  "LAB_STEPS": "400"
+ },
+ "note": "coast sinking with rockfall 0.3 m/kyr",
+ "cwd": "$WORK/labs/coastrf/r03",
+ "outdir": "$WORK/labs/coastrf/r03",
+ "metrics": {
+  "lime_land_km2": 0.0108,
+  "eolianite_land_km2": 0.108,
+  "windward_rise_p50_m": 89.5712,
+  "windward_rise_p90_m": 124.8306,
+  "windward_cliff_share": 0.6704,
+  "windward_tidal_flat_km2": 0.1008,
+  "windward_mangrove_km2": 0.1764,
+  "windward_reef_km2": 15.5988,
+  "lee_rise_p50_m": 7.644,
+  "lee_rise_p90_m": 50.0782,
+  "lee_cliff_share": 0.0644,
+  "lee_tidal_flat_km2": 1.5156,
+  "lee_mangrove_km2": 2.1384,
+  "lee_reef_km2": 24.264
+ },
+ "status": "ok",
+ "seconds": 1243.1,
+ "peak_mb": 625,
+ "output": "coast: 1240 s, 400 steps at 60 m\n  windward profile, km from the centre: 9.00 9.12 9.24 9.36 9.48 9.60 9.72 9.84 9.96 10.08 10.20 10.32 10.44 10.56 10.68 10.80 10.92 11.04 11.16 11.28 11.40 11.52 11.64 11.76 11.88 12.00 12.12 12.24 12.36 12.48 12.60 12.72 12.84 12.96 13.08 13.20 13.32 13.44 13.56 13.68 13.80 13.92\n    start (m): 271 258 247 235 227 211 198 193 183 164 159 148 132 114 110 97 85 79 65 57 46 35 26 12 4 -0 -18 -36 -54 -72 -90 -108 -126 -144 -162 -180 -198 -216 -234 -252 -270 -288\n    end   (m): 317 304 291 278 266 255 243 231 220 208 197 186 173 152 109 20 -1 -2 -4 -7 -10 -14 -19 -24 -28 -33 -38 -43 -47 -50 -53 -56 -57 -57 -107 -157 -168 -182 -196 -212 -229 -247\n  carbonate on land: limestone >1 m on 0.01 km2 (up to 0 m, thickness p50 1.3 m), eolianite >1 m on 0.11 km2 (max 18.9 m)\n  windward open coast: rise within 150 m of the shore p50/p90 90/125 m;: shore 21.7 km, cliff 67% (slope p90 43 deg), sand 2.40 m, fines 1.98 m; tidal flat with fines 0.10 km2; mangrove ground 0.18 km2; reef 15.60 km2 (p50 1674 m offshore, crest p50 -59.2 m)\n  lee bay: rise within 150 m of the shore p50/p90 8/50 m;: shore 14.0 km, cliff 6% (slope p90 27 deg), sand 0.03 m, fines 3.14 m; tidal flat with fines 1.52 km2; mangrove ground 2.14 km2; reef 24.26 km2 (p50 1127 m offshore, crest p50 -15.6 m)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261208-160634-lab-coast-lab-coast.png"
+ ]
+}

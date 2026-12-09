@@ -1,0 +1,1 @@
+{"name":"volcanic-island-flora","version":"0.2.0","type":"module","description":"Standalone fictional volcanic-island flora and community palette","peerDependencies":{"three":">=0.160.0"},"scripts":{"test":"node test.mjs","models":"node export-models.mjs"},"engines":{"node":">=22"}}

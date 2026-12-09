@@ -1,0 +1,43 @@
+{
+ "id": "20261207-191834-lab-canopy",
+ "lab": "canopy",
+ "when": "2026-12-07T19:18:34",
+ "host": "lab",
+ "commit": "14617da",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/labs.py"
+ ],
+ "diff": "diff --git a/tools/island/diag/labs.py b/tools/island/diag/labs.py\nindex ad3ee08..0872f2a 100644\n--- a/tools/island/diag/labs.py\n+++ b/tools/island/diag/labs.py\n@@ -2660,7 +2660,8 @@ def lab_canopy(cfg):\n     up to the treeline. Shoots far views of the current browser island\n     (server on ISLAND_PORT, default 8123, serving the master worktree's assets; diag/shoot.mjs,\n     headless Chrome) from LAB_ALT m (default 3000) at 8 azimuths around the\n-    island, 25 km out, looking at its centre, and classes each pixel\n+    island, past the map's corners (LAB_DIST, default half the diagonal\n+    + 5 km), looking at its centre, and classes each pixel\n     (sky, sea, dark canopy, light vegetation, bare). Metrics: canopy share of\n     the land in view, by view; the island's mean.\"\"\"\n     import subprocess, tempfile\n@@ -2668,7 +2669,9 @@ def lab_canopy(cfg):\n     meta_p = os.environ.get('LAB_META', os.path.join(os.path.dirname(HERE), 'out', 'island.meta.json'))\n     W_, H_ = json.load(open(meta_p))['sizeMeters']\n     cx, cz = W_ / 2, H_ / 2\n-    alt, dist = float(os.environ.get('LAB_ALT', 3000)), float(os.environ.get('LAB_DIST', 25000))\n+    # from offshore: past the map's corners (half its diagonal) plus 5 km, unless LAB_DIST says\n+    alt = float(os.environ.get('LAB_ALT', 3000))\n+    dist = float(os.environ.get('LAB_DIST', np.hypot(W_, H_) / 2 + 5000))\n     views = []\n     for k in range(8):\n         a = np.radians(45 * k)\n@@ -2685,7 +2688,7 @@ def lab_canopy(cfg):\n         sys.exit(1)\n     shares = []\n     for v in views:\n-        p = os.path.join(out, v['name'] + '.png')\n+        p = os.path.join(out, v['name'] + '.jpg')   # shoot.mjs writes jpeg\n         if not os.path.exists(p):\n             continue\n         im = np.asarray(Image.open(p).convert('RGB')).astype(float) / 255",
+ "island_json": "7f6ed3dc79",
+ "ecology_json": "d433128170",
+ "args": [],
+ "env": {
+  "LAB_META": "$KEEP/current/island.meta.json"
+ },
+ "note": "canopy: jpg fix, views from offshore",
+ "cwd": "$WORK/labs/b3/canopy",
+ "outdir": "$WORK/labs/b3/canopy",
+ "metrics": {
+  "canopy_az000": 0.0,
+  "canopy_az045": 0.0,
+  "canopy_az090": 0.0,
+  "canopy_az135": 0.0,
+  "canopy_az180": 0.0,
+  "canopy_az225": 0.0,
+  "canopy_az270": 0.0,
+  "canopy_az315": 0.0,
+  "canopy_mean": 0.0
+ },
+ "status": "ok",
+ "seconds": 146.3,
+ "peak_mb": 265,
+ "output": "  az000: land 0% of the frame, canopy 0% of it, light vegetation 0%, bare/other 100%\n  az045: land 0% of the frame, canopy 0% of it, light vegetation 0%, bare/other 100%\n  az090: land 0% of the frame, canopy 0% of it, light vegetation 0%, bare/other 100%\n  az135: land 0% of the frame, canopy 0% of it, light vegetation 0%, bare/other 100%\n  az180: land 1% of the frame, canopy 0% of it, light vegetation 0%, bare/other 100%\n  az225: land 0% of the frame, canopy 0% of it, light vegetation 0%, bare/other 100%\n  az270: land 0% of the frame, canopy 0% of it, light vegetation 0%, bare/other 100%\n  az315: land 0% of the frame, canopy 0% of it, light vegetation 0%, bare/other 100%\ncanopy: 146 s; 8 views from 3000 m, 68 km out; canopy share of the land in view mean 0%\n",
+ "pictures": [],
+ "verdicts": [
+  {
+   "when": "2026-12-07T19:28:24",
+   "text": "views 68 km out: the island lost in the fog; superseded by 5 km past the edge"
+  }
+ ]
+}

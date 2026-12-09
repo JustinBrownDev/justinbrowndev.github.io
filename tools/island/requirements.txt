@@ -1,0 +1,8 @@
+# The bake and the labs (Python 3.11+)
+numpy
+scipy
+scikit-image
+numba
+Pillow
+matplotlib  # labs' and checks' pictures
+psutil      # labs' memory readings

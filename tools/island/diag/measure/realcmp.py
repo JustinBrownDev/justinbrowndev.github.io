@@ -34,7 +34,7 @@ for n, lab in real:
     v30, v100, p90 = valleys(h, c, land)
     panels.append((h, c, f'{lab}\nvalleys >30 m {v30:.0%}, >100 m {v100:.0%}, p90 {p90:.0f} m', land))
 # the bakes' old north volcano: a box over the old NE ground (surfaceAge >= 100 kyr), 30 m
-for b in ('q-base', 'q-hydro', 'q-falls'):
+for b in os.environ.get('BAKES', 'q-base,q-hydro,q-falls').split(','):
     d = np.load(os.path.join(E, b, 'evolution.npz'))
     h = d['height'].astype(np.float64); c = float(d['cellMeters']); age = d['surfaceAge']
     import realvalleys; old = realvalleys.oldmask(age, h, c)   # closed over the late lava down the valley floors

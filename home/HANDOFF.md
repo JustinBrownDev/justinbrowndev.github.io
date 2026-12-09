@@ -76,7 +76,7 @@ The hydro trio **fails its gate**: the young south stays uncut (good), but the o
 
 A quick bake alone is ~2.4 h of steps now (t5: 48 min at 120 m + 97 min at 60 m), not 70 min; three side by side 3.5-5 h.
 
-Water (2026-12-08 night, LABS 'Water held high'): perched water built (`groundwater.perched`, off) and the sea-pour springs bug fixed; on the wet old cone perched Kv 0.3 gives 19% of the recharge back as inland springs and +18% erosion. Next: a quick bake trio + perched (Kv 0.3) vs q-base/q-hydro; widen the rift dike zones toward the Ko'olau's ~7 km. q-falls read out (LABS): tallest standing 904 m, old windward cut 21% vs 17%; its pools read 0 m deep: check the record.
+Water (2026-12-08 night, LABS 'Water held high'): perched water built (`groundwater.perched`, off) and the sea-pour springs bug fixed; on the wet old cone perched Kv 0.3 gives 19% of the recharge back as inland springs and +18% erosion. Next: a quick bake trio + perched (Kv 0.3) vs q-base/q-hydro; widen the rift dike zones toward the Ko'olau's ~7 km. q-falls read out (LABS): tallest standing 904 m, old windward cut 21% vs 17%; (its pools read 0 m deep because they hold the last collapse's blocks: the model's meaning, not a fault).
 
 Office (2026-12-08): full12 baking on the office workstation from GitHub main 186269c (bake code identical to construct 0c85b59), full11's favoured settings, new options off; ETA ~21:40. Main on GitHub is now island-only (the city removed; checkpoint commit 186269c).
 

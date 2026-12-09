@@ -41,6 +41,13 @@ def realmask(n,h):
         H,W=h.shape; Y,X=np.mgrid[0:H,0:W]; m&=(X>0.45*W)&(Y<0.75*H)
     return m
 
+def oldmask(age,h,c,steps=100):
+    """A bake's old ground (no lava for >= steps steps), closed over 375 m: late flows run down the old valleys'
+    floors (intracanyon lava), and an open mask cuts every valley at its floor into two walls draining nothing."""
+    r=int(round(375/c)); st=nd.generate_binary_structure(2,1)
+    o=nd.binary_closing(np.pad(age>=steps,r,mode='edge'),st,iterations=r)[r:-r,r:-r]
+    return o&(h>20)
+
 def crossings(h,c,mask,z,thr=30):
     hz=np.where(np.isfinite(h),h,-50.); k=int(round(375/c))*2+1
     dep=nd.grey_closing(hz,size=(k,k))-hz
@@ -65,7 +72,7 @@ if __name__=='__main__':
     args=sys.argv[1:]; bakes=args[0]=='bake'
     for n in (args[1:] if bakes else args):
         if bakes:
-            d=np.load(os.path.join(E,n,'evolution.npz')); h=d['height'].astype(float); c=float(d['cellMeters']); m=(d['surfaceAge']>=100)&(h>20)
+            d=np.load(os.path.join(E,n,'evolution.npz')); h=d['height'].astype(float); c=float(d['cellMeters']); m=oldmask(d['surfaceAge'],h,c)
         else:
             h=coarsen(np.load(f'{D}/{n}.npy').astype(float),2); c=2*json.load(open(f'{D}/{n}.json'))['res']; m=realmask(n.split('.')[0],h)
         r=count(h,c,m); k=crossings(h,c,m,400)

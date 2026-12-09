@@ -371,6 +371,7 @@ def lab_erosion(cfg):
     print(f'  incision harmonics by azimuth: 4-fold {amp[4]:.3f}, 8-fold {amp[8]:.3f}, others {noise:.3f}')
     M('top_m', h.max()); M('valley_depth_mean_m', inc[land].mean()); M('valley_depth_p99_m', np.percentile(inc[land], 99)); M('wind_lee_incision', ww / max(lw, 1e-9))
     M('valley_spacing_m', spacing); M('peak_sharpness', sharp); M('inc_4fold', amp[4]); M('inc_8fold', amp[8]); M('inc_noise', noise)
+    _real_valleys(h, cell, land & (h > 20))
     plt = plt_()
     from matplotlib.colors import LightSource
     fig, ax = plt.subplots(1, 3, figsize=(16, 5))
@@ -387,6 +388,23 @@ def lab_erosion(cfg):
     fig.tight_layout()
     fig.savefig('lab-erosion.png', dpi=60)
     np.savez_compressed('lab-erosion.npz', height=h, cell=cell)
+
+
+def _real_valleys(h, cell, mask, tag=''):
+    """The real-island valley measure (diag/measure/realvalleys.py) on a lab's ground: valleys per 10 km
+    along the 200/400/700 m contours, and along the 400 m one the spacing CV and depth p90/p50.
+    Real old islands (GLO-30/3DEP, 8 islands): 1.8-5.2 at 200 m, 700/200 1.4-2.1, CV 0.65-0.95,
+    p90/p50 2.4-5.2; the quick bakes 5.8-8.2, 1.0-1.2, 0.43-0.57, 1.5-2.1."""
+    sys.path.insert(0, os.path.join(HERE, 'measure'))
+    import realvalleys as rv
+    r = rv.count(h, cell, mask)
+    k = rv.crossings(h, cell, mask, 400)
+    ratio = r[2] / r[0] if r[0] else float('nan')
+    pp = k[3][1] / k[3][0] if k[3][0] else float('nan')
+    print(f'  real-island valley measure{tag}: per 10 km at 200/400/700 m {r[0]:.1f}/{r[1]:.1f}/{r[2]:.1f} (700/200 {ratio:.2f}; real 1.8-5.2, 1.4-2.1); '
+          f'at 400 m n={k[0]}, spacing CV {k[1]:.2f} (real 0.65-0.95), depth p50/p90 {k[3][0]:.0f}/{k[3][1]:.0f} m, p90/p50 {pp:.2f} (real 2.4-5.2)')
+    M('rv_per10km_200' + tag, r[0]); M('rv_ratio_700_200' + tag, ratio); M('rv_cv400' + tag, k[1]); M('rv_p90p50' + tag, pp)
+    return r, k
 
 
 # ---------------------------------------------------------------- shared: a ready-made cone, eroded

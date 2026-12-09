@@ -266,6 +266,8 @@
   "erosionK": 0.03,
   "erosionAreaExponent": 0.5,
   "flowSpreadExponent": 1.1,
+  "flowChannelKm2": null,
+  "_flowChannelKm2": "Channels one thread: water past this drainage (km2, area-equivalent of the routed rain) goes to its one receiver (Rho8) instead of spreading over every lower neighbour (flowSpreadExponent is the hillslope sheet flow; Quinn et al. 1995 switch to single flow in channels). null: spread everywhere (the old routing).",
   "creepDiffusivity": [100, 50],
   "talusSlope": 0.8,
   "talusReachMeters": 120,

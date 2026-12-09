@@ -1777,12 +1777,25 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
                    * np.clip(stk.top_run(sol) / kc['fullMeters'], 0.0, 1.0) * ~fixed).ravel()
         sunk_q = {}
 
-        def _accum_sink(wt):
-            A_, sk_ = hydro.accumulate_spread_sink(f, order, wt, cfg['flowSpreadExponent'], swc)
-            sunk_q['w'] = sk_
-            return A_
-        accum = _accum_sink if swc is not None \
-            else (lambda wt: hydro.accumulate_spread(f, order, wt, cfg['flowSpreadExponent']))
+        # channels one thread (`flowChannelKm2`, null: off): water past that drainage goes to its one receiver
+        # instead of spreading over every lower neighbour (spreading is the hillslope's sheet flow)
+        fck = cfg.get('flowChannelKm2')
+        if fck is not None:
+            cap0 = swc if swc is not None else np.zeros(h.size)
+
+            def _accum_ch(wt):
+                A_, sk_ = hydro.accumulate_spread_ch(f, order, wt, cfg['flowSpreadExponent'], cap0, recv, fck * 1e6)
+                if swc is not None:
+                    sunk_q['w'] = sk_
+                return A_
+            accum = _accum_ch
+        else:
+            def _accum_sink(wt):
+                A_, sk_ = hydro.accumulate_spread_sink(f, order, wt, cfg['flowSpreadExponent'], swc)
+                sunk_q['w'] = sk_
+                return A_
+            accum = _accum_sink if swc is not None \
+                else (lambda wt: hydro.accumulate_spread(f, order, wt, cfg['flowSpreadExponent']))
         if tp > 0:
             tide = cfg['seaLevel']['tideMeters']
             inter = drowned(h, fixed, L + tide) & ~fixed
@@ -1805,7 +1818,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         hs = hard * (1 - (1 - sp['strength']) * rotted)
         Kb = K * cfg['bedrockErodibility'] * (1 - (1 - geo['hardErodibility']) * hs)
         tm('hardness')
-        accum_plain = lambda wt: hydro.accumulate_spread(f, order, wt, cfg['flowSpreadExponent'])   # (no karst sinks: their record stays the main flow's)
+        accum_plain = (lambda wt: hydro.accumulate_spread_ch(f, order, wt, cfg['flowSpreadExponent'], np.zeros(h.size), recv, fck * 1e6)[0]) if fck is not None \
+            else (lambda wt: hydro.accumulate_spread(f, order, wt, cfg['flowSpreadExponent']))   # (no karst sinks: their record stays the main flow's)
         if bc is not None and it % bc['everySteps'] == 0:
             chan = Q.reshape(h.shape) >= cfg['channelMinAreaKm2'] * 1e6
             spring_vol = water_table_springs(h - L, fixed, chan, s, g, w, a, hs, P_mm, phi_f, Q, cell, cfg['groundwater'], bc, eco_cl,

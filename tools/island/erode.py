@@ -1372,7 +1372,7 @@ def flood_factor(h, recv, dist_m, accum, P_mm, C_mm, phi, Qb_cms, stm, fc, m, ce
     return num[0] / ref, num[1] / ref, mean
 
 
-def heads_step(b, s, g, order, recv, dist_m, Q, seep, fixed, hd, cell, ef, eg, qch):
+def heads_step(b, s, g, order, recv, dist_m, Q, seep, fixed, hd, cell, ef, eg, qch, width):
     """Valley heads eaten back by their springs (`heads`; spring sapping
     with the debris carried away: Dunne 1980, Howard 1988; Kohala's and
     Waipi'o's amphitheatre heads at the dike-held water, Kochel and Piper
@@ -1388,6 +1388,9 @@ def heads_step(b, s, g, order, recv, dist_m, Q, seep, fixed, hd, cell, ef, eg, q
     each cell it passes drops to the head's level plus floorSlope over the
     cell (the flat floor of an amphitheatre); cells already low are passed
     free; the walk stops at the divide, the sea or another head's channel.
+    The walls around the head and the floor it left step back too, at
+    sideShare x v (an amphitheatre widens as it grows: it eats the divides
+    and takes its neighbours' upper courses).
     A deep valley draws the table down and takes its neighbours' water:
     the heads compete, and the winners grow (the missing hierarchy; uniform
     runoff alone gives regular spacing, Perron 2012). -> (heads, cells
@@ -1404,11 +1407,29 @@ def heads_step(b, s, g, order, recv, dist_m, Q, seep, fixed, hd, cell, ef, eg, q
     fs, fmin, rg = hd['floorSlope'], hd['minFaceMeters'], hd['rockGravelShare']
     nd_ = 0
     vol = 0.0
+    side = hd.get('sideShare', 0.0)
+    n = z.size
+
+    def take(k, r):
+        ds = min(s[k], r)
+        gs = g[k] * ds / s[k] if s[k] > 0 else 0.0
+        ef[k] += ds - gs
+        eg[k] += gs
+        s[k] -= ds
+        g[k] -= gs
+        lr = r - ds
+        if lr > 0:
+            b[k] -= lr
+            ef[k] += lr * (1 - rg)
+            eg[k] += lr * rg
+        z[k] -= r
+
     for i0 in heads:
         q = qs[i0] / 3.156e7
         v = min(hd['metersPerKyr'] / 1000.0 * (q / hd['refCms']) ** hd['exponent'], vmax)
         d = v * yrs
         i = int(i0)
+        path = [i]
         while d > 0:
             k = int(don[i])
             if k < 0 or fixed[k] or ch[k]:
@@ -1418,26 +1439,39 @@ def heads_step(b, s, g, order, recv, dist_m, Q, seep, fixed, hd, cell, ef, eg, q
             face = z[k] - floor
             if face <= fmin:
                 i = k            # (already low: the floor the head left behind)
+                path.append(k)
                 continue
             r = face if d >= step else face * d / step
             d -= step
-            ds = min(s[k], r)
-            gs = g[k] * ds / s[k] if s[k] > 0 else 0.0
-            ef[k] += ds - gs
-            eg[k] += gs
-            s[k] -= ds
-            g[k] -= gs
-            lr = r - ds
-            if lr > 0:
-                b[k] -= lr
-                ef[k] += lr * (1 - rg)
-                eg[k] += lr * rg
-            z[k] -= r
+            take(k, r)
             vol += r
+            path.append(k)
             if d < 0:
                 break
             nd_ += 1
             i = k
+        if side > 0:
+            # the amphitheatre's walls: every neighbour of the head and of the floor it cut
+            ds_ = side * v * yrs
+            for c in path:
+                cy, cx = divmod(c, width)
+                for dy in (-1, 0, 1):
+                    for dx in (-1, 0, 1):
+                        if not (dy or dx):
+                            continue
+                        yy, xx = cy + dy, cx + dx
+                        if yy < 0 or xx < 0 or xx >= width:
+                            continue
+                        k = yy * width + xx
+                        if k >= n or fixed[k] or ch[k]:
+                            continue
+                        dd = cell * (1.4142 if dy and dx else 1.0)
+                        face = z[k] - (z[c] + fs * dd)
+                        if face <= fmin:
+                            continue
+                        r = face * min(1.0, ds_ / dd)
+                        take(k, r)
+                        vol += r
     return heads.size, nd_, vol
 
 
@@ -1994,7 +2028,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             seep_ = head_seep if head_seep is not None else (spring_vol.ravel() if spring_vol is not None else None)
             if seep_ is not None:
                 nh_, ndr_, vh_ = heads_step(b.ravel(), s.ravel(), g.ravel(), order, recv, dist * cell, Q, seep_, fixedf, hd, cell, ef, eg,
-                                           cfg['channelMinAreaKm2'] * 1e6)
+                                           cfg['channelMinAreaKm2'] * 1e6, h.shape[1])
                 if HEADS_LOG is not None:
                     HEADS_LOG.append((t, nh_, ndr_, vh_ * cell * cell))
             tm('heads')

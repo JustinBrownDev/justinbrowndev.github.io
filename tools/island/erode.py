@@ -1370,7 +1370,7 @@ def flood_factor(h, recv, dist_m, accum, P_mm, C_mm, phi, Qb_cms, stm, fc, m, ce
     return num[0] / ref, num[1] / ref, mean
 
 
-def water_table_springs(h, sea, chan, s, g, w, a, hs, P_mm, phi, Qfine, cell, gw, bc, eco_cl, dikes=None):
+def water_table_springs(h, sea, chan, s, g, w, a, hs, P_mm, phi, Qfine, cell, gw, bc, eco_cl, dikes=None, order=None, recv=None):
     """The water table inside the run (`baseflow`): what soaks in (Budyko's
     surplus less the storms' runoff) recharges a steady Dupuit table
     (groundwater.solve) held by the sea; where it
@@ -1381,7 +1381,10 @@ def water_table_springs(h, sea, chan, s, g, w, a, hs, P_mm, phi, Qfine, cell, gw
     feeds the valleys cut into it (Kaua'i's and the Ko'olau's perennial
     streams). On bc['cellMeters'] cells; each coarse cell's spring water goes
     to its fine cell with the most flow (the channel). Returns the springs, m3
-    a year per fine cell."""
+    a year per fine cell. With `groundwater.perched` on (and order, recv:
+    the fine grid's drainage), the recharge first passes the perched layer
+    (groundwater.perched): its springs go to the channels on the fine grid,
+    and only what leaks down recharges the table."""
     import groundwater
     f = max(1, int(round(bc['cellMeters'] / cell)))
     cc = cell * f
@@ -1396,15 +1399,32 @@ def water_table_springs(h, sea, chan, s, g, w, a, hs, P_mm, phi, Qfine, cell, gw
     ph = pet / np.maximum(Pc, 1)
     aet = Pc * (1 + ph - (1 + ph ** wb) ** (1 / wb))
     R = np.maximum(Pc - aet - phic * Pc, 0) / 1000 * ~seac
+    pc = gw.get('perched') if (gw.get('perched') or {}).get('enabled') and order is not None else None
+    perch_springs = None
+    if pc is not None:
+        # on the fine grid: the perched water follows the surface's drainage
+        Tf = eco_cl['seaLevelTemp'] - eco_cl['lapseRate'] * np.maximum(h, 0) / 1000
+        Pf = np.asarray(P_mm, np.float64) * np.ones(h.shape)
+        petf = ecology.potential_evaporation(Tf, Pf, 1.0, eco_cl).astype(np.float64)
+        phf = petf / np.maximum(Pf, 1)
+        aetf = Pf * (1 + phf - (1 + phf ** wb) ** (1 / wb))
+        Rf = np.maximum(Pf - aetf - np.asarray(phi) * Pf, 0) / 1000 * ~np.asarray(sea, bool)
+        Rd, perch_springs, _ = groundwater.perched(Rf, w, np.asarray(chan, bool), order, recv, cell, pc, h)
+        R = co(Rd) * ~seac
     T = groundwater.transmissivity(co(s), co(g), co(w), co(hs), gw, co(a), co(dikes) if dikes is not None else None)
     # held by the sea alone: a bed gains water only where the table reaches it, so the ground is the
     # seepage face (solve: held at the ground where it would stand above it); a channel above the
     # table is not a source (it would loses water to it: not modelled, its water stays in the river)
     level = np.zeros_like(hc)   # (the sea's level: the caller passes h relative to it)
-    H, out, q = groundwater.solve(hc, T, R, seac, level, cc, gw['iterations'], log=lambda *a_: None, full=True)
+    # land at or below the sea (a coarse coast cell less than half sea, a hollow) holds the table at the
+    # sea's level as the sea does: held at its own ground below the sea, the sea would pour into it as a
+    # 'spring' (2026-12-08: the floods lab's springs were 7x the recharge, all from such cells)
+    heldc = seac | (hc <= 0)
+    R = np.where(heldc, 0.0, R)
+    H, out, q = groundwater.solve(hc, T, R, heldc, level, cc, gw['iterations'], log=lambda *a_: None, full=True)
     vol = np.where(~seac, out, 0.0) * cc * cc
     if f == 1:
-        return vol
+        return vol if perch_springs is None else vol + perch_springs
     Hf, Wf = h.shape
     ph_, pw_ = (-Hf) % f, (-Wf) % f
     Qp = np.pad(Qfine.reshape(h.shape), ((0, ph_), (0, pw_)), constant_values=-1.0)
@@ -1414,7 +1434,8 @@ def water_table_springs(h, sea, chan, s, g, w, a, hs, P_mm, phi, Qfine, cell, gw
     rr, cc_ = I * f + am // f, J * f + am % f
     res = np.zeros(Qp.shape)
     np.add.at(res, (rr.ravel(), cc_.ravel()), vol.ravel())
-    return res[:Hf, :Wf]
+    res = res[:Hf, :Wf]
+    return res if perch_springs is None else res + perch_springs
 
 
 def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0, rift=None):
@@ -1557,7 +1578,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         s = np.where(fixed | (start < 0), 0.0, cfg['soilInitialMeters'])
         b = start - s
         g = np.zeros_like(target)          # the starting blanket is weathered soil: fines
-        w = np.zeros_like(target)          # no saprolite yet: fresh rock under the blanket
+        w = np.where(fixed | (start < 0), 0.0, cfg.get('saproliteInitialMeters', 0.0)) * np.ones_like(target)   # (default: no saprolite yet, fresh rock under the blanket; a lab's old cone can start weathered)
         uplift = np.zeros_like(target)
         sea_f, sea_g = np.zeros_like(target), np.zeros_like(target)
         a = np.zeros_like(target)          # fines laid down by water (alluvium, lake and fan fines)
@@ -1788,7 +1809,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         if bc is not None and it % bc['everySteps'] == 0:
             chan = Q.reshape(h.shape) >= cfg['channelMinAreaKm2'] * 1e6
             spring_vol = water_table_springs(h - L, fixed, chan, s, g, w, a, hs, P_mm, phi_f, Q, cell, cfg['groundwater'], bc, eco_cl,
-                                             con.core(X, Z) if con is not None else None)
+                                             con.core(X, Z) if con is not None else None, order, recv)
             if INFIL_LOG is not None and hasattr(INFIL_LOG, 'springs'):
                 INFIL_LOG.springs.append((t, spring_vol.copy()))
             tm('water table')

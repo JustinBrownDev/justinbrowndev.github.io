@@ -313,6 +313,7 @@
   "wetnessWetIndex": 11,
   "riparianMeters": 40,
   "soilInitialMeters": 15,
+  "saproliteInitialMeters": 0,
   "soilThinMeters": 0.05,
   "soilProduction": 1.2,
   "soilProductionDepth": 0.5,
@@ -445,6 +446,15 @@
     "aquiferMeters": 50,
     "minTransmissivity": 10,
     "iterations": 12,
+    "perched": {
+      "_doc": "Perched water (groundwater.perched; in the run with `baseflow`): weathered rock (saprolite: standing for the weathered flow tops, ash beds and buried soils of an old pile) lets water down at weatheredKv m a year, fresh layered lava at rockKv (log-blended by 1 - exp(-saprolite / weatheredMeters)); where the recharge is faster, the excess runs downslope on the weathered layer, leaks down where the ground has room, and comes out as springs where a stream has cut into it (Pololu, Kohala: perennial tributaries on perched springs above the dike water, USGS WRI 99-4009; Haiku, East Maui: >90% of the recharge passes a perched body, WRI 98-4142). Saprolite passes 0.001-1 ft a day (USGS Ground Water Atlas HA-730-N; central Oahu cores 1e-8..1e-3 m/s, the most weathered tightest): weatheredKv 1 m a year (~0.01 ft a day; the tightest layer sets a stack's leak). Layered lava passes water across its layers hundreds of times less than along them (Atlas): rockKv 1000 m a year, never perching. A 2D stand-in: one perching layer, following the ground.",
+      "enabled": false,
+      "weatheredKv": 1.0,
+      "rockKv": 1000.0,
+      "weatheredMeters": 3.0,
+      "regionMeters": 500,
+      "depthMeters": 20
+    },
     "riversHeld": false,
     "_riversHeld": "false: rivers are drains, not fixed heads: a reach takes groundwater only where the table reaches its bed (a gaining, spring-fed reach: the seep rule), elsewhere it stands above the table and its bed recharges like the ground around it (losing streams: on Hawai'i the streams above the basal lens are perched; the table is a few metres above the sea km inland, Ghyben-Herzberg). true: the old rule, every river cell's water held at the ground (pins the table to the streambeds up the mountain: groundwater lab 112 m above the sea 1-3 km in)."
   },

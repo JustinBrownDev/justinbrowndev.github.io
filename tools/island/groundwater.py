@@ -142,6 +142,87 @@ def solve(ground, T, R, held, held_level, cell, iterations, log=print, full=Fals
     return H, out
 
 
+def perch_capacity(sap, pc):
+    """How fast water can leak down through the ground (m a year): the
+    weathered rock (saprolite, standing for the weathered flow tops, ash
+    beds and buried soils of an old pile) passes `weatheredKv`, fresh
+    layered lava `rockKv` (its vertical conductivity: Hawaiian lava passes
+    water hundreds of times less across its layers than along them, still
+    far more than any rain); log-blended by 1 - exp(-sap / weatheredMeters)."""
+    r = 1 - np.exp(-np.maximum(sap, 0) / pc['weatheredMeters'])
+    return np.exp(np.log(pc['rockKv']) * (1 - r) + np.log(pc['weatheredKv']) * r)
+
+
+def _perch_route(order, recv, excess, spare, chan, area):
+    """The perched water's path (in place on nothing; returns deep, springs,
+    coast in m3 a year per cell): each cell's excess joins what flows in
+    from upslope; a channel takes it all (the valley has cut the perching
+    layer: springs); elsewhere the ground below takes what it can (spare
+    capacity: it leaks down to the deep water) and the rest flows on; what
+    leaves the map or reaches the sea seeps at the coast."""
+    n = order.shape[0]
+    F = excess * area
+    deep = np.zeros(n)
+    spring = np.zeros(n)
+    coast = np.zeros(n)
+    for t in range(n - 1, -1, -1):
+        i = order[t]
+        f = F[i]
+        if f <= 0:
+            continue
+        if chan[i]:
+            spring[i] += f
+            continue
+        lk = min(f, spare[i] * area)
+        deep[i] += lk
+        f -= lk
+        r = recv[i]
+        if r >= 0:
+            F[r] += f
+        else:
+            coast[i] += f
+    return deep, spring, coast
+
+
+try:
+    from numba import njit as _njit
+    _perch_route = _njit(cache=True)(_perch_route)
+except ImportError:   # (pure Python works, slowly)
+    pass
+
+
+def perched(R, sap, chan, order, recv, cell, pc, h=None):
+    """Perched water (`groundwater.perched`): where the rain soaks in faster
+    than the weathered rock lets it down (perch_capacity), the excess runs
+    downslope on the weathered layer (the surface's drainage: the layers
+    follow the ground), leaks down where the ground has room, and comes out
+    as springs where a stream has cut into it (Pololu's spring-fed
+    tributaries, Kohala; East Maui's Haiku: perched water over the lens).
+    The perching beds are the old pile's buried soils and weathered flow
+    tops, not only the skin on top: a valley stripped to fresh rock still
+    has them in its walls, so the ground's weathering is read over the
+    neighbourhood (saprolite smoothed over `regionMeters`), and the water
+    comes out wherever the ground is cut more than `depthMeters` below its
+    neighbourhood (h: valley walls and floors, a seepage face) as well as
+    in the channels.
+    R: recharge, m a year. Returns (the deep recharge, m a year: what
+    reaches the main water table; springs and coast seeps, m3 a year per
+    cell)."""
+    rg = pc.get('regionMeters', 0) / cell
+    sap_r = nd.gaussian_filter(np.asarray(sap, np.float64), rg, mode='nearest') if rg > 0 else sap
+    Lc = perch_capacity(sap_r, pc)
+    if h is not None and rg > 0:
+        cut = nd.gaussian_filter(np.asarray(h, np.float64), rg, mode='nearest') - h > pc.get('depthMeters', 20.0)
+        chan = np.asarray(chan, bool) | cut
+    Rf = np.maximum(R, 0).ravel()
+    ex = np.maximum(Rf - Lc.ravel(), 0)
+    sp = np.maximum(Lc.ravel() - Rf, 0)
+    area = cell * cell
+    deep, spring, coast = _perch_route(order, recv, ex, sp, chan.ravel().astype(np.bool_), area)
+    Rd = (Rf - ex) + deep / area
+    return Rd.reshape(R.shape), spring.reshape(R.shape), coast.reshape(R.shape)
+
+
 def run(out_dir, cfg, log=print):
     """From the landform bake's outputs (volume.npz, rivers.json,
     hardness.png): the water table on cfg['groundwater']['cellMeters'], saved
@@ -178,6 +259,9 @@ def run(out_dir, cfg, log=print):
     # (rivers drain only where the table reaches their bed, unless riversHeld: see island.json)
     held = sea | lake | (riv if gw.get('riversHeld', False) else False)
     level = np.where(sea, 0.0, np.where(lake, lake_lvl, h))
+    low = (h <= 0) & ~held   # land at or below the sea: the table at the sea's level (held at its own ground the sea would pour in as a 'spring')
+    held = held | low
+    level = np.where(low, 0.0, level)
     gy, gx = np.gradient(h, cell)
     slope = np.hypot(gx, gy)
     P, pet = climate(h, rain, eco['climate'])

@@ -755,7 +755,27 @@ def lab_groundwater(cfg):
     Y, X = np.mgrid[0:n, 0:n] * cell
     dikes = construct.Construction.core(SimpleNamespace(cc=cfg['construction'], v=[{'x': c0, 'z': c0, 'rifts': az}]),
                                         X.astype(float), Y.astype(float)) if az else np.zeros_like(H)
-    T = groundwater.transmissivity(ev['soil'], ev['coarse'], ev['saprolite'], ev['hard'], gw, ev['alluvium'], dikes)
+    sap = ev['saprolite'] if 'LAB_SAP' not in os.environ else np.where(sea, 0.0, float(os.environ['LAB_SAP']))   # (LAB_SAP: an old pile's weathering, m)
+    T = groundwater.transmissivity(ev['soil'], ev['coarse'], sap, ev['hard'], gw, ev['alluvium'], dikes)
+    pc = gw.get('perched') if (gw.get('perched') or {}).get('enabled') else None
+    if pc is not None:
+        # the perched layer first (groundwater.perched): its springs where streams cut it; the table gets what leaks down
+        import hydro
+        f_, order = hydro.route(H, sea)
+        recv, _ = hydro.receivers(f_, sea)
+        A = hydro.accumulate(order, recv, np.full(H.size, cell * cell)).reshape(H.shape)
+        chan = (A >= cfg["channelMinAreaKm2"] * 1e6) & ~sea
+        R_all = R_.copy()
+        R_, psp, pco = groundwater.perched(R_, sap, chan, order, recv, cell, pc, H)
+        R_ = np.where(held, 0.0, R_)
+        tot = R_all[~sea].sum() * cell * cell
+        print(f'  perched (Kv weathered {pc["weatheredKv"]} m/yr, saprolite p50 {np.median(sap[~sea]):.1f} m): recharge p50 {np.median(R_all[~sea]) * 1000:.0f} mm/yr; '
+              f'{psp.sum() / tot:.0%} of it out as springs in the streams, {pco.sum() / tot:.0%} at the coast, {R_[~sea].sum() * cell * cell / tot:.0%} to the deep table')
+        ps = psp > 0
+        if ps.any():
+            print(f'  perched springs at heights p10/50/90 {np.percentile(H[ps], [10, 50, 90]).round(0)} m, '
+                  f'{ps.sum()} stream cells; their baseflow {psp.sum() / 3.156e7:.1f} m3/s')
+        M('perched_spring_share', psp.sum() / tot); M('perched_coast_share', pco.sum() / tot)
     Hw, seep = groundwater.solve(H, T, R_, held, level, cell, gw['iterations'], log=lambda *a: None)
     land = ~sea
     depth = np.where(sea, 0.0, np.maximum(H - Hw, 0))

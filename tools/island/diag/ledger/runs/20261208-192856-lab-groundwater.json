@@ -1,0 +1,30 @@
+{
+ "id": "20261208-192856-lab-groundwater",
+ "lab": "groundwater",
+ "when": "2026-12-08T19:28:56",
+ "host": "lab",
+ "commit": "5890a466",
+ "branch": "island-construct",
+ "changed": [],
+ "diff": "",
+ "island_json": "b3fff85ec3",
+ "ecology_json": "d433128170",
+ "args": [],
+ "env": {},
+ "note": "aquifers: baseline (dikes 800 m rift core)",
+ "cwd": "$WORK/labs/aq/base",
+ "outdir": "$WORK/labs/aq/base",
+ "metrics": {
+  "dike_table_p50_m": 461.3845,
+  "dike_table_p90_m": 911.3326,
+  "dike_seep_share": 0.0,
+  "seep_share": 0.0006
+ },
+ "status": "ok",
+ "seconds": 152.8,
+ "peak_mb": 436,
+ "output": "groundwater: 152 s; cone 2000 m, 100 steps at 90 m; dikes 0.5 of the rock at 4 m/yr, rifts 60,240\n  dike complex (30 km2 of land): table above the sea p50/p90 461/911 m, depth to it p50 1002 m; seeping 0.0% of it (0.0 Mm3 a year)\n  outside it (dikes < 0.05): table p50/p90 0.8/36.6 m; land seeping 0.0%\n  0-1 km from the coast: table above the sea p50 0.1 m, depth to it p50 58 m\n  1-3 km from the coast: table above the sea p50 0.5 m, depth to it p50 255 m\n  3-6 km from the coast: table above the sea p50 8.4 m, depth to it p50 614 m\n  6-12 km from the coast: table above the sea p50 319.7 m, depth to it p50 942 m\n  seeping 0.1% of the land: on river cells 17%, within 300 m of the coast 83%\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261208-192856-lab-groundwater-lab-groundwater.png"
+ ]
+}

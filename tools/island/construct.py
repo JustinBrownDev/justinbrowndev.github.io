@@ -491,13 +491,22 @@ class Construction:
                 continue
             if v['rifts'] is None:
                 self._rifts(i, h, cell)
+            post = self.postshield(i, t)
+            ps = cc['postshield'] if post else None
+            ekm3, ypa = (ps['eruptionKm3'], ps['yieldPa']) if post else (fc['eruptionKm3'], fc['yieldPa'])
+            if fc.get('wholeEruptions', False):
+                # eruptions are whole events: a waning volcano's trickle of supply gathers (in its
+                # magma store) until it holds one eruption's worth, then erupts it all: rarer
+                # eruptions late in life, not a sliver of lava down a valley every step forever
+                # (which kept the old volcano's valley floors fresh, drinking under `infiltration`)
+                v['store'] = v.get('store', 0.0) + V
+                if v['store'] < ekm3 * 1e9:
+                    continue
+                V, v['store'] = v['store'], 0.0
             if M is None:
                 M = np.zeros(hl.size)
                 Mf = np.zeros(hl.size)
                 Md = np.zeros(hl.size)
-            post = self.postshield(i, t)
-            ps = cc['postshield'] if post else None
-            ekm3, ypa = (ps['eruptionKm3'], ps['yieldPa']) if post else (fc['eruptionKm3'], fc['yieldPa'])
             hmax = ps['maxMeters'] if post else fc['maxMeters']
             # eruption sizes: real ones span orders of magnitude (most small, most of the volume in the
             # few large), so flow lengths do too and their fronts pile at every distance from the vent

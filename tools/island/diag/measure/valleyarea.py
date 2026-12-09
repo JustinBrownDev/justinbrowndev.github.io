@@ -25,7 +25,7 @@ def areas(h, c, mask, z=400, thr=30):
     k = int(round(375 / c)) * 2 + 1
     dep = nd.grey_closing(hz, size=(k, k)) - hz
     Amax = nd.maximum_filter(A, 3)
-    aa, dd = [], []
+    aa, dd, pp = [], [], []
     for line in find_contours(hz, z):
         seg = np.hypot(*np.diff(line, axis=0).T) * c
         s = np.r_[0, np.cumsum(seg)]
@@ -42,7 +42,19 @@ def areas(h, c, mask, z=400, thr=30):
         ix = np.arange(1, n + 1)
         aa += list(nd.maximum(a, lab, ix))
         dd += list(nd.maximum(d, lab, ix))
-    return np.array(aa), np.array(dd)
+        pp += [p[:, j] for j in nd.maximum_position(d, lab, ix)]
+    return np.array(aa), np.array(dd), np.array(pp).reshape(-1, 2)
+
+
+WIND = {'tahiti': 100, 'reunion': 120}   # the trades' source, deg (Hawai'i 60); bakes and labs: island.json's windFromDegrees
+
+
+def side(h, c, wfrom):
+    """W / L / x per cell: the slope's facing at 3 km within 60 deg of the wind's source (realcover.side)."""
+    hs = nd.gaussian_filter(np.nan_to_num(h), 3000 / c); gy, gx = np.gradient(hs)
+    az = np.degrees(np.arctan2(-gx, gy)) % 360
+    dd = lambda a: np.abs((az - a + 180) % 360 - 180)
+    return np.where(dd(wfrom) < 60, 'W', np.where(dd((wfrom + 180) % 360) < 60, 'L', 'x'))
 
 
 if __name__ == '__main__':
@@ -60,10 +72,15 @@ if __name__ == '__main__':
             h = rv.coarsen(np.load(f'{rv.D}/{nm}.npy').astype(float), 2); c = 2 * json.load(open(f'{rv.D}/{nm}.json'))['res']
             m = rv.realmask(nm.split('.')[0], h)
         for z in (400,):
-            a, dp = areas(h, c, m, z)
+            a, dp, pos = areas(h, c, m, z)
             if len(a) < 5:
                 print(f'{nm:15s} too few'); continue
             la, ld = np.log(np.maximum(a, 1e-3)), np.log(dp)
             b = np.polyfit(la, ld, 1)[0]; r = np.corrcoef(la, ld)[0, 1]
             p50, p90 = np.percentile(a, [50, 90]); q50, q90 = np.percentile(dp, [50, 90])
-            print(f'{os.path.basename(nm):15s} {len(a):4d} {p50:6.2f}/{p90:6.2f} ({p90 / p50:5.1f}, {a.max() / p50:6.0f}) | {q90 / q50:4.2f} | {b:5.2f} ({r:4.2f})')
+            wf = WIND.get(os.path.basename(nm).split('.')[0], 60) if mode == 'real' else json.load(open(os.path.join(os.path.dirname(rv.__file__), '..', '..', 'island.json')))['windFromDegrees']
+            if mode == 'bake':
+                wf = json.load(open(os.path.join(rv.E, nm, 'settings.json'))).get('windFromDegrees', wf)
+            sd = side(h, c, wf)[pos[:, 0].astype(int), pos[:, 1].astype(int)]
+            bys = ' '.join(f'{k} n={np.sum(sd == k)} {np.median(dp[sd == k]):.0f}/{np.percentile(dp[sd == k], 90):.0f}' if np.sum(sd == k) > 2 else f'{k} n={np.sum(sd == k)}' for k in 'WLx')
+            print(f'{os.path.basename(nm):15s} {len(a):4d} {p50:6.2f}/{p90:6.2f} ({p90 / p50:5.1f}, {a.max() / p50:6.0f}) | {q90 / q50:4.2f} | {b:5.2f} ({r:4.2f}) | depth p50/p90 by side: {bys}')

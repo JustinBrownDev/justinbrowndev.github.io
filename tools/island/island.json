@@ -225,7 +225,7 @@
     "rifts": {"stressMeters": 8000, "buttressSlope": 0.02, "bendRadians": 0.35, "summitShare": 0.3, "summitMeters": 1500,
               "lengthMeters": 18000, "decay": 1.5, "widthMeters": 1500, "trackWeight": 0.0},
     "flows": {"gridMeters": 120, "eruptionKm3": 0.25, "yieldPa": 4000, "density": 2600, "minSlope": 0.01, "minMeters": 0.5, "maxMeters": 15,
-              "seaFactor": 4, "coolMeters": 0, "sizeRange": 1, "spreadExponent": 8, "roughMeters": 10, "roughLongestMeters": 2000},
+              "seaFactor": 4, "coolMeters": 0, "sizeRange": 1, "wholeEruptions": true, "_wholeEruptions": "Eruptions are whole events: a volcano's supply gathers until it holds one eruption (eruptionKm3, postshield.eruptionKm3), then erupts it all (false: at least one eruption every step its supply is above zero, however small: the waning tail sent a sliver of lava down the old volcano's valleys every step to the end of the run).", "spreadExponent": 8, "roughMeters": 10, "roughLongestMeters": 2000},
     "vertical": {"coreShare": 0.0, "coreMeters": 4000, "underplateShare": 0.0, "underplateMeters": 25000, "underplateDensity": 2950, "mantleDensity": 3300,
                  "swellMeters": 0, "swellRadiusMeters": 300000, "downstreamShare": 3.0,
                  "spreadShare": 0.0, "spreadSmoothMeters": 3000, "spreadSlope": 0.05, "spreadRampMeters": 3000, "spreadFlankMeters": 40000, "spreadFullMeters": 3000, "spreadTaper": 0.3},

@@ -1,4 +1,5 @@
 """Valleys per 10 km of contour at 200/400/700 m (deeper than 30 / 100 m; agecut's 750 m closing): real islands (realdem.py DEMs in $ISLAND_DEM) and the bakes' old ground ($ISLAND_WORK/exp). Real valleys branch upslope (more higher up); the defect metric for the bakes' parallel gullies (LABS, 2026-12-08)."""
+# SUPERSEDED (2026-12-08 late): the one-cell band count is fragile (it swings 2-7x with the band's height and inflates steep upper slopes, where the band fragments); use realvalleys.py (counted along traced contour lines).
 import json, os, numpy as np
 from scipy import ndimage as nd
 D=os.environ.get('ISLAND_DEM') or os.path.join(os.environ.get('ISLAND_WORK','work'),'dem'); E=os.path.join(os.environ.get('ISLAND_WORK','work'),'exp')

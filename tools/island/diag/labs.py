@@ -337,8 +337,23 @@ def lab_erosion(cfg):
     edge = nd.distance_transform_edt(~e) * cell < 1000
     K = np.full((n, n), cfg['erosionK'])
     rain = erode.rainfall(cone, cone <= 0, cell, cfg)
+    # LAB_RIFT=metres: a dike core for the water table (construct.core's shape: the summit, 3 km, and two
+    # rift zones across the wind, LAB_RIFT wide, 0.9 R long), as a volcano's dikes hold water high (Ko'olau)
+    rift_m = float(os.environ.get('LAB_RIFT', 0))
+    if rift_m > 0:
+        dz, dx = Y - c0, X - c0
+        core = np.exp(-(dz * dz + dx * dx) / 3000.0 ** 2)
+        vy, vx = erode.wind_vector(cfg)
+        for sg in (1, -1):
+            cz, cx = sg * vx, -sg * vy          # across the wind
+            along = dz * cz + dx * cx
+            across = -dz * cx + dx * cz
+            on = np.clip(1 - along / (0.9 * R), 0, 1) * (along > 0)
+            core = np.maximum(core, on * np.exp(-(across / rift_m) ** 2))
+        erode.LAB_DIKES = core
     t0 = time.time()
     ev = erode.evolve(cone, edge, edge, K, rain, np.zeros((n, n)), cell, cfg, log=lambda *a: None)
+    erode.LAB_DIKES = None
     h = ev['height']
     land = h > 0
     inc = np.maximum(nd.gaussian_filter(h, 2000 / cell / 2) - h, 0) * land

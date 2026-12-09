@@ -842,6 +842,7 @@ _HISTORY = timeline.History()   # the waves' work on bare rock at each waterline
 _FINE = [30.0]   # the evolution's finest cell (m): History records are kept at it
 _FRAMES = frames.Recorder()   # the ground every few steps, for watching the run (diag/animate.py; evolve resets it)
 INFIL_LOG = None   # (labs: a list to collect (step, overland share) each step; read-only)
+LAB_DIKES = None   # labs without construction: a dike-core field (0..1) for the water table, as con.core gives
 EVENT_LOG = None   # (labs: a list to collect each step's great storm: (step, centre (x, z) m, peak mm, slid m3))
 
 
@@ -1823,7 +1824,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         if bc is not None and it % bc['everySteps'] == 0:
             chan = Q.reshape(h.shape) >= cfg['channelMinAreaKm2'] * 1e6
             spring_vol = water_table_springs(h - L, fixed, chan, s, g, w, a, hs, P_mm, phi_f, Q, cell, cfg['groundwater'], bc, eco_cl,
-                                             con.core(X, Z) if con is not None else None, order, recv)
+                                             con.core(X, Z) if con is not None else LAB_DIKES, order, recv)
             if INFIL_LOG is not None and hasattr(INFIL_LOG, 'springs'):
                 INFIL_LOG.springs.append((t, spring_vol.copy()))
             tm('water table')

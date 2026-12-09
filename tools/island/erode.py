@@ -842,6 +842,7 @@ _HISTORY = timeline.History()   # the waves' work on bare rock at each waterline
 _FINE = [30.0]   # the evolution's finest cell (m): History records are kept at it
 _FRAMES = frames.Recorder()   # the ground every few steps, for watching the run (diag/animate.py; evolve resets it)
 INFIL_LOG = None   # (labs: a list to collect (step, overland share) each step; read-only)
+HEADS_LOG = None   # (a list: (step, heads, cells dropped, m3) per step, for labs)
 LAB_DIKES = None   # labs without construction: a dike-core field (0..1) for the water table, as con.core gives
 EVENT_LOG = None   # (labs: a list to collect each step's great storm: (step, centre (x, z) m, peak mm, slid m3))
 
@@ -1371,7 +1372,76 @@ def flood_factor(h, recv, dist_m, accum, P_mm, C_mm, phi, Qb_cms, stm, fc, m, ce
     return num[0] / ref, num[1] / ref, mean
 
 
-def water_table_springs(h, sea, chan, s, g, w, a, hs, P_mm, phi, Qfine, cell, gw, bc, eco_cl, dikes=None, order=None, recv=None):
+def heads_step(b, s, g, order, recv, dist_m, Q, seep, fixed, hd, cell, ef, eg, qch):
+    """Valley heads eaten back by their springs (`heads`; spring sapping
+    with the debris carried away: Dunne 1980, Howard 1988; Kohala's and
+    Waipi'o's amphitheatre heads at the dike-held water, Kochel and Piper
+    1986). A head is the highest cell of a channel (Q >= qch) where the
+    water table comes out (seep, m3 a year per cell: the springs of the
+    steady table, erode.water_table_springs): its main donor is no seeping
+    channel cell. Its spring q is all the seepage draining to it (the
+    seeping slopes above it too). The seepage rots and undermines the face
+    above it, the face falls and the stream takes the rubble (loose ground
+    first, the rock as blocks and fines: the deposit pass carries them).
+    The face steps back v = metersPerKyr x (q / refCms)^exponent a kyr (q
+    in m3/s; at most maxMetersPerKyr) up the main stream above the head:
+    each cell it passes drops to the head's level plus floorSlope over the
+    cell (the flat floor of an amphitheatre); cells already low are passed
+    free; the walk stops at the divide, the sea or another head's channel.
+    A deep valley draws the table down and takes its neighbours' water:
+    the heads compete, and the winners grow (the missing hierarchy; uniform
+    runoff alone gives regular spacing, Perron 2012). -> (heads, cells
+    dropped, m3 a cell-area taken)."""
+    z = b + s
+    on = (seep > 0) & ~fixed
+    ch = on & (Q >= qch)
+    don = _main_donor(recv, Q)
+    up = np.where(don >= 0, ch[np.maximum(don, 0)], False)
+    heads = np.nonzero(ch & ~up)[0]
+    qs = hydro.accumulate(order, recv, np.where(fixed, 0.0, seep))
+    yrs = hd['kyrPerStep'] * 1000.0
+    vmax = hd['maxMetersPerKyr'] / 1000.0
+    fs, fmin, rg = hd['floorSlope'], hd['minFaceMeters'], hd['rockGravelShare']
+    nd_ = 0
+    vol = 0.0
+    for i0 in heads:
+        q = qs[i0] / 3.156e7
+        v = min(hd['metersPerKyr'] / 1000.0 * (q / hd['refCms']) ** hd['exponent'], vmax)
+        d = v * yrs
+        i = int(i0)
+        while d > 0:
+            k = int(don[i])
+            if k < 0 or fixed[k] or ch[k]:
+                break            # (the divide, the sea, or another head's channel)
+            step = dist_m[k]
+            floor = z[i] + fs * step
+            face = z[k] - floor
+            if face <= fmin:
+                i = k            # (already low: the floor the head left behind)
+                continue
+            r = face if d >= step else face * d / step
+            d -= step
+            ds = min(s[k], r)
+            gs = g[k] * ds / s[k] if s[k] > 0 else 0.0
+            ef[k] += ds - gs
+            eg[k] += gs
+            s[k] -= ds
+            g[k] -= gs
+            lr = r - ds
+            if lr > 0:
+                b[k] -= lr
+                ef[k] += lr * (1 - rg)
+                eg[k] += lr * rg
+            z[k] -= r
+            vol += r
+            if d < 0:
+                break
+            nd_ += 1
+            i = k
+    return heads.size, nd_, vol
+
+
+def water_table_springs(h, sea, chan, s, g, w, a, hs, P_mm, phi, Qfine, cell, gw, bc, eco_cl, dikes=None, order=None, recv=None, share=None):
     """The water table inside the run (`baseflow`): what soaks in (Budyko's
     surplus less the storms' runoff) recharges a steady Dupuit table
     (groundwater.solve) held by the sea; where it
@@ -1400,6 +1470,8 @@ def water_table_springs(h, sea, chan, s, g, w, a, hs, P_mm, phi, Qfine, cell, gw
     ph = pet / np.maximum(Pc, 1)
     aet = Pc * (1 + ph - (1 + ph ** wb) ** (1 / wb))
     R = np.maximum(Pc - aet - phic * Pc, 0) / 1000 * ~seac
+    if share is not None:
+        R = share * np.maximum(Pc - aet, 0) / 1000 * ~seac   # (a share of the surplus soaks in: `heads` without infiltration)
     pc = gw.get('perched') if (gw.get('perched') or {}).get('enabled') and order is not None else None
     perch_springs = None
     if pc is not None:
@@ -1412,7 +1484,13 @@ def water_table_springs(h, sea, chan, s, g, w, a, hs, P_mm, phi, Qfine, cell, gw
         Rf = np.maximum(Pf - aetf - np.asarray(phi) * Pf, 0) / 1000 * ~np.asarray(sea, bool)
         Rd, perch_springs, _ = groundwater.perched(Rf, w, np.asarray(chan, bool), order, recv, cell, pc, h)
         R = co(Rd) * ~seac
-    T = groundwater.transmissivity(co(s), co(g), co(w), co(hs), gw, co(a), co(dikes) if dikes is not None else None)
+    if bc.get('looseInTable', True):
+        T = groundwater.transmissivity(co(s), co(g), co(w), co(hs), gw, co(a), co(dikes) if dikes is not None else None)
+    else:
+        # the loose ground on top stands above the table where the table is held deep (`heads`): a
+        # metre of gravel (30 km a year) would otherwise drain the dike compartments' water
+        z0 = np.zeros_like(hc)
+        T = groundwater.transmissivity(z0, z0, co(w), co(hs), gw, z0, co(dikes) if dikes is not None else None)
     # held by the sea alone: a bed gains water only where the table reaches it, so the ground is the
     # seepage face (solve: held at the ground where it would stand above it); a channel above the
     # table is not a source (it would loses water to it: not modelled, its water stays in the river)
@@ -1658,8 +1736,10 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     bk = cfg.get('breach') if (cfg.get('breach') or {}).get('enabled') else None
     falls = {}
     stm = eco_cl = None
+    hd = cfg.get('heads') if (cfg.get('heads') or {}).get('enabled') else None
+    head_seep = None    # (the heads' springs, m3 a year per cell: `heads`, found every everySteps)
     spring_vol = None   # (the springs' water, m3 a year per cell: `baseflow`, found every everySteps)
-    if ic is not None or fc is not None or bc is not None or ec is not None:
+    if ic is not None or fc is not None or bc is not None or ec is not None or hd is not None:
         import json as _json   # (the rain in mm: the ecology's climate, the one the water table reads)
         eco_cl = _json.load(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'ecology.json')))['climate']
         stm = dict(cfg['infiltration'])   # (the storm law: floods and springs read it even with infiltration off)
@@ -1821,6 +1901,17 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         tm('hardness')
         accum_plain = (lambda wt: hydro.accumulate_spread_ch(f, order, wt, cfg['flowSpreadExponent'], np.zeros(h.size), recv, fck * 1e6)[0]) if fck is not None \
             else (lambda wt: hydro.accumulate_spread(f, order, wt, cfg['flowSpreadExponent']))   # (no karst sinks: their record stays the main flow's)
+        if hd is not None and it % hd['everySteps'] == 0:
+            if bc is not None and it % bc['everySteps'] == 0:
+                head_seep = None   # (the baseflow's own solve below: the same springs)
+            else:
+                # the table from the share of the rain that soaks in (runoff keeps all the rain when
+                # infiltration is off: the stream power's erosionK was tuned that way)
+                chan_h = Q.reshape(h.shape) >= cfg['channelMinAreaKm2'] * 1e6
+                head_seep = water_table_springs(h - L, fixed, chan_h, s, g, w, a, hs, P_mm, phi_f, Q, cell, cfg['groundwater'], hd, eco_cl,
+                                                con.core(X, Z) if con is not None else LAB_DIKES, order, recv,
+                                                None if ic is not None else hd['rechargeShare']).ravel()
+                tm('heads table')
         if bc is not None and it % bc['everySteps'] == 0:
             chan = Q.reshape(h.shape) >= cfg['channelMinAreaKm2'] * 1e6
             spring_vol = water_table_springs(h - L, fixed, chan, s, g, w, a, hs, P_mm, phi_f, Q, cell, cfg['groundwater'], bc, eco_cl,
@@ -1899,6 +1990,14 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
                 zz = (b + s).ravel()
                 LIPS_LOG.append((t, len(falls), nc, nm, [float(zz[i] - zz[recv[i]]) for i in falls]))
             tm('lips')
+        if hd is not None:
+            seep_ = head_seep if head_seep is not None else (spring_vol.ravel() if spring_vol is not None else None)
+            if seep_ is not None:
+                nh_, ndr_, vh_ = heads_step(b.ravel(), s.ravel(), g.ravel(), order, recv, dist * cell, Q, seep_, fixedf, hd, cell, ef, eg,
+                                           cfg['channelMinAreaKm2'] * 1e6)
+                if HEADS_LOG is not None:
+                    HEADS_LOG.append((t, nh_, ndr_, vh_ * cell * cell))
+            tm('heads')
         tm('incise')
         ef += slide_f
         eg += slide_g

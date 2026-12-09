@@ -351,9 +351,15 @@ def lab_erosion(cfg):
             on = np.clip(1 - along / (0.9 * R), 0, 1) * (along > 0)
             core = np.maximum(core, on * np.exp(-(across / rift_m) ** 2))
         erode.LAB_DIKES = core
+    erode.HEADS_LOG = [] if (cfg.get('heads') or {}).get('enabled') else None
     t0 = time.time()
     ev = erode.evolve(cone, edge, edge, K, rain, np.zeros((n, n)), cell, cfg, log=lambda *a: None)
     erode.LAB_DIKES = None
+    if erode.HEADS_LOG:
+        hl = np.array([r[1:] for r in erode.HEADS_LOG], float)
+        print(f'  heads: {hl[:, 0].mean():.0f} a step, {hl[:, 1].sum():.0f} cells dropped, {hl[:, 2].sum() / 1e9:.2f} km3 taken')
+        M('heads_km3', hl[:, 2].sum() / 1e9)
+        erode.HEADS_LOG = None
     h = ev['height']
     land = h > 0
     inc = np.maximum(nd.gaussian_filter(h, 2000 / cell / 2) - h, 0) * land

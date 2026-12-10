@@ -322,6 +322,10 @@ def lab_erosion(cfg):
     if 'volcanism' in cfg:
         cfg['volcanism']['enabled'] = False
     cfg['flankCollapse']['enabled'] = False
+    if 'farLoad' in cfg and os.environ.get('LAB_FARLOAD') != '1':
+        # (as _cone: the far load's bulge lifted this lab's cone ~125 m over the run's second half, a base-level
+        # fall in every erosion-lab number until 2026-12-10; LAB_FARLOAD=1 keeps it, to reproduce those)
+        cfg['farLoad']['enabled'] = False
     cfg['upliftStart'] = 1.0
     cfg['evolution'] = [{'meters': cell, 'steps': steps}]
     # LAB_LEVELS='240:100,120:50': coarse to fine as the bake runs them (the last at LAB_CELL), with the

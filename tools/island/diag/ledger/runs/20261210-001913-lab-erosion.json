@@ -1,0 +1,46 @@
+{
+ "id": "20261210-001913-lab-erosion",
+ "lab": "erosion",
+ "when": "2026-12-10T00:19:13",
+ "host": "lab",
+ "commit": "27895ee8",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/erode.py",
+  "tools/island/island.json"
+ ],
+ "diff": "diff --git a/tools/island/erode.py b/tools/island/erode.py\nindex c3b199ba..f74de0d6 100644\n--- a/tools/island/erode.py\n+++ b/tools/island/erode.py\n@@ -1829,6 +1829,12 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat\n     # while the hillslopes (a diffusion law) deliver the same. Scaling the rates by ref / cell keeps the\n     # volume per metre of channel that of the reference cell (stream power, rho g Q S, knows no grid)\n     cwf = float(cfg['channelRefCellMeters']) / float(cell) if cfg.get('channelRefCellMeters') else 1.0\n+    # or the channel's own width (`channelWidth`, off): a river lowers its bed (width W = widthPerSqrtCms x\n+    # sqrt(mean m3/s), runoffMetersPerYear of the routed water) by K Q^m S, so the cell (what the routing\n+    # sees) goes down by that x W / cell, and its load settles on a bed W wide: the volume a river takes per\n+    # metre is that of its own width at every grid, and big rivers work more than small (x Q^0.5).\n+    # `scale` x the rates is the calibration (the old rates assumed a channel as wide as the cell)\n+    cwd = cfg.get('channelWidth') if (cfg.get('channelWidth') or {}).get('enabled') else None\n     Gd = cfg['sedimentDeposition'] * cwf\n     Gc = Gd * co['settling']\n     abrasion = co['abrasionPerKm'] / 1000\n@@ -2032,6 +2038,12 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat\n         if lc is not None and falls:\n             Kb_i = Kb_i.copy()\n             Kb_i[list(falls)] = 0.0\n+        Qd = Q\n+        if cwd is not None:\n+            cwa = cwd['scale'] * np.maximum(cwd['widthPerSqrtCms'] * np.sqrt(cwd['runoffMetersPerYear'] * Q / 3.156e7),\n+                                            cwd['minWidth']) / cell\n+            Kb_i, Ks_i = Kb_i * cwa, Ks_i * cwa\n+            Qd = Q / cwa                        # the kept share G cell^2 / Q, x W / cell\n         _incise(b.ravel(), s.ravel(), g.ravel(), order, recv, dist * cell, Q, Ks_i * cwf, Kb_i * cwf, m, fixedf,\n                 cfg['soilThinMeters'], cfg['channelMinAreaKm2'] * 1e6,\n                 cfg['channelMinAreaKm2'] * 1e6 * cfg['channelHeadSlope'] ** cfg['channelSlopeExponent'] if cfg['channelHeadSlope'] > 0 else np.inf,\n@@ -2088,7 +2100,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat\n         fines0 = s - g\n         _DBG and it < 6 and log(f'    dbg pre-deposit: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')\n         _SPK and cell <= _SPK_CELL and _spikes('pre-deposit', b + s, t, log)\n-        _deposit(s, g, order, recv, ef, eg, Q, cell * cell, Gd, Gc, abrasion,\n+        _deposit(s, g, order, recv, ef, eg, Qd, cell * cell, Gd, Gc, abrasion,\n                  dist * cell, fixedf, sea_f.ravel(), sea_g.ravel(), room)\n         a += np.maximum((s - g) - fines0, 0)   # what the water laid down here\n         tm('deposit')\ndiff --git a/tools/island/island.json b/tools/island/island.json\nindex 5b1b4cf3..a09e5030 100644\n--- a/tools/island/island.json\n+++ b/tools/island/island.json\n@@ -393,6 +393,7 @@\n   \"soilCriticalSlope\": 1.0,\n   \"sedimentDeposition\": 1,\n   \"channelRefCellMeters\": null,\n+  \"channelWidth\": {\"enabled\": false, \"widthPerSqrtCms\": 4, \"minWidth\": 1, \"runoffMetersPerYear\": 2.5, \"scale\": 30, \"_doc\": \"Rivers work at their own width (erode._level): a channel lowers its bed by K Q^m S over its width W = widthPerSqrtCms x sqrt(mean m3/s) (at least minWidth; the mean: runoffMetersPerYear of the routed water, as the falls), so the cell goes down by that x W / cell and its load settles on a bed W wide (the kept share G cell^2 / Q x W / cell). The volume a river takes per metre is its own width's at every grid (stream power knows no grid), and big rivers work more than small (x Q^0.5). scale: the calibration, x the incision and deposition rates (the old rates assumed a channel as wide as the cell: 30 ~ a 120 m cell at ~10 km2). Not with channelRefCellMeters (they multiply). Off = a channel as wide as its cell (identical).\"},\n   \"saprolite\": { \"rate\": 0.3, \"depthMeters\": 10, \"strength\": 0.25, \"thinMeters\": 1.5 },\n   \"vegetation\": {\n     \"seaLevelTemp\": 19.5,",
+ "island_json": "6f3af6c146",
+ "ecology_json": "d433128170",
+ "args": [
+  "channelWidth.enabled=true"
+ ],
+ "env": {
+  "LAB_STEPS": "3"
+ },
+ "note": "smoke",
+ "cwd": "$WORK/exp/labs/cw-smoke",
+ "outdir": "$WORK/exp/labs/cw-smoke",
+ "metrics": {
+  "top_m": 2577.8182,
+  "valley_depth_mean_m": 4.6598,
+  "valley_depth_p99_m": 36.6893,
+  "wind_lee_incision": 1.0111,
+  "valley_spacing_m": 3839.7244,
+  "peak_sharpness": 0.2413,
+  "inc_4fold": 0.0121,
+  "inc_8fold": 0.0248,
+  "inc_noise": 0.0476,
+  "rv_per10km_200": 0.0651,
+  "rv_ratio_700_200": 0.0,
+  "rv_cv400": NaN,
+  "rv_p90p50": 1.0
+ },
+ "status": "ok",
+ "seconds": 28.1,
+ "peak_mb": 487,
+ "output": "erosion: 26 s, 3 steps at 120 m; top 2578 m (cone 2500); valley depth mean 5 m, p99 37 m; windward/leeward incision 1.01\n  around the ring at 11 km: valley spacing 3840 m, peak sharpness 0.24 (one sharp peak: a comb); deepest valley over the median 1.9\n  incision harmonics by azimuth: 4-fold 0.012, 8-fold 0.025, others 0.048\n  real-island valley measure: per 10 km at 200/400/700 m 0.1/0.1/0.0 (700/200 0.00; real 1.8-5.2, 1.4-2.1); at 400 m n=1, spacing CV nan (real 0.65-0.95), depth p50/p90 31/31 m, p90/p50 1.00 (real 2.4-5.2)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261210-001913-lab-erosion-lab-erosion.png"
+ ]
+}

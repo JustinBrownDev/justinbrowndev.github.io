@@ -393,6 +393,7 @@
   "soilCriticalSlope": 1.0,
   "sedimentDeposition": 1,
   "channelRefCellMeters": null,
+  "channelWidth": {"enabled": false, "widthPerSqrtCms": 4, "minWidth": 1, "runoffMetersPerYear": 2.5, "scale": 30, "_doc": "Rivers work at their own width (erode._level): a channel lowers its bed by K Q^m S over its width W = widthPerSqrtCms x sqrt(mean m3/s) (at least minWidth; the mean: runoffMetersPerYear of the routed water, as the falls), so the cell goes down by that x W / cell and its load settles on a bed W wide (the kept share G cell^2 / Q x W / cell). The volume a river takes per metre is its own width's at every grid (stream power knows no grid), and big rivers work more than small (x Q^0.5). scale: the calibration, x the incision and deposition rates (the old rates assumed a channel as wide as the cell: 30 ~ a 120 m cell at ~10 km2). Not with channelRefCellMeters (they multiply). Off = a channel as wide as its cell (identical)."},
   "saprolite": { "rate": 0.3, "depthMeters": 10, "strength": 0.25, "thinMeters": 1.5 },
   "vegetation": {
     "seaLevelTemp": 19.5,

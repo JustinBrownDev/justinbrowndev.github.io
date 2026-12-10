@@ -1,0 +1,42 @@
+{
+ "id": "20261209-232453-lab-erosion",
+ "lab": "erosion",
+ "when": "2026-12-09T23:24:53",
+ "host": "lab",
+ "commit": "27895ee8",
+ "branch": "island-construct",
+ "changed": [],
+ "diff": "",
+ "island_json": "53e2074196",
+ "ecology_json": "d433128170",
+ "args": [],
+ "env": {
+  "LAB_RIDGE": "600"
+ },
+ "note": "shield start: rift ridges 600 m",
+ "cwd": "$WORK/exp/labs/sh-ridge",
+ "outdir": "$WORK/exp/labs/sh-ridge",
+ "metrics": {
+  "top_m": 3132.9607,
+  "valley_depth_mean_m": 13.9887,
+  "valley_depth_p99_m": 140.217,
+  "wind_lee_incision": 2.2277,
+  "valley_spacing_m": 1607.3265,
+  "peak_sharpness": 0.166,
+  "inc_4fold": 0.0587,
+  "inc_8fold": 0.0775,
+  "inc_noise": 0.0584,
+  "rv_per10km_200": 2.8434,
+  "rv_ratio_700_200": 1.4085,
+  "rv_cv400": 0.5291,
+  "rv_p90p50": 2.1094,
+  "scatter": 2.6583
+ },
+ "status": "ok",
+ "seconds": 870.8,
+ "peak_mb": 395,
+ "output": "  shield start: top 3058 m, land 1.00 of the even cone's\nerosion: 866 s, 150 steps at 120 m; top 3133 m (cone 2500); valley depth mean 14 m, p99 140 m; windward/leeward incision 2.23\n  around the ring at 11 km: valley spacing 1607 m, peak sharpness 0.17 (one sharp peak: a comb); deepest valley over the median 2.0\n  incision harmonics by azimuth: 4-fold 0.059, 8-fold 0.078, others 0.058\n  real-island valley measure: per 10 km at 200/400/700 m 2.8/3.5/4.0 (700/200 1.41; real 1.8-5.2, 1.4-2.1); at 400 m n=88, spacing CV 0.53 (real 0.65-0.95), depth p50/p90 83/175 m, p90/p50 2.11 (real 2.4-5.2)\n  scatter: x2.66 (real x2.9-6.4), depth-area r 0.68, n=88\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261209-232453-lab-erosion-lab-erosion.png"
+ ]
+}

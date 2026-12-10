@@ -1,0 +1,46 @@
+{
+ "id": "20261209-232453-lab-erosion-7",
+ "lab": "erosion",
+ "when": "2026-12-09T23:24:53",
+ "host": "lab",
+ "commit": "27895ee8",
+ "branch": "island-construct",
+ "changed": [],
+ "diff": "",
+ "island_json": "53e2074196",
+ "ecology_json": "d433128170",
+ "args": [],
+ "env": {
+  "LAB_CALDERA": "400",
+  "LAB_LOBES": "60",
+  "LAB_RIDGE": "600",
+  "LAB_SCARP": "600",
+  "LAB_STEPS": "450"
+ },
+ "note": "shield start: all, 450 steps (does it last?)",
+ "cwd": "$WORK/exp/labs/sh-all-450",
+ "outdir": "$WORK/exp/labs/sh-all-450",
+ "metrics": {
+  "top_m": 2774.9319,
+  "valley_depth_mean_m": 26.9973,
+  "valley_depth_p99_m": 212.6953,
+  "wind_lee_incision": 1.3988,
+  "valley_spacing_m": 4319.6899,
+  "peak_sharpness": 0.1196,
+  "inc_4fold": 0.0679,
+  "inc_8fold": 0.1045,
+  "inc_noise": 0.0578,
+  "rv_per10km_200": 2.3467,
+  "rv_ratio_700_200": 1.391,
+  "rv_cv400": 0.5207,
+  "rv_p90p50": 1.8277,
+  "scatter": 2.3019
+ },
+ "status": "ok",
+ "seconds": 1255.6,
+ "peak_mb": 399,
+ "output": "  shield start: top 2748 m, land 0.92 of the even cone's\nerosion: 1252 s, 450 steps at 120 m; top 2775 m (cone 2500); valley depth mean 27 m, p99 213 m; windward/leeward incision 1.40\n  around the ring at 11 km: valley spacing 4320 m, peak sharpness 0.12 (one sharp peak: a comb); deepest valley over the median 1.8\n  incision harmonics by azimuth: 4-fold 0.068, 8-fold 0.104, others 0.058\n  real-island valley measure: per 10 km at 200/400/700 m 2.3/2.9/3.3 (700/200 1.39; real 1.8-5.2, 1.4-2.1); at 400 m n=106, spacing CV 0.52 (real 0.65-0.95), depth p50/p90 123/225 m, p90/p50 1.83 (real 2.4-5.2)\n  scatter: x2.30 (real x2.9-6.4), depth-area r 0.86, n=106\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261209-232453-lab-erosion-7-lab-erosion.png"
+ ]
+}

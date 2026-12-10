@@ -1,0 +1,41 @@
+{
+ "id": "20261208-211506-lab-erosion",
+ "lab": "erosion",
+ "when": "2026-12-08T21:15:06",
+ "host": "lab",
+ "commit": "44897723",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/labs.py"
+ ],
+ "diff": "diff --git a/tools/island/diag/labs.py b/tools/island/diag/labs.py\nindex bb83c35d..f11a3330 100644\n--- a/tools/island/diag/labs.py\n+++ b/tools/island/diag/labs.py\n@@ -371,6 +371,7 @@ def lab_erosion(cfg):\n     print(f'  incision harmonics by azimuth: 4-fold {amp[4]:.3f}, 8-fold {amp[8]:.3f}, others {noise:.3f}')\n     M('top_m', h.max()); M('valley_depth_mean_m', inc[land].mean()); M('valley_depth_p99_m', np.percentile(inc[land], 99)); M('wind_lee_incision', ww / max(lw, 1e-9))\n     M('valley_spacing_m', spacing); M('peak_sharpness', sharp); M('inc_4fold', amp[4]); M('inc_8fold', amp[8]); M('inc_noise', noise)\n+    _real_valleys(h, cell, land & (h > 20))\n     plt = plt_()\n     from matplotlib.colors import LightSource\n     fig, ax = plt.subplots(1, 3, figsize=(16, 5))\n@@ -389,6 +390,23 @@ def lab_erosion(cfg):\n     np.savez_compressed('lab-erosion.npz', height=h, cell=cell)\n \n \n+def _real_valleys(h, cell, mask, tag=''):\n+    \"\"\"The real-island valley measure (diag/measure/realvalleys.py) on a lab's ground: valleys per 10 km\n+    along the 200/400/700 m contours, and along the 400 m one the spacing CV and depth p90/p50.\n+    Real old islands (GLO-30/3DEP, 8 islands): 1.8-5.2 at 200 m, 700/200 1.4-2.1, CV 0.65-0.95,\n+    p90/p50 2.4-5.2; the quick bakes 5.8-8.2, 1.0-1.2, 0.43-0.57, 1.5-2.1.\"\"\"\n+    sys.path.insert(0, os.path.join(HERE, 'measure'))\n+    import realvalleys as rv\n+    r = rv.count(h, cell, mask)\n+    k = rv.crossings(h, cell, mask, 400)\n+    ratio = r[2] / r[0] if r[0] else float('nan')\n+    pp = k[3][1] / k[3][0] if k[3][0] else float('nan')\n+    print(f'  real-island valley measure{tag}: per 10 km at 200/400/700 m {r[0]:.1f}/{r[1]:.1f}/{r[2]:.1f} (700/200 {ratio:.2f}; real 1.8-5.2, 1.4-2.1); '\n+          f'at 400 m n={k[0]}, spacing CV {k[1]:.2f} (real 0.65-0.95), depth p50/p90 {k[3][0]:.0f}/{k[3][1]:.0f} m, p90/p50 {pp:.2f} (real 2.4-5.2)')\n+    M('rv_per10km_200' + tag, r[0]); M('rv_ratio_700_200' + tag, ratio); M('rv_cv400' + tag, k[1]); M('rv_p90p50' + tag, pp)\n+    return r, k\n+\n+\n # ---------------------------------------------------------------- shared: a ready-made cone, eroded\n def _evolve(h, edge, K, rain, cell, cfg):\n     \"\"\"erode.evolve as the labs run it. LAB_EVCACHE=path.npz: the run's arrays",
+ "island_json": "a650809809",
+ "ecology_json": "d433128170",
+ "args": [],
+ "env": {},
+ "note": "rv baseline 120",
+ "cwd": "$WORK/exp/labs/rv-base",
+ "outdir": "$WORK/exp/labs/rv-base",
+ "metrics": {
+  "top_m": 2555.8961,
+  "valley_depth_mean_m": 13.453,
+  "valley_depth_p99_m": 140.8363,
+  "wind_lee_incision": 2.089,
+  "valley_spacing_m": 2229.5174,
+  "peak_sharpness": 0.1293,
+  "inc_4fold": 0.0152,
+  "inc_8fold": 0.0621,
+  "inc_noise": 0.0409,
+  "rv_per10km_200": 2.7339,
+  "rv_ratio_700_200": 1.2771,
+  "rv_cv400": 0.4925,
+  "rv_p90p50": 2.0835
+ },
+ "status": "ok",
+ "seconds": 333.6,
+ "peak_mb": 394,
+ "output": "erosion: 331 s, 150 steps at 120 m; top 2556 m (cone 2500); valley depth mean 13 m, p99 141 m; windward/leeward incision 2.09\n  around the ring at 11 km: valley spacing 2230 m, peak sharpness 0.13 (one sharp peak: a comb); deepest valley over the median 2.1\n  incision harmonics by azimuth: 4-fold 0.015, 8-fold 0.062, others 0.041\n  real-island valley measure: per 10 km at 200/400/700 m 2.7/3.5/3.5 (700/200 1.28; real 1.8-5.2, 1.4-2.1); at 400 m n=89, spacing CV 0.49 (real 0.65-0.95), depth p50/p90 85/176 m, p90/p50 2.08 (real 2.4-5.2)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261208-211506-lab-erosion-lab-erosion.png"
+ ]
+}

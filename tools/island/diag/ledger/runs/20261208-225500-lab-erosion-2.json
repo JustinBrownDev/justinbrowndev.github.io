@@ -1,0 +1,50 @@
+{
+ "id": "20261208-225500-lab-erosion-2",
+ "lab": "erosion",
+ "when": "2026-12-08T22:55:00",
+ "host": "lab",
+ "commit": "19f86cbe",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/labs.py",
+  "tools/island/erode.py"
+ ],
+ "diff": "diff --git a/tools/island/diag/labs.py b/tools/island/diag/labs.py\nindex f11a3330..031ff918 100644\n--- a/tools/island/diag/labs.py\n+++ b/tools/island/diag/labs.py\n@@ -337,8 +337,23 @@ def lab_erosion(cfg):\n     edge = nd.distance_transform_edt(~e) * cell < 1000\n     K = np.full((n, n), cfg['erosionK'])\n     rain = erode.rainfall(cone, cone <= 0, cell, cfg)\n+    # LAB_RIFT=metres: a dike core for the water table (construct.core's shape: the summit, 3 km, and two\n+    # rift zones across the wind, LAB_RIFT wide, 0.9 R long), as a volcano's dikes hold water high (Ko'olau)\n+    rift_m = float(os.environ.get('LAB_RIFT', 0))\n+    if rift_m > 0:\n+        dz, dx = Y - c0, X - c0\n+        core = np.exp(-(dz * dz + dx * dx) / 3000.0 ** 2)\n+        vy, vx = erode.wind_vector(cfg)\n+        for sg in (1, -1):\n+            cz, cx = sg * vx, -sg * vy          # across the wind\n+            along = dz * cz + dx * cx\n+            across = -dz * cx + dx * cz\n+            on = np.clip(1 - along / (0.9 * R), 0, 1) * (along > 0)\n+            core = np.maximum(core, on * np.exp(-(across / rift_m) ** 2))\n+        erode.LAB_DIKES = core\n     t0 = time.time()\n     ev = erode.evolve(cone, edge, edge, K, rain, np.zeros((n, n)), cell, cfg, log=lambda *a: None)\n+    erode.LAB_DIKES = None\n     h = ev['height']\n     land = h > 0\n     inc = np.maximum(nd.gaussian_filter(h, 2000 / cell / 2) - h, 0) * land\ndiff --git a/tools/island/erode.py b/tools/island/erode.py\nindex 8721bdac..23beb327 100644\n--- a/tools/island/erode.py\n+++ b/tools/island/erode.py\n@@ -842,6 +842,7 @@ _HISTORY = timeline.History()   # the waves' work on bare rock at each waterline\n _FINE = [30.0]   # the evolution's finest cell (m): History records are kept at it\n _FRAMES = frames.Recorder()   # the ground every few steps, for watching the run (diag/animate.py; evolve resets it)\n INFIL_LOG = None   # (labs: a list to collect (step, overland share) each step; read-only)\n+LAB_DIKES = None   # labs without construction: a dike-core field (0..1) for the water table, as con.core gives\n EVENT_LOG = None   # (labs: a list to collect each step's great storm: (step, centre (x, z) m, peak mm, slid m3))\n \n \n@@ -1823,7 +1824,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat\n         if bc is not None and it % bc['everySteps'] == 0:\n             chan = Q.reshape(h.shape) >= cfg['channelMinAreaKm2'] * 1e6\n             spring_vol = water_table_springs(h - L, fixed, chan, s, g, w, a, hs, P_mm, phi_f, Q, cell, cfg['groundwater'], bc, eco_cl,\n-                                             con.core(X, Z) if con is not None else None, order, recv)\n+                                             con.core(X, Z) if con is not None else LAB_DIKES, order, recv)\n             if INFIL_LOG is not None and hasattr(INFIL_LOG, 'springs'):\n                 INFIL_LOG.springs.append((t, spring_vol.copy()))\n             tm('water table')",
+ "island_json": "ec8e0c8d7b",
+ "ecology_json": "d433128170",
+ "args": [
+  "infiltration.enabled=true",
+  "floods.enabled=true",
+  "baseflow.enabled=true",
+  "erosionK=0.24"
+ ],
+ "env": {
+  "LAB_RIFT": "3500",
+  "LAB_STEPS": "450"
+ },
+ "note": "rv trio+dikes 3500 450",
+ "cwd": "$WORK/exp/labs/rv-dike3500",
+ "outdir": "$WORK/exp/labs/rv-dike3500",
+ "metrics": {
+  "top_m": 2531.4851,
+  "valley_depth_mean_m": 11.5786,
+  "valley_depth_p99_m": 167.6121,
+  "wind_lee_incision": 8.7709,
+  "valley_spacing_m": 2229.5174,
+  "peak_sharpness": 0.1687,
+  "inc_4fold": 0.1934,
+  "inc_8fold": 0.0653,
+  "inc_noise": 0.0777,
+  "rv_per10km_200": 1.4581,
+  "rv_ratio_700_200": 1.713,
+  "rv_cv400": 0.4051,
+  "rv_p90p50": 1.6307
+ },
+ "status": "ok",
+ "seconds": 1867.9,
+ "peak_mb": 692,
+ "output": "erosion: 1865 s, 450 steps at 120 m; top 2531 m (cone 2500); valley depth mean 12 m, p99 168 m; windward/leeward incision 8.77\n  around the ring at 11 km: valley spacing 2230 m, peak sharpness 0.17 (one sharp peak: a comb); deepest valley over the median 12.1\n  incision harmonics by azimuth: 4-fold 0.193, 8-fold 0.065, others 0.078\n  real-island valley measure: per 10 km at 200/400/700 m 1.5/1.9/2.5 (700/200 1.71; real 1.8-5.2, 1.4-2.1); at 400 m n=44, spacing CV 0.41 (real 0.65-0.95), depth p50/p90 157/256 m, p90/p50 1.63 (real 2.4-5.2)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261208-225500-lab-erosion-2-lab-erosion.png"
+ ]
+}

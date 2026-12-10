@@ -1,0 +1,48 @@
+{
+ "id": "20261209-174949-lab-erosion",
+ "lab": "erosion",
+ "when": "2026-12-09T17:49:49",
+ "host": "lab",
+ "commit": "9be8074a",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/erode.py",
+  "tools/island/geology.py",
+  "tools/island/diag/measure/rockscale.py"
+ ],
+ "diff": "diff --git a/tools/island/erode.py b/tools/island/erode.py\nindex e9e97b3b..66105db4 100644\n--- a/tools/island/erode.py\n+++ b/tools/island/erode.py\n@@ -784,6 +784,19 @@ def hardness(b, X, Z, roof, frame, geo):\n     return H + (geo['dikeHardness'] - H) * dk\n \n \n+def rock_erodibility(hs, geo):\n+    \"\"\"How fast stream power cuts rock of strength hs (0..1), relative to the\n+    weakest: 1 at hs 0, hardErodibility at hs 1. Linear between them by\n+    default; `erodibilityLog` (true): log-linear (hardErodibility ** hs), as\n+    real rock erodibility spans orders of magnitude (fractured clinker to\n+    massive flow cores and dikes: Sklar & Dietrich 2001, Stock & Montgomery\n+    1999), so equal steps in strength are equal factors, not equal\n+    differences (linear, the strengths 0.15-0.5 the pile has span ~x1.3).\"\"\"\n+    if geo.get('erodibilityLog', False):\n+        return geo['hardErodibility'] ** hs\n+    return 1 - (1 - geo['hardErodibility']) * hs\n+\n+\n def intrusion(b, roof, geo):\n     \"\"\"Share of crystalline (intrusion) rock at rock-frame elevation b: 0 .. 1.\"\"\"\n     return np.clip((roof - b) / geo['intrusionContactMeters'] + 0.5, 0, 1)\n@@ -1931,7 +1944,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat\n             # the layers the run laid on the rock: their own hardness (materials), not the pile's under them\n             hard = stk.top_property(mat_hard, mat_thin, hard)\n         hs = hard * (1 - (1 - sp['strength']) * rotted)\n-        Kb = K * cfg['bedrockErodibility'] * (1 - (1 - geo['hardErodibility']) * hs)\n+        Kb = K * cfg['bedrockErodibility'] * rock_erodibility(hs, geo)\n         tm('hardness')\n         accum_plain = (lambda wt: hydro.accumulate_spread_ch(f, order, wt, cfg['flowSpreadExponent'], np.zeros(h.size), recv, fck * 1e6)[0]) if fck is not None \\\n             else (lambda wt: hydro.accumulate_spread(f, order, wt, cfg['flowSpreadExponent']))   # (no karst sinks: their record stays the main flow's)\n@@ -2018,7 +2031,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat\n             _lateral(b, s, g, order, recv, Q, Ks, Kb.ravel(), fixedf, cfg['channelMinAreaKm2'] * 1e6,\n                      lt['refAreaKm2'] * 1e6, lt['rate'], lt['exponent'], lt['maxShare'], co['fromIncisedRock'], ef, eg)\n         if lc is not None and falls:\n-            krel = (1 - (1 - geo['hardErodibility']) * hs).ravel()\n+            krel = rock_erodibility(hs, geo).ravel()\n             nc, nm = lips_step(b.ravel(), s.ravel(), g.ravel(), recv, dist * cell, Q, krel, fixedf, falls, t, lc, cell, ef, eg, lq)\n             if LIPS_LOG is not None:\n                 zz = (b + s).ravel()\ndiff --git a/tools/island/geology.py b/tools/island/geology.py\nindex 741678a5..59d364bd 100644\n--- a/tools/island/geology.py\n+++ b/tools/island/geology.py\n@@ -161,6 +161,8 @@ def strata(b, x, z, geo, folded=None):\n     `folded` (fold(x, z, geo)) may be passed in when x, z don't change.\"\"\"\n     if folded is None:\n         folded = fold(x, z, geo)\n+    if geo.get('bedLobeMeters', 0) > 0:\n+        return strata_lobes(b, x, z, folded, geo)\n     base = b + geo['dipEast'] * x + geo['dipSouth'] * z + folded\n     d = base / geo['bedMeters']\n     jit, hs = geo['bedJitter'], geo['hardShare']\n@@ -355,7 +357,42 @@ def rock_params(geo):\n                      geo['sheetJitter'], geo['jointWidth'], geo['jointWeakness'],\n                      geo['flowMeters'], geo['flowJitter'], geo['clinkerMeters'], geo['clinkerWeakness'],\n                      geo['dikeHardness'], geo.get('jointBlockWeakness', 0),\n-                     geo.get('jointFlowContinuity', 1.0)], np.float64)\n+                     geo.get('jointFlowContinuity', 1.0), geo.get('bedLobeMeters', 0.0)], np.float64)\n+\n+\n+@_nb.njit(cache=True)\n+def lobe_at(k, x, z, L):\n+    \"\"\"The lobe of bed k at (x, z) (bedLobeMeters L > 0): a bed is not one\n+    sheet across the island but a patchwork of lobes (the flows of one\n+    period went down some sectors and not others), irregular cells about L\n+    across (nearest of jittered sites), each bed's own (its frame turned and\n+    shifted by a hash of k, so lobe margins in one bed don't line up with\n+    the next's). -> the lobe's site (lattice indices, unique to the bed).\"\"\"\n+    a = np.pi * hash01_at(k, 0, 61)\n+    ca, sa = np.cos(a), np.sin(a)\n+    u = (x * ca + z * sa) / L + 4096.0 * hash01_at(k, 0, 62)\n+    v = (-x * sa + z * ca) / L + 4096.0 * hash01_at(k, 0, 63)\n+    iu, iv = np.int64(np.floor(u)), np.int64(np.floor(v))\n+    best, bu, bv = np.inf, iu, iv\n+    for du in range(-1, 2):\n+        for dv in range(-1, 2):\n+            pu, pv = iu + du, iv + dv\n+            cu = pu + 0.5 + 0.45 * hash01_at(pu, pv, 64)\n+            cv = pv + 0.5 + 0.45 * hash01_at(pu, pv, 65)\n+            dd = (u - cu) ** 2 + (v - cv) ** 2\n+            if dd < best:\n+                best, bu, bv = dd, pu, pv\n+    return bu, bv\n+\n+\n+@_nb.njit(cache=True)\n+def _tone_at(k, x, z, hs, L):\n+    \"\"\"Bed k's hardness tone at (x, z): the bed's own (L <= 0) or its lobe's.\"\"\"\n+    if L <= 0:\n+        return _bed_tone_at(k, hs)\n+    bu, bv = lobe_at(k, x, z, L)\n+    v, w = (hash01_at(bu, bv, 3) + 1) / 2, (hash01_at(bu, bv, 4) + 1) / 2\n+    return 0.6 + 0.4 * w if v < hs else 0.4 * w\n \n \n @_nb.njit(cache=True)\n@@ -370,11 +407,12 @@ def strata_at(b, x, z, folded, P):\n     elif d >= k0 + 1 + 0.5 * jit * hash01_at(k0 + 1, 0, 2):\n         k = k0 + 1\n     soft = P[3] / B\n-    tone = _bed_tone_at(k, hs)\n+    L = P[21]\n+    tone = _tone_at(k, x, z, hs, L)\n     below = d - (k + 0.5 * jit * hash01_at(k, 0, 2))\n     above = (k + 1 + 0.5 * jit * hash01_at(k + 1, 0, 2)) - d\n-    tone = tone + (0.5 * (_bed_tone_at(k - 1, hs) + tone) - tone) * (1 - _smooth_at(0.0, soft, below))\n-    tone = tone + (0.5 * (_bed_tone_at(k + 1, hs) + tone) - tone) * (1 - _smooth_at(0.0, soft, above))\n+    tone = tone + (0.5 * (_tone_at(k - 1, x, z, hs, L) + tone) - tone) * (1 - _smooth_at(0.0, soft, below))\n+    tone = tone + (0.5 * (_tone_at(k + 1, x, z, hs, L) + tone) - tone) * (1 - _smooth_at(0.0, soft, above))\n     if P[14] > 0:\n         u = base / P[14]\n         i0 = np.int64(np.floor(u))\n@@ -388,6 +426,22 @@ def strata_at(b, x, z, folded, P):\n     return tone\n \n \n+@_nb.njit(cache=True, parallel=True)\n+def _strata_grid(b, x, z, folded, P, out):\n+    for i in _nb.prange(b.size):\n+        out[i] = strata_at(b[i], x[i], z[i], folded[i], P)\n+\n+\n+def strata_lobes(b, x, z, folded, geo):\n+    \"\"\"strata() with lobed beds (bedLobeMeters > 0): strata_at() over arrays.\"\"\"\n+    arrs = np.broadcast_arrays(b, x, z, folded)\n+    shape = arrs[0].shape\n+    b, x, z, folded = (np.ascontiguousarray(a, dtype=np.float64).ravel() for a in arrs)\n+    out = np.empty(b.size)\n+    _strata_grid(b, x, z, folded, rock_params(geo), out)\n+    return out.reshape(shape)\n+\n+\n @_nb.njit(cache=True)\n def bed_at(b, x, z, folded, P):\n     \"\"\"Which bed (its index k, as in strata()) lies at one point.\"\"\"",
+ "island_json": "4888827a99",
+ "ecology_json": "d433128170",
+ "args": [
+  "soilProduction=0.12",
+  "geology.erodibilityLog=true",
+  "geology.hardErodibility=0.001",
+  "geology.bedLobeMeters=1500"
+ ],
+ "env": {},
+ "note": "rock trace: soilProduction /10 + log rock 0.001 + lobes 1500",
+ "cwd": ".../labs/rk-sp01-ll",
+ "outdir": ".../labs/rk-sp01-ll",
+ "metrics": {
+  "top_m": 2560.8837,
+  "valley_depth_mean_m": 8.4127,
+  "valley_depth_p99_m": 78.9852,
+  "wind_lee_incision": 1.9232,
+  "valley_spacing_m": 2229.5174,
+  "peak_sharpness": 0.1707,
+  "inc_4fold": 0.0388,
+  "inc_8fold": 0.0678,
+  "inc_noise": 0.0435,
+  "rv_per10km_200": 3.2768,
+  "rv_ratio_700_200": 1.1716,
+  "rv_cv400": 0.7398,
+  "rv_p90p50": 2.1052
+ },
+ "status": "ok",
+ "seconds": 682.5,
+ "peak_mb": 395,
+ "output": "erosion: 679 s, 150 steps at 120 m; top 2561 m (cone 2500); valley depth mean 8 m, p99 79 m; windward/leeward incision 1.92\n  around the ring at 11 km: valley spacing 2230 m, peak sharpness 0.17 (one sharp peak: a comb); deepest valley over the median 2.3\n  incision harmonics by azimuth: 4-fold 0.039, 8-fold 0.068, others 0.044\n  real-island valley measure: per 10 km at 200/400/700 m 3.3/4.3/3.8 (700/200 1.17; real 1.8-5.2, 1.4-2.1); at 400 m n=74, spacing CV 0.74 (real 0.65-0.95), depth p50/p90 46/97 m, p90/p50 2.11 (real 2.4-5.2)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261209-174949-lab-erosion-lab-erosion.png"
+ ]
+}

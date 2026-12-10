@@ -330,7 +330,8 @@ def rainfall(h, sea, cell, cfg):
 
 
 @njit(cache=True)
-def _incise(b, s, g, order, recv, dist, Q, Ks, Kb, m, fixed, soil_thin, q_channel, q_steep, sk, ce, rock_coarse, out_f, out_g):
+def _incise(b, s, g, order, recv, dist, Q, Ks, Kb, m, fixed, soil_thin, q_channel, q_steep, sk, ce, rock_coarse, out_f, out_g,
+            rock_implicit=False, chan=None):
     """Rain-fed channel incision (stream power), implicit, lowest cell first.
     The loose layer goes first, then bedrock at its own, slower rate. Loose
     material is fines (s - g) and coarse blocks and gravel (g): coarse is
@@ -341,7 +342,13 @@ def _incise(b, s, g, order, recv, dist, Q, Ks, Kb, m, fixed, soil_thin, q_channe
     on steep ground Q * S^sk >= q_steep (channel heads by slope and area:
     the steeper the ground, the less water it takes to cut a channel);
     above that, hillslopes are shaped by creep and slumping.
-    out_f, out_g: metres of fines and coarse taken into the load per cell."""
+    out_f, out_g: metres of fines and coarse taken into the load per cell.
+    rock_implicit (`incisionRockImplicit`): the rock under a loose film is solved implicitly with its own
+    rate Kb for the share of the step the film left (tau = 1 - loose cut / loose solve), instead of as
+    (the loose solve - the film) x Kb / Kl: the loose solve saturates at the drop to the receiver once
+    Kl Q^m / dx > ~1, so the rock cut stopped growing with discharge (100x the water cut x2.1 at 120 m,
+    x1.4 at 30 m, vs stream power's x10: diag/measure/arearesponse.py), and finer cells saturated
+    smaller rivers. chan (if given, uint8 per cell): set to 1 where a channel works this step."""
     for t in range(order.shape[0]):
         i = order[t]
         r = recv[i]
@@ -354,13 +361,25 @@ def _incise(b, s, g, order, recv, dist, Q, Ks, Kb, m, fixed, soil_thin, q_channe
             continue
         if Q[i] < q_channel and Q[i] * ((hi - hr) / dist[i]) ** sk < q_steep:
             continue
+        if chan is not None:
+            chan[i] = 1
         sf = s[i] - g[i]
         soil = s[i] > soil_thin
         Kl = Ks[i] * (sf + ce * g[i]) / s[i] if s[i] > 0 else Ks[i]
         K = Kl if soil else Kb[i]
         F = K * Q[i] ** m / dist[i]
         e = hi - (hi + F * hr) / (1.0 + F)
-        if soil:
+        if soil and rock_implicit:
+            es = min(e, s[i])
+            eb = 0.0
+            if e > es:
+                # the film is gone after es / e of the step; the rock at its own rate for the rest,
+                # implicit (never below the receiver, whatever Kb)
+                hb = hi - es
+                if hb > hr:
+                    Fb = Kb[i] * Q[i] ** m / dist[i] * (1.0 - es / e)
+                    eb = hb - (hb + Fb * hr) / (1.0 + Fb)
+        elif soil:
             es = min(e, s[i])
             # the rock under it at its own rate for what's left of the step; never below the
             # receiver (rock more erodible than the loose layer, Kb > Kl, under armoured or
@@ -1835,6 +1854,14 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     # metre is that of its own width at every grid, and big rivers work more than small (x Q^0.5).
     # `scale` x the rates is the calibration (the old rates assumed a channel as wide as the cell)
     cwd = cfg.get('channelWidth') if (cfg.get('channelWidth') or {}).get('enabled') else None
+    # the rock under a loose film solved implicitly at its own rate (`incisionRockImplicit`, off): _incise
+    rock_implicit = bool(cfg.get('incisionRockImplicit', False))
+    # weathering on channel beds (`channelBedWeathering`, 1: as on hillslopes): soil production (Heimsath's
+    # law, fastest on bare ground) ran at its maximum on every bed, 50-94% of a thalweg's lowering and the
+    # same for every valley whatever its water; a working bed is kept bare by the flow and cut by plucking
+    # and abrasion, its weakening already carried by saprolite (rotted rock, higher Kb)
+    bed_w = float(cfg.get('channelBedWeathering', 1.0))
+    chan_f = np.zeros(target.size, np.uint8) if bed_w != 1.0 else None
     Gd = cfg['sedimentDeposition'] * cwf
     Gc = Gd * co['settling']
     abrasion = co['abrasionPerKm'] / 1000
@@ -2039,6 +2066,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             Kb_i = Kb_i.copy()
             Kb_i[list(falls)] = 0.0
         Qd = Q
+        if chan_f is not None:
+            chan_f[:] = 0
         if cwd is not None:
             cwa = cwd['scale'] * np.maximum(cwd['widthPerSqrtCms'] * np.sqrt(cwd['runoffMetersPerYear'] * Q / 3.156e7),
                                             cwd['minWidth']) / cell
@@ -2047,7 +2076,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         _incise(b.ravel(), s.ravel(), g.ravel(), order, recv, dist * cell, Q, Ks_i * cwf, Kb_i * cwf, m, fixedf,
                 cfg['soilThinMeters'], cfg['channelMinAreaKm2'] * 1e6,
                 cfg['channelMinAreaKm2'] * 1e6 * cfg['channelHeadSlope'] ** cfg['channelSlopeExponent'] if cfg['channelHeadSlope'] > 0 else np.inf,
-                float(cfg['channelSlopeExponent']), co['erodibility'], co['fromIncisedRock'], ef, eg)
+                float(cfg['channelSlopeExponent']), co['erodibility'], co['fromIncisedRock'], ef, eg,
+                rock_implicit, chan_f)
         lt = cfg.get('lateral')
         if lt and lt.get('enabled', True):
             _lateral(b, s, g, order, recv, Q, Ks, Kb.ravel(), fixedf, cfg['channelMinAreaKm2'] * 1e6,
@@ -2171,6 +2201,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         # weathering: rock turns to soil (fines), fastest under thin cover,
         # slowest in hard rock; blocks and gravel break down to fines
         P = cfg['soilProduction'] * climate * np.exp(-s / cfg['soilProductionDepth']) * (1 - geo['hardWeathering'] * hs) * ~fixed
+        if chan_f is not None:
+            P = np.where(chan_f.reshape(P.shape) > 0, P * bed_w, P)
         b -= P
         s += P
         g -= np.minimum(g, co['breakdown'] * climate * g)

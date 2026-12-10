@@ -361,7 +361,11 @@ def lab_erosion(cfg):
         erode.LAB_DIKES = core
     erode.HEADS_LOG = [] if (cfg.get('heads') or {}).get('enabled') else None
     t0 = time.time()
+    # LAB_TRACE=1: each stage's work per cell saved to lab-erosion-trace.npz (erode.TRACE; the run is the same)
+    erode.TRACE = {} if os.environ.get('LAB_TRACE') == '1' else None
     ev = erode.evolve(cone, edge, edge, K, rain, np.zeros((n, n)), cell, cfg, log=lambda *a: None)
+    ev['trace'] = erode.TRACE or {}
+    erode.TRACE = None
     erode.LAB_DIKES = None
     if erode.HEADS_LOG:
         hl = np.array([r[1:] for r in erode.HEADS_LOG], float)
@@ -418,6 +422,10 @@ def lab_erosion(cfg):
     fig.savefig('lab-erosion.png', dpi=60)
     np.savez_compressed('lab-erosion.npz', height=h, cell=cell, soil=ev['soil'].astype(np.float32),
                         coarse=ev['coarse'].astype(np.float32), alluvium=ev['alluvium'].astype(np.float32))
+    if ev.get('trace'):
+        # each stage's work over the run per cell (erode.TRACE): lower / raise / rock, m (the incision audit)
+        np.savez_compressed('lab-erosion-trace.npz', **{f'{st}.{k}': v[k].astype(np.float32) for st, v in ev['trace'].items()
+                                                        for k in ('lower', 'raise', 'rock')})
 
 
 def _shield_start(cone, Y, X, c0, R, top, cell, cfg):

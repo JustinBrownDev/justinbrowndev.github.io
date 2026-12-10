@@ -339,6 +339,7 @@ def lab_erosion(cfg):
     # LAB_ROUGH / LAB_ROUGH_SCALE: the lava's roughness on the cone (m, and its largest scale, m)
     rough, rscale = float(os.environ.get('LAB_ROUGH', 30)), float(os.environ.get('LAB_ROUGH_SCALE', 2000))
     cone = cone + np.where(cone > 0, rough, 0.0) * erode.noise((n, n), cell, rscale, 2 * cell, 0.5)
+    cone = _shield_start(cone, Y, X, c0, R, top, cell, cfg)
     e = np.ones((n, n), bool)
     e[1:-1, 1:-1] = False
     edge = nd.distance_transform_edt(~e) * cell < 1000
@@ -419,6 +420,50 @@ def lab_erosion(cfg):
                         coarse=ev['coarse'].astype(np.float32), alluvium=ev['alluvium'].astype(np.float32))
 
 
+def _shield_start(cone, Y, X, c0, R, top, cell, cfg):
+    """A real shield's start instead of an even cone (all off unless set; lab only), the wind's
+    sides from windFromDegrees:
+    LAB_RIDGE=m (LAB_RIDGE_W=m, 3000): two rift ridges across the wind, LAB_RIDGE high at the
+      summit falling to 0 at 0.9 R (Kohala's NW and SE rifts, Ko'olau's long rift);
+    LAB_CALDERA=m (LAB_CALDERA_R=m, 2500): a summit caldera that deep, its wall 300 m wide;
+    LAB_SCARP=m (LAB_SCARP_AT=share of R, 0.5; LAB_SCARP_DEG=deg, 50): a slump on the windward
+      flank: beyond the headwall the flank dropped that far (Pololu, Nu'uanu's pali);
+    LAB_LOBES=m (LAB_LOBES_ELONG, 6; LAB_LOBES_SCALE=m, 2000): flow lobes and channels, roughness
+      stretched LAB_LOBES_ELONG times downslope (radially), as lava fields are."""
+    E = lambda k, d: float(os.environ.get(k, d))
+    dz, dx = Y - c0, X - c0
+    r = np.hypot(dz, dx)
+    vy, vx = erode.wind_vector(cfg)                  # the way the wind blows (dy, dx)
+    st = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
+    land0 = cone > 0
+    if E('LAB_RIDGE', 0) > 0:
+        w = E('LAB_RIDGE_W', 3000)
+        for sg in (1, -1):
+            cz, cx = sg * vx, -sg * vy              # across the wind
+            along = dz * cz + dx * cx
+            across = -dz * cx + dx * cz
+            on = np.clip(1 - along / (0.9 * R), 0, 1) * (along > 0)
+            cone = cone + E('LAB_RIDGE', 0) * on * np.exp(-(across / w) ** 2)
+    if E('LAB_LOBES', 0) > 0:
+        el, sc = E('LAB_LOBES_ELONG', 6), E('LAB_LOBES_SCALE', 2000)
+        Rm = 0.5 * R
+        az = (np.arctan2(dz, dx) - np.arctan2(vy, vx)) % (2 * np.pi)    # seam on the lee (az 0: downwind)
+        na, nr = int(2 * np.pi * Rm / cell) + 2, int(1.2 * R / el / cell) + 2
+        N = erode.noise((na, nr), cell, sc, 2 * cell, 0.5)
+        lob = nd.map_coordinates(N, [az * Rm / cell, np.minimum(r / el / cell, nr - 1)], order=1, mode='nearest')
+        cone = cone + np.where(cone > 0, E('LAB_LOBES', 0), 0.0) * lob * st(r / 3000.0)   # (vents spread: no star at the summit)
+    if E('LAB_CALDERA', 0) > 0:
+        rc = E('LAB_CALDERA_R', 2500)
+        cone = cone - E('LAB_CALDERA', 0) * st((rc - r) / 300.0)
+    if E('LAB_SCARP', 0) > 0:
+        r0, half = E('LAB_SCARP_AT', 0.5) * R, np.radians(E('LAB_SCARP_DEG', 50) / 2)
+        az = np.abs((np.arctan2(dz, dx) - np.arctan2(-vy, -vx) + np.pi) % (2 * np.pi) - np.pi)  # from upwind
+        cone = cone - E('LAB_SCARP', 0) * st((r - r0) / 400.0) * st((half - az) / np.radians(5)) * st((1.15 * R - r) / 1500.0)   # (the slump's toe on the apron)
+    if any(E(k, 0) > 0 for k in ('LAB_RIDGE', 'LAB_LOBES', 'LAB_CALDERA', 'LAB_SCARP')):
+        print(f'  shield start: top {cone.max():.0f} m, land {np.mean(cone > 0) / max(np.mean(land0), 1e-9):.2f} of the even cone\'s')
+    return cone
+
+
 def _real_valleys(h, cell, mask, tag=''):
     """The real-island valley measure (diag/measure/realvalleys.py) on a lab's ground: valleys per 10 km
     along the 200/400/700 m contours, and along the 400 m one the spacing CV and depth p90/p50.
@@ -433,6 +478,16 @@ def _real_valleys(h, cell, mask, tag=''):
     print(f'  real-island valley measure{tag}: per 10 km at 200/400/700 m {r[0]:.1f}/{r[1]:.1f}/{r[2]:.1f} (700/200 {ratio:.2f}; real 1.8-5.2, 1.4-2.1); '
           f'at 400 m n={k[0]}, spacing CV {k[1]:.2f} (real 0.65-0.95), depth p50/p90 {k[3][0]:.0f}/{k[3][1]:.0f} m, p90/p50 {pp:.2f} (real 2.4-5.2)')
     M('rv_per10km_200' + tag, r[0]); M('rv_ratio_700_200' + tag, ratio); M('rv_cv400' + tag, k[1]); M('rv_p90p50' + tag, pp)
+    # the scatter (valleyarea.py): p90/p10 of depth about its drainage area's trend at the 400 m crossings
+    # (real x2.9 Kaua'i .. x6.4 Kohala; quick bakes x2.1-2.6; the 120 m cone x2.9-3.6)
+    import valleyarea as va
+    a, dp, _ = va.areas(h, cell, mask, 400)
+    if len(a) >= 5:
+        la, ld = np.log(np.maximum(a, 1e-3)), np.log(dp)
+        res = ld - np.polyval(np.polyfit(la, ld, 1), la)
+        sc = float(np.exp(np.percentile(res, 90) - np.percentile(res, 10)))
+        print(f'  scatter{tag}: x{sc:.2f} (real x2.9-6.4), depth-area r {np.corrcoef(la, ld)[0, 1]:.2f}, n={len(a)}')
+        M('scatter' + tag, sc)
     return r, k
 
 

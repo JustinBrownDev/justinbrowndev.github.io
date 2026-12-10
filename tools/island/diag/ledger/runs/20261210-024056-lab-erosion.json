@@ -1,0 +1,45 @@
+{
+ "id": "20261210-024056-lab-erosion",
+ "lab": "erosion",
+ "when": "2026-12-10T02:40:56",
+ "host": "lab",
+ "commit": "7e3cd360",
+ "branch": "island-construct",
+ "changed": [],
+ "diff": "",
+ "island_json": "6f3af6c146",
+ "ecology_json": "d433128170",
+ "args": [
+  "channelWidth.enabled=true",
+  "channelWidth.scale=30"
+ ],
+ "env": {
+  "LAB_STEPS": "450"
+ },
+ "note": "channel width law, scale 30, 450 steps",
+ "cwd": "$WORK/exp/labs/cw30-450",
+ "outdir": "$WORK/exp/labs/cw30-450",
+ "metrics": {
+  "top_m": 2531.5846,
+  "valley_depth_mean_m": 23.8605,
+  "valley_depth_p99_m": 273.3532,
+  "wind_lee_incision": 2.9389,
+  "valley_spacing_m": 2032.7952,
+  "peak_sharpness": 0.2202,
+  "inc_4fold": 0.0331,
+  "inc_8fold": 0.0629,
+  "inc_noise": 0.0768,
+  "rv_per10km_200": 1.731,
+  "rv_ratio_700_200": 1.4097,
+  "rv_cv400": 0.4661,
+  "rv_p90p50": 2.5569,
+  "scatter": 3.5474
+ },
+ "status": "ok",
+ "seconds": 638.7,
+ "peak_mb": 405,
+ "output": "erosion: 636 s, 450 steps at 120 m; top 2532 m (cone 2500); valley depth mean 24 m, p99 273 m; windward/leeward incision 2.94\n  around the ring at 11 km: valley spacing 2033 m, peak sharpness 0.22 (one sharp peak: a comb); deepest valley over the median 2.5\n  incision harmonics by azimuth: 4-fold 0.033, 8-fold 0.063, others 0.077\n  real-island valley measure: per 10 km at 200/400/700 m 1.7/2.5/2.4 (700/200 1.41; real 1.8-5.2, 1.4-2.1); at 400 m n=83, spacing CV 0.47 (real 0.65-0.95), depth p50/p90 121/310 m, p90/p50 2.56 (real 2.4-5.2)\n  scatter: x3.55 (real x2.9-6.4), depth-area r 0.78, n=83\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261210-024056-lab-erosion-lab-erosion.png"
+ ]
+}

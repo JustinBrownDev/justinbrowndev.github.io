@@ -878,6 +878,7 @@ _FINE = [30.0]   # the evolution's finest cell (m): History records are kept at 
 _FRAMES = frames.Recorder()   # the ground every few steps, for watching the run (diag/animate.py; evolve resets it)
 INFIL_LOG = None   # (labs: a list to collect (step, overland share) each step; read-only)
 HEADS_LOG = None   # (a list: (step, heads, cells dropped, m3) per step, for labs)
+LAB_ALTER = None   # labs without construction: an alteration field (0..1, geology.alteration), as con.altered gives
 LAB_DIKES = None   # labs without construction: a dike-core field (0..1) for the water table, as con.core gives
 EVENT_LOG = None   # (labs: a list to collect each step's great storm: (step, centre (x, z) m, peak mm, slid m3))
 
@@ -1861,6 +1862,9 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     # same for every valley whatever its water; a working bed is kept bare by the flow and cut by plucking
     # and abrasion, its weakening already carried by saprolite (rotted rock, higher Kb)
     bed_w = float(cfg.get('channelBedWeathering', 1.0))
+    # weak rock under the summits (`geology.alteration`, off): caldera fill and hydrothermal alteration
+    alt_c = geo.get('alteration') if (geo.get('alteration') or {}).get('enabled') else None
+    alt_f = None
     chan_f = np.zeros(target.size, np.uint8) if bed_w != 1.0 else None
     Gd = cfg['sedimentDeposition'] * cwf
     Gc = Gd * co['settling']
@@ -1978,6 +1982,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         tm('route')
         b0 = b.copy()
         h_start = b + s
+        if alt_c is not None and (alt_f is None or alt_f.shape != b.shape):
+            alt_f = con.altered(X, Z, alt_c) if con is not None else (LAB_ALTER if LAB_ALTER is not None and LAB_ALTER.shape == b.shape else np.zeros_like(b))
         hard = hardness(b - uplift, X, Z, roof, frame, geo)
         # the rock at the surface: fresh, or saprolite (rotted in place: the
         # rock's structure, little of its strength) where the weathering
@@ -1987,6 +1993,10 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             # the layers the run laid on the rock: their own hardness (materials), not the pile's under them
             hard = stk.top_property(mat_hard, mat_thin, hard)
         hs = hard * (1 - (1 - sp['strength']) * rotted)
+        if alt_f is not None:
+            # caldera fill and altered rock under the summits (`geology.alteration`): weak wherever the
+            # river finds it, for good (a property of the pile, not of the surface)
+            hs = hs * (1 - (1 - alt_c['strength']) * alt_f)
         Kb = K * cfg['bedrockErodibility'] * rock_erodibility(hs, geo)
         tm('hardness')
         accum_plain = (lambda wt: hydro.accumulate_spread_ch(f, order, wt, cfg['flowSpreadExponent'], np.zeros(h.size), recv, fck * 1e6)[0]) if fck is not None \

@@ -430,6 +430,26 @@ class Construction:
                 mw = np.maximum(mw, on * np.exp(-(across / oc['riftMeters']) ** 2))
         return mw
 
+    def altered(self, X, Z, alt):
+        """0..1: rock weakened by the summit's caldera fill and hydrothermal alteration (`geology.alteration`):
+        a Gaussian summitMeters wide on each born volcano's summit, riftShare of that along its rifts
+        (the core's riftMeters wide)."""
+        rc, oc = self.cc['rifts'], self.cc['core']
+        mw = np.zeros_like(X)
+        for v in self.v:
+            if v['rifts'] is None:
+                continue
+            dz, dx = Z - v['z'], X - v['x']
+            mw = np.maximum(mw, np.exp(-(dz * dz + dx * dx) / alt['summitMeters'] ** 2))
+            if alt.get('riftShare', 0) > 0:
+                for az in v['rifts']:
+                    cz, cx = np.sin(az), np.cos(az)
+                    along = dz * cz + dx * cx
+                    across = -dz * cx + dx * cz
+                    on = np.clip(1 - along / rc['lengthMeters'], 0, 1) * (along > 0)
+                    mw = np.maximum(mw, alt['riftShare'] * on * np.exp(-(across / oc['riftMeters']) ** 2))
+        return mw
+
     def intrusion(self, X, Z, t, meters):
         """0..1: how strongly dikes are being injected near each point now:
         the volcanoes in their shield stage (erupting, not yet postshield:

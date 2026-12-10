@@ -359,6 +359,20 @@ def lab_erosion(cfg):
             on = np.clip(1 - along / (0.9 * R), 0, 1) * (along > 0)
             core = np.maximum(core, on * np.exp(-(across / rift_m) ** 2))
         erode.LAB_DIKES = core
+    alt = cfg['geology'].get('alteration') or {}
+    if alt.get('enabled'):
+        # the summit's weak rock (geology.alteration; con.altered's shape): the cone's summit, and riftShare of it
+        # along two rifts across the wind (core.riftMeters wide, 0.9 R long)
+        dz, dx = Y - c0, X - c0
+        af = np.exp(-(dz * dz + dx * dx) / alt['summitMeters'] ** 2)
+        if alt.get('riftShare', 0) > 0:
+            vy, vx = erode.wind_vector(cfg)
+            for sg in (1, -1):
+                cz, cx = sg * vx, -sg * vy
+                along = dz * cz + dx * cx; across = -dz * cx + dx * cz
+                on = np.clip(1 - along / (0.9 * R), 0, 1) * (along > 0)
+                af = np.maximum(af, alt['riftShare'] * on * np.exp(-(across / cfg['construction']['core']['riftMeters']) ** 2))
+        erode.LAB_ALTER = af
     erode.HEADS_LOG = [] if (cfg.get('heads') or {}).get('enabled') else None
     t0 = time.time()
     # LAB_TRACE=1: each stage's work per cell saved to lab-erosion-trace.npz (erode.TRACE; the run is the same)
@@ -367,6 +381,7 @@ def lab_erosion(cfg):
     ev['trace'] = erode.TRACE or {}
     erode.TRACE = None
     erode.LAB_DIKES = None
+    erode.LAB_ALTER = None
     if erode.HEADS_LOG:
         hl = np.array([r[1:] for r in erode.HEADS_LOG], float)
         print(f'  heads: {hl[:, 0].mean():.0f} a step, {hl[:, 1].sum():.0f} cells dropped, {hl[:, 2].sum() / 1e9:.2f} km3 taken')

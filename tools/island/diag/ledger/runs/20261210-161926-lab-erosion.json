@@ -1,0 +1,68 @@
+{
+ "id": "20261210-161926-lab-erosion",
+ "lab": "erosion",
+ "when": "2026-12-10T16:19:26",
+ "host": "lab",
+ "commit": "5cd8faab",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/island.json"
+ ],
+ "diff": "diff --git a/tools/island/island.json b/tools/island/island.json\nindex fd0a186f..da7b3e9f 100644\n--- a/tools/island/island.json\n+++ b/tools/island/island.json\n@@ -322,7 +322,7 @@\n   \"soilInitialMeters\": 15,\n   \"saproliteInitialMeters\": 0,\n   \"soilThinMeters\": 0.05,\n-  \"soilProduction\": 1.2,\n+  \"soilProduction\": 0.3,\n   \"soilProductionDepth\": 0.5,\n   \"bedrockErodibility\": 0.3,\n   \"windRockFactor\": 0.1,\n@@ -393,16 +393,16 @@\n   \"channelHeadSlope\": 0.25,\n   \"channelSlopeExponent\": 2,\n   \"rockMaxSlope\": 2.5,\n-  \"rockMinSlope\": null,\n+  \"rockMinSlope\": 1.4,\n   \"rockSlopeExponent\": 2,\n-  \"talusTwoPhase\": false,\n+  \"talusTwoPhase\": true,\n   \"soilCriticalSlope\": 1.0,\n-  \"sedimentDeposition\": 1,\n+  \"sedimentDeposition\": 0.2,\n   \"channelRefCellMeters\": null,\n   \"_incisionRockImplicit\": \"The rock under a loose film (weathering leaves one on every bed each step) solved implicitly at its own rate Kb for the share of the step the film left, instead of as (the loose layer's solve - the film) x Kb / Ks, which saturates at the drop to the receiver once Ks Q^m / cell > ~1: the rock cut stopped growing with discharge (100x the water cut x2.1 at 120 m, x1.4 at 30 m; this: x3.6 at both; diag/measure/arearesponse.py, LABS 'Audit'). Off = as before (identical).\",\n-  \"incisionRockImplicit\": false,\n+  \"incisionRockImplicit\": true,\n   \"_channelBedWeathering\": \"Soil production on a working channel bed (a cell the channel cut this step) x this share. 1 = as on hillslopes (as before): Heimsath's law runs at its bare-ground maximum on every bed, 50-94% of a thalweg's lowering, a discharge-free clock on every floor. Real beds are kept bare by the flow and cut by plucking and abrasion; weathering's weakening of the bed is carried by saprolite (rotted rock, higher Kb). A calibration (to align with Justin).\",\n-  \"channelBedWeathering\": 1.0,\n+  \"channelBedWeathering\": 0.1,\n   \"channelWidth\": {\"enabled\": false, \"widthPerSqrtCms\": 4, \"minWidth\": 1, \"runoffMetersPerYear\": 2.5, \"scale\": 30, \"_doc\": \"Rivers work at their own width (erode._level): a channel lowers its bed by K Q^m S over its width W = widthPerSqrtCms x sqrt(mean m3/s) (at least minWidth; the mean: runoffMetersPerYear of the routed water, as the falls), so the cell goes down by that x W / cell and its load settles on a bed W wide (the kept share G cell^2 / Q x W / cell). The volume a river takes per metre is its own width's at every grid (stream power knows no grid), and big rivers work more than small (x Q^0.5). scale: the calibration, x the incision and deposition rates (the old rates assumed a channel as wide as the cell: 30 ~ a 120 m cell at ~10 km2). Not with channelRefCellMeters (they multiply). Off = a channel as wide as its cell (identical).\"},\n   \"saprolite\": { \"rate\": 0.3, \"depthMeters\": 10, \"strength\": 0.25, \"thinMeters\": 1.5 },\n   \"vegetation\": {\n@@ -413,7 +413,8 @@\n     \"soil\": [0.05, 0.5],\n     \"rootCohesionMeters\": 0.3,\n     \"creepReduction\": 0.8,\n-    \"washReduction\": 0.8,\n+    \"_washReduction\": \"0 since 2026-12-10 (was 0.8): the factor multiplies the loose rate of channel incision, the only wash in the model, so plant cover made every soil-covered river bed cut at a fifth of its rate; plants do not armour an active bed. Kept as a setting for a hillslope wash process, if one is built.\",\n+    \"washReduction\": 0.0,\n     \"organicMeters\": 0.002\n   },\n   \"slides\": { \"cohesionMeters\": 0.3, \"wetAreaMeters\": 400, \"waterShare\": 0.5, \"runoutSlope\": 0.15, \"riverAreaKm2\": 1 },",
+ "island_json": "fb42c56f8d",
+ "ecology_json": "d433128170",
+ "args": [
+  "lips.enabled=true",
+  "breach.enabled=true",
+  "lips.lipLooseMeters=5",
+  "rockfallMetersPerKyr=0.3",
+  "floods.enabled=true",
+  "floods.rockOmega=300"
+ ],
+ "env": {
+  "LAB_CELL": "120",
+  "LAB_SCARP": "400",
+  "LAB_SCARP_AT": "0.75",
+  "LAB_SCARP_DEG": "120",
+  "LAB_STEPS": "450",
+  "LAB_TRACE": "0"
+ },
+ "note": "new defaults + falls + floods 300, K 0.03, truncated flank, 450 steps: does the difference last?",
+ "cwd": "$WORK/exp/labs/nd-fl-450",
+ "outdir": "$WORK/exp/labs/nd-fl-450",
+ "metrics": {
+  "top_m": 2442.7661,
+  "valley_depth_mean_m": 23.8479,
+  "valley_depth_p99_m": 265.9941,
+  "wind_lee_incision": 3.5278,
+  "valley_spacing_m": 1382.3008,
+  "peak_sharpness": 0.1751,
+  "inc_4fold": 0.0651,
+  "inc_8fold": 0.0924,
+  "inc_noise": 0.0885,
+  "rv_per10km_200": 2.3595,
+  "rv_ratio_700_200": 1.6338,
+  "rv_cv400": 0.5459,
+  "rv_p90p50": 2.6122,
+  "scatter": 7.0211,
+  "vd_n_400": 95.0,
+  "vd_per10km_400": 2.6297,
+  "vd_p50_400": 197.9847,
+  "vd_p90p50_400": 1.775,
+  "vd_tail10_400": 2.0672,
+  "vd_cv_400": 0.7323,
+  "vd_n_q25": 87.0,
+  "vd_per10km_q25": 2.5323,
+  "vd_p50_q25": 187.9522,
+  "vd_p90p50_q25": 2.1463,
+  "vd_tail10_q25": 1.9493,
+  "vd_cv_q25": 0.7731
+ },
+ "status": "ok",
+ "seconds": 2369.5,
+ "peak_mb": 418,
+ "output": "  shield start: top 2469 m, land 0.88 of the even cone's\nerosion: 2363 s, 450 steps at 120 m; top 2443 m (cone 2500); valley depth mean 24 m, p99 266 m; windward/leeward incision 3.53\n  around the ring at 11 km: valley spacing 1382 m, peak sharpness 0.18 (one sharp peak: a comb); deepest valley over the median 2.1\n  incision harmonics by azimuth: 4-fold 0.065, 8-fold 0.092, others 0.088\n  real-island valley measure: per 10 km at 200/400/700 m 2.4/2.6/3.9 (700/200 1.63; real 1.8-5.2, 1.4-2.1); at 400 m n=81, spacing CV 0.55 (real 0.65-0.95), depth p50/p90 158/414 m, p90/p50 2.61 (real 2.4-5.2)\n  scatter: x7.02 (real x2.9-6.4), depth-area r 0.42, n=81\n  valleydepth z 400 m: n=95 (2.6/10 km), depth p50 198 m, p90/p50 1.78 [1.59-2.23] (real 2.9-6.6), tail10 x2.07 [1.86-2.40] (real 3.3-6.1), spacing CV 0.73 [0.67-0.79] (real 0.58-0.82)\n  valleydepth z 608 m: n=87 (2.5/10 km), depth p50 188 m, p90/p50 2.15 [1.80-2.34] (real 2.9-6.6), tail10 x1.95 [1.74-2.16] (real 3.3-6.1), spacing CV 0.77 [0.62-0.88] (real 0.58-0.82)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261210-161926-lab-erosion-lab-erosion.png"
+ ]
+}

@@ -362,7 +362,10 @@ def _incise(b, s, g, order, recv, dist, Q, Ks, Kb, m, fixed, soil_thin, q_channe
         e = hi - (hi + F * hr) / (1.0 + F)
         if soil:
             es = min(e, s[i])
-            eb = (e - es) * Kb[i] / Kl
+            # the rock under it at its own rate for what's left of the step; never below the
+            # receiver (rock more erodible than the loose layer, Kb > Kl, under armoured or
+            # vegetated beds, cut past it: at bedrockErodibility 3 the ground grew to 1e41 m)
+            eb = min((e - es) * Kb[i] / Kl, max(hi - es - hr, 0.0))
         else:
             es = s[i]
             eb = max(e - es, 0.0)
@@ -431,7 +434,7 @@ def _lateral(b, s, g, order, recv, Q, Ks, Kb, fixed, q_channel, q_ref, rate, exp
         f = min(max_share, rate * (Q[i] / q_ref) ** expo * (1.0 - c))
         e = f * excess
         es = min(e, sf_[j])
-        eb = (e - es) * Kb[j] / Ks[j] if Ks[j] > 0 else 0.0
+        eb = min((e - es) * Kb[j] / Ks[j], excess - es) if Ks[j] > 0 else 0.0   # (never below the channel)
         eg = gf[j] * es / sf_[j] if sf_[j] > 0 else 0.0
         sf_[j] -= es
         gf[j] -= eg
@@ -782,6 +785,19 @@ def hardness(b, X, Z, roof, frame, geo):
     H = (sed * (1 - ig) + geo['intrusionHardness'] * ig) * (1 - geo['jointWeakness'] * j)
     dk = np.maximum(-vj, 0.0)   # dikes (vertical_sheets: negative)
     return H + (geo['dikeHardness'] - H) * dk
+
+
+def rock_erodibility(hs, geo):
+    """How fast stream power cuts rock of strength hs (0..1), relative to the
+    weakest: 1 at hs 0, hardErodibility at hs 1. Linear between them by
+    default; `erodibilityLog` (true): log-linear (hardErodibility ** hs), as
+    real rock erodibility spans orders of magnitude (fractured clinker to
+    massive flow cores and dikes: Sklar & Dietrich 2001, Stock & Montgomery
+    1999), so equal steps in strength are equal factors, not equal
+    differences (linear, the strengths 0.15-0.5 the pile has span ~x1.3)."""
+    if geo.get('erodibilityLog', False):
+        return geo['hardErodibility'] ** hs
+    return 1 - (1 - geo['hardErodibility']) * hs
 
 
 def intrusion(b, roof, geo):
@@ -1931,7 +1947,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             # the layers the run laid on the rock: their own hardness (materials), not the pile's under them
             hard = stk.top_property(mat_hard, mat_thin, hard)
         hs = hard * (1 - (1 - sp['strength']) * rotted)
-        Kb = K * cfg['bedrockErodibility'] * (1 - (1 - geo['hardErodibility']) * hs)
+        Kb = K * cfg['bedrockErodibility'] * rock_erodibility(hs, geo)
         tm('hardness')
         accum_plain = (lambda wt: hydro.accumulate_spread_ch(f, order, wt, cfg['flowSpreadExponent'], np.zeros(h.size), recv, fck * 1e6)[0]) if fck is not None \
             else (lambda wt: hydro.accumulate_spread(f, order, wt, cfg['flowSpreadExponent']))   # (no karst sinks: their record stays the main flow's)
@@ -2018,7 +2034,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             _lateral(b, s, g, order, recv, Q, Ks, Kb.ravel(), fixedf, cfg['channelMinAreaKm2'] * 1e6,
                      lt['refAreaKm2'] * 1e6, lt['rate'], lt['exponent'], lt['maxShare'], co['fromIncisedRock'], ef, eg)
         if lc is not None and falls:
-            krel = (1 - (1 - geo['hardErodibility']) * hs).ravel()
+            krel = rock_erodibility(hs, geo).ravel()
             nc, nm = lips_step(b.ravel(), s.ravel(), g.ravel(), recv, dist * cell, Q, krel, fixedf, falls, t, lc, cell, ef, eg, lq)
             if LIPS_LOG is not None:
                 zz = (b + s).ravel()

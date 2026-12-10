@@ -1,7 +1,8 @@
 """Why the bakes' valleys are all alike: at each valley's crossing of a contour (realvalleys.py's runs deeper
 than 30 m), its drainage area (single flow on the filled ground) and depth. Heavy-tailed areas on real islands
 and even ones in a bake = the network never consolidates (no capture); like areas but unlike depths = the
-erosion law. Prints area p50/p90 and p90/p50, depth p90/p50, and the slope of log depth on log area.
+erosion law. Prints area p50/p90 and p90/p50, depth p90/p50, the slope of log depth on log area, and the
+scatter: p90/p10 of depth about its area's trend (valleys of one size differing in depth).
 usage: valleyarea.py NAME [...]   real DEMs ($ISLAND_DEM, at 60 m)
        valleyarea.py bake BAKE [...]   ($ISLAND_WORK/exp/BAKE/evolution.npz, old ground >= 100 kyr)
        valleyarea.py lab PATH.npz [...]   (a lab's height + cell, e.g. lab-erosion.npz; land above 20 m)"""
@@ -61,7 +62,7 @@ if __name__ == '__main__':
     args = sys.argv[1:]
     mode = args[0] if args and args[0] in ('bake', 'lab') else 'real'
     names = args[1:] if mode != 'real' else args
-    print('name            n   area km2 p50/p90 (p90/p50, max/p50) | depth p90/p50 | d log depth / d log area (r)')
+    print('name            n   area km2 p50/p90 (p90/p50, max/p50) | depth p90/p50 | d log depth / d log area (r), scatter (p90/p10 of depth about its area trend)')
     for nm in names:
         if mode == 'bake':
             d = np.load(os.path.join(rv.E, nm, 'evolution.npz'))
@@ -77,10 +78,12 @@ if __name__ == '__main__':
                 print(f'{nm:15s} too few'); continue
             la, ld = np.log(np.maximum(a, 1e-3)), np.log(dp)
             b = np.polyfit(la, ld, 1)[0]; r = np.corrcoef(la, ld)[0, 1]
+            fit = np.polyfit(la, ld, 1); res = ld - np.polyval(fit, la)   # depth about its area's trend: the per-valley scatter
+            sc = np.exp(np.percentile(res, 90) - np.percentile(res, 10))
             p50, p90 = np.percentile(a, [50, 90]); q50, q90 = np.percentile(dp, [50, 90])
             wf = WIND.get(os.path.basename(nm).split('.')[0], 60) if mode == 'real' else json.load(open(os.path.join(os.path.dirname(rv.__file__), '..', '..', 'island.json')))['windFromDegrees']
             if mode == 'bake':
                 wf = json.load(open(os.path.join(rv.E, nm, 'settings.json'))).get('windFromDegrees', wf)
             sd = side(h, c, wf)[pos[:, 0].astype(int), pos[:, 1].astype(int)]
             bys = ' '.join(f'{k} n={np.sum(sd == k)} {np.median(dp[sd == k]):.0f}/{np.percentile(dp[sd == k], 90):.0f}' if np.sum(sd == k) > 2 else f'{k} n={np.sum(sd == k)}' for k in 'WLx')
-            print(f'{os.path.basename(nm):15s} {len(a):4d} {p50:6.2f}/{p90:6.2f} ({p90 / p50:5.1f}, {a.max() / p50:6.0f}) | {q90 / q50:4.2f} | {b:5.2f} ({r:4.2f}) | depth p50/p90 by side: {bys}')
+            print(f'{os.path.basename(nm):15s} {len(a):4d} {p50:6.2f}/{p90:6.2f} ({p90 / p50:5.1f}, {a.max() / p50:6.0f}) | {q90 / q50:4.2f} | {b:5.2f} ({r:4.2f}) scatter x{sc:4.2f} | depth p50/p90 by side: {bys}')

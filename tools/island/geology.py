@@ -161,6 +161,8 @@ def strata(b, x, z, geo, folded=None):
     `folded` (fold(x, z, geo)) may be passed in when x, z don't change."""
     if folded is None:
         folded = fold(x, z, geo)
+    if geo.get('bedLobeMeters', 0) > 0:
+        return strata_lobes(b, x, z, folded, geo)
     base = b + geo['dipEast'] * x + geo['dipSouth'] * z + folded
     d = base / geo['bedMeters']
     jit, hs = geo['bedJitter'], geo['hardShare']
@@ -355,7 +357,42 @@ def rock_params(geo):
                      geo['sheetJitter'], geo['jointWidth'], geo['jointWeakness'],
                      geo['flowMeters'], geo['flowJitter'], geo['clinkerMeters'], geo['clinkerWeakness'],
                      geo['dikeHardness'], geo.get('jointBlockWeakness', 0),
-                     geo.get('jointFlowContinuity', 1.0)], np.float64)
+                     geo.get('jointFlowContinuity', 1.0), geo.get('bedLobeMeters', 0.0)], np.float64)
+
+
+@_nb.njit(cache=True)
+def lobe_at(k, x, z, L):
+    """The lobe of bed k at (x, z) (bedLobeMeters L > 0): a bed is not one
+    sheet across the island but a patchwork of lobes (the flows of one
+    period went down some sectors and not others), irregular cells about L
+    across (nearest of jittered sites), each bed's own (its frame turned and
+    shifted by a hash of k, so lobe margins in one bed don't line up with
+    the next's). -> the lobe's site (lattice indices, unique to the bed)."""
+    a = np.pi * hash01_at(k, 0, 61)
+    ca, sa = np.cos(a), np.sin(a)
+    u = (x * ca + z * sa) / L + 4096.0 * hash01_at(k, 0, 62)
+    v = (-x * sa + z * ca) / L + 4096.0 * hash01_at(k, 0, 63)
+    iu, iv = np.int64(np.floor(u)), np.int64(np.floor(v))
+    best, bu, bv = np.inf, iu, iv
+    for du in range(-1, 2):
+        for dv in range(-1, 2):
+            pu, pv = iu + du, iv + dv
+            cu = pu + 0.5 + 0.45 * hash01_at(pu, pv, 64)
+            cv = pv + 0.5 + 0.45 * hash01_at(pu, pv, 65)
+            dd = (u - cu) ** 2 + (v - cv) ** 2
+            if dd < best:
+                best, bu, bv = dd, pu, pv
+    return bu, bv
+
+
+@_nb.njit(cache=True)
+def _tone_at(k, x, z, hs, L):
+    """Bed k's hardness tone at (x, z): the bed's own (L <= 0) or its lobe's."""
+    if L <= 0:
+        return _bed_tone_at(k, hs)
+    bu, bv = lobe_at(k, x, z, L)
+    v, w = (hash01_at(bu, bv, 3) + 1) / 2, (hash01_at(bu, bv, 4) + 1) / 2
+    return 0.6 + 0.4 * w if v < hs else 0.4 * w
 
 
 @_nb.njit(cache=True)
@@ -370,11 +407,12 @@ def strata_at(b, x, z, folded, P):
     elif d >= k0 + 1 + 0.5 * jit * hash01_at(k0 + 1, 0, 2):
         k = k0 + 1
     soft = P[3] / B
-    tone = _bed_tone_at(k, hs)
+    L = P[21]
+    tone = _tone_at(k, x, z, hs, L)
     below = d - (k + 0.5 * jit * hash01_at(k, 0, 2))
     above = (k + 1 + 0.5 * jit * hash01_at(k + 1, 0, 2)) - d
-    tone = tone + (0.5 * (_bed_tone_at(k - 1, hs) + tone) - tone) * (1 - _smooth_at(0.0, soft, below))
-    tone = tone + (0.5 * (_bed_tone_at(k + 1, hs) + tone) - tone) * (1 - _smooth_at(0.0, soft, above))
+    tone = tone + (0.5 * (_tone_at(k - 1, x, z, hs, L) + tone) - tone) * (1 - _smooth_at(0.0, soft, below))
+    tone = tone + (0.5 * (_tone_at(k + 1, x, z, hs, L) + tone) - tone) * (1 - _smooth_at(0.0, soft, above))
     if P[14] > 0:
         u = base / P[14]
         i0 = np.int64(np.floor(u))
@@ -386,6 +424,22 @@ def strata_at(b, x, z, folded, P):
                 best = dd
         tone = tone * (1 - P[17] * np.exp(-(best * P[14] / P[16]) ** 2))
     return tone
+
+
+@_nb.njit(cache=True, parallel=True)
+def _strata_grid(b, x, z, folded, P, out):
+    for i in _nb.prange(b.size):
+        out[i] = strata_at(b[i], x[i], z[i], folded[i], P)
+
+
+def strata_lobes(b, x, z, folded, geo):
+    """strata() with lobed beds (bedLobeMeters > 0): strata_at() over arrays."""
+    arrs = np.broadcast_arrays(b, x, z, folded)
+    shape = arrs[0].shape
+    b, x, z, folded = (np.ascontiguousarray(a, dtype=np.float64).ravel() for a in arrs)
+    out = np.empty(b.size)
+    _strata_grid(b, x, z, folded, rock_params(geo), out)
+    return out.reshape(shape)
 
 
 @_nb.njit(cache=True)

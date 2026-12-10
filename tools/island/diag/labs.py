@@ -488,6 +488,24 @@ def _real_valleys(h, cell, mask, tag=''):
         sc = float(np.exp(np.percentile(res, 90) - np.percentile(res, 10)))
         print(f'  scatter{tag}: x{sc:.2f} (real x2.9-6.4), depth-area r {np.corrcoef(la, ld)[0, 1]:.2f}, n={len(a)}')
         M('scatter' + tag, sc)
+    # the fixed measure (valleydepth.py, LABS 'Instruments fixed'): valleys as channels crossing the contour, depth
+    # rim to floor (no window), spacing across the regional slope; at 400 m and at a quarter of the summit, with
+    # bootstrap 10-90% bands. Real 3DEP islands at 60 m, 400 m: p90/p50 2.9-6.6, tail10 x3.3-6.1, spacing CV
+    # 0.58-0.82, depth p50 71-90 m; quick bakes 1.4-1.7, x1.35-2.1, 0.39-0.60, 184-200 m.
+    import valleydepth as vd
+    net = vd.network(h, cell)
+    for zn, z in (('400', 400.), ('q25', 0.25 * vd.summit(h, mask))):
+        v = vd.measure(h, cell, mask, z, net=net)
+        a, d = v['area'], v['depth']
+        if len(a) < 6:
+            print(f'  valleydepth{tag} z {z:.0f}: n={len(a)} (too few)'); M(f'vd_n_{zn}' + tag, len(a)); continue
+        P, T, C = vd.band(vd.pp, a, d), vd.band(vd.tail, a, d), vd.cvband(v['gaps'])
+        print(f'  valleydepth{tag} z {z:.0f} m: n={len(a)} ({v["per10km"]:.1f}/10 km), depth p50 {np.median(d):.0f} m, '
+              f'p90/p50 {P[0]:.2f} [{P[1]:.2f}-{P[2]:.2f}] (real 2.9-6.6), tail10 x{T[0]:.2f} [{T[1]:.2f}-{T[2]:.2f}] (real 3.3-6.1), '
+              f'spacing CV {C[0]:.2f} [{C[1]:.2f}-{C[2]:.2f}] (real 0.58-0.82)')
+        for key, val in (('n', len(a)), ('per10km', v['per10km']), ('p50', float(np.median(d))), ('p90p50', P[0]),
+                         ('tail10', T[0]), ('cv', C[0])):
+            M(f'vd_{key}_{zn}' + tag, float(val))
     return r, k
 
 

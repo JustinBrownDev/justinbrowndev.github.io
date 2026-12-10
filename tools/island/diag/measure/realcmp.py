@@ -14,8 +14,11 @@ real = [('kohala', 'Kohala (~250-500 kyr; Waipio, Pololu)'), ('w_maui', 'West Ma
         ('hualalai', 'Hualalai (young, mostly <10 kyr)')]
 
 
+HALF = float(os.environ.get('REALCMP_HALF', 375))   # the closing's half-window; agecut.py's bench: 1500 saturates
+
+
 def valleys(h, c, land):
-    k = int(round(375 / c)) * 2 + 1
+    k = int(round(HALF / c)) * 2 + 1
     dep = nd.grey_closing(np.where(np.isfinite(h), h, 0), size=(k, k)) - h
     d = dep[land]
     return np.mean(d > 30), np.mean(d > 100), np.percentile(d, 90)

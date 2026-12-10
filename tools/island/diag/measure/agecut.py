@@ -1,7 +1,7 @@
 """How cut the land is by its surface age (the hydro check: young lava should
 stay near uncut under infiltration; old ground cut as before).
 
-  python diag/measure/agecut.py BAKE [BAKE ...]
+  python diag/measure/agecut.py [--half M] BAKE [BAKE ...]   (half-window, default 375 m; 1500 m saturates)
 
 Valley depth at a land cell: the ground's morphological closing over 750 m
 (valleys narrower than that filled to their rims) less the ground: a
@@ -9,22 +9,30 @@ smooth slope reads 0, a gully or valley its depth. By the age
 since lava last covered the ground (evolution.npz surfaceAge, kyr): the
 share of land in valleys over 30 / 100 m deep, depth p90, by wind side
 (windward: the wetter half by the bake's own rain if present, else the
-island's NE half)."""
+island's NE half).
+Bench (2026-12-10, LABS 'Instruments fixed'): on a cone of designed V valleys the 750 m closing reads the share
+>30 m at ~0.85 of the cut; on a set hundreds of metres deep it under-reads the share >100 m (0.14 vs 0.18 at a
+3 km window, where it saturates; the cut itself 0.21 counts interfluves lowered by overlapping valleys). Compare
+bakes at the same --half; quote both 375 and 1500 when the valleys are deep."""
 import sys, os, numpy as np
 from scipy import ndimage as nd
-for b in sys.argv[1:]:
+args = sys.argv[1:]
+half = 375.
+if args and args[0] == '--half':
+    half = float(args[1]); args = args[2:]
+for b in args:
     d = np.load(os.path.join(b, 'evolution.npz'))
     h = d['height'].astype(np.float64); c = float(d['cellMeters'])
     age = d['surfaceAge'].astype(np.float64) if 'surfaceAge' in d.files else None
     land = h > 20
-    k = int(round(375 / c)) * 2 + 1
+    k = int(round(half / c)) * 2 + 1
     dep = nd.grey_closing(h, size=(k, k)) - h
     H, W = h.shape
     yy, xx = np.nonzero(land)
     cy, cx = yy.mean(), xx.mean()
     Y, X = np.mgrid[0:H, 0:W]
     ne = ((X - cx) - (Y - cy)) > 0          # NE of the centre line (rows grow south)
-    print(f'{b}: {c:.0f} m, land {land.sum() * c * c / 1e6:.0f} km2, age field {"yes" if age is not None else "no"}')
+    print(f'{b}: {c:.0f} m, half-window {half:.0f} m, land {land.sum() * c * c / 1e6:.0f} km2, age field {"yes" if age is not None else "no"}')
     bands = [(0, 100), (100, 300), (300, 800), (800, 1e9)] if age is not None else [(None, None)]
     for side, sm in (('NE', ne), ('SW', ~ne)):
         for a0, a1 in bands:

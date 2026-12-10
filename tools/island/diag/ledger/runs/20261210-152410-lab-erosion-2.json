@@ -1,0 +1,71 @@
+{
+ "id": "20261210-152410-lab-erosion-2",
+ "lab": "erosion",
+ "when": "2026-12-10T15:24:10",
+ "host": "lab",
+ "commit": "d1337579",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/erode.py",
+  "tools/island/island.json"
+ ],
+ "diff": "diff --git a/tools/island/erode.py b/tools/island/erode.py\nindex 384fc9f8..c56497b8 100644\n--- a/tools/island/erode.py\n+++ b/tools/island/erode.py\n@@ -329,9 +329,28 @@ def rainfall(h, sea, cell, cfg):\n     return np.maximum(rain, cfg['rainMinimum'])\n \n \n+@njit(cache=True)\n+def _cut_n(d, F, dist, n, s0):\n+    \"\"\"The implicit cut over a drop d (m) to the receiver for stream power with a slope exponent n\n+    (`erosionSlopeExponent`): x + F (x / (s0 dist))^(n - 1) x = d for the drop x left; F = K Q^m / dist is\n+    the n = 1 rate, kept at the slope s0 (`erosionRefSlope`), faster above it and slower below. Newton from\n+    x = d (the function is convex and increasing: it converges from above).\"\"\"\n+    c = F / (s0 * dist) ** (n - 1.0)\n+    x = d\n+    for _ in range(40):\n+        fx = x + c * x ** n - d\n+        dx = fx / (1.0 + c * n * x ** (n - 1.0))\n+        x -= dx\n+        if abs(dx) < 1e-9 * d:\n+            break\n+    if x < 0.0:\n+        x = 0.0\n+    return d - x\n+\n+\n @njit(cache=True)\n def _incise(b, s, g, order, recv, dist, Q, Ks, Kb, m, fixed, soil_thin, q_channel, q_steep, sk, ce, rock_coarse, out_f, out_g,\n-            rock_implicit=False, chan=None):\n+            rock_implicit=False, chan=None, n_s=1.0, s0=0.1):\n     \"\"\"Rain-fed channel incision (stream power), implicit, lowest cell first.\n     The loose layer goes first, then bedrock at its own, slower rate. Loose\n     material is fines (s - g) and coarse blocks and gravel (g): coarse is\n@@ -368,7 +387,7 @@ def _incise(b, s, g, order, recv, dist, Q, Ks, Kb, m, fixed, soil_thin, q_channe\n         Kl = Ks[i] * (sf + ce * g[i]) / s[i] if s[i] > 0 else Ks[i]\n         K = Kl if soil else Kb[i]\n         F = K * Q[i] ** m / dist[i]\n-        e = hi - (hi + F * hr) / (1.0 + F)\n+        e = hi - (hi + F * hr) / (1.0 + F) if n_s == 1.0 else _cut_n(hi - hr, F, dist[i], n_s, s0)\n         if soil and rock_implicit:\n             es = min(e, s[i])\n             eb = 0.0\n@@ -378,7 +397,7 @@ def _incise(b, s, g, order, recv, dist, Q, Ks, Kb, m, fixed, soil_thin, q_channe\n                 hb = hi - es\n                 if hb > hr:\n                     Fb = Kb[i] * Q[i] ** m / dist[i] * (1.0 - es / e)\n-                    eb = hb - (hb + Fb * hr) / (1.0 + Fb)\n+                    eb = hb - (hb + Fb * hr) / (1.0 + Fb) if n_s == 1.0 else _cut_n(hb - hr, Fb, dist[i], n_s, s0)\n         elif soil:\n             es = min(e, s[i])\n             # the rock under it at its own rate for what's left of the step; never below the\n@@ -1993,11 +2012,13 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat\n             # the layers the run laid on the rock: their own hardness (materials), not the pile's under them\n             hard = stk.top_property(mat_hard, mat_thin, hard)\n         hs = hard * (1 - (1 - sp['strength']) * rotted)\n+        Kb = K * cfg['bedrockErodibility'] * rock_erodibility(hs, geo)\n         if alt_f is not None:\n-            # caldera fill and altered rock under the summits (`geology.alteration`): weak wherever the\n-            # river finds it, for good (a property of the pile, not of the surface)\n+            # caldera fill and altered rock under the summits (`geology.alteration`): erodibility x up to\n+            # `erodibility` wherever the river finds it, for good (a property of the pile, not the surface);\n+            # strength x `strength` there too (its walls stand less steep)\n+            Kb = Kb * (1 + (alt_c['erodibility'] - 1) * alt_f)\n             hs = hs * (1 - (1 - alt_c['strength']) * alt_f)\n-        Kb = K * cfg['bedrockErodibility'] * rock_erodibility(hs, geo)\n         tm('hardness')\n         accum_plain = (lambda wt: hydro.accumulate_spread_ch(f, order, wt, cfg['flowSpreadExponent'], np.zeros(h.size), recv, fck * 1e6)[0]) if fck is not None \\\n             else (lambda wt: hydro.accumulate_spread(f, order, wt, cfg['flowSpreadExponent']))   # (no karst sinks: their record stays the main flow's)\n@@ -2087,7 +2108,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat\n                 cfg['soilThinMeters'], cfg['channelMinAreaKm2'] * 1e6,\n                 cfg['channelMinAreaKm2'] * 1e6 * cfg['channelHeadSlope'] ** cfg['channelSlopeExponent'] if cfg['channelHeadSlope'] > 0 else np.inf,\n                 float(cfg['channelSlopeExponent']), co['erodibility'], co['fromIncisedRock'], ef, eg,\n-                rock_implicit, chan_f)\n+                rock_implicit, chan_f, float(cfg.get('erosionSlopeExponent', 1.0)), float(cfg.get('erosionRefSlope', 0.1)))\n         lt = cfg.get('lateral')\n         if lt and lt.get('enabled', True):\n             _lateral(b, s, g, order, recv, Q, Ks, Kb.ravel(), fixedf, cfg['channelMinAreaKm2'] * 1e6,\ndiff --git a/tools/island/island.json b/tools/island/island.json\nindex e6df3ee9..fd0a186f 100644\n--- a/tools/island/island.json\n+++ b/tools/island/island.json\n@@ -266,6 +266,9 @@\n   \"isostasy\": { \"share\": 0.8, \"underWaterShare\": 0.43, \"flexMeters\": 2000 },\n   \"erosionK\": 0.03,\n   \"erosionAreaExponent\": 0.5,\n+  \"_erosionSlopeExponent\": \"Stream power's slope exponent n (1: the old linear law, byte-identical). n > 1: steep reaches cut faster and gentle ones slower (thresholds of motion and plucking, floods: Lague 2014 finds n ~ 2 typical), so a knickpoint keeps its face and runs headward while the streams on the uncut flank above it barely cut. The rate is the n = 1 one at the slope erosionRefSlope.\",\n+  \"erosionSlopeExponent\": 1.0,\n+  \"erosionRefSlope\": 0.1,\n   \"flowSpreadExponent\": 1.1,\n   \"flowChannelKm2\": null,\n   \"_flowChannelKm2\": \"Channels one thread: water past this drainage (km2, area-equivalent of the routed rain) goes to its one receiver (Rho8) instead of spreading over every lower neighbour (flowSpreadExponent is the hillslope sheet flow; Quinn et al. 1995 switch to single flow in channels). null: spread everywhere (the old routing).\",\n@@ -331,8 +334,8 @@\n     \"erodibilityLog\": false,\n     \"_bedLobeMeters\": \"0: each bed is one sheet across the island (its strength one hash of its index). > 0: a patchwork of lobes about this wide (each bed's own, nearest-site cells turned and shifted per bed: the flows of one period went down some sectors and not others), each lobe hard or soft by hardShare. Isotropic (real lobes are long downslope): a stand-in for the construction's own flows.\",\n     \"bedLobeMeters\": 0,\n-    \"_alteration\": \"Weak rock under each volcano's summit (off): caldera fill (ponded lavas, collapse breccia, ash) and hydrothermal alteration to clay, where real giant valleys head (Waipi'o and Waimanu at Kohala's buried caldera, Wailau and Pelekunu in East Moloka'i's, Kaua'i's Alaka'i fill; the Ko'olau caldera eroded out into the Kailua-Kane'ohe basins). A Gaussian summitMeters wide on each summit, riftShare of it along the rifts (core.riftMeters wide); strength x the rock's strength there (hs x (1 - (1 - strength) x field)). The labs: on the cone's summit and rifts across the wind.\",\n-    \"alteration\": {\"enabled\": false, \"summitMeters\": 4000, \"riftShare\": 0.0, \"strength\": 0.2},\n+    \"_alteration\": \"Weak rock under each volcano's summit (off): caldera fill (ponded lavas, collapse breccia, ash) and hydrothermal alteration to clay, where real giant valleys head (Waipi'o and Waimanu at Kohala's buried caldera, Wailau and Pelekunu in East Moloka'i's, Kaua'i's Alaka'i fill; the Ko'olau caldera eroded out into the Kailua-Kane'ohe basins). A Gaussian summitMeters wide on each summit, riftShare of it along the rifts (core.riftMeters wide); erodibility x the rock's erodibility there (Kb x (1 + (erodibility - 1) x field): altered, clay-rich rock and breccia cut ~10-100x faster than fresh flows; strength alone barely moved the cut, the linear blend spanning ~x1.3) and strength x its strength (walls stand less steep). The labs: on the cone's summit and rifts across the wind.\",\n+    \"alteration\": {\"enabled\": false, \"summitMeters\": 4000, \"riftShare\": 0.0, \"erodibility\": 10, \"strength\": 0.2},\n     \"dipEast\": 0.0,\n     \"dipSouth\": 0.0,\n     \"foldMeters\": 40,",
+ "island_json": "d9499fd478",
+ "ecology_json": "d433128170",
+ "args": [
+  "farLoad.enabled=false",
+  "vegetation.washReduction=0",
+  "incisionRockImplicit=true",
+  "channelBedWeathering=0.1",
+  "sedimentDeposition=0.2",
+  "talusTwoPhase=true",
+  "rockMinSlope=1.4",
+  "soilProduction=0.3"
+ ],
+ "env": {
+  "LAB_CELL": "120",
+  "LAB_SCARP": "400",
+  "LAB_SCARP_AT": "0.75",
+  "LAB_SCARP_DEG": "120",
+  "LAB_STEPS": "150",
+  "LAB_TRACE": "0"
+ },
+ "note": "base level: truncated flank + rivers unclamped + walls stand (two-phase 54 deg, soil production 0.3)",
+ "cwd": "$WORK/exp/labs/bl-scarp-riv-wall",
+ "outdir": "$WORK/exp/labs/bl-scarp-riv-wall",
+ "metrics": {
+  "top_m": 2473.0656,
+  "valley_depth_mean_m": 28.8475,
+  "valley_depth_p99_m": 265.5329,
+  "wind_lee_incision": 1.9541,
+  "valley_spacing_m": 2229.5174,
+  "peak_sharpness": 0.1594,
+  "inc_4fold": 0.0163,
+  "inc_8fold": 0.0795,
+  "inc_noise": 0.0511,
+  "rv_per10km_200": 2.7486,
+  "rv_ratio_700_200": 1.3208,
+  "rv_cv400": 0.5414,
+  "rv_p90p50": 2.5306,
+  "scatter": 6.4727,
+  "vd_n_400": 112.0,
+  "vd_per10km_400": 2.9958,
+  "vd_p50_400": 197.8201,
+  "vd_p90p50_400": 2.1109,
+  "vd_tail10_400": 1.9219,
+  "vd_cv_400": 0.6265,
+  "vd_n_q25": 101.0,
+  "vd_per10km_q25": 2.9517,
+  "vd_p50_q25": 183.3154,
+  "vd_p90p50_q25": 1.9426,
+  "vd_tail10_q25": 1.5609,
+  "vd_cv_q25": 0.5748
+ },
+ "status": "ok",
+ "seconds": 653.4,
+ "peak_mb": 423,
+ "output": "  shield start: top 2469 m, land 0.88 of the even cone's\nerosion: 650 s, 150 steps at 120 m; top 2473 m (cone 2500); valley depth mean 29 m, p99 266 m; windward/leeward incision 1.95\n  around the ring at 11 km: valley spacing 2230 m, peak sharpness 0.16 (one sharp peak: a comb); deepest valley over the median 2.1\n  incision harmonics by azimuth: 4-fold 0.016, 8-fold 0.080, others 0.051\n  real-island valley measure: per 10 km at 200/400/700 m 2.7/3.1/3.6 (700/200 1.32; real 1.8-5.2, 1.4-2.1); at 400 m n=104, spacing CV 0.54 (real 0.65-0.95), depth p50/p90 148/375 m, p90/p50 2.53 (real 2.4-5.2)\n  scatter: x6.47 (real x2.9-6.4), depth-area r 0.58, n=104\n  valleydepth z 400 m: n=112 (3.0/10 km), depth p50 198 m, p90/p50 2.11 [1.91-2.39] (real 2.9-6.6), tail10 x1.92 [1.80-2.08] (real 3.3-6.1), spacing CV 0.63 [0.55-0.68] (real 0.58-0.82)\n  valleydepth z 615 m: n=101 (3.0/10 km), depth p50 183 m, p90/p50 1.94 [1.66-2.07] (real 2.9-6.6), tail10 x1.56 [1.40-1.74] (real 3.3-6.1), spacing CV 0.57 [0.50-0.63] (real 0.58-0.82)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261210-152410-lab-erosion-2-lab-erosion.png"
+ ]
+}

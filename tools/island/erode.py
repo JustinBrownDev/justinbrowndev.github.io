@@ -330,8 +330,27 @@ def rainfall(h, sea, cell, cfg):
 
 
 @njit(cache=True)
+def _cut_n(d, F, dist, n, s0):
+    """The implicit cut over a drop d (m) to the receiver for stream power with a slope exponent n
+    (`erosionSlopeExponent`): x + F (x / (s0 dist))^(n - 1) x = d for the drop x left; F = K Q^m / dist is
+    the n = 1 rate, kept at the slope s0 (`erosionRefSlope`), faster above it and slower below. Newton from
+    x = d (the function is convex and increasing: it converges from above)."""
+    c = F / (s0 * dist) ** (n - 1.0)
+    x = d
+    for _ in range(40):
+        fx = x + c * x ** n - d
+        dx = fx / (1.0 + c * n * x ** (n - 1.0))
+        x -= dx
+        if abs(dx) < 1e-9 * d:
+            break
+    if x < 0.0:
+        x = 0.0
+    return d - x
+
+
+@njit(cache=True)
 def _incise(b, s, g, order, recv, dist, Q, Ks, Kb, m, fixed, soil_thin, q_channel, q_steep, sk, ce, rock_coarse, out_f, out_g,
-            rock_implicit=False, chan=None):
+            rock_implicit=False, chan=None, n_s=1.0, s0=0.1):
     """Rain-fed channel incision (stream power), implicit, lowest cell first.
     The loose layer goes first, then bedrock at its own, slower rate. Loose
     material is fines (s - g) and coarse blocks and gravel (g): coarse is
@@ -368,7 +387,7 @@ def _incise(b, s, g, order, recv, dist, Q, Ks, Kb, m, fixed, soil_thin, q_channe
         Kl = Ks[i] * (sf + ce * g[i]) / s[i] if s[i] > 0 else Ks[i]
         K = Kl if soil else Kb[i]
         F = K * Q[i] ** m / dist[i]
-        e = hi - (hi + F * hr) / (1.0 + F)
+        e = hi - (hi + F * hr) / (1.0 + F) if n_s == 1.0 else _cut_n(hi - hr, F, dist[i], n_s, s0)
         if soil and rock_implicit:
             es = min(e, s[i])
             eb = 0.0
@@ -378,7 +397,7 @@ def _incise(b, s, g, order, recv, dist, Q, Ks, Kb, m, fixed, soil_thin, q_channe
                 hb = hi - es
                 if hb > hr:
                     Fb = Kb[i] * Q[i] ** m / dist[i] * (1.0 - es / e)
-                    eb = hb - (hb + Fb * hr) / (1.0 + Fb)
+                    eb = hb - (hb + Fb * hr) / (1.0 + Fb) if n_s == 1.0 else _cut_n(hb - hr, Fb, dist[i], n_s, s0)
         elif soil:
             es = min(e, s[i])
             # the rock under it at its own rate for what's left of the step; never below the
@@ -1993,11 +2012,13 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             # the layers the run laid on the rock: their own hardness (materials), not the pile's under them
             hard = stk.top_property(mat_hard, mat_thin, hard)
         hs = hard * (1 - (1 - sp['strength']) * rotted)
-        if alt_f is not None:
-            # caldera fill and altered rock under the summits (`geology.alteration`): weak wherever the
-            # river finds it, for good (a property of the pile, not of the surface)
-            hs = hs * (1 - (1 - alt_c['strength']) * alt_f)
         Kb = K * cfg['bedrockErodibility'] * rock_erodibility(hs, geo)
+        if alt_f is not None:
+            # caldera fill and altered rock under the summits (`geology.alteration`): erodibility x up to
+            # `erodibility` wherever the river finds it, for good (a property of the pile, not the surface);
+            # strength x `strength` there too (its walls stand less steep)
+            Kb = Kb * (1 + (alt_c['erodibility'] - 1) * alt_f)
+            hs = hs * (1 - (1 - alt_c['strength']) * alt_f)
         tm('hardness')
         accum_plain = (lambda wt: hydro.accumulate_spread_ch(f, order, wt, cfg['flowSpreadExponent'], np.zeros(h.size), recv, fck * 1e6)[0]) if fck is not None \
             else (lambda wt: hydro.accumulate_spread(f, order, wt, cfg['flowSpreadExponent']))   # (no karst sinks: their record stays the main flow's)
@@ -2087,7 +2108,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
                 cfg['soilThinMeters'], cfg['channelMinAreaKm2'] * 1e6,
                 cfg['channelMinAreaKm2'] * 1e6 * cfg['channelHeadSlope'] ** cfg['channelSlopeExponent'] if cfg['channelHeadSlope'] > 0 else np.inf,
                 float(cfg['channelSlopeExponent']), co['erodibility'], co['fromIncisedRock'], ef, eg,
-                rock_implicit, chan_f)
+                rock_implicit, chan_f, float(cfg.get('erosionSlopeExponent', 1.0)), float(cfg.get('erosionRefSlope', 0.1)))
         lt = cfg.get('lateral')
         if lt and lt.get('enabled', True):
             _lateral(b, s, g, order, recv, Q, Ks, Kb.ravel(), fixedf, cfg['channelMinAreaKm2'] * 1e6,

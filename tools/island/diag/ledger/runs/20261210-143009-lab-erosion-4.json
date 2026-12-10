@@ -1,0 +1,61 @@
+{
+ "id": "20261210-143009-lab-erosion-4",
+ "lab": "erosion",
+ "when": "2026-12-10T14:30:09",
+ "host": "lab",
+ "commit": "d1337579",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/erode.py",
+  "tools/island/island.json"
+ ],
+ "diff": "diff --git a/tools/island/erode.py b/tools/island/erode.py\nindex 384fc9f8..f3e32d4e 100644\n--- a/tools/island/erode.py\n+++ b/tools/island/erode.py\n@@ -1993,11 +1993,13 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat\n             # the layers the run laid on the rock: their own hardness (materials), not the pile's under them\n             hard = stk.top_property(mat_hard, mat_thin, hard)\n         hs = hard * (1 - (1 - sp['strength']) * rotted)\n+        Kb = K * cfg['bedrockErodibility'] * rock_erodibility(hs, geo)\n         if alt_f is not None:\n-            # caldera fill and altered rock under the summits (`geology.alteration`): weak wherever the\n-            # river finds it, for good (a property of the pile, not of the surface)\n+            # caldera fill and altered rock under the summits (`geology.alteration`): erodibility x up to\n+            # `erodibility` wherever the river finds it, for good (a property of the pile, not the surface);\n+            # strength x `strength` there too (its walls stand less steep)\n+            Kb = Kb * (1 + (alt_c['erodibility'] - 1) * alt_f)\n             hs = hs * (1 - (1 - alt_c['strength']) * alt_f)\n-        Kb = K * cfg['bedrockErodibility'] * rock_erodibility(hs, geo)\n         tm('hardness')\n         accum_plain = (lambda wt: hydro.accumulate_spread_ch(f, order, wt, cfg['flowSpreadExponent'], np.zeros(h.size), recv, fck * 1e6)[0]) if fck is not None \\\n             else (lambda wt: hydro.accumulate_spread(f, order, wt, cfg['flowSpreadExponent']))   # (no karst sinks: their record stays the main flow's)\ndiff --git a/tools/island/island.json b/tools/island/island.json\nindex e6df3ee9..c96b671a 100644\n--- a/tools/island/island.json\n+++ b/tools/island/island.json\n@@ -331,8 +331,8 @@\n     \"erodibilityLog\": false,\n     \"_bedLobeMeters\": \"0: each bed is one sheet across the island (its strength one hash of its index). > 0: a patchwork of lobes about this wide (each bed's own, nearest-site cells turned and shifted per bed: the flows of one period went down some sectors and not others), each lobe hard or soft by hardShare. Isotropic (real lobes are long downslope): a stand-in for the construction's own flows.\",\n     \"bedLobeMeters\": 0,\n-    \"_alteration\": \"Weak rock under each volcano's summit (off): caldera fill (ponded lavas, collapse breccia, ash) and hydrothermal alteration to clay, where real giant valleys head (Waipi'o and Waimanu at Kohala's buried caldera, Wailau and Pelekunu in East Moloka'i's, Kaua'i's Alaka'i fill; the Ko'olau caldera eroded out into the Kailua-Kane'ohe basins). A Gaussian summitMeters wide on each summit, riftShare of it along the rifts (core.riftMeters wide); strength x the rock's strength there (hs x (1 - (1 - strength) x field)). The labs: on the cone's summit and rifts across the wind.\",\n-    \"alteration\": {\"enabled\": false, \"summitMeters\": 4000, \"riftShare\": 0.0, \"strength\": 0.2},\n+    \"_alteration\": \"Weak rock under each volcano's summit (off): caldera fill (ponded lavas, collapse breccia, ash) and hydrothermal alteration to clay, where real giant valleys head (Waipi'o and Waimanu at Kohala's buried caldera, Wailau and Pelekunu in East Moloka'i's, Kaua'i's Alaka'i fill; the Ko'olau caldera eroded out into the Kailua-Kane'ohe basins). A Gaussian summitMeters wide on each summit, riftShare of it along the rifts (core.riftMeters wide); erodibility x the rock's erodibility there (Kb x (1 + (erodibility - 1) x field): altered, clay-rich rock and breccia cut ~10-100x faster than fresh flows; strength alone barely moved the cut, the linear blend spanning ~x1.3) and strength x its strength (walls stand less steep). The labs: on the cone's summit and rifts across the wind.\",\n+    \"alteration\": {\"enabled\": false, \"summitMeters\": 4000, \"riftShare\": 0.0, \"erodibility\": 10, \"strength\": 0.2},\n     \"dipEast\": 0.0,\n     \"dipSouth\": 0.0,\n     \"foldMeters\": 40,",
+ "island_json": "dd9cbaadbf",
+ "ecology_json": "d433128170",
+ "args": [
+  "isostasy.flexMeters=30000"
+ ],
+ "env": {
+  "LAB_CELL": "120",
+  "LAB_STEPS": "150",
+  "LAB_TRACE": "0"
+ },
+ "note": "mistake hunt: erosion's isostasy over the plate's flexure (30 km, as construction.flexure) instead of 2 km",
+ "cwd": "$WORK/exp/labs/om-iso30k",
+ "outdir": "$WORK/exp/labs/om-iso30k",
+ "metrics": {
+  "top_m": 2545.4001,
+  "valley_depth_mean_m": 16.9246,
+  "valley_depth_p99_m": 152.0731,
+  "wind_lee_incision": 1.5013,
+  "valley_spacing_m": 1607.3265,
+  "peak_sharpness": 0.1967,
+  "inc_4fold": 0.0844,
+  "inc_8fold": 0.0764,
+  "inc_noise": 0.0443,
+  "rv_per10km_200": 2.9056,
+  "rv_ratio_700_200": 1.2695,
+  "rv_cv400": 0.4438,
+  "rv_p90p50": 2.0317,
+  "scatter": 2.4995,
+  "vd_n_400": 104.0,
+  "vd_per10km_400": 3.9701,
+  "vd_p50_400": 92.1633,
+  "vd_p90p50_400": 2.1599,
+  "vd_tail10_400": 1.4352,
+  "vd_cv_400": 0.5374,
+  "vd_n_q25": 90.0,
+  "vd_per10km_q25": 4.1586,
+  "vd_p50_q25": 85.1983,
+  "vd_p90p50_q25": 2.0818,
+  "vd_tail10_q25": 1.5402,
+  "vd_cv_q25": 0.5317
+ },
+ "status": "ok",
+ "seconds": 697.6,
+ "peak_mb": 403,
+ "output": "erosion: 693 s, 150 steps at 120 m; top 2545 m (cone 2500); valley depth mean 17 m, p99 152 m; windward/leeward incision 1.50\n  around the ring at 11 km: valley spacing 1607 m, peak sharpness 0.20 (one sharp peak: a comb); deepest valley over the median 1.8\n  incision harmonics by azimuth: 4-fold 0.084, 8-fold 0.076, others 0.044\n  real-island valley measure: per 10 km at 200/400/700 m 2.9/3.5/3.7 (700/200 1.27; real 1.8-5.2, 1.4-2.1); at 400 m n=92, spacing CV 0.44 (real 0.65-0.95), depth p50/p90 85/172 m, p90/p50 2.03 (real 2.4-5.2)\n  scatter: x2.50 (real x2.9-6.4), depth-area r 0.76, n=92\n  valleydepth z 400 m: n=104 (4.0/10 km), depth p50 92 m, p90/p50 2.16 [1.98-2.33] (real 2.9-6.6), tail10 x1.44 [1.36-1.52] (real 3.3-6.1), spacing CV 0.54 [0.48-0.58] (real 0.58-0.82)\n  valleydepth z 635 m: n=90 (4.2/10 km), depth p50 85 m, p90/p50 2.08 [1.75-2.28] (real 2.9-6.6), tail10 x1.54 [1.41-1.68] (real 3.3-6.1), spacing CV 0.53 [0.46-0.58] (real 0.58-0.82)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261210-143009-lab-erosion-4-lab-erosion.png"
+ ]
+}

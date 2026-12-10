@@ -1,0 +1,67 @@
+{
+ "id": "20261210-134856-lab-erosion-3",
+ "lab": "erosion",
+ "when": "2026-12-10T13:48:56",
+ "host": "lab",
+ "commit": "2ed9837b",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/measure/raincal.py"
+ ],
+ "diff": "",
+ "island_json": "8af434daf2",
+ "ecology_json": "d433128170",
+ "args": [
+  "rainLift=0.1",
+  "rainBase=0.005",
+  "rainMaritime=0.12",
+  "rainDriftMeters=3000",
+  "inversion.meters=2100",
+  "inversion.cloudBaseMeters=300",
+  "inversion.cloudBaseSpreadMeters=400",
+  "inversion.decayMeters=1200"
+ ],
+ "env": {
+  "LAB_CELL": "120",
+  "LAB_STEPS": "150",
+  "LAB_TRACE": "0"
+ },
+ "note": "rain fitted to the Hawai'i rainfall atlas (raincal), old kernel",
+ "cwd": "$WORK/exp/labs/rn-c120",
+ "outdir": "$WORK/exp/labs/rn-c120",
+ "metrics": {
+  "top_m": 2562.143,
+  "valley_depth_mean_m": 16.9623,
+  "valley_depth_p99_m": 150.7432,
+  "wind_lee_incision": 1.517,
+  "valley_spacing_m": 1607.3265,
+  "peak_sharpness": 0.1877,
+  "inc_4fold": 0.0778,
+  "inc_8fold": 0.0698,
+  "inc_noise": 0.0454,
+  "rv_per10km_200": 2.9361,
+  "rv_ratio_700_200": 1.2864,
+  "rv_cv400": 0.4165,
+  "rv_p90p50": 1.8339,
+  "scatter": 2.3557,
+  "vd_n_400": 105.0,
+  "vd_per10km_400": 4.0679,
+  "vd_p50_400": 90.672,
+  "vd_p90p50_400": 2.2283,
+  "vd_tail10_400": 1.5358,
+  "vd_cv_400": 0.5875,
+  "vd_n_q25": 94.0,
+  "vd_per10km_q25": 4.3398,
+  "vd_p50_q25": 81.7423,
+  "vd_p90p50_q25": 2.2521,
+  "vd_tail10_q25": 1.6351,
+  "vd_cv_q25": 0.6405
+ },
+ "status": "ok",
+ "seconds": 524.9,
+ "peak_mb": 394,
+ "output": "erosion: 522 s, 150 steps at 120 m; top 2562 m (cone 2500); valley depth mean 17 m, p99 151 m; windward/leeward incision 1.52\n  around the ring at 11 km: valley spacing 1607 m, peak sharpness 0.19 (one sharp peak: a comb); deepest valley over the median 1.8\n  incision harmonics by azimuth: 4-fold 0.078, 8-fold 0.070, others 0.045\n  real-island valley measure: per 10 km at 200/400/700 m 2.9/3.4/3.8 (700/200 1.29; real 1.8-5.2, 1.4-2.1); at 400 m n=87, spacing CV 0.42 (real 0.65-0.95), depth p50/p90 88/162 m, p90/p50 1.83 (real 2.4-5.2)\n  scatter: x2.36 (real x2.9-6.4), depth-area r 0.73, n=87\n  valleydepth z 400 m: n=105 (4.1/10 km), depth p50 91 m, p90/p50 2.23 [1.85-2.35] (real 2.9-6.6), tail10 x1.54 [1.40-1.66] (real 3.3-6.1), spacing CV 0.59 [0.54-0.64] (real 0.58-0.82)\n  valleydepth z 639 m: n=94 (4.3/10 km), depth p50 82 m, p90/p50 2.25 [1.98-2.53] (real 2.9-6.6), tail10 x1.64 [1.52-1.79] (real 3.3-6.1), spacing CV 0.64 [0.49-0.74] (real 0.58-0.82)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261210-134856-lab-erosion-3-lab-erosion.png"
+ ]
+}

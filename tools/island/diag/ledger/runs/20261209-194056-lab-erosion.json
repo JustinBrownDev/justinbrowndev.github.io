@@ -1,0 +1,46 @@
+{
+ "id": "20261209-194056-lab-erosion",
+ "lab": "erosion",
+ "when": "2026-12-09T19:40:56",
+ "host": "lab",
+ "commit": "f1cec925",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/labs.py"
+ ],
+ "diff": "diff --git a/tools/island/diag/labs.py b/tools/island/diag/labs.py\nindex d897cffb..c263360f 100644\n--- a/tools/island/diag/labs.py\n+++ b/tools/island/diag/labs.py\n@@ -324,6 +324,11 @@ def lab_erosion(cfg):\n     cfg['flankCollapse']['enabled'] = False\n     cfg['upliftStart'] = 1.0\n     cfg['evolution'] = [{'meters': cell, 'steps': steps}]\n+    # LAB_LEVELS='240:100,120:50': coarse to fine as the bake runs them (the last at LAB_CELL), with the\n+    # bake's hand-off between levels (levelSmoothCells, cubic resampling)\n+    if os.environ.get('LAB_LEVELS'):\n+        cfg['evolution'] = [{'meters': float(m), 'steps': int(k)} for m, k in (x.split(':') for x in os.environ['LAB_LEVELS'].split(','))]\n+        steps = sum(lv['steps'] for lv in cfg['evolution'])\n     if 'frames' in cfg:\n         cfg['frames'] = None\n     Y, X = np.mgrid[0:n, 0:n] * cell\n@@ -331,7 +336,9 @@ def lab_erosion(cfg):\n     r = np.hypot(Y - c0, X - c0)\n     cone = np.where(r < R, top * (1 - r / R) ** 1.2, -(r - R) * 0.15)\n     cone = np.maximum(cone, -2000.0)\n-    cone = cone + np.where(cone > 0, 30.0, 0.0) * erode.noise((n, n), cell, 2000.0, 2 * cell, 0.5)\n+    # LAB_ROUGH / LAB_ROUGH_SCALE: the lava's roughness on the cone (m, and its largest scale, m)\n+    rough, rscale = float(os.environ.get('LAB_ROUGH', 30)), float(os.environ.get('LAB_ROUGH_SCALE', 2000))\n+    cone = cone + np.where(cone > 0, rough, 0.0) * erode.noise((n, n), cell, rscale, 2 * cell, 0.5)\n     e = np.ones((n, n), bool)\n     e[1:-1, 1:-1] = False\n     edge = nd.distance_transform_edt(~e) * cell < 1000\n@@ -408,7 +415,8 @@ def lab_erosion(cfg):\n     ax[2].set_xlabel('valleys around the ring')\n     fig.tight_layout()\n     fig.savefig('lab-erosion.png', dpi=60)\n-    np.savez_compressed('lab-erosion.npz', height=h, cell=cell)\n+    np.savez_compressed('lab-erosion.npz', height=h, cell=cell, soil=ev['soil'].astype(np.float32),\n+                        coarse=ev['coarse'].astype(np.float32), alluvium=ev['alluvium'].astype(np.float32))\n \n \n def _real_valleys(h, cell, mask, tag=''):",
+ "island_json": "c064e7e833",
+ "ecology_json": "d433128170",
+ "args": [
+  "erosionK=0.015",
+  "bedrockErodibility=0.6"
+ ],
+ "env": {
+  "LAB_CELL": "120"
+ },
+ "note": "120 m, loose rate /2 (rock unchanged): the 60 m per-km capacity",
+ "cwd": "$WORK/exp/labs/sc-cell120-Ks05",
+ "outdir": "$WORK/exp/labs/sc-cell120-Ks05",
+ "metrics": {
+  "top_m": 2555.874,
+  "valley_depth_mean_m": 9.4859,
+  "valley_depth_p99_m": 100.6095,
+  "wind_lee_incision": 1.5982,
+  "valley_spacing_m": 2229.5174,
+  "peak_sharpness": 0.1529,
+  "inc_4fold": 0.0348,
+  "inc_8fold": 0.0777,
+  "inc_noise": 0.0489,
+  "rv_per10km_200": 2.5753,
+  "rv_ratio_700_200": 1.3275,
+  "rv_cv400": 0.5051,
+  "rv_p90p50": 1.7315
+ },
+ "status": "ok",
+ "seconds": 329.5,
+ "peak_mb": 395,
+ "output": "erosion: 327 s, 150 steps at 120 m; top 2556 m (cone 2500); valley depth mean 9 m, p99 101 m; windward/leeward incision 1.60\n  around the ring at 11 km: valley spacing 2230 m, peak sharpness 0.15 (one sharp peak: a comb); deepest valley over the median 2.4\n  incision harmonics by azimuth: 4-fold 0.035, 8-fold 0.078, others 0.049\n  real-island valley measure: per 10 km at 200/400/700 m 2.6/3.5/3.4 (700/200 1.33; real 1.8-5.2, 1.4-2.1); at 400 m n=67, spacing CV 0.51 (real 0.65-0.95), depth p50/p90 71/123 m, p90/p50 1.73 (real 2.4-5.2)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261209-194056-lab-erosion-lab-erosion.png"
+ ]
+}

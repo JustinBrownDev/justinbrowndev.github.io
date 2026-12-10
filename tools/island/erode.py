@@ -1823,7 +1823,14 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     rf_m = float(cfg['rockfallMetersPerKyr']) * float((cfg.get('lips') or {}).get('kyrPerStep', 2.67))         if cfg.get('rockfallMetersPerKyr') is not None else np.inf
     ef, eg = np.zeros(target.size), np.zeros(target.size)
     slide_f, slide_g = np.zeros(target.size), np.zeros(target.size)
-    Gc = cfg['sedimentDeposition'] * co['settling']
+    # the rivers' work per metre of channel the same at every grid (`channelRefCellMeters`, null: off): a
+    # channel cell is lowered by K Q^m S over the whole cell, so the volume a river takes (and drops) per
+    # metre of its length scales with the cell's width: halve the cell and every river does half the work
+    # while the hillslopes (a diffusion law) deliver the same. Scaling the rates by ref / cell keeps the
+    # volume per metre of channel that of the reference cell (stream power, rho g Q S, knows no grid)
+    cwf = float(cfg['channelRefCellMeters']) / float(cell) if cfg.get('channelRefCellMeters') else 1.0
+    Gd = cfg['sedimentDeposition'] * cwf
+    Gc = Gd * co['settling']
     abrasion = co['abrasionPerKm'] / 1000
     plume_on = sf.get('plumeMeters', 0) > 0
     mud_settled = mud_lost = mangal_m3 = 0.0
@@ -2025,7 +2032,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         if lc is not None and falls:
             Kb_i = Kb_i.copy()
             Kb_i[list(falls)] = 0.0
-        _incise(b.ravel(), s.ravel(), g.ravel(), order, recv, dist * cell, Q, Ks_i, Kb_i, m, fixedf,
+        _incise(b.ravel(), s.ravel(), g.ravel(), order, recv, dist * cell, Q, Ks_i * cwf, Kb_i * cwf, m, fixedf,
                 cfg['soilThinMeters'], cfg['channelMinAreaKm2'] * 1e6,
                 cfg['channelMinAreaKm2'] * 1e6 * cfg['channelHeadSlope'] ** cfg['channelSlopeExponent'] if cfg['channelHeadSlope'] > 0 else np.inf,
                 float(cfg['channelSlopeExponent']), co['erodibility'], co['fromIncisedRock'], ef, eg)
@@ -2081,7 +2088,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         fines0 = s - g
         _DBG and it < 6 and log(f'    dbg pre-deposit: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')
         _SPK and cell <= _SPK_CELL and _spikes('pre-deposit', b + s, t, log)
-        _deposit(s, g, order, recv, ef, eg, Q, cell * cell, cfg['sedimentDeposition'], Gc, abrasion,
+        _deposit(s, g, order, recv, ef, eg, Q, cell * cell, Gd, Gc, abrasion,
                  dist * cell, fixedf, sea_f.ravel(), sea_g.ravel(), room)
         a += np.maximum((s - g) - fines0, 0)   # what the water laid down here
         tm('deposit')

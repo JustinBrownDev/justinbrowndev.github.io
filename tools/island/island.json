@@ -392,6 +392,7 @@
   "talusTwoPhase": false,
   "soilCriticalSlope": 1.0,
   "sedimentDeposition": 1,
+  "channelRefCellMeters": null,
   "saprolite": { "rate": 0.3, "depthMeters": 10, "strength": 0.25, "thinMeters": 1.5 },
   "vegetation": {
     "seaLevelTemp": 19.5,

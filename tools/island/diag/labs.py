@@ -324,6 +324,11 @@ def lab_erosion(cfg):
     cfg['flankCollapse']['enabled'] = False
     cfg['upliftStart'] = 1.0
     cfg['evolution'] = [{'meters': cell, 'steps': steps}]
+    # LAB_LEVELS='240:100,120:50': coarse to fine as the bake runs them (the last at LAB_CELL), with the
+    # bake's hand-off between levels (levelSmoothCells, cubic resampling)
+    if os.environ.get('LAB_LEVELS'):
+        cfg['evolution'] = [{'meters': float(m), 'steps': int(k)} for m, k in (x.split(':') for x in os.environ['LAB_LEVELS'].split(','))]
+        steps = sum(lv['steps'] for lv in cfg['evolution'])
     if 'frames' in cfg:
         cfg['frames'] = None
     Y, X = np.mgrid[0:n, 0:n] * cell
@@ -331,7 +336,9 @@ def lab_erosion(cfg):
     r = np.hypot(Y - c0, X - c0)
     cone = np.where(r < R, top * (1 - r / R) ** 1.2, -(r - R) * 0.15)
     cone = np.maximum(cone, -2000.0)
-    cone = cone + np.where(cone > 0, 30.0, 0.0) * erode.noise((n, n), cell, 2000.0, 2 * cell, 0.5)
+    # LAB_ROUGH / LAB_ROUGH_SCALE: the lava's roughness on the cone (m, and its largest scale, m)
+    rough, rscale = float(os.environ.get('LAB_ROUGH', 30)), float(os.environ.get('LAB_ROUGH_SCALE', 2000))
+    cone = cone + np.where(cone > 0, rough, 0.0) * erode.noise((n, n), cell, rscale, 2 * cell, 0.5)
     e = np.ones((n, n), bool)
     e[1:-1, 1:-1] = False
     edge = nd.distance_transform_edt(~e) * cell < 1000
@@ -408,7 +415,8 @@ def lab_erosion(cfg):
     ax[2].set_xlabel('valleys around the ring')
     fig.tight_layout()
     fig.savefig('lab-erosion.png', dpi=60)
-    np.savez_compressed('lab-erosion.npz', height=h, cell=cell)
+    np.savez_compressed('lab-erosion.npz', height=h, cell=cell, soil=ev['soil'].astype(np.float32),
+                        coarse=ev['coarse'].astype(np.float32), alluvium=ev['alluvium'].astype(np.float32))
 
 
 def _real_valleys(h, cell, mask, tag=''):

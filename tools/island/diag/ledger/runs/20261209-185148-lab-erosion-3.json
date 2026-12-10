@@ -1,0 +1,43 @@
+{
+ "id": "20261209-185148-lab-erosion-3",
+ "lab": "erosion",
+ "when": "2026-12-09T18:51:48",
+ "host": "lab",
+ "commit": "f1cec925",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/labs.py"
+ ],
+ "diff": "diff --git a/tools/island/diag/labs.py b/tools/island/diag/labs.py\nindex d897cffb..d7e11274 100644\n--- a/tools/island/diag/labs.py\n+++ b/tools/island/diag/labs.py\n@@ -324,6 +324,11 @@ def lab_erosion(cfg):\n     cfg['flankCollapse']['enabled'] = False\n     cfg['upliftStart'] = 1.0\n     cfg['evolution'] = [{'meters': cell, 'steps': steps}]\n+    # LAB_LEVELS='240:100,120:50': coarse to fine as the bake runs them (the last at LAB_CELL), with the\n+    # bake's hand-off between levels (levelSmoothCells, cubic resampling)\n+    if os.environ.get('LAB_LEVELS'):\n+        cfg['evolution'] = [{'meters': float(m), 'steps': int(k)} for m, k in (x.split(':') for x in os.environ['LAB_LEVELS'].split(','))]\n+        steps = sum(lv['steps'] for lv in cfg['evolution'])\n     if 'frames' in cfg:\n         cfg['frames'] = None\n     Y, X = np.mgrid[0:n, 0:n] * cell\n@@ -331,7 +336,9 @@ def lab_erosion(cfg):\n     r = np.hypot(Y - c0, X - c0)\n     cone = np.where(r < R, top * (1 - r / R) ** 1.2, -(r - R) * 0.15)\n     cone = np.maximum(cone, -2000.0)\n-    cone = cone + np.where(cone > 0, 30.0, 0.0) * erode.noise((n, n), cell, 2000.0, 2 * cell, 0.5)\n+    # LAB_ROUGH / LAB_ROUGH_SCALE: the lava's roughness on the cone (m, and its largest scale, m)\n+    rough, rscale = float(os.environ.get('LAB_ROUGH', 30)), float(os.environ.get('LAB_ROUGH_SCALE', 2000))\n+    cone = cone + np.where(cone > 0, rough, 0.0) * erode.noise((n, n), cell, rscale, 2 * cell, 0.5)\n     e = np.ones((n, n), bool)\n     e[1:-1, 1:-1] = False\n     edge = nd.distance_transform_edt(~e) * cell < 1000",
+ "island_json": "c064e7e833",
+ "ecology_json": "d433128170",
+ "args": [],
+ "env": {
+  "LAB_ROUGH": "0"
+ },
+ "note": "no initial roughness: does the start seed the scatter?",
+ "cwd": "$WORK/exp/labs/sc-rough0",
+ "outdir": "$WORK/exp/labs/sc-rough0",
+ "metrics": {
+  "top_m": 2586.0247,
+  "valley_depth_mean_m": 7.7824,
+  "valley_depth_p99_m": 103.74,
+  "wind_lee_incision": 15.5459,
+  "valley_spacing_m": 1329.1354,
+  "peak_sharpness": 0.1594,
+  "inc_4fold": 0.0284,
+  "inc_8fold": 0.0211,
+  "inc_noise": 0.0286,
+  "rv_per10km_200": 3.4595,
+  "rv_ratio_700_200": 0.8372,
+  "rv_cv400": 1.5746,
+  "rv_p90p50": 1.7521
+ },
+ "status": "ok",
+ "seconds": 695.7,
+ "peak_mb": 394,
+ "output": "erosion: 692 s, 150 steps at 120 m; top 2586 m (cone 2500); valley depth mean 8 m, p99 104 m; windward/leeward incision 15.55\n  around the ring at 11 km: valley spacing 1329 m, peak sharpness 0.16 (one sharp peak: a comb); deepest valley over the median 5.0\n  incision harmonics by azimuth: 4-fold 0.028, 8-fold 0.021, others 0.029\n  real-island valley measure: per 10 km at 200/400/700 m 3.5/3.2/2.9 (700/200 0.84; real 1.8-5.2, 1.4-2.1); at 400 m n=66, spacing CV 1.57 (real 0.65-0.95), depth p50/p90 88/154 m, p90/p50 1.75 (real 2.4-5.2)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261209-185148-lab-erosion-3-lab-erosion.png"
+ ]
+}

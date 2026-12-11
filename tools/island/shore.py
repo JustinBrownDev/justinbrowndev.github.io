@@ -35,14 +35,29 @@ def exposure(sea, cell, wind_from_deg, reach_m, wind_weight, vector=False):
     from_vec = np.array([-np.cos(wf), np.sin(wf)])   # (dy south, dx east) toward where the wind comes from
     for dy, dx in DIRS:
         step = cell * np.hypot(dy, dx)
-        # open water seen looking in direction (dy, dx): march it in from the far side
-        d = np.where(sea, reach_m, 0.0)
-        for _ in range(n):
-            sh = np.full((H, W), float(reach_m))
-            ys = slice(max(dy, 0), H + min(dy, 0)); yd = slice(max(-dy, 0), H + min(-dy, 0))
-            xs = slice(max(dx, 0), W + min(dx, 0)); xd = slice(max(-dx, 0), W + min(-dx, 0))
-            sh[yd, xd] = d[ys, xs]
-            d = np.where(sea, np.minimum(sh + step, reach_m), 0.0)
+        # open water seen looking in direction (dy, dx): the count of sea cells to the first land that way
+        # (none before the map's edge: the full reach), one sweep along the direction; the distance is
+        # the same running sum the march made (step added cell by cell, capped at the reach), so the
+        # result is bit for bit the old n marches of the whole grid
+        ys = slice(max(dy, 0), H + min(dy, 0)); yd = slice(max(-dy, 0), H + min(-dy, 0))
+        xs = slice(max(dx, 0), W + min(dx, 0)); xd = slice(max(-dx, 0), W + min(-dx, 0))
+        table = np.empty(n + 2)
+        table[0] = 0.0
+        for k in range(1, n + 1):
+            table[k] = min(table[k - 1] + step, reach_m)
+        table[n + 1] = reach_m
+        cnt = np.full((H, W), n + 1, np.int64)          # (n + 1: no land within n cells)
+        if dy:
+            for y in (range(H - 1, -1, -1) if dy > 0 else range(H)):
+                prev = np.full(W, n + 1, np.int64)
+                if 0 <= y + dy < H:
+                    prev[xd] = cnt[y + dy, xs]
+                cnt[y] = np.where(sea[y], np.minimum(prev + 1, n + 1), 0)
+        else:
+            for x in (range(W - 1, -1, -1) if dx > 0 else range(W)):
+                prev = cnt[:, x + dx] if 0 <= x + dx < W else np.full(H, n + 1, np.int64)
+                cnt[:, x] = np.where(sea[:, x], np.minimum(prev + 1, n + 1), 0)
+        d = table[cnt]
         # what a coast cell faces in this direction: its neighbour's open water
         look = np.zeros((H, W))
         look[yd, xd] = d[ys, xs]

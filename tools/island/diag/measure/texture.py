@@ -1,6 +1,6 @@
 """Fine texture of volcanic ground that rivers have not cut: real shields against the bakes and the stage lab.
 
-  python diag/measure/texture.py hualalai mauna_kea q-def:0-10 q-def:10-300 S:/.../lab-stage.npz:0-300
+  python diag/measure/texture.py hualalai mauna_kea q-def:0-10 q-def:10-300 EXP/lab-stage.npz:0-300
 
 Real DEMs by name ($ISLAND_DEM), bakes as q-NAME, labs as an npz with height, cell (and age, kyr); ':LO-HI'
 keeps the ground whose surface is LO to HI kyr old (bakes: surfaceAge in steps of the run, 2400 kyr / 900).
@@ -14,8 +14,8 @@ import os, sys, json
 import numpy as np
 from scipy import ndimage as nd
 
-D = os.environ.get('ISLAND_DEM', 'T:/jweb-island/datasets/dem')
-E = os.path.join(os.environ.get('ISLAND_WORK', 'S:/jweb-island'), 'exp')
+D = os.environ.get('ISLAND_DEM') or os.path.join(os.environ.get('ISLAND_WORK', 'work'), 'dem')
+E = os.path.join(os.environ.get('ISLAND_WORK', 'work'), 'exp')
 G = 120.0
 
 

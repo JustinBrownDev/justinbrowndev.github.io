@@ -3254,8 +3254,10 @@ def evolve(target, outlet, fixed, K, rain, mw, cell, cfg, log=print):
     cc = cfg.get('construction')
     con = None
     if cc and cc.get('enabled'):
-        summits = construct.seeds(target, cell, cc)
-        con = construct.Construction(cc, summits, total)
+        # (no drawing: the summits are settings, `world.summitsKm`, in the order they are born)
+        wk = None if cfg.get('drawing') else cfg['world']['summitsKm']
+        summits = [(s_[0] * 1000.0, s_[1] * 1000.0) for s_ in wk] if wk else construct.seeds(target, cell, cc)
+        con = construct.Construction(cc, summits, total, [s_[2] if len(s_) > 2 else 1.0 for s_ in wk] if wk else None)
         log('construction: ' + ', '.join(f"summit ({v['x'] / 1000:.1f}, {v['z'] / 1000:.1f}) km born at step {v['birth']:.0f}"
                                          for v in con.v))
     for lv in levels:

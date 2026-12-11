@@ -168,6 +168,23 @@ def solve_height(tier, top, cell, summit_max_slope, fixed=None, fixed_val=None):
     return (base + rise).astype(np.float32)
 
 
+def world_frame(cfg):
+    """The bake's frame with no drawing (`world`): a map of mapKm (x, z) of open sea, and at each of
+    summitsKm a 1.5 km dot of land (class seedClass) so the stages that still read drawn classes (the
+    biome maps, the start's rain) have a land class to hand on: every other thing is the model's.
+    -> (palette names, WATER, classes, sea mask, metres per pixel)."""
+    w = cfg['world']
+    names = list(cfg['palette'])
+    WATER = names.index('water')
+    m = 250.0
+    wd, hd = (int(round(v * 1000.0 / m)) for v in w['mapKm'])
+    cls = np.full((hd, wd), WATER, np.int64)
+    yy, xx = np.mgrid[0:hd, 0:wd]
+    for x, z in (s[:2] for s in w['summitsKm']):
+        cls[np.hypot(xx * m - x * 1000.0, yy * m - z * 1000.0) <= 1500.0] = names.index(w.get('seedClass', 'forest'))
+    return names, WATER, cls, cls == WATER, m
+
+
 def spine_ridge(target, tier, land, cell, sp):
     """The tectonic spine. Its axis is the cheapest path between consecutive
     landmarks (snapped to the highest drawn ground near each), where crossing
@@ -373,56 +390,60 @@ def main():
     json.dump(cfg, open(os.path.join(args.out, 'settings.json'), 'w'), indent=1)
 
     # ---------------- 1. colours (drawing resolution) ----------------
-    img = np.asarray(Image.open(os.path.join(HERE, cfg['drawing'])).convert('RGB')).astype(np.float32)
-    names = list(cfg['palette'])
-    WATER = names.index('water')
-    cols, idx = [], []
-    for i, n in enumerate(names):
-        for h in cfg['palette'][n]:
-            cols.append(hex_rgb(h)); idx.append(i)
-    cols = np.array(cols, np.float32); idx = np.array(idx)
-    raw = idx[((img[:, :, None, :] - cols[None, None]) ** 2).sum(-1).argmin(-1)]
-    k = cfg['cleanupPx']
-    cls = np.stack([nd.uniform_filter((raw == i).astype(np.float32), k) for i in range(len(names))]).argmax(0)
-    sea_d = border_connected(cls == WATER)
+    if not cfg.get('drawing'):
+        # no drawing (`world`): the map's frame and the first summits are settings; the island is what the model builds there
+        names, WATER, cls, sea_d, m_per_px = world_frame(cfg)
+    else:
+        img = np.asarray(Image.open(os.path.join(HERE, cfg['drawing'])).convert('RGB')).astype(np.float32)
+        names = list(cfg['palette'])
+        WATER = names.index('water')
+        cols, idx = [], []
+        for i, n in enumerate(names):
+            for h in cfg['palette'][n]:
+                cols.append(hex_rgb(h)); idx.append(i)
+        cols = np.array(cols, np.float32); idx = np.array(idx)
+        raw = idx[((img[:, :, None, :] - cols[None, None]) ** 2).sum(-1).argmin(-1)]
+        k = cfg['cleanupPx']
+        cls = np.stack([nd.uniform_filter((raw == i).astype(np.float32), k) for i in range(len(names))]).argmax(0)
+        sea_d = border_connected(cls == WATER)
 
-    # scale: longest land extent = tipToTipMeters
-    ys, xs = np.nonzero(~sea_d)
-    pts = np.c_[xs, ys].astype(float)
-    hull = pts[ConvexHull(pts).vertices]
-    m_per_px = cfg['tipToTipMeters'] / max(np.hypot(*(hull - p).T).max() for p in hull)
+        # scale: longest land extent = tipToTipMeters
+        ys, xs = np.nonzero(~sea_d)
+        pts = np.c_[xs, ys].astype(float)
+        hull = pts[ConvexHull(pts).vertices]
+        m_per_px = cfg['tipToTipMeters'] / max(np.hypot(*(hull - p).T).max() for p in hull)
 
-    # Thin blue strokes on land are old river sketches: they become land. Thick blue on land is lake.
-    water_raw = raw == WATER
-    thick = nd.binary_opening(water_raw, structure=np.ones((3, 3)))
-    near_sea = nd.binary_dilation(sea_d, iterations=2)
-    hints = water_raw & ~thick & ~near_sea
-    hl, hn = nd.label(hints, structure=np.ones((3, 3)))
-    if hn:
-        hs = np.bincount(hl.ravel()); keep = hs >= cfg['riverHintMinPixels']; keep[0] = False
-        hints = keep[hl]
-    # Land water that is not thick lake becomes the land around it.
-    thin_water = (cls == WATER) & ~sea_d & ~nd.binary_opening((cls == WATER) & ~sea_d, structure=np.ones((3, 3)))
-    cls = fill_from_nearest(cls, thin_water | ((cls == WATER) & hints), sources_excluded=(cls == WATER))
-    # Specks: small single-colour patches on land take the colour around them.
-    min_px = cfg['minPatchSquareMeters'] / (m_per_px * m_per_px)
-    speck = np.zeros(cls.shape, bool)
-    for i in range(len(names)):
-        comps, n = nd.label((cls == i) & ~sea_d)
-        if n:
-            sizes = np.bincount(comps.ravel()); small = sizes < min_px; small[0] = False
-            speck |= small[comps]
-    cls = fill_from_nearest(cls, speck, sources_excluded=sea_d)
+        # Thin blue strokes on land are old river sketches: they become land. Thick blue on land is lake.
+        water_raw = raw == WATER
+        thick = nd.binary_opening(water_raw, structure=np.ones((3, 3)))
+        near_sea = nd.binary_dilation(sea_d, iterations=2)
+        hints = water_raw & ~thick & ~near_sea
+        hl, hn = nd.label(hints, structure=np.ones((3, 3)))
+        if hn:
+            hs = np.bincount(hl.ravel()); keep = hs >= cfg['riverHintMinPixels']; keep[0] = False
+            hints = keep[hl]
+        # Land water that is not thick lake becomes the land around it.
+        thin_water = (cls == WATER) & ~sea_d & ~nd.binary_opening((cls == WATER) & ~sea_d, structure=np.ones((3, 3)))
+        cls = fill_from_nearest(cls, thin_water | ((cls == WATER) & hints), sources_excluded=(cls == WATER))
+        # Specks: small single-colour patches on land take the colour around them.
+        min_px = cfg['minPatchSquareMeters'] / (m_per_px * m_per_px)
+        speck = np.zeros(cls.shape, bool)
+        for i in range(len(names)):
+            comps, n = nd.label((cls == i) & ~sea_d)
+            if n:
+                sizes = np.bincount(comps.ravel()); small = sizes < min_px; small[0] = False
+                speck |= small[comps]
+        cls = fill_from_nearest(cls, speck, sources_excluded=sea_d)
 
-    # crop to land + margin
-    margin = int(cfg['seaMarginMeters'] / m_per_px)
-    # (the drawing's own sea may be narrower than the margin: open ocean beyond it, so the margin is
-    # always there: a built volcano reaches past the drawn coast, and the map's edge holds the ocean)
-    cls = np.pad(cls, margin, constant_values=WATER); sea_d = np.pad(sea_d, margin, constant_values=True)
-    ys, xs = ys + margin, xs + margin
-    y0, y1 = max(0, ys.min() - margin), min(cls.shape[0], ys.max() + margin)
-    x0, x1 = max(0, xs.min() - margin), min(cls.shape[1], xs.max() + margin)
-    cls, sea_d = cls[y0:y1, x0:x1], sea_d[y0:y1, x0:x1]
+        # crop to land + margin
+        margin = int(cfg['seaMarginMeters'] / m_per_px)
+        # (the drawing's own sea may be narrower than the margin: open ocean beyond it, so the margin is
+        # always there: a built volcano reaches past the drawn coast, and the map's edge holds the ocean)
+        cls = np.pad(cls, margin, constant_values=WATER); sea_d = np.pad(sea_d, margin, constant_values=True)
+        ys, xs = ys + margin, xs + margin
+        y0, y1 = max(0, ys.min() - margin), min(cls.shape[0], ys.max() + margin)
+        x0, x1 = max(0, xs.min() - margin), min(cls.shape[1], xs.max() + margin)
+        cls, sea_d = cls[y0:y1, x0:x1], sea_d[y0:y1, x0:x1]
     hd, wd = cls.shape
 
     # ---------------- 2. smooth edges (full resolution) ----------------
@@ -528,7 +549,7 @@ def main():
     # drawn highlands, lower (but unbroken) where the drawing has gaps;
     # erosion breaches those low stretches into passes.
     spine_w = np.zeros((Ey, Ex))
-    if cfg['spine']['landmarks']:
+    if cfg['spine']['landmarks'] and cfg.get('drawing'):
         ridge, spine_w = spine_ridge(target, tier[::ke, ::ke][:Ey, :Ex], ~sea_e & ~lakes_e, ecell, cfg['spine'])
         target = np.maximum(target, ridge)
     target = np.where(sea_e, 0.0, target)  # (drawn lakes don't shape the uplift: they settle afterwards)

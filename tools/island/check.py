@@ -533,7 +533,7 @@ def main():
     # bake settings only: the 'checks' block doesn't change the island
     bake_cfg = json.dumps({k: v for k, v in used.items() if k != 'checks'}, sort_keys=True).encode()
     # (the code and data every pass reads: the bake's modules, the ecology's types, the flora corpus)
-    inputs = [os.path.join(HERE, cfg['drawing']), os.path.join(HERE, 'ecology.json')] + \
+    inputs = ([os.path.join(HERE, cfg['drawing'])] if cfg.get('drawing') else []) + [os.path.join(HERE, 'ecology.json')] + \
         sorted(p for p in glob.glob(os.path.join(HERE, '*.py')) if not p.endswith('check.py')) + \
         sorted(p for p in glob.glob(os.path.join(HERE, 'flora', '**', '*'), recursive=True)
                if os.path.isfile(p) and p.endswith(('.json', '.mjs', '.js', '.py')))

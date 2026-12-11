@@ -1,0 +1,17 @@
+{"base": ["construction.hotspot.endShare=0.6", "construction.volcano.shape=4", "construction.postshield.startShare=0.94", "construction.hotspot.fluxGrowth=1.0", "world.mapKm=[90,115]"],
+ "runs": [
+  {"name": "u1", "set": ["world.summitsKm=[[50,22,1.8],[47,38,0.5],[43,52,0.5],[36,68,2.2],[30,84,0.5],[48,74,0.4]]", "construction.volcano.volumeKm3=4500"]},
+  {"name": "u2-less-lava", "set": ["world.summitsKm=[[50,22,1.8],[47,38,0.5],[43,52,0.5],[36,68,2.2],[30,84,0.5],[48,74,0.4]]", "construction.volcano.volumeKm3=3500"]},
+  {"name": "u3-more-contrast", "set": ["world.summitsKm=[[50,22,2.3],[47,38,0.3],[43,52,0.3],[36,68,2.6],[30,84,0.3],[48,74,0.2]]", "construction.volcano.volumeKm3=4500"]},
+  {"name": "u4-longer-chain", "set": ["world.summitsKm=[[52,18,1.8],[49,34,0.4],[45,50,0.5],[40,64,0.4],[32,80,2.2],[22,94,0.4]]", "construction.volcano.volumeKm3=4500"]},
+  {"name": "u5-thin-cap", "set": ["world.summitsKm=[[50,22,1.8],[47,38,0.5],[43,52,0.5],[36,68,2.2],[30,84,0.5],[48,74,0.4]]", "construction.volcano.volumeKm3=4500", "construction.postshield.startShare=0.97"]},
+  {"name": "u6-long-rifts", "set": ["world.summitsKm=[[50,22,1.8],[47,38,0.5],[43,52,0.5],[36,68,2.2],[30,84,0.5],[48,74,0.4]]", "construction.volcano.volumeKm3=4500", "construction.rifts.lengthMeters=30000", "construction.rifts.summitShare=0.15"]},
+  {"name": "u7-south-younger", "set": ["world.summitsKm=[[50,22,1.8],[47,38,0.5],[43,52,0.5],[36,68,2.2],[30,84,0.5],[48,74,0.4]]", "construction.volcano.volumeKm3=4500", "construction.hotspot.endShare=0.7"]},
+  {"name": "u8-south-older", "set": ["world.summitsKm=[[50,22,1.8],[47,38,0.5],[43,52,0.5],[36,68,2.2],[30,84,0.5],[48,74,0.4]]", "construction.volcano.volumeKm3=4500", "construction.hotspot.endShare=0.5"]},
+  {"name": "u1-half-steps", "set": ["world.summitsKm=[[50,22,1.8],[47,38,0.5],[43,52,0.5],[36,68,2.2],[30,84,0.5],[48,74,0.4]]", "construction.volcano.volumeKm3=4500"], "env": {"LAB_STEPS": "1800"}},
+  {"name": "u1-double-steps", "set": ["world.summitsKm=[[50,22,1.8],[47,38,0.5],[43,52,0.5],[36,68,2.2],[30,84,0.5],[48,74,0.4]]", "construction.volcano.volumeKm3=4500"], "env": {"LAB_STEPS": "450"}},
+  {"name": "u1-runny-lava", "set": ["world.summitsKm=[[50,22,1.8],[47,38,0.5],[43,52,0.5],[36,68,2.2],[30,84,0.5],[48,74,0.4]]", "construction.volcano.volumeKm3=4500", "construction.flows.yieldPa=2000"]},
+  {"name": "u1-stiff-lava", "set": ["world.summitsKm=[[50,22,1.8],[47,38,0.5],[43,52,0.5],[36,68,2.2],[30,84,0.5],[48,74,0.4]]", "construction.volcano.volumeKm3=4500", "construction.flows.yieldPa=8000"]},
+  {"name": "neck-40km", "set": ["world.summitsKm=[[52,30,1.3],[36,66,1.7]]", "construction.volcano.volumeKm3=9000"]},
+  {"name": "neck-33km", "set": ["world.summitsKm=[[51,33,1.3],[38,63,1.7]]", "construction.volcano.volumeKm3=9000"]}
+ ]}

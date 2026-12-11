@@ -260,7 +260,7 @@ class Construction:
     """The volcanoes and their state through the run (persists across the
     evolution's levels; its grids follow the level's)."""
 
-    def __init__(self, cc, summits, total):
+    def __init__(self, cc, summits, total, shares=None):
         self.cc, self.total = cc, total
         n = len(summits)
         P = np.array(summits, np.float64).reshape(-1, 2)
@@ -288,6 +288,10 @@ class Construction:
         u = (proj - proj.min()) / span if n else np.zeros(0)
         sc = gr ** u
         sc = sc / sc.mean() if n else sc
+        if shares is not None and n:
+            # (`world.summitsKm` [x, z, share]: the plume's supply was not even: each volcano's share of the lava)
+            sc = sc * np.asarray(shares, np.float64)
+            sc = sc / sc.mean()
         for i in range(n):
             self.v[i]['scale'] = float(sc[i])
         life = cc['volcano']['lifeShare'] * total

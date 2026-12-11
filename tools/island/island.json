@@ -1,5 +1,7 @@
 {
   "drawing": "source/island-drawing.png",
+  "_world": "With no drawing (drawing: null) the island is composed from preconditions: a map of open sea mapKm (x east, z south) and the first summits summitsKm ([x, z] or [x, z, share]: its share of the lava, the mean 1), in the order they are born (the hotspot track runs from the first to the last; a summit off that line is born when the plume passes abreast of it); everything else is the model's (construction: how much lava, when, how it is split; the sea, the climate). The drawn biomes are gone with the drawing: the biome maps carry one class until the model's own ecology writes them. Today's summits are the four the drawing seeded.",
+  "world": { "mapKm": [80, 100], "summitsKm": [[51.1, 27.5], [50.3, 41.6], [42.6, 58.7], [30.2, 67.8]], "seedClass": "forest" },
   "tipToTipMeters": 60000,
   "seaMarginMeters": 20000,
   "palette": {

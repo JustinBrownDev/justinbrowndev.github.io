@@ -2224,20 +2224,21 @@ def lab_stage(cfg):
     every few thousand years.) Real: Mauna Loa ~90% of its surface under
     4 kyr; Mauna Kea (shield over ~250 kyr ago, last eruption 4.5 ka) mostly
     10-300 kyr; the postshield cap ~1% of a volcano's volume. Setup: the
-    island's four summits (the bake's seeds; LAB_SUMMITS='x,z;x,z' km to
-    change) built by construction alone on the lava grid, with flexure, the
+    island's summits (world.summitsKm, on world.mapKm) built by construction alone on the lava grid, with flexure, the
     island's schedule (hotspot, volcano, postshield). Metrics: land, top,
     the share of the land by the age of its surface, per volcano its stage
     and what it erupted in the last 100 kyr."""
     total = int(os.environ.get('LAB_STEPS', 900))
     kyr = float(os.environ.get('LAB_RUN_KYR', 2400.0)) / total
-    S = os.environ.get('LAB_SUMMITS', '51.1,27.5;50.3,41.6;42.6,58.7;30.2,67.8')
-    summits = [tuple(float(v) * 1000.0 for v in p.split(',')) for p in S.split(';')]
+    S = os.environ.get('LAB_SUMMITS')   # (or world.summitsKm=[[x,z],...] on the command line)
+    summits = ([tuple(float(v) * 1000.0 for v in p.split(',')) for p in S.split(';')] if S
+               else [(s_[0] * 1000.0, s_[1] * 1000.0) for s_ in cfg['world']['summitsKm']])
+    shares = None if S else [s_[2] if len(s_) > 2 else 1.0 for s_ in cfg['world']['summitsKm']]
     cc = cfg['construction']
     C = cc['flows']['gridMeters']
-    shape = (int(100000 / C), int(80000 / C))
+    shape = (int(cfg['world']['mapKm'][1] * 1000 / C), int(cfg['world']['mapKm'][0] * 1000 / C))
     t0 = time.time()
-    con = construct.Construction(cc, summits, total)
+    con = construct.Construction(cc, summits, total, shares)
     b = con.floor(shape, C)
     z = np.zeros(shape)
     s, g, w, a, sa, uplift = (z.copy() for _ in range(6))

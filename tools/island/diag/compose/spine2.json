@@ -1,0 +1,69 @@
+{
+ "base": [
+  "construction.hotspot.endShare=0.7",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.97",
+  "construction.hotspot.fluxGrowth=1.0",
+  "world.mapKm=[90,115]",
+  "construction.flows.yieldPa=2000"
+ ],
+ "runs": [
+  {
+   "name": "p1-platform",
+   "set": [
+    "world.summitsKm=[[50,22,1.8],[47,38,0.5],[43,52,0.5],[36,68,2.2],[30,84,0.5],[48,74,0.4]]",
+    "construction.volcano.volumeKm3=3500",
+    "construction.floor={\"seamounts\":[[44,58,-500,32,0.7]]}"
+   ]
+  },
+  {
+   "name": "p2-platform-less-lava",
+   "set": [
+    "world.summitsKm=[[50,22,1.8],[47,38,0.5],[43,52,0.5],[36,68,2.2],[30,84,0.5],[48,74,0.4]]",
+    "construction.volcano.volumeKm3=2500",
+    "construction.floor={\"seamounts\":[[44,58,-500,32,0.7]]}"
+   ]
+  },
+  {
+   "name": "p3-spine-on-platform",
+   "set": [
+    "world.summitsKm=[[50,22,1.8],[58,40,0.3],[42,47,0.3],[52,58,0.3],[36,72,2.2],[30,90,0.4],[50,84,0.3]]",
+    "construction.volcano.volumeKm3=3000",
+    "construction.floor={\"seamounts\":[[44,58,-500,32,0.7]]}"
+   ]
+  },
+  {
+   "name": "p4-shallow-wide",
+   "set": [
+    "world.summitsKm=[[50,22,1.8],[58,40,0.3],[42,47,0.3],[52,58,0.3],[36,72,2.2],[30,90,0.4],[50,84,0.3]]",
+    "construction.volcano.volumeKm3=2000",
+    "construction.floor={\"seamounts\":[[45,57,-200,42,0.75]]}"
+   ]
+  },
+  {
+   "name": "p5-spine-stiff",
+   "set": [
+    "world.summitsKm=[[50,22,1.8],[58,40,0.3],[42,47,0.3],[52,58,0.3],[36,72,2.2],[30,90,0.4],[50,84,0.3]]",
+    "construction.volcano.volumeKm3=3000",
+    "construction.floor={\"seamounts\":[[44,58,-500,32,0.7]]}",
+    "construction.flows.yieldPa=4000"
+   ]
+  },
+  {
+   "name": "p6-two-banks",
+   "set": [
+    "world.summitsKm=[[50,22,1.8],[58,40,0.3],[42,47,0.3],[52,58,0.3],[36,72,2.2],[30,90,0.4],[50,84,0.3]]",
+    "construction.volcano.volumeKm3=3000",
+    "construction.floor={\"seamounts\":[[50,36,-400,22,0.7],[36,78,-400,26,0.7]]}"
+   ]
+  },
+  {
+   "name": "p7-south-platform",
+   "set": [
+    "world.summitsKm=[[50,22,1.8],[47,38,0.5],[43,52,0.5],[36,68,2.2],[30,84,0.5],[48,74,0.4]]",
+    "construction.volcano.volumeKm3=3500",
+    "construction.floor={\"seamounts\":[[38,76,-300,30,0.7]]}"
+   ]
+  }
+ ]
+}

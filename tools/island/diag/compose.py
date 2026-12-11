@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'measure'))
+sys.path.insert(0, HERE)
 
 
 def one(root, base, r):
@@ -65,3 +66,8 @@ if __name__ == '__main__':
     txt = '\n'.join(out)
     open(os.path.join(root, 'report.txt'), 'w').write(txt + '\n')
     print(txt)
+    try:                                              # the batch as one picture (plan + skyline), for whoever can look
+        import composesheet
+        print(composesheet.sheet(root, os.path.join(root, 'sheet.png'), [r['name'] for r in spec['runs'] if os.path.exists(os.path.join(root, r['name'], 'lab-stage.npz'))]))
+    except Exception as e:
+        print('sheet:', e)

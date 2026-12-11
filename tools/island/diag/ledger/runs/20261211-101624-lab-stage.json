@@ -1,0 +1,43 @@
+{
+ "id": "20261211-101624-lab-stage",
+ "lab": "stage",
+ "when": "2026-12-11T10:16:24",
+ "host": "lab",
+ "commit": "a72e2629",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/construct.py",
+  "tools/island/island.json",
+  "tools/island/diag/compose/floor1.json"
+ ],
+ "diff": "diff --git a/tools/island/construct.py b/tools/island/construct.py\nindex f268c034..8bdccdd9 100644\n--- a/tools/island/construct.py\n+++ b/tools/island/construct.py\n@@ -340,8 +340,29 @@ class Construction:\n         self.shape, self.cell = shape, cell\n \n     def floor(self, shape, cell):\n-        \"\"\"The ground the volcanoes start on: an old submarine platform.\"\"\"\n-        return np.full(shape, -float(self.cc['baseDepthMeters']))\n+        \"\"\"The ground the volcanoes start on: the old sea floor at -baseDepthMeters, and on it what was\n+        there before them (`construction.floor`, optional): the crust's own fabric (hills: abyssal\n+        hills, rows of ridges `meters` high, `acrossMeters` apart and `alongMeters` long, running at\n+        azimuthDeg; a fixed fractal of position, irregular) and older volcanoes long dead (seamounts:\n+        [x km, z km, top m (below the sea: negative), radius km, flat share]: a cone with its top cut\n+        flat by the waves of its day over flat share of its radius, a guyot).\"\"\"\n+        base = float(self.cc['baseDepthMeters'])\n+        b = np.full(shape, -base)\n+        f = self.cc.get('floor')\n+        if not f:\n+            return b\n+        Z, X = (np.mgrid[0:shape[0], 0:shape[1]].astype(np.float64) + 0.5) * cell\n+        hl = f.get('hills')\n+        if hl and hl.get('meters', 0) > 0:\n+            az = np.radians(hl.get('azimuthDeg', 0.0))\n+            u, v = X * np.sin(az) - Z * np.cos(az), X * np.cos(az) + Z * np.sin(az)   # along, across the rows\n+            b = b + hl['meters'] * geology.fbm2(v, u * hl['acrossMeters'] / hl['alongMeters'], hl['acrossMeters'], hl['acrossMeters'] / 8, 0.8, 911)\n+        for sm in f.get('seamounts') or []:\n+            x, z, top, rad = sm[:4]\n+            flat = sm[4] if len(sm) > 4 else 0.3\n+            r = np.hypot(X - x * 1000.0, Z - z * 1000.0) / (rad * 1000.0)\n+            b = np.maximum(b, -base + (top + base) * np.clip((1.0 - r) / max(1.0 - flat, 1e-6), 0.0, 1.0))\n+        return b\n \n     def supply(self, i, t):\n         a = int(np.floor(t - self.v[i]['birth']))\ndiff --git a/tools/island/island.json b/tools/island/island.json\nindex 4266c460..a711476b 100644\n--- a/tools/island/island.json\n+++ b/tools/island/island.json\n@@ -218,6 +218,8 @@\n     \"_doc\": \"The volcano is built (construct.py, ISLAND.md step 10). The drawing only seeds the first summits (its broad shape's highest points, seedSmoothMeters, at least seedSpacingMeters apart, above seedMinShare of the highest), then a volcano every seedSpacingMeters along the drawn land's long axis (trackEndMeters inside each tip) where none is near; the hotspot's track runs through them, north to south. Volcanoes are born along the track between hotspot.startShare and endShare of the run; the hotspot's output grows along the track (hotspot.fluxGrowth: the last volcano's volume over the first's, the mean volumeKm3; the Hawaiian ridge's flux rose several times over the last few Myr), each erupting its volume over a gamma-shaped pulse (peak at peakShare of lifeShare of the run). Rifts across the least compressive stress: along the contours of older ground (broad slope over stressMeters above buttressSlope), else along the track; the second rift bendRadians off straight. Vents: summitShare within summitMeters of the summit, the rest along a rift (lengthMeters, nearer the summit by decay, widthMeters wide), a fixed hash per eruption. Flows (eruptionKm3 each, on their own gridMeters grid at every level): passed downhill over the pit-filled ground; each cell keeps its pond plus the yield thickness yieldPa / (density g sin slope) (minSlope, minMeters..maxMeters), seaFactor times under the sea (pillow lava, hyaloclastite); spreadExponent splits it among lower neighbours; the lava sees the ground plus a fixed roughness (roughMeters, fractal up to roughLongestMeters) each eruption seeing its own window of it (an offset by a hash), so flows wander off the grid's directions. Postshield (postshield): past startShare of a volcano's supply the waning magma stalls and evolves (hawaiite, mugearite): stiff lava (yieldPa, flows up to maxMeters thick) in small eruptions (eruptionKm3) from cinder cones scattered about the summit (their density a Gaussian of ventMeters), the rifts quiet; it caps the shield with steeper slopes (Mauna Kea, Haleakala). Flexure: share of the load (underWaterShare of it under the sea), low-passed over flexMeters with nothing beyond the map, sinks over relaxSteps. The pile the geology follows is the surface the flows laid (pileShare, smoothed over pileSmoothMeters, refreshed every frameEverySteps); a dense core of dikes and gabbro (core) under each summit and along its rifts, depthMeters below the pile. Replaces the uplift field, the spine, the drawn intrusions and pile, and volcanism.\",\n     \"enabled\": true,\n     \"baseDepthMeters\": 4000,\n+    \"_floor\": \"What was on the sea floor before the volcanoes (construct.floor; null: a flat plain, byte-identical). hills: the crust's fabric, abyssal hills (real: 100-300 m high, rows a few km apart, tens of km long); seamounts: older volcanoes long dead, [x km, z km, top m, radius km, flat share] (a guyot: its top cut flat near the sea level of its day, since sunk; a top near the surface is a bank the reef can take). The lava runs around them and they show through as older ground.\",\n+    \"floor\": null,\n     \"seedSmoothMeters\": 4000,\n     \"seedSpacingMeters\": 12000,\n     \"seedMinShare\": 0.35,",
+ "island_json": "57656d114f",
+ "ecology_json": "d433128170",
+ "args": [
+  "construction.hotspot.endShare=0.6",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "world.summitsKm=[[52,20,0.5],[45,37,1.0],[33,66,1.7]]",
+  "construction.volcano.volumeKm3=7000",
+  "construction.floor={\"seamounts\":[[63,52,-60,9,0.5]]}"
+ ],
+ "env": {},
+ "note": "compose: guyot",
+ "cwd": "$WORK/exp/compose/floor1/guyot",
+ "outdir": "$WORK/exp/compose/floor1/guyot",
+ "metrics": {
+  "land_km2": 1961.352,
+  "top": 3720.3661,
+  "age_p50": 312.0,
+  "under10": 0.1593,
+  "under100": 0.3904
+ },
+ "status": "ok",
+ "seconds": 1054.8,
+ "peak_mb": 368,
+ "output": "stage: 1052 s, 900 steps of 2.67 kyr, 104285 flows; hotspot ends at 0.6, life 0.35, peak 0.35, shape 4, postshield from 0.94\n  land 1961 km2, top 3720 m; surface age on land p25/50/75 [ 19. 312. 635.] kyr; share under 4/10/30/100/300 kyr: 7%/16%/31%/39%/48%\n  volcano 0: born 0 kyr into the run (2400 kyr old), 2999 km3 (200 postshield); postshield for 1749 kyr; last 100 kyr 0 km3; within 12 km: top 1646 m, age p50 795 kyr, under 10 kyr 0%\n  volcano 1: born 532 kyr into the run (1868 kyr old), 6490 km3 (399 postshield); postshield for 1217 kyr; last 100 kyr 0 km3; within 12 km: top 2013 m, age p50 712 kyr, under 10 kyr 0%\n  volcano 2: born 1440 kyr into the run (960 kyr old), 10895 km3 (638 postshield); postshield for 309 kyr; last 100 kyr 67 km3; within 12 km: top 3720 m, age p50 8 kyr, under 10 kyr 55%\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261211-101624-lab-stage-lab-stage.png"
+ ]
+}

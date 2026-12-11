@@ -340,8 +340,29 @@ class Construction:
         self.shape, self.cell = shape, cell
 
     def floor(self, shape, cell):
-        """The ground the volcanoes start on: an old submarine platform."""
-        return np.full(shape, -float(self.cc['baseDepthMeters']))
+        """The ground the volcanoes start on: the old sea floor at -baseDepthMeters, and on it what was
+        there before them (`construction.floor`, optional): the crust's own fabric (hills: abyssal
+        hills, rows of ridges `meters` high, `acrossMeters` apart and `alongMeters` long, running at
+        azimuthDeg; a fixed fractal of position, irregular) and older volcanoes long dead (seamounts:
+        [x km, z km, top m (below the sea: negative), radius km, flat share]: a cone with its top cut
+        flat by the waves of its day over flat share of its radius, a guyot)."""
+        base = float(self.cc['baseDepthMeters'])
+        b = np.full(shape, -base)
+        f = self.cc.get('floor')
+        if not f:
+            return b
+        Z, X = (np.mgrid[0:shape[0], 0:shape[1]].astype(np.float64) + 0.5) * cell
+        hl = f.get('hills')
+        if hl and hl.get('meters', 0) > 0:
+            az = np.radians(hl.get('azimuthDeg', 0.0))
+            u, v = X * np.sin(az) - Z * np.cos(az), X * np.cos(az) + Z * np.sin(az)   # along, across the rows
+            b = b + hl['meters'] * geology.fbm2(v, u * hl['acrossMeters'] / hl['alongMeters'], hl['acrossMeters'], hl['acrossMeters'] / 8, 0.8, 911)
+        for sm in f.get('seamounts') or []:
+            x, z, top, rad = sm[:4]
+            flat = sm[4] if len(sm) > 4 else 0.3
+            r = np.hypot(X - x * 1000.0, Z - z * 1000.0) / (rad * 1000.0)
+            b = np.maximum(b, -base + (top + base) * np.clip((1.0 - r) / max(1.0 - flat, 1e-6), 0.0, 1.0))
+        return b
 
     def supply(self, i, t):
         a = int(np.floor(t - self.v[i]['birth']))

@@ -1,0 +1,8 @@
+{"base": ["construction.hotspot.endShare=0.6", "construction.volcano.shape=4", "construction.postshield.startShare=0.94", "construction.hotspot.fluxGrowth=1.0",
+          "world.summitsKm=[[52,20,0.5],[45,37,1.0],[33,66,1.7]]", "construction.volcano.volumeKm3=7000"],
+ "runs": [
+  {"name": "hills", "set": ["construction.floor={\"hills\":{\"meters\":250,\"acrossMeters\":6000,\"alongMeters\":40000,\"azimuthDeg\":20}}"]},
+  {"name": "hills-big", "set": ["construction.floor={\"hills\":{\"meters\":600,\"acrossMeters\":9000,\"alongMeters\":50000,\"azimuthDeg\":20}}"]},
+  {"name": "guyot", "set": ["construction.floor={\"seamounts\":[[63,52,-60,9,0.5]]}"]},
+  {"name": "both", "set": ["construction.floor={\"hills\":{\"meters\":250,\"acrossMeters\":6000,\"alongMeters\":40000,\"azimuthDeg\":20},\"seamounts\":[[63,52,-60,9,0.5],[20,42,-900,7,0.3]]}"]}
+ ]}

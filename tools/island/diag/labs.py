@@ -2216,6 +2216,67 @@ def lab_cones(cfg):
     _fig('cones', [('shade', (h, C, fl.max(), h.max(), 'the shield and its cap')), ('img', (prom, 'standing above 1 km around (m)', 'magma'))])
 
 
+# ---------------------------------------------------------------- the island's stage
+def lab_stage(cfg):
+    """Which stage of its life is each volcano in when the run ends? (Justin,
+    2026-12-10: the south should be young as Mauna Kea and Haleakala are:
+    tall, its building over, textured; not young as Mauna Loa, repaved
+    every few thousand years.) Real: Mauna Loa ~90% of its surface under
+    4 kyr; Mauna Kea (shield over ~250 kyr ago, last eruption 4.5 ka) mostly
+    10-300 kyr; the postshield cap ~1% of a volcano's volume. Setup: the
+    island's four summits (the bake's seeds; LAB_SUMMITS='x,z;x,z' km to
+    change) built by construction alone on the lava grid, with flexure, the
+    island's schedule (hotspot, volcano, postshield). Metrics: land, top,
+    the share of the land by the age of its surface, per volcano its stage
+    and what it erupted in the last 100 kyr."""
+    total = int(os.environ.get('LAB_STEPS', 900))
+    kyr = float(os.environ.get('LAB_RUN_KYR', 2400.0)) / total
+    S = os.environ.get('LAB_SUMMITS', '51.1,27.5;50.3,41.6;42.6,58.7;30.2,67.8')
+    summits = [tuple(float(v) * 1000.0 for v in p.split(',')) for p in S.split(';')]
+    cc = cfg['construction']
+    C = cc['flows']['gridMeters']
+    shape = (int(100000 / C), int(80000 / C))
+    t0 = time.time()
+    con = construct.Construction(cc, summits, total)
+    b = con.floor(shape, C)
+    z = np.zeros(shape)
+    s, g, w, a, sa, uplift = (z.copy() for _ in range(6))
+    last = np.full(shape, -1.0)
+    stk = timeline.Stack(shape)
+    edge = np.zeros(shape, bool)
+    edge[:2] = edge[-2:] = True
+    edge[:, :2] = edge[:, -2:] = True
+    con.grids(shape, C, b, uplift)
+    n100 = max(1, int(round(100.0 / kyr)))
+    late = [0.0] * len(summits)
+    for t in range(total):
+        if t == total - n100:
+            late = [v['erupted'] for v in con.v]
+        add, sink = con.step(t, b, s, g, w, a, sa, stk, last, uplift, 0.0, edge, C)
+        b -= sink
+    h = b + s
+    land = h > 0
+    age = np.where(last >= 0, (total - last) * kyr, total * kyr)
+    sh = [float((age[land] < v).mean()) for v in (4, 10, 30, 100, 300)]
+    print(f'stage: {time.time() - t0:.0f} s, {total} steps of {kyr:.2f} kyr, {con.flows} flows; hotspot ends at {cc["hotspot"]["endShare"]}, '
+          f'life {cc["volcano"]["lifeShare"]}, peak {cc["volcano"]["peakShare"]}, shape {cc["volcano"]["shape"]}, postshield from {cc["postshield"]["startShare"]}')
+    print(f'  land {_km2(land, C):.0f} km2, top {h.max():.0f} m; surface age on land p25/50/75 {np.percentile(age[land], [25, 50, 75]).round(0)} kyr; '
+          f'share under 4/10/30/100/300 kyr: ' + '/'.join(f'{v:.0%}' for v in sh))
+    for i, v in enumerate(con.v):
+        ag = total - v['birth']
+        cum = np.asarray(con._cum)
+        ps = int(np.searchsorted(cum, cc['postshield']['startShare'])) if cc['postshield'].get('enabled', True) else 10 ** 9
+        since = (ag - ps) * kyr
+        r = np.hypot(*np.meshgrid((np.arange(shape[1]) + 0.5) * C - v['x'], (np.arange(shape[0]) + 0.5) * C - v['z']))
+        near = land & (r < 12000)
+        print(f'  volcano {i}: born {v["birth"] * kyr:.0f} kyr into the run ({ag * kyr:.0f} kyr old), {v["erupted"] / 1e9:.0f} km3 ({v["post"] / 1e9:.0f} postshield); '
+              + (f'postshield for {since:.0f} kyr' if since > 0 else f'shield ({-since:.0f} kyr to go)')
+              + f'; last 100 kyr {(v["erupted"] - late[i]) / 1e9:.0f} km3; within 12 km: top {h[r < 12000].max():.0f} m, age p50 {np.median(age[near]) if near.any() else 0:.0f} kyr, under 10 kyr {float((age[near] < 10).mean()) if near.any() else 0:.0%}')
+    M('land_km2', _km2(land, C)); M('top', h.max()); M('age_p50', np.median(age[land])); M('under10', sh[1]); M('under100', sh[3])
+    np.savez_compressed('lab-stage.npz', height=h.astype(np.float32), age=age.astype(np.float32), cell=C)
+    _fig('stage', [('shade', (h, C, -300, h.max(), 'built by construction alone')), ('img', (np.where(land, np.log10(np.maximum(age, 1.0)), np.nan), 'age of the surface (log10 kyr)', 'inferno_r'))], size=8)
+
+
 # ---------------------------------------------------------------- lava deltas
 def lab_lavadelta(cfg):
     """The slope break at the shoreline and lava deltas (construct._flow's
@@ -4988,7 +5049,7 @@ if __name__ == '__main__':
             'makatea': lab_makatea, 'ecology': lab_ecology, 'rivers': lab_rivers, 'groundwater': lab_groundwater, 'memory': lab_memory,
             'slides': lab_slides, 'talus': lab_talus, 'soil': lab_soil, 'wind': lab_wind, 'duricrust': lab_duricrust, 'cement': lab_cement,
             'dunes': lab_dunes, 'deltas': lab_deltas, 'tidal': lab_tidal, 'mangal': lab_mangal, 'beaches': lab_beaches, 'lateral': lab_lateral, 'lips': lab_lips, 'gorge': lab_gorge,
-            'rifts': lab_rifts, 'flexure': lab_flexure, 'farload': lab_farload, 'cones': lab_cones, 'lavadelta': lab_lavadelta,
+            'rifts': lab_rifts, 'flexure': lab_flexure, 'farload': lab_farload, 'cones': lab_cones, 'stage': lab_stage, 'lavadelta': lab_lavadelta,
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,

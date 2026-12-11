@@ -2404,7 +2404,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
                 f'saprolite {w[land].mean():.1f} m, bare rock {(s[land] < cfg["soilThinMeters"]).mean() * 100:.0f}%')
             land = ~fixed
             shore = nd.binary_dilation(fixed) & land
-            log(f'    sea at {L:.0f} m: land {land.sum() * cell * cell / 1e6:.0f} km2, shore {shore.sum()} cells '
+            log(f'    sea at {L:.0f} m: land {float(land.sum()) * cell * cell / 1e6:.0f} km2, shore {shore.sum()} cells '
                 f'(sand >0.5 m on {(sa[shore] > 0.5).mean() * 100:.0f}%), mud in the water {sea_f.sum() * cell * cell / 1e9:.3f} km3'
                 + (f' (since last: {mud_settled / 1e9:.3f} settled, {mud_lost / 1e9:.3f} to the ocean)' if plume_on else '')
                 + f', sea bed loose {s[fixed & ~edge].mean():.1f} m, exposure p50 at the shore {np.median(expo[shore]):.2f}'

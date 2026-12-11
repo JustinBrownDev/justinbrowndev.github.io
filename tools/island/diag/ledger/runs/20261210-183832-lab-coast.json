@@ -1,0 +1,48 @@
+{
+ "id": "20261210-183832-lab-coast",
+ "lab": "coast",
+ "when": "2026-12-10T18:38:32",
+ "host": "lab",
+ "commit": "a7d7b095",
+ "branch": "island-construct",
+ "changed": [],
+ "diff": "",
+ "island_json": "d4335ddf15",
+ "ecology_json": "d433128170",
+ "args": [
+  "seaLevel.fallShare=[0,0.001]",
+  "seaLevel.riseShare=[0.001,1]",
+  "seaLevel.lowMeters=-150",
+  "farLoad.enabled=false"
+ ],
+ "env": {
+  "LAB_LOG": "1",
+  "LAB_STEPS": "400"
+ },
+ "note": "floods + falls defaults: sinking coast, no mud rest slope (pair of nf-coast-mr05)",
+ "cwd": ".../labs/nf-coast",
+ "outdir": ".../labs/nf-coast",
+ "metrics": {
+  "lime_land_km2": 0.1728,
+  "eolianite_land_km2": 0.1044,
+  "windward_rise_p50_m": 52.5296,
+  "windward_rise_p90_m": 99.1923,
+  "windward_cliff_share": 0.5172,
+  "windward_tidal_flat_km2": 0.0936,
+  "windward_mangrove_km2": 0.1584,
+  "windward_reef_km2": 14.904,
+  "lee_rise_p50_m": 1.1089,
+  "lee_rise_p90_m": 38.2115,
+  "lee_cliff_share": 0.0,
+  "lee_tidal_flat_km2": 8.9676,
+  "lee_mangrove_km2": 9.0684,
+  "lee_reef_km2": 11.88
+ },
+ "status": "ok",
+ "seconds": 2016.4,
+ "peak_mb": 665,
+ "output": "  60 m step 1/400: height 437 m (drawn 437), uplift 0 m, loose 14.7 m (coarse 0.0, p99 15, max 40), saprolite 0.2 m, bare rock 0%\n    sea at 0 m: land 431 km2, shore 1433 cells (sand >0.5 m on 10%), mud in the water 0.000 km3 (since last: 0.044 settled, 0.021 to the ocean), sea bed loose 0.2 m, exposure p50 at the shore 0.67, mangal built 0.21 Mm3\n  60 m step 51/400: height 366 m (drawn 368), uplift 3 m, loose 10.5 m (coarse 0.2, p99 23, max 98), saprolite 6.0 m, bare rock 1%\n    sea at -131 m: land 504 km2, shore 1213 cells (sand >0.5 m on 3%), mud in the water 0.000 km3 (since last: 0.664 settled, 0.555 to the ocean), sea bed loose 2.8 m, exposure p50 at the shore 0.81, mangal built 1.59 Mm3\n  60 m step 101/400: height 379 m (drawn 381), uplift 5 m, loose 9.8 m (coarse 0.3, p99 31, max 129), saprolite 8.9 m, bare rock 2%\n    sea at -113 m: land 489 km2, shore 1237 cells (sand >0.5 m on 20%), mud in the water 0.000 km3 (since last: 0.712 settled, 0.603 to the ocean), sea bed loose 4.4 m, exposure p50 at the shore 0.76, mangal built 7.32 Mm3\n  60 m step 151/400: height 392 m (drawn 394), uplift 8 m, loose 9.2 m (coarse 0.4, p99 37, max 164), saprolite 10.7 m, bare rock 3%\n    sea at -94 m: land 475 km2, shore 1227 cells (sand >0.5 m on 21%), mud in the water 0.000 km3 (since last: 0.960 settled, 0.766 to the ocean), sea bed loose 6.0 m, exposure p50 at the shore 0.79, mangal built 11.12 Mm3\n  60 m step 201/400: height 404 m (drawn 407), uplift 11 m, loose 8.7 m (coarse 0.4, p99 42, max 204), saprolite 11.8 m, bare rock 4%\n    sea at -75 m: land 461 km2, shore 1263 cells (sand >0.5 m on 17%), mud in the water 0.000 km3 (since last: 1.143 settled, 0.846 to the ocean), sea bed loose 7.7 m, exposure p50 at the shore 0.80, mangal built 17.12 Mm3\n  60 m step 251/400: height 414 m (drawn 418), uplift 15 m, loose 8.2 m (coarse 0.4, p99 47, max 228), saprolite 12.4 m, bare rock 5%\n    sea at -56 m: land 449 km2, shore 1250 cells (sand >0.5 m on 27%), mud in the water 0.000 km3 (since last: 1.205 settled, 0.817 to the ocean), sea bed loose 9.3 m, exposure p50 at the shore 0.81, mangal built 25.35 Mm3\n  60 m step 301/400: height 426 m (drawn 431), uplift 18 m, loose 7.6 m (coarse 0.4, p99 49, max 146), saprolite 12.7 m, bare rock 6%\n    sea at -38 m: land 435 km2, shore 1209 cells (sand >0.5 m on 25%), mud in the water 0.000 km3 (since last: 1.227 settled, 0.763 to the ocean), sea bed loose 11.2 m, exposure p50 at the shore 0.80, mangal built 33.98 Mm3\n  60 m step 351/400: height 438 m (drawn 444), uplift 21 m, loose 7.3 m (coarse 0.4, p99 54, max 171), saprolite 12.8 m, bare rock 7%\n    sea at -19 m: land 422 km2, shore 1223 cells (sand >0.5 m on 27%), mud in the water 0.000 km3 (since last: 1.204 settled, 0.680 to the ocean), sea bed loose 12.6 m, exposure p50 at the shore 0.78, mangal built 57.41 Mm3\n  60 m step 400/400: height 452 m (drawn 459), uplift 24 m, loose 6.9 m (coarse 0.3, p99 54, max 151), saprolite 12.8 m, bare rock 7%\n    sea at -0 m: land 408 km2, shore 1210 cells (sand >0.5 m on 31%), mud in the water 0.000 km3 (since last: 1.184 settled, 0.610 to the ocean), sea bed loose 13.9 m, exposure p50 at the shore 0.78, mangal built 123.13 Mm3\n  60 m timing: 2006 s, 5.01 s a step: floods 43%, saprolite and timeline 9%, hardness 9%, sea bed 7%, route 5%, mouth 5%, history and plume 4%, spread under water 3%, sea and volcanism 2%, lips 2%, talus 2%, slide 2%, wind 2%, breach 1%, creep 1%, uplift and hold 1%, deposit 1%, weathering 1%\n  60 m layers: limestone 1.721 km3 over 82.2 km2 (0.3 on land); duricrust 0.248 km3 over 152.6 km2 (152.6 on land); beachrock 0.005 km3 over 1.0 km2 (0.0 on land); eolianite 0.003 km3 over 1.2 km2 (0.2 on land); peat 0.179 km3 over 13.7 km2 (9.6 on land); carbonate sand share at the shore p50/p90 [0.69 0.88]\ncoast: 2014 s, 400 steps at 60 m\n  windward profile, km from the centre: 9.00 9.12 9.24 9.36 9.48 9.60 9.72 9.84 9.96 10.08 10.20 10.32 10.44 10.56 10.68 10.80 10.92 11.04 11.16 11.28 11.40 11.52 11.64 11.76 11.88 12.00 12.12 12.24 12.36 12.48 12.60 12.72 12.84 12.96 13.08 13.20 13.32 13.44 13.56 13.68 13.80 13.92\n    start (m): 271 258 247 235 227 211 198 193 183 164 159 148 132 114 110 97 85 79 65 57 46 35 26 12 4 -0 -18 -36 -54 -72 -90 -108 -126 -144 -162 -180 -198 -216 -234 -252 -270 -288\n    end   (m): 306 291 277 265 252 240 228 216 203 191 180 169 159 149 138 126 112 95 60 -1 -3 -5 -7 -11 -15 -20 -25 -31 -37 -43 -49 -54 -56 -56 -58 -160 -173 -187 -203 -220 -238 -257\n  carbonate on land: limestone >1 m on 0.17 km2 (up to 4 m, thickness p50 1.5 m), eolianite >1 m on 0.10 km2 (max 13.7 m)\n  windward open coast: rise within 150 m of the shore p50/p90 53/99 m;: shore 22.7 km, cliff 52% (slope p90 45 deg), sand 1.15 m, fines 1.00 m; tidal flat with fines 0.09 km2; mangrove ground 0.16 km2; reef 14.90 km2 (p50 1548 m offshore, crest p50 -59.0 m)\n  lee bay: rise within 150 m of the shore p50/p90 1/38 m;: shore 13.6 km, cliff 0% (slope p90 19 deg), sand 1.48 m, fines 3.18 m; tidal flat with fines 8.97 km2; mangrove ground 9.07 km2; reef 11.88 km2 (p50 916 m offshore, crest p50 -47.5 m)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261210-183832-lab-coast-lab-coast.png"
+ ]
+}

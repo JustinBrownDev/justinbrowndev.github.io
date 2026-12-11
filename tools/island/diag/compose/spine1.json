@@ -1,0 +1,10 @@
+{"base": ["construction.hotspot.endShare=0.7", "construction.volcano.shape=4", "construction.postshield.startShare=0.97", "construction.hotspot.fluxGrowth=1.0", "world.mapKm=[90,115]"],
+ "runs": [
+  {"name": "v1-u7-thin-cap", "set": ["world.summitsKm=[[50,22,1.8],[47,38,0.5],[43,52,0.5],[36,68,2.2],[30,84,0.5],[48,74,0.4]]", "construction.volcano.volumeKm3=4500"]},
+  {"name": "v2-smalls-off-axis", "set": ["world.summitsKm=[[50,22,1.8],[64,40,0.5],[28,46,0.5],[36,68,2.2],[30,90,0.5],[56,80,0.4]]", "construction.volcano.volumeKm3=4500"]},
+  {"name": "v3-mid-sized-between", "set": ["world.summitsKm=[[52,16,1.8],[49,34,0.9],[43,52,0.9],[36,72,2.2],[27,93,0.6]]", "construction.volcano.volumeKm3=4500", "world.mapKm=[90,120]"]},
+  {"name": "v4-runny-more-lava", "set": ["world.summitsKm=[[50,22,1.8],[47,38,0.5],[43,52,0.5],[36,68,2.2],[30,84,0.5],[48,74,0.4]]", "construction.volcano.volumeKm3=5500", "construction.flows.yieldPa=2000"]},
+  {"name": "v5-runnier-much-more-lava", "set": ["world.summitsKm=[[50,22,1.8],[47,38,0.5],[43,52,0.5],[36,68,2.2],[30,84,0.5],[48,74,0.4]]", "construction.volcano.volumeKm3=6500", "construction.flows.yieldPa=1200"]},
+  {"name": "v6-off-axis-runny", "set": ["world.summitsKm=[[50,22,1.8],[64,40,0.5],[28,46,0.5],[36,68,2.2],[30,90,0.5],[56,80,0.4]]", "construction.volcano.volumeKm3=5500", "construction.flows.yieldPa=2000"]},
+  {"name": "v7-smalls-far-out", "set": ["world.summitsKm=[[50,24,1.8],[70,34,0.6],[43,50,0.4],[38,70,2.2],[16,62,0.6],[40,96,0.5]]", "construction.volcano.volumeKm3=4500"]}
+ ]}

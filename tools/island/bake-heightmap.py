@@ -601,8 +601,9 @@ def main():
               f"{np.percentile(hist['level'], [10, 50, 90]).round(1)} m, work {hist['work'].sum():.0f}")
     drawn_sea_e = sea_e
     sea_e = erode.drowned(he, edge_e, 0.0) | edge_e     # the sea as the evolution left it
-    print(f'coast: {(sea_e & ~drawn_sea_e).sum() * ecell * ecell / 1e6:.1f} km2 of drawn land now sea, '
-          f'{(~sea_e & drawn_sea_e).sum() * ecell * ecell / 1e6:.1f} km2 of drawn sea now land')
+    km2 = float(ecell) ** 2 / 1e6
+    print(f'coast: {float((sea_e & ~drawn_sea_e).sum()) * km2:.1f} km2 of drawn land now sea, '
+          f'{float((~sea_e & drawn_sea_e).sum()) * km2:.1f} km2 of drawn sea now land')
     # the rain on the land as it ended up (relative, land mean 1): the rivers, wetness, dunes and plants
     rain = erode.rainfall(np.where(sea_e, 0.0, he), sea_e, ecell, cfg)
     lab_e, level = settle_lakes(he, sea_e, ecell, cfg)

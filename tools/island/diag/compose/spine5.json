@@ -1,0 +1,115 @@
+{
+ "base": [
+  "construction.hotspot.endShare=0.7",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.97",
+  "construction.hotspot.fluxGrowth=1.0",
+  "world.mapKm=[100,120]",
+  "construction.volcano.volumeKm3=6500",
+  "construction.flows.yieldPa=1200"
+ ],
+ "runs": [
+  {
+   "name": "y0-x8-cap94",
+   "set": [
+    "world.summitsKm=[[55,25,2.2],[69,43,0.5],[33,49,0.5],[41,71,2.0],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.postshield.startShare=0.94"
+   ]
+  },
+  {
+   "name": "y1-x8-cap955",
+   "set": [
+    "world.summitsKm=[[55,25,2.2],[69,43,0.5],[33,49,0.5],[41,71,2.0],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.postshield.startShare=0.955"
+   ]
+  },
+  {
+   "name": "y2-x8-more-lava",
+   "set": [
+    "world.summitsKm=[[55,25,2.2],[69,43,0.5],[33,49,0.5],[41,71,2.0],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.volcano.volumeKm3=7000"
+   ]
+  },
+  {
+   "name": "y3-x8-more-lava-cap955",
+   "set": [
+    "world.summitsKm=[[55,25,2.2],[69,43,0.5],[33,49,0.5],[41,71,2.0],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.volcano.volumeKm3=7000",
+    "construction.postshield.startShare=0.955"
+   ]
+  },
+  {
+   "name": "y4-x8-less-runny",
+   "set": [
+    "world.summitsKm=[[55,25,2.2],[69,43,0.5],[33,49,0.5],[41,71,2.0],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.flows.yieldPa=1600"
+   ]
+  },
+  {
+   "name": "y5-equal-giants",
+   "set": [
+    "world.summitsKm=[[55,25,2.0],[69,43,0.5],[33,49,0.5],[41,71,2.0],[19,67,0.5],[35,95,0.5],[61,83,0.4]]"
+   ]
+  },
+  {
+   "name": "y6-x8-south-alive",
+   "set": [
+    "world.summitsKm=[[55,25,2.2],[69,43,0.5],[33,49,0.5],[41,71,2.0],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.hotspot.endShare=0.8"
+   ]
+  },
+  {
+   "name": "y7-w6-cap955",
+   "set": [
+    "world.summitsKm=[[55,25,1.8],[69,43,0.5],[33,49,0.5],[41,71,2.2],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.postshield.startShare=0.955"
+   ]
+  },
+  {
+   "name": "y8-w6-runnier-cap94",
+   "set": [
+    "world.summitsKm=[[55,25,1.8],[69,43,0.5],[33,49,0.5],[41,71,2.2],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.flows.yieldPa=800",
+    "construction.postshield.startShare=0.94"
+   ]
+  },
+  {
+   "name": "y9-x8-runnier-cap94-more",
+   "set": [
+    "world.summitsKm=[[55,25,2.2],[69,43,0.5],[33,49,0.5],[41,71,2.0],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.flows.yieldPa=800",
+    "construction.postshield.startShare=0.94",
+    "construction.volcano.volumeKm3=7500"
+   ]
+  },
+  {
+   "name": "y10-x8-cap94-wide-cones",
+   "set": [
+    "world.summitsKm=[[55,25,2.2],[69,43,0.5],[33,49,0.5],[41,71,2.0],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.postshield.startShare=0.94",
+    "construction.postshield.ventMeters=6000"
+   ]
+  },
+  {
+   "name": "y11-x8-cap94-softer-cap",
+   "set": [
+    "world.summitsKm=[[55,25,2.2],[69,43,0.5],[33,49,0.5],[41,71,2.0],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.postshield.startShare=0.94",
+    "construction.postshield.yieldPa=25000"
+   ]
+  },
+  {
+   "name": "y12-x8-north-farther",
+   "set": [
+    "world.summitsKm=[[55,20,2.2],[69,43,0.5],[33,49,0.5],[41,71,2.0],[19,67,0.5],[35,95,0.5],[61,83,0.4]]"
+   ]
+  },
+  {
+   "name": "y13-x8-smalls-smaller-cap955",
+   "set": [
+    "world.summitsKm=[[55,25,2.2],[69,43,0.3],[33,49,0.3],[41,71,2.0],[19,67,0.3],[35,95,0.3],[61,83,0.3]]",
+    "construction.postshield.startShare=0.955"
+   ]
+  }
+ ]
+}

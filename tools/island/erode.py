@@ -2225,7 +2225,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         if plume_on:
             # the mud in the water settles within the step, or leaves
             ps, pl = _plume(b, s, a, sea_f, fixed, edge, E, creek, float(L), cfg['seaLevel']['tideMeters'],
-                            float(cell), sf['plumeMeters'], sf.get('plumeSolveMeters', 240), sf.get('plumeRounds', 3))
+                            float(cell), sf['plumeMeters'], sf.get('plumeSolveMeters', 240), sf.get('plumeRounds', 3), sf.get('mudRestSlope'))
             mud_settled += ps
             mud_lost += pl
         tm('history and plume')
@@ -2726,7 +2726,7 @@ def _spread_mouth(b, s, g, sa, sea, edge, L, arr_g, arr_s, cell, reach, rounds):
     return arr_g, arr_s
 
 
-def _plume(b, s, a, plume, sea, edge, E, creek, L, tide, cell, reach, solve_meters, rounds):
+def _plume(b, s, a, plume, sea, edge, E, creek, L, tide, cell, reach, solve_meters, rounds, rest_slope=None):
     """The mud in the water, settled within the step (in place on s, a; plume
     emptied). Suspended mud doesn't wait for the next step (centuries): within
     days a river's plume spreads kilometres along the coast, and the tide
@@ -2740,8 +2740,13 @@ def _plume(b, s, a, plume, sea, edge, E, creek, L, tide, cell, reach, solve_mete
     reach: how far mud travels in quiet water before it settles. Solved on
     blocks of `solve_meters` (the reach is kilometres); each block's mud
     settles on its cells by k, never above high water; what doesn't fit
-    spreads again (`rounds`), the rest goes to the ocean. Returns (settled,
-    lost) in m3."""
+    spreads again (`rounds`), the rest goes to the ocean. rest_slope: fresh
+    mud doesn't rest on a steep bed (it fails as it lands and runs on down
+    as a turbidity current: prodelta muds lie at under a degree or two, and
+    an island's submarine flank at 8-15 degrees is swept clean, its mud in
+    the deep moat): k falls to 0 as the bed's slope reaches rest_slope
+    (1 - (S / rest_slope)^2; None: mud settles on any slope). Returns
+    (settled, lost) in m3."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.linalg import spsolve
     H, W = b.shape
@@ -2750,6 +2755,9 @@ def _plume(b, s, a, plume, sea, edge, E, creek, L, tide, cell, reach, solve_mete
     water = (sea | drowned(z, sea, hw)) & ~edge
     k = np.where(sea, 1.0, np.clip((hw - z) / max(tide, 1e-6), 0.0, 1.0)) * (1.0 - np.clip(E, 0.0, 1.0)) ** 2
     k = np.where(water, k, 0.0)
+    if rest_slope:
+        gy_, gx_ = np.gradient(z, cell)
+        k = k * np.clip(1.0 - (gy_ * gy_ + gx_ * gx_) / (rest_slope * rest_slope), 0.0, 1.0)
     if creek is not None:
         k = np.where(creek, 0.0, k)
     room = np.where(water, np.maximum(hw - z, 0.0), 0.0)

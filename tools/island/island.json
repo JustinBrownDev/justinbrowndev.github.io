@@ -110,8 +110,8 @@
   },
   "floods": {
     "_doc": "Floods do the cutting (erode.flood_factor): the year as days of the storm law (infiltration's stormShape and wetDays, even with infiltration off), each wet day one exceedance bin (bins from bodyExceedance down to tailExceedance a wet day; the same storm over a whole basin), its excess over the ground's capacity gathered down the drainage plus the springs' baseflow; dry days the baseflow alone. A day cuts as Q^m (1 - omega_c / omega)+, omega = rho g Q S / w the unit stream power, w = widthPerSqrtCms x sqrt(mean flow m3/s) (at least minWidth); omega_c rockOmega for the bed rock (a boulder bed: Williams 1983, ~100-300 W/m2 for 0.3-1 m blocks), looseOmega for loose beds. The factor multiplies the incision coefficient against the mean flow. Off = the mean flow cuts (the old model).",
-    "enabled": false,
-    "rockOmega": 100,
+    "enabled": true,
+    "rockOmega": 300,
     "looseOmega": 10,
     "widthPerSqrtCms": 4,
     "minWidth": 1,
@@ -144,13 +144,13 @@
   },
   "breach": {
     "_doc": "A dam of loose ground across a channel fails within the step (erode.breach_dams; Costa & Schuster 1988: most landslide dams fail within a year, by overtopping): each lake whose outlet carries a channel has the barrier on its outflow path cut to the lake's floor (falling slopeMin a metre from it), down to its rock at most (a rock sill holds its lake); what is cut joins the stream's load. Off = loose dams stand until filled behind or cut from their spill.",
-    "enabled": false,
+    "enabled": true,
     "slopeMin": 0.005,
     "maxCells": 400
   },
   "lips": {
     "_doc": "Falls as objects (erode.lips_find, lips_step; the waterfalls lab's lips; Lamb et al. 2007): a channel link (drainage >= minAreaKm2) dropping more than hminMeters, steeper than minSlopeDeg, onto land is a fall; stream power leaves its lip alone; the jet's work q h (q per metre of the floods' width, widthPerSqrtCms x sqrt(mean m3/s), runoffMetersPerYear of the routed water) wears the blocks in the pool (x blockWear), then scours it at poolScour x the rock's erodibility; a pool blockMeters deep undermines the face, which falls blockMeters back (rubble fills the pool, the rest lies in it as blocks); a cell's worth of falls and the lip cell drops to the pool's floor, the lip moving up the main stream. Substeps of subYears over kyrPerStep. The pools (depth P, blocks B) stay on the falls for the volume. poolKeepsOpen: the jet holds its pool open: what falls or creeps into it (its walls' rockfall, the stream's load) lies there as blocks to grind, not as a raised floor (false: it fills the pool). lipLooseMeters: a fall stands on rock: a lip under more loose ground than this (a rockfall dam, a fan's front) is a rapid, not a fall (null: no test). Off = no falls: stream power wears every lip.",
-    "enabled": false,
+    "enabled": true,
     "hminMeters": 10,
     "minSlopeDeg": 35,
     "minAreaKm2": 0.1,
@@ -158,7 +158,7 @@
     "blockWear": 1.0,
     "blockMeters": 5,
     "poolKeepsOpen": true,
-    "lipLooseMeters": null,
+    "lipLooseMeters": 5,
     "runoffMetersPerYear": 2.5,
     "widthPerSqrtCms": 4,
     "minWidth": 1,
@@ -275,7 +275,7 @@
   "creepDiffusivity": [100, 50],
   "talusSlope": 0.8,
   "talusReachMeters": 120,
-  "rockfallMetersPerKyr": null,
+  "rockfallMetersPerKyr": 0.3,
   "windFromDegrees": 270,
   "windExposureMeters": 300,
   "windAbrasion": 0.01,
@@ -575,6 +575,8 @@
     "bedDiffusion": [1000, 30000],
     "tidalPrism": 0.5,
     "plumeMeters": 3000,
+    "_mudRestSlope": "Fresh mud doesn't rest on a steep bed: the plume's settling falls to 0 as the bed's slope reaches mudRestSlope (erode._plume); what can't rest stays in the water and goes on to flatter ground or the open ocean (the turbidity currents that sweep an island's submarine flank: Hawaiian terrigenous mud lies in sheltered bays, on reef flats and in the deep moat, not on the 8-15 degree flanks). null: mud settles on any slope in quiet water (the old plume: a river's mud fills the flank to sea level).",
+    "mudRestSlope": null,
     "plumeSolveMeters": 240,
     "plumeRounds": 3,
     "mouthSpreadMeters": 150

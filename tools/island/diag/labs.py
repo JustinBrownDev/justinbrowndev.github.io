@@ -454,7 +454,8 @@ def _shield_start(cone, Y, X, c0, R, top, cell, cfg):
       summit falling to 0 at 0.9 R (Kohala's NW and SE rifts, Ko'olau's long rift);
     LAB_CALDERA=m (LAB_CALDERA_R=m, 2500): a summit caldera that deep, its wall 300 m wide;
     LAB_SCARP=m (LAB_SCARP_AT=share of R, 0.5; LAB_SCARP_DEG=deg, 50): a slump on the windward
-      flank: beyond the headwall the flank dropped that far (Pololu, Nu'uanu's pali);
+      flank: beyond the headwall the flank dropped that far (Pololu, Nu'uanu's pali); LAB_SCARP_AZ=deg
+      turns it that far round from upwind (0), for replicates;
     LAB_LOBES=m (LAB_LOBES_ELONG, 6; LAB_LOBES_SCALE=m, 2000): flow lobes and channels, roughness
       stretched LAB_LOBES_ELONG times downslope (radially), as lava fields are."""
     E = lambda k, d: float(os.environ.get(k, d))
@@ -484,7 +485,7 @@ def _shield_start(cone, Y, X, c0, R, top, cell, cfg):
         cone = cone - E('LAB_CALDERA', 0) * st((rc - r) / 300.0)
     if E('LAB_SCARP', 0) > 0:
         r0, half = E('LAB_SCARP_AT', 0.5) * R, np.radians(E('LAB_SCARP_DEG', 50) / 2)
-        az = np.abs((np.arctan2(dz, dx) - np.arctan2(-vy, -vx) + np.pi) % (2 * np.pi) - np.pi)  # from upwind
+        az = np.abs((np.arctan2(dz, dx) - np.arctan2(-vy, -vx) - np.radians(E('LAB_SCARP_AZ', 0)) + np.pi) % (2 * np.pi) - np.pi)  # from upwind (+ LAB_SCARP_AZ)
         cone = cone - E('LAB_SCARP', 0) * st((r - r0) / 400.0) * st((half - az) / np.radians(5)) * st((1.15 * R - r) / 1500.0)   # (the slump's toe on the apron)
     if any(E(k, 0) > 0 for k in ('LAB_RIDGE', 'LAB_LOBES', 'LAB_CALDERA', 'LAB_SCARP')):
         print(f'  shield start: top {cone.max():.0f} m, land {np.mean(cone > 0) / max(np.mean(land0), 1e-9):.2f} of the even cone\'s')
@@ -552,7 +553,8 @@ def _evolve(h, edge, K, rain, cell, cfg):
     n = h.shape[0]
     # what each stage did to the ground over the run (erode.TRACE: read-only, the run is the same)
     erode.TRACE = {} if os.environ.get('LAB_TRACE', '1') != '0' else None
-    ev = erode.evolve(h, edge, edge, K, rain, np.zeros(h.shape), cell, cfg, log=lambda *a: None)
+    # (LAB_LOG=1: the evolution's own log, with the sea's mud budget)
+    ev = erode.evolve(h, edge, edge, K, rain, np.zeros(h.shape), cell, cfg, log=(print if os.environ.get('LAB_LOG') == '1' else (lambda *a: None)))
     ev['trace'] = erode.TRACE or {}
     erode.TRACE = None
     if cache:
@@ -1397,7 +1399,9 @@ def lab_coast(cfg):
     ax[2].set_title('fines (m); red: tidal flat with fines'); plt.colorbar(im, ax=ax[2], shrink=0.7)
     fig.tight_layout()
     fig.savefig('lab-coast.png', dpi=60)
-    np.savez_compressed('lab-coast.npz', height=H, cell=cell, sand=ev['sand'], soil=ev['soil'])
+    np.savez_compressed('lab-coast.npz', height=H, cell=cell, sand=ev['sand'], soil=ev['soil'], coarse=ev['coarse'].astype(np.float32),
+                        alluvium=ev['alluvium'].astype(np.float32), lime=ev['lime'].astype(np.float32), start=h.astype(np.float32),
+                        peat=ev['stack'].total([timeline.MID['peat']]).astype(np.float32))
 
 
 # ---------------------------------------------------------------- lava tubes

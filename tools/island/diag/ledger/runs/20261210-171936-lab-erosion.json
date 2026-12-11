@@ -1,0 +1,66 @@
+{
+ "id": "20261210-171936-lab-erosion",
+ "lab": "erosion",
+ "when": "2026-12-10T17:19:36",
+ "host": "lab",
+ "commit": "58c80388",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/labs.py"
+ ],
+ "diff": "diff --git a/tools/island/diag/labs.py b/tools/island/diag/labs.py\nindex 20198ef6..96ad58f4 100644\n--- a/tools/island/diag/labs.py\n+++ b/tools/island/diag/labs.py\n@@ -454,7 +454,8 @@ def _shield_start(cone, Y, X, c0, R, top, cell, cfg):\n       summit falling to 0 at 0.9 R (Kohala's NW and SE rifts, Ko'olau's long rift);\n     LAB_CALDERA=m (LAB_CALDERA_R=m, 2500): a summit caldera that deep, its wall 300 m wide;\n     LAB_SCARP=m (LAB_SCARP_AT=share of R, 0.5; LAB_SCARP_DEG=deg, 50): a slump on the windward\n-      flank: beyond the headwall the flank dropped that far (Pololu, Nu'uanu's pali);\n+      flank: beyond the headwall the flank dropped that far (Pololu, Nu'uanu's pali); LAB_SCARP_AZ=deg\n+      turns it that far round from upwind (0), for replicates;\n     LAB_LOBES=m (LAB_LOBES_ELONG, 6; LAB_LOBES_SCALE=m, 2000): flow lobes and channels, roughness\n       stretched LAB_LOBES_ELONG times downslope (radially), as lava fields are.\"\"\"\n     E = lambda k, d: float(os.environ.get(k, d))\n@@ -484,7 +485,7 @@ def _shield_start(cone, Y, X, c0, R, top, cell, cfg):\n         cone = cone - E('LAB_CALDERA', 0) * st((rc - r) / 300.0)\n     if E('LAB_SCARP', 0) > 0:\n         r0, half = E('LAB_SCARP_AT', 0.5) * R, np.radians(E('LAB_SCARP_DEG', 50) / 2)\n-        az = np.abs((np.arctan2(dz, dx) - np.arctan2(-vy, -vx) + np.pi) % (2 * np.pi) - np.pi)  # from upwind\n+        az = np.abs((np.arctan2(dz, dx) - np.arctan2(-vy, -vx) - np.radians(E('LAB_SCARP_AZ', 0)) + np.pi) % (2 * np.pi) - np.pi)  # from upwind (+ LAB_SCARP_AZ)\n         cone = cone - E('LAB_SCARP', 0) * st((r - r0) / 400.0) * st((half - az) / np.radians(5)) * st((1.15 * R - r) / 1500.0)   # (the slump's toe on the apron)\n     if any(E(k, 0) > 0 for k in ('LAB_RIDGE', 'LAB_LOBES', 'LAB_CALDERA', 'LAB_SCARP')):\n         print(f'  shield start: top {cone.max():.0f} m, land {np.mean(cone > 0) / max(np.mean(land0), 1e-9):.2f} of the even cone\\'s')",
+ "island_json": "fb42c56f8d",
+ "ecology_json": "d433128170",
+ "args": [
+  "lips.enabled=true",
+  "breach.enabled=true",
+  "lips.lipLooseMeters=5",
+  "rockfallMetersPerKyr=0.3",
+  "floods.enabled=true",
+  "floods.rockOmega=300"
+ ],
+ "env": {
+  "LAB_CELL": "60",
+  "LAB_STEPS": "150",
+  "LAB_TRACE": "0",
+  "LAB_X": "0"
+ },
+ "note": "control for nd-fl-c60: the floods set at 60 m with no truncated flank",
+ "cwd": "$WORK/exp/labs/rp-noscarp",
+ "outdir": "$WORK/exp/labs/rp-noscarp",
+ "metrics": {
+  "top_m": 2449.8697,
+  "valley_depth_mean_m": 7.187,
+  "valley_depth_p99_m": 79.0242,
+  "wind_lee_incision": 1.5773,
+  "valley_spacing_m": 4607.6692,
+  "peak_sharpness": 0.0785,
+  "inc_4fold": 0.0236,
+  "inc_8fold": 0.0581,
+  "inc_noise": 0.0467,
+  "rv_per10km_200": 3.5423,
+  "rv_ratio_700_200": 1.1054,
+  "rv_cv400": 0.6821,
+  "rv_p90p50": 1.8837,
+  "scatter": 3.1725,
+  "vd_n_400": 84.0,
+  "vd_per10km_400": 4.7814,
+  "vd_p50_400": 52.8686,
+  "vd_p90p50_400": 2.2847,
+  "vd_tail10_400": 1.5221,
+  "vd_cv_400": 0.7525,
+  "vd_n_q25": 77.0,
+  "vd_per10km_q25": 5.0565,
+  "vd_p50_q25": 44.8623,
+  "vd_p90p50_q25": 2.4667,
+  "vd_tail10_q25": 2.0599,
+  "vd_cv_q25": 0.7479
+ },
+ "status": "ok",
+ "seconds": 3263.5,
+ "peak_mb": 1091,
+ "output": "erosion: 3255 s, 150 steps at 60 m; top 2450 m (cone 2500); valley depth mean 7 m, p99 79 m; windward/leeward incision 1.58\n  around the ring at 11 km: valley spacing 4608 m, peak sharpness 0.08 (one sharp peak: a comb); deepest valley over the median 2.8\n  incision harmonics by azimuth: 4-fold 0.024, 8-fold 0.058, others 0.047\n  real-island valley measure: per 10 km at 200/400/700 m 3.5/3.1/3.9 (700/200 1.11; real 1.8-5.2, 1.4-2.1); at 400 m n=54, spacing CV 0.68 (real 0.65-0.95), depth p50/p90 66/124 m, p90/p50 1.88 (real 2.4-5.2)\n  scatter: x3.17 (real x2.9-6.4), depth-area r 0.46, n=54\n  valleydepth z 400 m: n=84 (4.8/10 km), depth p50 53 m, p90/p50 2.28 [1.84-2.48] (real 2.9-6.6), tail10 x1.52 [1.40-1.70] (real 3.3-6.1), spacing CV 0.75 [0.66-0.81] (real 0.58-0.82)\n  valleydepth z 611 m: n=77 (5.1/10 km), depth p50 45 m, p90/p50 2.47 [2.04-2.74] (real 2.9-6.6), tail10 x2.06 [1.78-2.22] (real 3.3-6.1), spacing CV 0.75 [0.63-0.82] (real 0.58-0.82)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261210-171936-lab-erosion-lab-erosion.png"
+ ]
+}

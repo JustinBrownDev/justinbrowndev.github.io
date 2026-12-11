@@ -576,7 +576,7 @@
     "tidalPrism": 0.5,
     "plumeMeters": 3000,
     "_mudRestSlope": "Fresh mud doesn't rest on a steep bed: the plume's settling falls to 0 as the bed's slope reaches mudRestSlope (erode._plume); what can't rest stays in the water and goes on to flatter ground or the open ocean (the turbidity currents that sweep an island's submarine flank: Hawaiian terrigenous mud lies in sheltered bays, on reef flats and in the deep moat, not on the 8-15 degree flanks). null: mud settles on any slope in quiet water (the old plume: a river's mud fills the flank to sea level).",
-    "mudRestSlope": null,
+    "mudRestSlope": 0.05,
     "plumeSolveMeters": 240,
     "plumeRounds": 3,
     "mouthSpreadMeters": 150

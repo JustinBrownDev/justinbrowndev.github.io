@@ -263,7 +263,7 @@
     "_record": "The real ice-age sea (erode.sea_level): global sea level from a record (Bintanja & van de Wal 2008, 0-3 Myr, from the LR04 benthic d18O stack), the run spanning its last runKyr (900 steps over 2400 kyr: ~2.7 kyr a step), each step the record's mean over its span, times scale; the climate cools coolingAtLowStand at glacialMeters below today. 41-kyr cycles of ~50-70 m before ~1 Ma, 100-kyr cycles to -120 m since; the sea within 10 m of today's level 6% of the last 800 kyr, 16% before: today's coast is a palimpsest of the interglacial highstands, each rise drowning and recutting it (active cliffs, open lagoons, reef terraces on a lifting coast, notches at many levels). Replaces lowMeters/fallShare/riseShare when enabled."
   },
   "subaqueous": { "spreadMeters": 300, "rate": 0.2, "fromSea": true },
-  "isostasy": { "share": 0.8, "underWaterShare": 0.43, "flexMeters": 2000 },
+  "isostasy": { "share": 0.8, "underWaterShare": 0.43, "flexMeters": 30000 },
   "erosionK": 0.03,
   "erosionAreaExponent": 0.5,
   "_erosionSlopeExponent": "Stream power's slope exponent n (1: the old linear law, byte-identical). n > 1: steep reaches cut faster and gentle ones slower (thresholds of motion and plucking, floods: Lague 2014 finds n ~ 2 typical), so a knickpoint keeps its face and runs headward while the streams on the uncut flank above it barely cut. The rate is the n = 1 one at the slope erosionRefSlope.",

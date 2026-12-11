@@ -1,0 +1,45 @@
+{
+ "id": "20261211-113112-lab-stage-2",
+ "lab": "stage",
+ "when": "2026-12-11T11:31:12",
+ "host": "lab",
+ "commit": "42f4872b",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/compose.py",
+  "tools/island/diag/compose/spine2.json",
+  "tools/island/diag/composesheet.py"
+ ],
+ "diff": "diff --git a/tools/island/diag/compose.py b/tools/island/diag/compose.py\nindex 6417ed99..1e028271 100644\n--- a/tools/island/diag/compose.py\n+++ b/tools/island/diag/compose.py\n@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor\n \n HERE = os.path.dirname(os.path.abspath(__file__))\n sys.path.insert(0, os.path.join(HERE, 'measure'))\n+sys.path.insert(0, HERE)\n \n \n def one(root, base, r):\n@@ -65,3 +66,8 @@ if __name__ == '__main__':\n     txt = '\\n'.join(out)\n     open(os.path.join(root, 'report.txt'), 'w').write(txt + '\\n')\n     print(txt)\n+    try:                                              # the batch as one picture (plan + skyline), for whoever can look\n+        import composesheet\n+        print(composesheet.sheet(root, os.path.join(root, 'sheet.png'), [r['name'] for r in spec['runs'] if os.path.exists(os.path.join(root, r['name'], 'lab-stage.npz'))]))\n+    except Exception as e:\n+        print('sheet:', e)",
+ "island_json": "4ccd76e716",
+ "ecology_json": "d433128170",
+ "args": [
+  "construction.hotspot.endShare=0.7",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.97",
+  "construction.hotspot.fluxGrowth=1.0",
+  "world.mapKm=[90,115]",
+  "construction.flows.yieldPa=2000",
+  "world.summitsKm=[[50,22,1.8],[47,38,0.5],[43,52,0.5],[36,68,2.2],[30,84,0.5],[48,74,0.4]]",
+  "construction.volcano.volumeKm3=2500",
+  "construction.floor={\"seamounts\":[[44,58,-500,32,0.7]]}"
+ ],
+ "env": {},
+ "note": "compose: p2-platform-less-lava",
+ "cwd": "$WORK/exp/compose/spine2/p2-platform-less-lava",
+ "outdir": "$WORK/exp/compose/spine2/p2-platform-less-lava",
+ "metrics": {
+  "land_km2": 1842.408,
+  "top": 1873.0469,
+  "age_p50": 282.6667,
+  "under10": 0.0141,
+  "under100": 0.2251
+ },
+ "status": "ok",
+ "seconds": 847.3,
+ "peak_mb": 414,
+ "output": "stage: 845 s, 900 steps of 2.67 kyr, 67487 flows; hotspot ends at 0.7, life 0.35, peak 0.35, shape 4, postshield from 0.97\n  land 1842 km2, top 1873 m; surface age on land p25/50/75 [112. 283. 427.] kyr; share under 4/10/30/100/300 kyr: 0%/1%/6%/23%/52%\n  volcano 0: born 0 kyr into the run (2400 kyr old), 4073 km3 (137 postshield); postshield for 1667 kyr; last 100 kyr 0 km3; within 12 km: top 149 m, age p50 1068 kyr, under 10 kyr 0%\n  volcano 1: born 431 kyr into the run (1969 kyr old), 1260 km3 (38 postshield); postshield for 1235 kyr; last 100 kyr 0 km3; within 12 km: top 553 m, age p50 440 kyr, under 10 kyr 0%\n  volcano 2: born 810 kyr into the run (1590 kyr old), 1264 km3 (38 postshield); postshield for 857 kyr; last 100 kyr 0 km3; within 12 km: top 1609 m, age p50 421 kyr, under 10 kyr 0%\n  volcano 3: born 1246 kyr into the run (1154 kyr old), 5279 km3 (165 postshield); postshield for 421 kyr; last 100 kyr 5 km3; within 12 km: top 1873 m, age p50 93 kyr, under 10 kyr 4%\n  volcano 4: born 1680 kyr into the run (720 kyr old), 1075 km3 (0 postshield); shield (13 kyr to go); last 100 kyr 51 km3; within 12 km: top 1579 m, age p50 83 kyr, under 10 kyr 1%\n  volcano 5: born 1394 kyr into the run (1006 kyr old), 987 km3 (28 postshield); postshield for 273 kyr; last 100 kyr 4 km3; within 12 km: top 1853 m, age p50 96 kyr, under 10 kyr 4%\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261211-113112-lab-stage-2-lab-stage.png"
+ ]
+}

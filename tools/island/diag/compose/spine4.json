@@ -1,0 +1,129 @@
+{
+ "base": [
+  "construction.hotspot.endShare=0.7",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.97",
+  "construction.hotspot.fluxGrowth=1.0",
+  "world.mapKm=[100,120]"
+ ],
+ "runs": [
+  {
+   "name": "x0-w6",
+   "set": [
+    "world.summitsKm=[[55,25,1.8],[69,43,0.5],[33,49,0.5],[41,71,2.2],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.volcano.volumeKm3=6500",
+    "construction.flows.yieldPa=1200"
+   ]
+  },
+  {
+   "name": "x1-less-lava",
+   "set": [
+    "world.summitsKm=[[55,25,1.8],[69,43,0.5],[33,49,0.5],[41,71,2.2],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.volcano.volumeKm3=6000",
+    "construction.flows.yieldPa=1200"
+   ]
+  },
+  {
+   "name": "x2-more-lava",
+   "set": [
+    "world.summitsKm=[[55,25,1.8],[69,43,0.5],[33,49,0.5],[41,71,2.2],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.volcano.volumeKm3=7000",
+    "construction.flows.yieldPa=1200"
+   ]
+  },
+  {
+   "name": "x3-runnier",
+   "set": [
+    "world.summitsKm=[[55,25,1.8],[69,43,0.5],[33,49,0.5],[41,71,2.2],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.volcano.volumeKm3=6500",
+    "construction.flows.yieldPa=800"
+   ]
+  },
+  {
+   "name": "x4-less-runny",
+   "set": [
+    "world.summitsKm=[[55,25,1.8],[69,43,0.5],[33,49,0.5],[41,71,2.2],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.volcano.volumeKm3=6500",
+    "construction.flows.yieldPa=1600"
+   ]
+  },
+  {
+   "name": "x5-south-dead",
+   "set": [
+    "world.summitsKm=[[55,25,1.8],[69,43,0.5],[33,49,0.5],[41,71,2.2],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.volcano.volumeKm3=6500",
+    "construction.flows.yieldPa=1200",
+    "construction.hotspot.endShare=0.6"
+   ]
+  },
+  {
+   "name": "x6-south-alive",
+   "set": [
+    "world.summitsKm=[[55,25,1.8],[69,43,0.5],[33,49,0.5],[41,71,2.2],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.volcano.volumeKm3=6500",
+    "construction.flows.yieldPa=1200",
+    "construction.hotspot.endShare=0.8"
+   ]
+  },
+  {
+   "name": "x7-thicker-cap",
+   "set": [
+    "world.summitsKm=[[55,25,1.8],[69,43,0.5],[33,49,0.5],[41,71,2.2],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.volcano.volumeKm3=6500",
+    "construction.flows.yieldPa=1200",
+    "construction.postshield.startShare=0.94"
+   ]
+  },
+  {
+   "name": "x8-bigger-north",
+   "set": [
+    "world.summitsKm=[[55,25,2.2],[69,43,0.5],[33,49,0.5],[41,71,2.0],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.volcano.volumeKm3=6500",
+    "construction.flows.yieldPa=1200"
+   ]
+  },
+  {
+   "name": "x9-smaller-north",
+   "set": [
+    "world.summitsKm=[[55,25,1.3],[69,43,0.5],[33,49,0.5],[41,71,2.6],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.volcano.volumeKm3=6500",
+    "construction.flows.yieldPa=1200"
+   ]
+  },
+  {
+   "name": "x10-smalls-smaller",
+   "set": [
+    "world.summitsKm=[[55,25,1.8],[69,43,0.3],[33,49,0.3],[41,71,2.2],[19,67,0.3],[35,95,0.3],[61,83,0.25]]",
+    "construction.volcano.volumeKm3=6500",
+    "construction.flows.yieldPa=1200"
+   ]
+  },
+  {
+   "name": "x11-smalls-bigger",
+   "set": [
+    "world.summitsKm=[[55,25,1.8],[69,43,0.8],[33,49,0.8],[41,71,2.2],[19,67,0.8],[35,95,0.8],[61,83,0.6]]",
+    "construction.volcano.volumeKm3=6000",
+    "construction.flows.yieldPa=1200"
+   ]
+  },
+  {
+   "name": "x12-long-rifts",
+   "set": [
+    "world.summitsKm=[[55,25,1.8],[69,43,0.5],[33,49,0.5],[41,71,2.2],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.volcano.volumeKm3=6500",
+    "construction.flows.yieldPa=1200",
+    "construction.rifts.lengthMeters=30000",
+    "construction.rifts.summitShare=0.15"
+   ]
+  },
+  {
+   "name": "x13-growing-flux",
+   "set": [
+    "world.summitsKm=[[55,25,1.8],[69,43,0.5],[33,49,0.5],[41,71,2.2],[19,67,0.5],[35,95,0.5],[61,83,0.4]]",
+    "construction.volcano.volumeKm3=6500",
+    "construction.flows.yieldPa=1200",
+    "construction.hotspot.fluxGrowth=2.0"
+   ]
+  }
+ ]
+}

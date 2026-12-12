@@ -1,0 +1,259 @@
+{
+ "lab": "erosion",
+ "_doc": "Runaway, fifth pass: is anything growing faster because it is bigger? runaway3/4: every lever raised all the big valleys together (top1 12-27%, two or three near-equal giants; 1350 steps no more unequal than 900). Traced: a head steps back metersPerKyr x (q / refCms)^exponent, capped at maxMetersPerKyr: 30 x (q / 0.1) capped at 100, so every head with a spring above 0.33 m3/s retreats at the same rate whatever its water: the feedback (more water, faster head, bigger catchment, more water) is clamped at the cap. Here: the cap lifted, the rate superlinear in the spring, slower small heads, a higher reference spring; each on the model's slump and on its avalanche scar (LAB_SLUMP 0.97: the flank fails outright); and time series (450 / 900 / 1350 steps) of the control and of the uncapped run: runaway = the largest valley's share rising with time. Base: p14 + weak core, rockfall at its default.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "erosionK=0.09"
+ ],
+ "runs": [
+  {
+   "name": "s1-control",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "s2-cap-lifted",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=1",
+    "heads.maxMetersPerKyr=1000"
+   ]
+  },
+  {
+   "name": "s3-cap-lifted-exp2",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000"
+   ]
+  },
+  {
+   "name": "s4-slow-cap-lifted",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=10",
+    "heads.exponent=1",
+    "heads.maxMetersPerKyr=1000"
+   ]
+  },
+  {
+   "name": "s5-slow-exp2-cap-3000",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=10",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=3000"
+   ]
+  },
+  {
+   "name": "s6-ref-1cms-cap-lifted",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=1",
+    "heads.maxMetersPerKyr=1000",
+    "heads.refCms=1"
+   ]
+  },
+  {
+   "name": "s7-s3-slump",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "s8-s3-avalanche",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_SLUMP": "0.97"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "s9-control-avalanche",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_SLUMP": "0.97"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "s10-s3-450-steps",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000"
+   ]
+  },
+  {
+   "name": "s11-s3-1350-steps",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000"
+   ]
+  },
+  {
+   "name": "s12-control-450-steps",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "s13-control-1350-steps",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "s14-s3-narrow-heads",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "heads.sideShare=0.3"
+   ]
+  }
+ ]
+}

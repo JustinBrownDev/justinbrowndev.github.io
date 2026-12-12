@@ -3,7 +3,8 @@
 
   python diag/measure/giants.py [-v] NAME[:MINAGE] ...     (as macro.py; -v lists each island's five largest valleys)
 
-120 m grid. A valley = a connected patch of ground more than 100 m below the ridge tops' 3 km envelope (macro.py), at least 1 km2.
+120 m grid. A valley = the ground of one drainage basin lying more than 100 m below the ridge tops' 3 km envelope (macro.py), at least
+1 km2. (-p: the old definition, a connected patch of such ground; patches join through a cut-up summit and then hide the hierarchy.)
   n: valleys per 100 km2 of the ground measured;  top1 / top3: share of all the valleys' missing volume in the largest one / three
   (a hierarchy: a few hold most of it; a comb: many equal ones)
   For the three largest, pooled: area km2 each; depth = p90 of metres below the envelope; width = across the valley at half its depth
@@ -18,14 +19,25 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import coastshape, macro
 
 
-def measure(h, c, m=None, k=3):
+def measure(h, c, m=None, k=3, basins=True):
     h = np.maximum(h, 0.0)
     env = nd.grey_closing(h, footprint=macro.disk(int(round(3000 / c))))
     ok = h > 30.0
     if m is not None:
         ok &= m
     d = np.where(ok, env - h, 0.0)
-    lab, n = nd.label(d > 100.0)
+    if basins:                                                # one valley = the deep ground of one drainage basin
+        from skimage.segmentation import watershed
+        land = h > 0.0
+        shore = land & nd.binary_dilation(~land, np.ones((3, 3), bool))
+        mk = np.zeros(h.shape, np.int32)
+        mk[shore] = np.arange(1, shore.sum() + 1)
+        bas = watershed(h, mk, mask=land, connectivity=2)   # floods up from each shore cell: the basin draining to it
+        _, lab = np.unique(np.where(d > 100.0, bas, 0), return_inverse=True)
+        lab = lab.reshape(h.shape)
+        n = int(lab.max())
+    else:
+        lab, n = nd.label(d > 100.0)
     if n == 0:
         return None
     idx = np.arange(1, n + 1)
@@ -57,12 +69,12 @@ def measure(h, c, m=None, k=3):
 
 
 if __name__ == '__main__':
-    args = [a for a in sys.argv[1:] if a != '-v']
+    args = [a for a in sys.argv[1:] if a not in ('-v', '-p')]
     print(f"{'':28}    km2 | valleys /100 km2 | volume in top 1 / 3 | three largest: km2 | depth p90 m | width m | depth/width | walls p50/p90 deg | flat floor")
     for nm in args:
         base, _ = macro.split(nm)
         h, c = coastshape.load(base)
-        o = measure(h, c, macro.age_mask(nm, h.shape, c))
+        o = measure(h, c, macro.age_mask(nm, h.shape, c), basins='-p' not in sys.argv)
         lbl = os.path.basename(os.path.dirname(nm)) if nm.endswith('.npz') else nm
         if o is None:
             print(f'{lbl:28} no valley over 100 m deep and 1 km2'); continue

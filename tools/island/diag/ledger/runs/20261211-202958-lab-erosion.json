@@ -1,0 +1,59 @@
+{
+ "id": "20261211-202958-lab-erosion",
+ "lab": "erosion",
+ "when": "2026-12-11T20:29:58",
+ "host": "lab",
+ "commit": "8953290c",
+ "branch": "island-construct",
+ "changed": [],
+ "diff": "",
+ "island_json": "4ccd76e716",
+ "ecology_json": "d433128170",
+ "args": [
+  "rockMinSlope=0.7",
+  "soilProduction=0.9",
+  "lateral.rate=0.5",
+  "lateral.maxShare=0.5"
+ ],
+ "env": {
+  "LAB_STEPS": "450"
+ },
+ "note": "compose: w7-walls-weathering-lateral",
+ "cwd": "$WORK/exp/compose/wide1/w7-walls-weathering-lateral",
+ "outdir": "$WORK/exp/compose/wide1/w7-walls-weathering-lateral",
+ "metrics": {
+  "top_m": 2411.2182,
+  "valley_depth_mean_m": 23.811,
+  "valley_depth_p99_m": 225.9092,
+  "wind_lee_incision": 2.1174,
+  "valley_spacing_m": 2032.7952,
+  "peak_sharpness": 0.2409,
+  "inc_4fold": 0.0268,
+  "inc_8fold": 0.1122,
+  "inc_noise": 0.0636,
+  "rv_per10km_200": 2.1131,
+  "rv_ratio_700_200": 1.3881,
+  "rv_cv400": 0.5594,
+  "rv_p90p50": 2.5898,
+  "scatter": 2.8208,
+  "vd_n_400": 84.0,
+  "vd_per10km_400": 2.873,
+  "vd_p50_400": 132.0004,
+  "vd_p90p50_400": 2.0922,
+  "vd_tail10_400": 2.1648,
+  "vd_cv_400": 0.8142,
+  "vd_n_q25": 73.0,
+  "vd_per10km_q25": 2.8831,
+  "vd_p50_q25": 137.3335,
+  "vd_p90p50_q25": 2.2526,
+  "vd_tail10_q25": 1.8171,
+  "vd_cv_q25": 0.6831
+ },
+ "status": "ok",
+ "seconds": 1646.4,
+ "peak_mb": 418,
+ "output": "erosion: 1641 s, 450 steps at 120 m; top 2411 m (cone 2500); valley depth mean 24 m, p99 226 m; windward/leeward incision 2.12\n  around the ring at 11 km: valley spacing 2033 m, peak sharpness 0.24 (one sharp peak: a comb); deepest valley over the median 1.8\n  incision harmonics by azimuth: 4-fold 0.027, 8-fold 0.112, others 0.064\n  real-island valley measure: per 10 km at 200/400/700 m 2.1/2.8/2.9 (700/200 1.39; real 1.8-5.2, 1.4-2.1); at 400 m n=79, spacing CV 0.56 (real 0.65-0.95), depth p50/p90 94/243 m, p90/p50 2.59 (real 2.4-5.2)\n  scatter: x2.82 (real x2.9-6.4), depth-area r 0.80, n=79\n  valleydepth z 400 m: n=84 (2.9/10 km), depth p50 132 m, p90/p50 2.09 [1.87-2.85] (real 2.9-6.6), tail10 x2.16 [1.88-2.36] (real 3.3-6.1), spacing CV 0.81 [0.61-0.95] (real 0.58-0.82)\n  valleydepth z 602 m: n=73 (2.9/10 km), depth p50 137 m, p90/p50 2.25 [1.88-2.44] (real 2.9-6.6), tail10 x1.82 [1.64-2.04] (real 3.3-6.1), spacing CV 0.68 [0.55-0.78] (real 0.58-0.82)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261211-202958-lab-erosion-lab-erosion.png"
+ ]
+}

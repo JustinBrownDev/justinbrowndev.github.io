@@ -1,0 +1,68 @@
+{
+ "id": "20261211-210933-lab-erosion",
+ "lab": "erosion",
+ "when": "2026-12-11T21:09:33",
+ "host": "lab",
+ "commit": "4f7ca0db",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/compose.py",
+  "tools/island/diag/compose/giants1.json",
+  "tools/island/diag/measure/giants.py"
+ ],
+ "diff": "diff --git a/tools/island/diag/compose.py b/tools/island/diag/compose.py\nindex 47f434b3..fe379dce 100644\n--- a/tools/island/diag/compose.py\n+++ b/tools/island/diag/compose.py\n@@ -56,6 +56,11 @@ if __name__ == '__main__':\n                        f\"floors {o['floor_km2']:.1f} km2 = {o['floor_share']*100:.2f}%; cliff p10/p50/p90 {o['cliff'][0]:.0f}/{o['cliff'][1]:.0f}/{o['cliff'][2]:.0f} m, cut {o['cut']*100:.0f}%, mouth {o['mouth']*100:.0f}%; turn {o['turn']:.1f} /100 km\")\n             import macro\n             out.append('  macro: ' + ' '.join(macro.line('', macro.measure(h, c)).split()))\n+            import giants\n+            g = giants.measure(h, c)\n+            if g:\n+                out.append(f\"  giants: {g['n']:.1f} valleys /100 km2; volume in top 1 / 3 {g['top1']*100:.0f}% / {g['top3']*100:.0f}%; three largest \" + '/'.join(f'{x:.0f}' for x in g['area']) +\n+                           f\" km2, depth p90 {g['depth']:.0f} m, width {g['width']:.0f} m, depth/width {g['depth']/max(g['width'],1):.2f}, walls p50/p90 {g['wall'][0]:.0f}/{g['wall'][1]:.0f} deg, flat floor {g['floor']*100:.0f}%\")\n             out.append(form.ascii_map(*form.load(npz), km=1.0))\n             continue\n         out += [l for l in log if l.startswith(('stage:', '  land', '  volcano'))]",
+ "island_json": "4ccd76e716",
+ "ecology_json": "d433128170",
+ "args": [
+  "geology.alteration.enabled=true",
+  "heads.enabled=true",
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "geology.erodibilityLog=true"
+ ],
+ "env": {
+  "LAB_CALDERA": "300",
+  "LAB_CELL": "480",
+  "LAB_RIFT": "3000",
+  "LAB_SCARP": "300",
+  "LAB_STEPS": "4"
+ },
+ "note": "",
+ "cwd": ".../exp/ria-smoke",
+ "outdir": ".../exp/ria-smoke",
+ "metrics": {
+  "heads_km3": 0.0347,
+  "top_m": 2176.852,
+  "valley_depth_mean_m": 6.0937,
+  "valley_depth_p99_m": 79.3158,
+  "wind_lee_incision": 1.5166,
+  "valley_spacing_m": 6911.5038,
+  "peak_sharpness": 0.3017,
+  "inc_4fold": 0.1223,
+  "inc_8fold": 0.2041,
+  "inc_noise": 0.1182,
+  "rv_per10km_200": 0.1701,
+  "rv_ratio_700_200": 1.3803,
+  "rv_cv400": NaN,
+  "rv_p90p50": 1.0,
+  "vd_n_400": 12.0,
+  "vd_per10km_400": 1.1682,
+  "vd_p50_400": 29.1018,
+  "vd_p90p50_400": 1.0495,
+  "vd_tail10_400": 1.4876,
+  "vd_cv_400": 0.6183,
+  "vd_n_q25": 9.0,
+  "vd_per10km_q25": 0.9518,
+  "vd_p50_q25": 25.0108,
+  "vd_p90p50_q25": 1.9694,
+  "vd_tail10_q25": 3.0703,
+  "vd_cv_q25": 0.6706
+ },
+ "status": "ok",
+ "seconds": 3.2,
+ "peak_mb": 200,
+ "output": "  shield start: top 2178 m, land 0.96 of the even cone's\n  heads: 6 a step, 0 cells dropped, 0.03 km3 taken\nerosion: 1 s, 4 steps at 480 m; top 2177 m (cone 2500); valley depth mean 6 m, p99 79 m; windward/leeward incision 1.52\n  around the ring at 11 km: valley spacing 6912 m, peak sharpness 0.30 (one sharp peak: a comb); deepest valley over the median 8.4\n  incision harmonics by azimuth: 4-fold 0.122, 8-fold 0.204, others 0.118\n  real-island valley measure: per 10 km at 200/400/700 m 0.2/0.1/0.2 (700/200 1.38; real 1.8-5.2, 1.4-2.1); at 400 m n=1, spacing CV nan (real 0.65-0.95), depth p50/p90 31/31 m, p90/p50 1.00 (real 2.4-5.2)\n  valleydepth z 400 m: n=12 (1.2/10 km), depth p50 29 m, p90/p50 1.05 [1.02-1.93] (real 2.9-6.6), tail10 x1.49 [1.04-1.71] (real 3.3-6.1), spacing CV 0.62 [0.45-0.72] (real 0.58-0.82)\n  valleydepth z 525 m: n=9 (1.0/10 km), depth p50 25 m, p90/p50 1.97 [1.11-3.57] (real 2.9-6.6), tail10 x3.07 [1.06-3.35] (real 3.3-6.1), spacing CV 0.67 [0.49-0.80] (real 0.58-0.82)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261211-210933-lab-erosion-lab-erosion.png"
+ ]
+}

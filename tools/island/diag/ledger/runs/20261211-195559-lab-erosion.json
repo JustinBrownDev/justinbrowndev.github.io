@@ -1,0 +1,61 @@
+{
+ "id": "20261211-195559-lab-erosion",
+ "lab": "erosion",
+ "when": "2026-12-11T19:55:59",
+ "host": "lab",
+ "commit": "6501cea0",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/compose.py",
+  "tools/island/diag/composesheet.py",
+  "tools/island/diag/labs.py",
+  "tools/island/erode.py",
+  "tools/island/diag/compose/ria1.json"
+ ],
+ "diff": "diff --git a/tools/island/diag/compose.py b/tools/island/diag/compose.py\nindex 1e028271..c5f50116 100644\n--- a/tools/island/diag/compose.py\n+++ b/tools/island/diag/compose.py\n@@ -2,7 +2,7 @@\n \n   python diag/compose.py diag/compose/SPEC.json [workers]\n \n-SPEC: {\"base\": [\"key=json\", ...], \"runs\": [{\"name\": \"u1\", \"set\": [\"key=json\", ...], \"env\": {\"LAB_STEPS\": \"1800\"}}, ...]}\n+SPEC: {\"lab\": \"stage\" (default; any labs.py lab that writes lab-LAB.npz with height and cell), \"base\": [\"key=json\", ...], \"runs\": [{\"name\": \"u1\", \"set\": [\"key=json\", ...], \"env\": {\"LAB_STEPS\": \"1800\"}}, ...]}\n Each run is `labs.py stage` (the island by construction alone, ~10 min a run on one core) with base + its own\n settings, in $ISLAND_WORK/exp/compose/SPEC/NAME. Then, per run: the lab's own lines (ages, each volcano's stage),\n the form (lowland, peaks by prominence) with the island as text, and the fine texture. All of it is printed and\n@@ -16,13 +16,13 @@ sys.path.insert(0, os.path.join(HERE, 'measure'))\n sys.path.insert(0, HERE)\n \n \n-def one(root, base, r):\n+def one(root, base, r, lab='stage'):\n     d = os.path.join(root, r['name'])\n     os.makedirs(d, exist_ok=True)\n     env = dict(os.environ, LAB_NOTE=f\"compose: {r['name']}\", **{k: str(v) for k, v in r.get('env', {}).items()})\n     t0 = time.time()\n     with open(os.path.join(d, 'run.log'), 'w') as f:\n-        rc = subprocess.call([sys.executable, os.path.join(HERE, 'labs.py'), 'stage'] + base + r.get('set', []), cwd=d, env=env, stdout=f, stderr=subprocess.STDOUT)\n+        rc = subprocess.call([sys.executable, os.path.join(HERE, 'labs.py'), lab] + base + r.get('set', []), cwd=d, env=env, stdout=f, stderr=subprocess.STDOUT)\n     return r['name'], rc, time.time() - t0\n \n \n@@ -32,9 +32,10 @@ if __name__ == '__main__':\n     tag = os.path.splitext(os.path.basename(sys.argv[1]))[0]\n     root = os.path.join(os.environ.get('ISLAND_WORK', 'work'), 'exp', 'compose', tag)\n     os.makedirs(root, exist_ok=True)\n+    lab = spec.get('lab', 'stage')\n     t0 = time.time()\n     with ThreadPoolExecutor(workers) as ex:\n-        done = list(ex.map(lambda r: one(root, spec.get('base', []), r), spec['runs']))\n+        done = list(ex.map(lambda r: one(root, spec.get('base', []), r, lab), spec['runs']))\n     import form, texture\n     out = [f'compose {tag}: {len(done)} runs, {workers} at a time, {time.time() - t0:.0f} s; base ' + ' '.join(spec.get('base', []))]\n     for r, (name, rc, dt) in zip(spec['runs'], done):\n@@ -42,10 +43,19 @@ if __name__ == '__main__':\n         out.append('')\n         out.append(f\"== {name} ({dt:.0f} s, rc {rc}): \" + ' '.join(r.get('set', [])) + (' ' + json.dumps(r['env']) if r.get('env') else ''))\n         log = open(os.path.join(d, 'run.log')).read().splitlines()\n-        npz = os.path.join(d, 'lab-stage.npz')\n+        npz = os.path.join(d, f'lab-{lab}.npz')\n         if rc or not os.path.exists(npz):\n             out += log[-12:]\n             continue\n+        if lab != 'stage':                          # another lab: its own lines, then the coast's shape and the island as text\n+            import coastshape\n+            out += [l for l in log if not l.startswith(('Traceback', 'ledger'))][-14:]\n+            h, c = coastshape.load(npz)\n+            o = coastshape.measure(h, c)\n+            out.append(f\"  coast: land {o['land']:.0f} km2, top {o['top']:.0f} m; bays {o['bay_share']*100:.2f}%, {o['bay_n']:.1f} /100 km, reach p50/p90 {o['reach'][0]:.0f}/{o['reach'][1]:.0f} m; shore x{o['shore']:.2f}; \"\n+                       f\"floors {o['floor_km2']:.1f} km2 = {o['floor_share']*100:.2f}%; cliff p10/p50/p90 {o['cliff'][0]:.0f}/{o['cliff'][1]:.0f}/{o['cliff'][2]:.0f} m, cut {o['cut']*100:.0f}%, mouth {o['mouth']*100:.0f}%; turn {o['turn']:.1f} /100 km\")\n+            out.append(form.ascii_map(*form.load(npz), km=1.0))\n+            continue\n         out += [l for l in log if l.startswith(('stage:', '  land', '  volcano'))]\n         h, c = form.load(npz)\n         import numpy as np\n@@ -68,6 +78,6 @@ if __name__ == '__main__':\n     print(txt)\n     try:                                              # the batch as one picture (plan + skyline), for whoever can look\n         import composesheet\n-        print(composesheet.sheet(root, os.path.join(root, 'sheet.png'), [r['name'] for r in spec['runs'] if os.path.exists(os.path.join(root, r['name'], 'lab-stage.npz'))]))\n+        print(composesheet.sheet(root, os.path.join(root, 'sheet.png'), [r['name'] for r in spec['runs'] if os.path.exists(os.path.join(root, r['name'], f'lab-{lab}.npz'))], lab))\n     except Exception as e:\n         print('sheet:', e)\ndiff --git a/tools/island/diag/composesheet.py b/tools/island/diag/composesheet.py\nindex 942fb79a..9d994ce0 100644\n--- a/tools/island/diag/composesheet.py\n+++ b/tools/island/diag/composesheet.py\n@@ -19,11 +19,11 @@ TINT = LinearSegmentedColormap.from_list('land', [(0.0, '#5f8f4e'), (0.08, '#86a\n VEX = 3.0\n \n \n-def sheet(root, out, names=None):\n-    names = names or sorted(n for n in os.listdir(root) if os.path.exists(os.path.join(root, n, 'lab-stage.npz')))\n+def sheet(root, out, names=None, lab='stage'):\n+    names = names or sorted(n for n in os.listdir(root) if os.path.exists(os.path.join(root, n, f'lab-{lab}.npz')))\n     runs = []\n     for n in names:\n-        d = np.load(os.path.join(root, n, 'lab-stage.npz'))\n+        d = np.load(os.path.join(root, n, f'lab-{lab}.npz'))\n         runs.append((n, d['height'].astype(float), float(d['cell'])))\n     top = max(h.max() for _, h, _ in runs)\n     hkm = max(h.shape[0] * c for _, h, c in runs) / 1000\ndiff --git a/tools/island/diag/labs.py b/tools/island/diag/labs.py\nindex 1b2e78b2..bc273c00 100644\n--- a/tools/island/diag/labs.py\n+++ b/tools/island/diag/labs.py\n@@ -312,7 +312,9 @@ def lab_erosion(cfg):\n     spectrum of the incision by azimuth; real flanks have a hierarchy: a few\n     great valleys among many gulches, Waipio and Waimanu among the Kohala\n     gulches), windward over leeward incision (the rain's asymmetry), and the\n-    grid (the 8- and 4-fold harmonics of the incision by azimuth).\"\"\"\n+    grid (the 8- and 4-fold harmonics of the incision by azimuth).\n+    LAB_SINK=m: the cone sinks that far over the run (a volcano's subsidence:\n+    valley mouths drown, the sea cuts a shore that keeps moving inland).\"\"\"\n     cell = float(os.environ.get('LAB_CELL', 120))\n     steps = int(os.environ.get('LAB_STEPS', 150))\n     top = float(os.environ.get('LAB_TOP', 2500))\n@@ -378,6 +380,7 @@ def lab_erosion(cfg):\n                 af = np.maximum(af, alt['riftShare'] * on * np.exp(-(across / cfg['construction']['core']['riftMeters']) ** 2))\n         erode.LAB_ALTER = af\n     erode.HEADS_LOG = [] if (cfg.get('heads') or {}).get('enabled') else None\n+    erode.LAB_SINK = float(os.environ.get('LAB_SINK', 0)) / steps\n     t0 = time.time()\n     # LAB_TRACE=1: each stage's work per cell saved to lab-erosion-trace.npz (erode.TRACE; the run is the same)\n     erode.TRACE = {} if os.environ.get('LAB_TRACE') == '1' else None\n@@ -386,6 +389,7 @@ def lab_erosion(cfg):\n     erode.TRACE = None\n     erode.LAB_DIKES = None\n     erode.LAB_ALTER = None\n+    erode.LAB_SINK = 0.0\n     if erode.HEADS_LOG:\n         hl = np.array([r[1:] for r in erode.HEADS_LOG], float)\n         print(f'  heads: {hl[:, 0].mean():.0f} a step, {hl[:, 1].sum():.0f} cells dropped, {hl[:, 2].sum() / 1e9:.2f} km3 taken')\ndiff --git a/tools/island/erode.py b/tools/island/erode.py\nindex 7bb6d606..24efc0d3 100644\n--- a/tools/island/erode.py\n+++ b/tools/island/erode.py\n@@ -898,6 +898,7 @@ _FRAMES = frames.Recorder()   # the ground every few steps, for watching the run\n INFIL_LOG = None   # (labs: a list to collect (step, overland share) each step; read-only)\n HEADS_LOG = None   # (a list: (step, heads, cells dropped, m3) per step, for labs)\n LAB_ALTER = None   # labs without construction: an alteration field (0..1, geology.alteration), as con.altered gives\n+LAB_SINK = 0.0     # labs without construction: the ground sinks this far a step (m), as a volcano's subsidence does\n LAB_DIKES = None   # labs without construction: a dike-core field (0..1) for the water table, as con.core gives\n EVENT_LOG = None   # (labs: a list to collect each step's great storm: (step, centre (x, z) m, peak mm, slid m3))\n \n@@ -1801,7 +1802,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat\n     rate = cfg['upliftGain'] * (1 - st) / total * lp * (1 + (lp / core if core > 0 else 0)) * ~fixed\n     if con is not None:\n         rate = 0.0   # built, not uplifted\n-    sink = 0.0\n+    sink = LAB_SINK * ~edge if LAB_SINK else 0.0\n     # isostasy: the crust floats, so where erosion unloads it, it rises\n     # again by isostasy.share of the net lowering (density of the crust over\n     # the mantle's), spread over the plate's flexure (isostasy.flexMeters);",
+ "island_json": "4ccd76e716",
+ "ecology_json": "d433128170",
+ "args": [],
+ "env": {
+  "LAB_CELL": "480",
+  "LAB_SINK": "0",
+  "LAB_STEPS": "6"
+ },
+ "note": "",
+ "cwd": ".../exp/ria-smoke",
+ "outdir": ".../exp/ria-smoke",
+ "metrics": {
+  "top_m": 2476.2179,
+  "valley_depth_mean_m": 4.3745,
+  "valley_depth_p99_m": 33.4853,
+  "wind_lee_incision": 1.0093,
+  "valley_spacing_m": 4607.6692,
+  "peak_sharpness": 0.1926,
+  "inc_4fold": 0.0175,
+  "inc_8fold": 0.0369,
+  "inc_noise": 0.0798,
+  "rv_per10km_200": 0.0,
+  "rv_ratio_700_200": NaN,
+  "rv_cv400": NaN,
+  "rv_p90p50": NaN,
+  "vd_n_400": 9.0,
+  "vd_per10km_400": 0.8844,
+  "vd_p50_400": 28.6924,
+  "vd_p90p50_400": 1.0306,
+  "vd_tail10_400": 1.0727,
+  "vd_cv_400": 0.7632,
+  "vd_n_q25": 8.0,
+  "vd_per10km_q25": 0.8913,
+  "vd_p50_q25": 24.3651,
+  "vd_p90p50_q25": 1.3876,
+  "vd_tail10_q25": 1.7352,
+  "vd_cv_q25": 0.5614
+ },
+ "status": "ok",
+ "seconds": 3.4,
+ "peak_mb": 202,
+ "output": "erosion: 1 s, 6 steps at 480 m; top 2476 m (cone 2500); valley depth mean 4 m, p99 33 m; windward/leeward incision 1.01\n  around the ring at 11 km: valley spacing 4608 m, peak sharpness 0.19 (one sharp peak: a comb); deepest valley over the median 2.3\n  incision harmonics by azimuth: 4-fold 0.017, 8-fold 0.037, others 0.080\n  real-island valley measure: per 10 km at 200/400/700 m 0.0/0.0/0.0 (700/200 nan; real 1.8-5.2, 1.4-2.1); at 400 m n=0, spacing CV nan (real 0.65-0.95), depth p50/p90 nan/nan m, p90/p50 nan (real 2.4-5.2)\n  valleydepth z 400 m: n=9 (0.9/10 km), depth p50 29 m, p90/p50 1.03 [1.01-1.07] (real 2.9-6.6), tail10 x1.07 [1.02-1.10] (real 3.3-6.1), spacing CV 0.76 [0.50-0.89] (real 0.58-0.82)\n  valleydepth z 600 m: n=8 (0.9/10 km), depth p50 24 m, p90/p50 1.39 [1.09-1.81] (real 2.9-6.6), tail10 x1.74 [1.08-1.83] (real 3.3-6.1), spacing CV 0.56 [0.28-0.76] (real 0.58-0.82)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261211-195559-lab-erosion-lab-erosion.png"
+ ]
+}

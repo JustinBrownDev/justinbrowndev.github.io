@@ -1,0 +1,167 @@
+{
+ "lab": "erosion",
+ "_doc": "Runaway for real (Justin, 2026-12-11 late): a valley that outgrows its neighbours by its own feedback, nothing placed. Earlier (LABS 'Valley hierarchy in the erosion lab', 150-450 steps, K 0.03): the only hierarchy on an even cone was infiltration's, while young ground drank its storms and only the largest catchments shed water (CV 0.66), gone once the ground clogged (clogKyr 100). Real old Hawaiian ground still drinks (soils take 50-200 mm an hour; Kohala's planezes between the giants carry hanging streams or none), and a deep valley cuts below the water table and takes its neighbours' water (baseflow). Here on tonight's base (walls 0.7 / 1.2, rivers x3, rockfall x3): ground that keeps drinking (clogKyr 1000, or oldMmPerDay 150), with baseflow, rivers x8 (the hydro trio is runoff-limited), a weak core, lobes, time, a larger area exponent, dike water + heads. Read giants top1 / top3 (comb 8-9 / 23-26%; real 20-50 / 40-90%), width, depth, and the valley count.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "erosionK=0.09",
+  "rockfallMetersPerKyr=0.9"
+ ],
+ "runs": [
+  {
+   "name": "n0-control",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": []
+  },
+  {
+   "name": "n1-drinks-clogs-100kyr",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "infiltration.enabled=true"
+   ]
+  },
+  {
+   "name": "n2-drinks-clogs-1000kyr",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.clogKyr=1000"
+   ]
+  },
+  {
+   "name": "n3-drinks-1000kyr-baseflow",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.clogKyr=1000",
+    "baseflow.enabled=true"
+   ]
+  },
+  {
+   "name": "n4-old-ground-drinks-150",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=150"
+   ]
+  },
+  {
+   "name": "n5-old-ground-drinks-150-baseflow",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=150",
+    "baseflow.enabled=true"
+   ]
+  },
+  {
+   "name": "n6-n3-rivers-x8",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.clogKyr=1000",
+    "baseflow.enabled=true",
+    "erosionK=0.24"
+   ]
+  },
+  {
+   "name": "n7-n5-rivers-x8",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=150",
+    "baseflow.enabled=true",
+    "erosionK=0.24"
+   ]
+  },
+  {
+   "name": "n8-n3-weak-core",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.clogKyr=1000",
+    "baseflow.enabled=true",
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "n9-n3-weak-core-rivers-x8",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.clogKyr=1000",
+    "baseflow.enabled=true",
+    "geology.alteration.enabled=true",
+    "erosionK=0.24"
+   ]
+  },
+  {
+   "name": "n10-n6-lobes",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_LOBES": "20"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.clogKyr=1000",
+    "baseflow.enabled=true",
+    "erosionK=0.24"
+   ]
+  },
+  {
+   "name": "n11-n6-900-steps",
+   "env": {
+    "LAB_STEPS": "900"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.clogKyr=1000",
+    "baseflow.enabled=true",
+    "erosionK=0.24"
+   ]
+  },
+  {
+   "name": "n12-area-exponent-0.65",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "erosionAreaExponent=0.65"
+   ]
+  },
+  {
+   "name": "n13-n6-dike-water-heads",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.clogKyr=1000",
+    "baseflow.enabled=true",
+    "erosionK=0.24",
+    "heads.enabled=true"
+   ]
+  }
+ ]
+}

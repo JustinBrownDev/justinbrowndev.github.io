@@ -1196,6 +1196,10 @@ def lips_step(b, s, g, recv, dist_m, Q, krel, fixed, falls, t, lc, cell, ef, eg,
     ro = lc['runoffMetersPerYear']
     ncol = nmove = 0
     out = {}
+    th = lc.get('threshold') or {}
+    th = th if th.get('enabled') else None
+    if th:
+        th_D, th_F, th_smin = th['blockMeters'], th['floodRatio'], th.get('minSlope', 0.01)
     # where each fall's foot is now: a fall that moves up its stream within the step leaves its new foot
     # (the cell it just dropped) here, so a fall below that climbs to it meets it where it is
     feet = {int(recv[i]): i for i in falls}
@@ -1222,6 +1226,15 @@ def lips_step(b, s, g, recv, dist_m, Q, krel, fixed, falls, t, lc, cell, ef, eg,
             qc = ro * Q[i] / 3.156e7                   # m3/s, the mean
             w = max(lc['widthPerSqrtCms'] * np.sqrt(qc), lc['minWidth'])
             W = ro * Q[i] / w * h                      # m2/yr x m
+            if th:
+                # the threshold: the flood must carry the pool's blocks away down the gorge (Lamb et al. 2007: a
+                # fall whose stream cannot clear its boulders stands). Bathurst's (1987) critical unit discharge
+                # for blocks of D on the outlet's slope, against the flood's (floodRatio x the mean, same width)
+                j2 = int(recv[j])
+                So = max((z[j] - z[j2]) / max(dist_m[j], 1e-9), th_smin) if j2 >= 0 and j2 != j else th_smin
+                if th_F * qc / w < 0.15 * 3.132 * th_D ** 1.5 * So ** -1.12:
+                    f['held'] = f.get('held', 0) + 1
+                    continue
             if f['B'] > 0:
                 f['B'] = max(f['B'] - kp * kb * W * dt * blk, 0.0)
             else:
@@ -1464,6 +1477,7 @@ def heads_step(b, s, g, order, recv, dist_m, Q, seep, fixed, hd, cell, ef, eg, q
     nd_ = 0
     vol = 0.0
     side = hd.get('sideShare', 0.0)
+    qmin_head = hd.get('minCms') or 0.0
     n = z.size
 
     def take(k, r):
@@ -1482,6 +1496,8 @@ def heads_step(b, s, g, order, recv, dist_m, Q, seep, fixed, hd, cell, ef, eg, q
 
     for i0 in heads:
         q = qs[i0] / 3.156e7
+        if q < qmin_head:
+            continue             # (a spring too small to carry its face's rubble away: the head stands)
         v = min(hd['metersPerKyr'] / 1000.0 * (q / hd['refCms']) ** hd['exponent'], vmax)
         d = v * yrs
         i = int(i0)

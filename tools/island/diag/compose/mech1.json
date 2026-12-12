@@ -1,0 +1,296 @@
+{
+ "lab": "erosion",
+ "_doc": "Two of the four runaway mechanisms, first pass, on runaway5's s3. (1) lips.threshold: a fall retreats only if its floods clear the pool's blocks (Bathurst's critical unit discharge on the gorge below; Lamb et al. 2007): small streams keep their falls and hang; a stream that loses its headwaters freezes. In the lips lab (small plateau streams) nearly every fall stood: farthest head 0.93 km against 5.04 km. (2) groundwater.conductivity.dikeAnisotropy: the rift's water moves along the dikes, hardly across (full tensor; the same at 0 / 22.5 / 45 / 90 deg): a valley cutting the complex draws 1 km along the rift and its spring is x2.6. (3) heads.minCms: a spring too small does not sap. Alone, together, in time (450 / 900 / 1350), with sinking + the record sea, on swells. Read: runaway.py --series (Neff falling? p > 0? stalled, beheaded), tellapart (relictBig, coast.*).",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "erosionK=0.09"
+ ],
+ "runs": [
+  {
+   "name": "m1-threshold",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "lips.threshold.enabled=true"
+   ]
+  },
+  {
+   "name": "m2-threshold-floods300",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "lips.threshold.enabled=true",
+    "lips.threshold.floodRatio=300"
+   ]
+  },
+  {
+   "name": "m3-threshold-blocks05",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "lips.threshold.enabled=true",
+    "lips.threshold.blockMeters=0.5"
+   ]
+  },
+  {
+   "name": "m4-dike-anisotropy",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "groundwater.conductivity.dikeAnisotropy=true"
+   ]
+  },
+  {
+   "name": "m5-dike-anisotropy-cross002",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "groundwater.conductivity.dikeAnisotropy=true",
+    "groundwater.conductivity.dikeCrossShare=0.02"
+   ]
+  },
+  {
+   "name": "m6-heads-min005",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "heads.minCms=0.05"
+   ]
+  },
+  {
+   "name": "m7-heads-min02",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "heads.minCms=0.2"
+   ]
+  },
+  {
+   "name": "m8-threshold-anisotropy",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "lips.threshold.enabled=true",
+    "groundwater.conductivity.dikeAnisotropy=true"
+   ]
+  },
+  {
+   "name": "m9-all-three",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "lips.threshold.enabled=true",
+    "groundwater.conductivity.dikeAnisotropy=true",
+    "heads.minCms=0.05"
+   ]
+  },
+  {
+   "name": "m10-all-three-450",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "lips.threshold.enabled=true",
+    "groundwater.conductivity.dikeAnisotropy=true",
+    "heads.minCms=0.05"
+   ]
+  },
+  {
+   "name": "m11-all-three-1350",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "lips.threshold.enabled=true",
+    "groundwater.conductivity.dikeAnisotropy=true",
+    "heads.minCms=0.05"
+   ]
+  },
+  {
+   "name": "m12-all-three-sink600-record",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "lips.threshold.enabled=true",
+    "groundwater.conductivity.dikeAnisotropy=true",
+    "heads.minCms=0.05",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600"
+   ]
+  },
+  {
+   "name": "m13-all-three-swells",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_ROUGH": "120",
+    "LAB_ROUGH_SCALE": "8000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "lips.threshold.enabled=true",
+    "groundwater.conductivity.dikeAnisotropy=true",
+    "heads.minCms=0.05"
+   ]
+  },
+  {
+   "name": "m14-threshold-1350",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "lips.threshold.enabled=true"
+   ]
+  }
+ ]
+}

@@ -81,14 +81,39 @@ def transmissivity(soil, coarse, sap, hard, gw, alluvium=0.0, dikes=None):
     K = gw['conductivity']
     fines = np.maximum(soil - coarse - alluvium, 0)
     krock = np.exp(np.log(K['rockSoft']) + (np.log(K['rockHard']) - np.log(K['rockSoft'])) * np.clip(hard, 0, 1))
+    kalong = None
     if dikes is not None and K.get('dikeShare', 0) > 0:
         f = K['dikeShare'] * np.clip(dikes, 0, 1)
+        if K.get('dikeAnisotropy'):
+            fc = f * K.get('dikeCrossShare', 0.1)            # along the strike only the dikes that cross it stand in the way
+            kalong = 1 / ((1 - fc) / krock + fc / K['dike'])
         krock = 1 / ((1 - f) / krock + f / K['dike'])
-    T = K['fines'] * fines + K['alluvium'] * alluvium + K['coarse'] * coarse + K['saprolite'] * sap + krock * gw['aquiferMeters']
-    return np.maximum(T, gw['minTransmissivity'])
+    rest = K['fines'] * fines + K['alluvium'] * alluvium + K['coarse'] * coarse + K['saprolite'] * sap
+    T = np.maximum(rest + krock * gw['aquiferMeters'], gw['minTransmissivity'])
+    if kalong is None:
+        return T
+    # `dikeAnisotropy`: a rift zone's dikes are parallel sheets: water moves freely ALONG them inside each
+    # compartment and hardly ACROSS them. The strike is read from the dike field itself: its structure tensor
+    # (the smoothed outer product of its gradient) points across the rift; where the field has no one direction
+    # (the summit's crossing swarms: coherence 0) the dikes wall the water in every way. The full tensor
+    # T = T across x I + (T along - T across) x coherence x u u' (u the strike) goes to the solver as
+    # (Txx, Tyy, Txy): the cross term keeps a rift at any angle to the grid the same (the lab's rotation check).
+    from scipy import ndimage as nd
+    d = nd.gaussian_filter(np.clip(dikes, 0, 1).astype(float), 1.0)
+    gy, gx = np.gradient(d)
+    sg = float(K.get('dikeStrikeCells', 3))
+    jxx, jyy, jxy = (nd.gaussian_filter(v, sg) for v in (gx * gx, gy * gy, gx * gy))
+    tr = jxx + jyy
+    root = np.sqrt((jxx - jyy) ** 2 + 4 * jxy ** 2)
+    coh = np.where(tr > 1e-12, root / np.maximum(tr, 1e-12), 0.0)
+    th = 0.5 * np.arctan2(2 * jxy, jxx - jyy)                # the direction ACROSS the rift (largest gradient), x = columns
+    ux, uy = -np.sin(th), np.cos(th)                         # the strike
+    Ta = np.maximum(rest + kalong * gw['aquiferMeters'], gw['minTransmissivity'])
+    D = (Ta - T) * coh
+    return np.stack([T + D * ux * ux, T + D * uy * uy, D * ux * uy])
 
 
-def _system(T, fixed, cell):
+def _system_iso(T, fixed, cell):
     """Sparse matrix of div(T grad .) on the grid (harmonic-mean faces), with
     fixed cells as identity rows."""
     H, W = T.shape
@@ -108,6 +133,51 @@ def _system(T, fixed, cell):
     f = fixed.ravel()
     diag[f] = 1.0
     rows.append(np.arange(n)); cols.append(np.arange(n)); vals.append(diag)
+    return sparse.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n))
+
+
+def _system(T, fixed, cell):
+    """Sparse matrix of div(T grad .) on the grid (harmonic-mean faces), with
+    fixed cells as identity rows. T: one field, or (Txx, Tyy, Txy) for an
+    anisotropic ground (`dikeAnisotropy`): the cross term's flux over a face
+    takes the gradient along the face as the mean of the two cells' central
+    differences (left out on the grid's outermost rows and columns)."""
+    if T.ndim == 2:
+        return _system_iso(T, fixed, cell)                   # (the isotropic assembly, untouched: the same numbers as before)
+    Tx, Ty, Txy = T[0], T[1], T[2]
+    H, W = Tx.shape
+    n = H * W
+    idx = np.arange(n).reshape(H, W)
+    rows, cols, vals = [], [], []
+    ff = fixed.ravel()
+
+    def add(p, q, v):
+        free = ~ff[p]
+        rows.append(p[free]); cols.append(q[free]); vals.append(v[free])
+
+    for dy, dx in ((0, 1), (1, 0)):
+        a = idx[:H - dy, :W - dx].ravel()
+        b = idx[dy:, dx:].ravel()
+        Tf = Tx if dx else Ty
+        ta, tb = Tf.ravel()[a], Tf.ravel()[b]
+        c = 2 * ta * tb / (ta + tb) / (cell * cell)
+        # flux a -> b over the face: c (H[b] - H[a]); it enters a's row as +, b's as -
+        add(a, b, c); add(a, a, -c); add(b, a, c); add(b, b, -c)
+        if Txy is not None:
+            # the cross term: Txy x d/d(along the face), from the four cells beside the face's two
+            if dx:
+                A, B = idx[1:H - 1, :W - 1].ravel(), idx[1:H - 1, 1:].ravel()
+                up, dn = (idx[:H - 2, :W - 1].ravel(), idx[:H - 2, 1:].ravel()), (idx[2:, :W - 1].ravel(), idx[2:, 1:].ravel())
+            else:
+                A, B = idx[:H - 1, 1:W - 1].ravel(), idx[1:, 1:W - 1].ravel()
+                up, dn = (idx[:H - 1, :W - 2].ravel(), idx[1:, :W - 2].ravel()), (idx[:H - 1, 2:].ravel(), idx[1:, 2:].ravel())
+            cx = 0.5 * (Txy.ravel()[A] + Txy.ravel()[B]) * 0.25 / (cell * cell)
+            for k in dn:
+                add(A, k, cx); add(B, k, -cx)
+            for k in up:
+                add(A, k, -cx); add(B, k, cx)
+    f = ff
+    rows.append(np.nonzero(f)[0]); cols.append(np.nonzero(f)[0]); vals.append(np.ones(int(f.sum())))
     return sparse.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n))
 
 
@@ -270,7 +340,7 @@ def run(out_dir, cfg, log=print):
     dikes = co(d['dikes']) if 'dikes' in d.files else None
     T = transmissivity(soil, coarse, sap, hard, gw, allu, dikes)
     log(f'groundwater: {h.shape[1]}x{h.shape[0]} @ {cell:.0f} m; recharge p50 on land {np.median(R[~sea]) * 1000:.0f} mm/yr; '
-        f'T p10/50/90 {np.percentile(T[~sea], [10, 50, 90]).round(0)} m2/yr')
+        f'T p10/50/90 {np.percentile((T[0] if T.ndim == 3 else T)[~sea], [10, 50, 90]).round(0)} m2/yr')
     H, seep = solve(h, T, R, held, level, cell, gw['iterations'], log)
     depth = np.where(sea, 0.0, np.maximum(h - H, 0))
     land = ~sea

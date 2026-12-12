@@ -1,0 +1,115 @@
+{
+ "lab": "erosion",
+ "_doc": "Two volcanoes, second look (12-12). twocone1 (local, 13 and 12 km cones): the pair alone gave the most concentrated cut yet (t1: Neff 4.7, the largest basin 120 km2 = 13% of the land, 41% of the cut); 400 m of sinking drowned the saddle to a strait and left 400 km2; the slump's trough became one valley across the tall cone, to a bay. Its storms were half-wired (not in the floods). Here on larger cones (16 and 14 km, 22 km apart) with the storms fixed: u1 the pair with storms; u2 + 200 m sinking (a saddle lowland, not a strait?); u3 + the slump; u4 the slump with the rift turned 45 deg (the trough opening toward the saddle). One question each; read the picture first.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "erosionK=0.09"
+ ],
+ "runs": [
+  {
+   "name": "u1-pair-storms",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_CELL": "160",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "16000",
+    "LAB_TOP": "2400",
+    "LAB_CONE2": "7,22,1400,14000",
+    "LAB_SNAP": "300"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]"
+   ]
+  },
+  {
+   "name": "u2-storms-sink200",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_CELL": "160",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "16000",
+    "LAB_TOP": "2400",
+    "LAB_CONE2": "7,22,1400,14000",
+    "LAB_SNAP": "300",
+    "LAB_SINK": "200"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]"
+   ]
+  },
+  {
+   "name": "u3-storms-sink200-slump",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_CELL": "160",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "16000",
+    "LAB_TOP": "2400",
+    "LAB_CONE2": "7,22,1400,14000",
+    "LAB_SNAP": "300",
+    "LAB_SINK": "200",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "flankCollapse.cohesionMPa=0.8"
+   ]
+  },
+  {
+   "name": "u4-storms-sink200-slump-rift45",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_CELL": "160",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "16000",
+    "LAB_TOP": "2400",
+    "LAB_CONE2": "7,22,1400,14000",
+    "LAB_SNAP": "300",
+    "LAB_SINK": "200",
+    "LAB_SLUMP": "0.9",
+    "LAB_SLUMP_AZ": "45"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "flankCollapse.cohesionMPa=0.8"
+   ]
+  }
+ ]
+}

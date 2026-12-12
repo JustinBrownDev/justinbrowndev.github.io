@@ -99,12 +99,9 @@ if __name__ == '__main__':
     for a in ax.ravel(): a.axis('off')
     for a, (lbl, _) in zip(ax.ravel(), show):
         a.axis('on'); panel(a, lbl, M[lbl], M[lbl]['col'])
-    fig.suptitle('Who cut the island? Each valley is one drainage basin; ground more than 100 m under the ridge-top surface is tinted.
-'
-                 'Red, orange, yellow, green, violet: the five largest valleys. Grey-blue: all the others.
-'
-                 'Black line: the contour at 0.2 of the summit. Dashed red: the shore’s convex hull (a round island fills it).
-'
+    fig.suptitle('Who cut the island? Each valley is one drainage basin; ground more than 100 m under the ridge-top surface is tinted.\n'
+                 'Red, orange, yellow, green, violet: the five largest valleys. Grey-blue: all the others.\n'
+                 'Black line: the contour at 0.2 of the summit. Dashed red: the shore’s convex hull (a round island fills it).\n'
                  'Brown frame: real. Grey frame: real, young. Blue frame: ours.', fontsize=12, x=0.01, ha='left', color=INK)
     fig.tight_layout(rect=(0, 0, 1, 0.94)); fig.savefig(os.path.join(out, 'atlas.png'), dpi=95); plt.close(fig)
 

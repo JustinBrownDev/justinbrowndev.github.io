@@ -319,7 +319,11 @@ def lab_erosion(cfg):
     steps = int(os.environ.get('LAB_STEPS', 150))
     top = float(os.environ.get('LAB_TOP', 2500))
     R = float(os.environ.get('LAB_RADIUS', 20000))
-    n = int((2 * R + 16000) / cell)
+    # LAB_CONE2='along_km,across_km,top_m,radius_m': a second volcano beside the first, its summit that far downwind
+    # (negative: upwind) and across the wind from the first's; the two merge where they overlap (the higher ground),
+    # a saddle between them. The grid grows to hold both; the rift, the weak rock and the slump stay the first's.
+    cone2 = [float(x) for x in os.environ['LAB_CONE2'].split(',')] if os.environ.get('LAB_CONE2') else None
+    n = int((2 * R + 16000 + (2000 * max(abs(cone2[0]), abs(cone2[1])) + 2 * max(cone2[3] - R, 0) if cone2 else 0)) / cell)
     cfg['construction']['enabled'] = False
     if 'volcanism' in cfg:
         cfg['volcanism']['enabled'] = False
@@ -342,6 +346,12 @@ def lab_erosion(cfg):
     c0 = n // 2 * cell
     r = np.hypot(Y - c0, X - c0)
     cone = np.where(r < R, top * (1 - r / R) ** 1.2, -(r - R) * 0.15)
+    if cone2:
+        vy2, vx2 = erode.wind_vector(cfg)
+        cy2 = c0 + 1000 * (cone2[0] * vy2 + cone2[1] * vx2)
+        cx2 = c0 + 1000 * (cone2[0] * vx2 - cone2[1] * vy2)
+        r2 = np.hypot(Y - cy2, X - cx2)
+        cone = np.maximum(cone, np.where(r2 < cone2[3], cone2[2] * (1 - r2 / cone2[3]) ** 1.2, -(r2 - cone2[3]) * 0.15))
     cone = np.maximum(cone, -2000.0)
     # LAB_ROUGH / LAB_ROUGH_SCALE: the lava's roughness on the cone (m, and its largest scale, m)
     rough, rscale = float(os.environ.get('LAB_ROUGH', 30)), float(os.environ.get('LAB_ROUGH_SCALE', 2000))

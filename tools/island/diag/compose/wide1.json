@@ -1,0 +1,15 @@
+{
+ "lab": "erosion",
+ "_doc": "What keeps the valleys from widening? The erosion lab's cone (2500 m, 20 km, 120 m cells, 450 steps = 1.2 Myr) with one thing changed at a time; read macro (gone, wide, relict, ridge) against Kaua'i / Tahiti. ria1's r0 is the base.",
+ "base": [],
+ "runs": [
+  {"name": "w1-twice-the-time", "env": {"LAB_STEPS": "900"}},
+  {"name": "w2-weaker-walls", "env": {"LAB_STEPS": "450"}, "set": ["rockMinSlope=0.7"]},
+  {"name": "w3-weathering-x3", "env": {"LAB_STEPS": "450"}, "set": ["soilProduction=0.9"]},
+  {"name": "w4-rivers-x3", "env": {"LAB_STEPS": "450"}, "set": ["erosionK=0.09"]},
+  {"name": "w5-heads", "env": {"LAB_STEPS": "450"}, "set": ["heads.enabled=true"]},
+  {"name": "w6-lateral-x10", "env": {"LAB_STEPS": "450"}, "set": ["lateral.rate=0.5", "lateral.maxShare=0.5"]},
+  {"name": "w7-walls-weathering-lateral", "env": {"LAB_STEPS": "450"}, "set": ["rockMinSlope=0.7", "soilProduction=0.9", "lateral.rate=0.5", "lateral.maxShare=0.5"]},
+  {"name": "w8-sink300-record-weak-walls", "env": {"LAB_STEPS": "450", "LAB_SINK": "300"}, "set": ["seaLevel.record.enabled=true", "seaLevel.record.runKyr=1200", "rockMinSlope=0.7", "soilProduction=0.9"]}
+ ]
+}

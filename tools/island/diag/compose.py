@@ -2,7 +2,7 @@
 
   python diag/compose.py diag/compose/SPEC.json [workers]
 
-SPEC: {"base": ["key=json", ...], "runs": [{"name": "u1", "set": ["key=json", ...], "env": {"LAB_STEPS": "1800"}}, ...]}
+SPEC: {"lab": "stage" (default; any labs.py lab that writes lab-LAB.npz with height and cell), "base": ["key=json", ...], "runs": [{"name": "u1", "set": ["key=json", ...], "env": {"LAB_STEPS": "1800"}}, ...]}
 Each run is `labs.py stage` (the island by construction alone, ~10 min a run on one core) with base + its own
 settings, in $ISLAND_WORK/exp/compose/SPEC/NAME. Then, per run: the lab's own lines (ages, each volcano's stage),
 the form (lowland, peaks by prominence) with the island as text, and the fine texture. All of it is printed and
@@ -16,13 +16,13 @@ sys.path.insert(0, os.path.join(HERE, 'measure'))
 sys.path.insert(0, HERE)
 
 
-def one(root, base, r):
+def one(root, base, r, lab='stage'):
     d = os.path.join(root, r['name'])
     os.makedirs(d, exist_ok=True)
     env = dict(os.environ, LAB_NOTE=f"compose: {r['name']}", **{k: str(v) for k, v in r.get('env', {}).items()})
     t0 = time.time()
     with open(os.path.join(d, 'run.log'), 'w') as f:
-        rc = subprocess.call([sys.executable, os.path.join(HERE, 'labs.py'), 'stage'] + base + r.get('set', []), cwd=d, env=env, stdout=f, stderr=subprocess.STDOUT)
+        rc = subprocess.call([sys.executable, os.path.join(HERE, 'labs.py'), lab] + base + r.get('set', []), cwd=d, env=env, stdout=f, stderr=subprocess.STDOUT)
     return r['name'], rc, time.time() - t0
 
 
@@ -32,9 +32,10 @@ if __name__ == '__main__':
     tag = os.path.splitext(os.path.basename(sys.argv[1]))[0]
     root = os.path.join(os.environ.get('ISLAND_WORK', 'work'), 'exp', 'compose', tag)
     os.makedirs(root, exist_ok=True)
+    lab = spec.get('lab', 'stage')
     t0 = time.time()
     with ThreadPoolExecutor(workers) as ex:
-        done = list(ex.map(lambda r: one(root, spec.get('base', []), r), spec['runs']))
+        done = list(ex.map(lambda r: one(root, spec.get('base', []), r, lab), spec['runs']))
     import form, texture
     out = [f'compose {tag}: {len(done)} runs, {workers} at a time, {time.time() - t0:.0f} s; base ' + ' '.join(spec.get('base', []))]
     for r, (name, rc, dt) in zip(spec['runs'], done):
@@ -42,9 +43,18 @@ if __name__ == '__main__':
         out.append('')
         out.append(f"== {name} ({dt:.0f} s, rc {rc}): " + ' '.join(r.get('set', [])) + (' ' + json.dumps(r['env']) if r.get('env') else ''))
         log = open(os.path.join(d, 'run.log')).read().splitlines()
-        npz = os.path.join(d, 'lab-stage.npz')
+        npz = os.path.join(d, f'lab-{lab}.npz')
         if rc or not os.path.exists(npz):
             out += log[-12:]
+            continue
+        if lab != 'stage':                          # another lab: its own lines, then the coast's shape and the island as text
+            import coastshape
+            out += [l for l in log if not l.startswith(('Traceback', 'ledger'))][-14:]
+            h, c = coastshape.load(npz)
+            o = coastshape.measure(h, c)
+            out.append(f"  coast: land {o['land']:.0f} km2, top {o['top']:.0f} m; bays {o['bay_share']*100:.2f}%, {o['bay_n']:.1f} /100 km, reach p50/p90 {o['reach'][0]:.0f}/{o['reach'][1]:.0f} m; shore x{o['shore']:.2f}; "
+                       f"floors {o['floor_km2']:.1f} km2 = {o['floor_share']*100:.2f}%; cliff p10/p50/p90 {o['cliff'][0]:.0f}/{o['cliff'][1]:.0f}/{o['cliff'][2]:.0f} m, cut {o['cut']*100:.0f}%, mouth {o['mouth']*100:.0f}%; turn {o['turn']:.1f} /100 km")
+            out.append(form.ascii_map(*form.load(npz), km=1.0))
             continue
         out += [l for l in log if l.startswith(('stage:', '  land', '  volcano'))]
         h, c = form.load(npz)
@@ -68,6 +78,6 @@ if __name__ == '__main__':
     print(txt)
     try:                                              # the batch as one picture (plan + skyline), for whoever can look
         import composesheet
-        print(composesheet.sheet(root, os.path.join(root, 'sheet.png'), [r['name'] for r in spec['runs'] if os.path.exists(os.path.join(root, r['name'], 'lab-stage.npz'))]))
+        print(composesheet.sheet(root, os.path.join(root, 'sheet.png'), [r['name'] for r in spec['runs'] if os.path.exists(os.path.join(root, r['name'], f'lab-{lab}.npz'))], lab))
     except Exception as e:
         print('sheet:', e)

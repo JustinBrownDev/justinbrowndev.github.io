@@ -898,6 +898,7 @@ _FRAMES = frames.Recorder()   # the ground every few steps, for watching the run
 INFIL_LOG = None   # (labs: a list to collect (step, overland share) each step; read-only)
 HEADS_LOG = None   # (a list: (step, heads, cells dropped, m3) per step, for labs)
 LAB_ALTER = None   # labs without construction: an alteration field (0..1, geology.alteration), as con.altered gives
+LAB_SINK = 0.0     # labs without construction: the ground sinks this far a step (m), as a volcano's subsidence does
 LAB_DIKES = None   # labs without construction: a dike-core field (0..1) for the water table, as con.core gives
 EVENT_LOG = None   # (labs: a list to collect each step's great storm: (step, centre (x, z) m, peak mm, slid m3))
 
@@ -1801,7 +1802,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     rate = cfg['upliftGain'] * (1 - st) / total * lp * (1 + (lp / core if core > 0 else 0)) * ~fixed
     if con is not None:
         rate = 0.0   # built, not uplifted
-    sink = 0.0
+    sink = LAB_SINK * ~edge if LAB_SINK else 0.0
     # isostasy: the crust floats, so where erosion unloads it, it rises
     # again by isostasy.share of the net lowering (density of the crust over
     # the mantle's), spread over the plate's flexure (isostasy.flexMeters);

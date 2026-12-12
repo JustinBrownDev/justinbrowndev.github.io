@@ -312,7 +312,9 @@ def lab_erosion(cfg):
     spectrum of the incision by azimuth; real flanks have a hierarchy: a few
     great valleys among many gulches, Waipio and Waimanu among the Kohala
     gulches), windward over leeward incision (the rain's asymmetry), and the
-    grid (the 8- and 4-fold harmonics of the incision by azimuth)."""
+    grid (the 8- and 4-fold harmonics of the incision by azimuth).
+    LAB_SINK=m: the cone sinks that far over the run (a volcano's subsidence:
+    valley mouths drown, the sea cuts a shore that keeps moving inland)."""
     cell = float(os.environ.get('LAB_CELL', 120))
     steps = int(os.environ.get('LAB_STEPS', 150))
     top = float(os.environ.get('LAB_TOP', 2500))
@@ -378,6 +380,7 @@ def lab_erosion(cfg):
                 af = np.maximum(af, alt['riftShare'] * on * np.exp(-(across / cfg['construction']['core']['riftMeters']) ** 2))
         erode.LAB_ALTER = af
     erode.HEADS_LOG = [] if (cfg.get('heads') or {}).get('enabled') else None
+    erode.LAB_SINK = float(os.environ.get('LAB_SINK', 0)) / steps
     t0 = time.time()
     # LAB_TRACE=1: each stage's work per cell saved to lab-erosion-trace.npz (erode.TRACE; the run is the same)
     erode.TRACE = {} if os.environ.get('LAB_TRACE') == '1' else None
@@ -386,6 +389,7 @@ def lab_erosion(cfg):
     erode.TRACE = None
     erode.LAB_DIKES = None
     erode.LAB_ALTER = None
+    erode.LAB_SINK = 0.0
     if erode.HEADS_LOG:
         hl = np.array([r[1:] for r in erode.HEADS_LOG], float)
         print(f'  heads: {hl[:, 0].mean():.0f} a step, {hl[:, 1].sum():.0f} cells dropped, {hl[:, 2].sum() / 1e9:.2f} km3 taken')

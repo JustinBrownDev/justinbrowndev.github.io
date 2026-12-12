@@ -1,0 +1,16 @@
+{
+ "lab": "erosion",
+ "_doc": "Does a valley mouth become a bay? An old cone (2500 m, 20 km radius, 120 m cells) cut for 450 steps (1.2 Myr), with and without sinking 300 m (the bakes' rate), the ice-age sea, and the sea's cliff cutting. Read: coastshape (floors, cliff p10, mouth).",
+ "base": [],
+ "runs": [
+  {"name": "r0-still-default-sea", "env": {"LAB_STEPS": "450"}},
+  {"name": "r1-sink300-default-sea", "env": {"LAB_STEPS": "450", "LAB_SINK": "300"}},
+  {"name": "r2-record-sea", "env": {"LAB_STEPS": "450"}, "set": ["seaLevel.record.enabled=true", "seaLevel.record.runKyr=1200"]},
+  {"name": "r3-sink300-record-sea", "env": {"LAB_STEPS": "450", "LAB_SINK": "300"}, "set": ["seaLevel.record.enabled=true", "seaLevel.record.runKyr=1200"]},
+  {"name": "r4-sink300-record-no-cliffing", "env": {"LAB_STEPS": "450", "LAB_SINK": "300"}, "set": ["seaLevel.record.enabled=true", "seaLevel.record.runKyr=1200", "seafloor.cliffRetreatMeters=0"]},
+  {"name": "r5-sink300-bake-set", "env": {"LAB_STEPS": "450", "LAB_SINK": "300"}, "set": ["seaLevel.record.enabled=true", "seaLevel.record.runKyr=1200", "seafloor.cliffRetreatMeters=100", "reef.growthMeters=20", "seafloor.breakDepthMeters=2"]},
+  {"name": "r6-sink600-bake-set", "env": {"LAB_STEPS": "450", "LAB_SINK": "600"}, "set": ["seaLevel.record.enabled=true", "seaLevel.record.runKyr=1200", "seafloor.cliffRetreatMeters=100", "reef.growthMeters=20", "seafloor.breakDepthMeters=2"]},
+  {"name": "r7-sink300-bake-set-no-reef", "env": {"LAB_STEPS": "450", "LAB_SINK": "300"}, "set": ["seaLevel.record.enabled=true", "seaLevel.record.runKyr=1200", "seafloor.cliffRetreatMeters=100", "reef.enabled=false", "seafloor.breakDepthMeters=2"]},
+  {"name": "r8-sink300-record-kohala-scarp", "env": {"LAB_STEPS": "450", "LAB_SINK": "300", "LAB_SCARP": "300"}, "set": ["seaLevel.record.enabled=true", "seaLevel.record.runKyr=1200"]}
+ ]
+}

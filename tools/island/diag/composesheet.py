@@ -19,11 +19,11 @@ TINT = LinearSegmentedColormap.from_list('land', [(0.0, '#5f8f4e'), (0.08, '#86a
 VEX = 3.0
 
 
-def sheet(root, out, names=None):
-    names = names or sorted(n for n in os.listdir(root) if os.path.exists(os.path.join(root, n, 'lab-stage.npz')))
+def sheet(root, out, names=None, lab='stage'):
+    names = names or sorted(n for n in os.listdir(root) if os.path.exists(os.path.join(root, n, f'lab-{lab}.npz')))
     runs = []
     for n in names:
-        d = np.load(os.path.join(root, n, 'lab-stage.npz'))
+        d = np.load(os.path.join(root, n, f'lab-{lab}.npz'))
         runs.append((n, d['height'].astype(float), float(d['cell'])))
     top = max(h.max() for _, h, _ in runs)
     hkm = max(h.shape[0] * c for _, h, c in runs) / 1000

@@ -2,6 +2,7 @@
 (Justin, 2026-12-12: 'a better acceptance is that we can't find easily quantifiable measures to see where the differences are'.)
 
   python diag/measure/tellapart.py NAME ...          (ours: q-NAME, PATH.npz; real names may be given too, to see one against the rest)
+  --class=round|bayed|all (default auto: by the island's own shore): the band of the real islands of that class only (CLASSES)
   python diag/measure/tellapart.py --band            (recompute the real band from $ISLAND_DEM and write real-band.json beside this file)
 
 120 m grid, the largest island. The band = min..max over the real mature islands (REAL below). For each measure: ours, the
@@ -29,6 +30,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import coastshape, macro, giants, runaway
 
 REAL = ['kauai.cop', 'tahiti.cop', 'reunion.cop', 'molokai_e', 'w_maui.cop', 'pohnpei.cop', 'moorea.cop', 'nuku_hiva.cop', 'tutuila.cop', 'hiva_oa.cop']
+CLASSES = {'round': ['kauai.cop', 'tahiti.cop', 'reunion.cop', 'w_maui.cop', 'molokai_e'],           # the shore fills its outline
+           'bayed': ['moorea.cop', 'nuku_hiva.cop', 'tutuila.cop', 'hiva_oa.cop', 'pohnpei.cop']}   # drowned valleys: sea inside the shore
 BAND = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'real-band.json')
 
 
@@ -148,4 +151,12 @@ if __name__ == '__main__':
             report(nm + ' (against the other real islands)', R['islands'][nm], band)
             continue
         h, c = coastshape.load(nm)
-        report(os.path.basename(os.path.dirname(nm)) if nm.endswith('.npz') else nm, battery(h, c), R['band'])
+        m = battery(h, c)
+        cls = next((a.split('=')[1] for a in sys.argv if a.startswith('--class=')), 'auto')
+        if cls == 'auto':                                    # by the shore itself: sea inside the 3 km-closed shore (round <= 2.5%, bayed >= 4.8%)
+            cls = 'bayed' if m['coast.indent0'] >= 0.035 else 'round'
+        band = R['band']
+        if cls in CLASSES:
+            rest = [R['islands'][k] for k in CLASSES[cls] if k in R['islands']]
+            band = {k: [min(v[k] for v in rest), max(v[k] for v in rest)] for k in R['band']}
+        report((os.path.basename(os.path.dirname(nm)) if nm.endswith('.npz') else nm) + f' [against the {cls} islands]', m, band)

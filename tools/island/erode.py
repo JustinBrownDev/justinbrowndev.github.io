@@ -1630,7 +1630,7 @@ def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0, rift=None):
     there: intrusions pressurize and push the flank beside a busy rift, the
     trigger of the real giant collapses (Hilina, Nuuanu, El Golfo), which
     the mean slope to the sea alone never fails on a realistic shield.
-    -> (km3 removed, sector km2, FS min) or None."""
+    -> (km3 removed, sector km2, FS min) or None; for a slump (below) the first is minus its largest drop, m."""
     from scipy import ndimage as nd
     h = b + s
     sm = nd.gaussian_filter(h, fc['smoothMeters'] / cell / 2)
@@ -1701,6 +1701,28 @@ def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0, rift=None):
     hs_ = np.where(sector, sm, np.nan)
     lo_, hi_ = L, max(float(np.nanmax(hs_)), L + 1.0)
     up_ = np.clip((sm - lo_) / (hi_ - lo_), 0, 1)
+    # a slump (`flankCollapse.slump`): a flank only just past failing does not run away. It slips until
+    # it is stable again and stops (Kilauea's Hilina slump, Kohala's Pololu, Kaua'i's Makaweli block):
+    # the head drop that brings the plane's slope back to FS = 1 is (1 - FS) of the relief; where that is
+    # no more than maxDropMeters the sector goes down as a block, most at its head and nothing at the
+    # coast (it rotates back), and the gap its seaward slip opens under the headwall founders as a head
+    # graben grabenMeters wide, grabenShare of the drop deeper: a trough along the headwall's foot that
+    # the flank's streams fall into and follow (Waimea Canyon along the Makaweli fault; Kohala's valleys
+    # along the Pololu faults). Nothing leaves the island; a larger deficit is the avalanche below.
+    sp = fc.get('slump') or {}
+    if sp.get('enabled'):
+        need = float(np.percentile((1.0 - FS[src]) * np.maximum(sm[src] - L, 0.0), 90))
+        if 0 < need <= sp['maxDropMeters']:
+            wm = fc.get('wallMeters', 300.0)
+            ramp = np.clip(din / wm, 0, 1)
+            head = np.clip((up_ - 0.5) / 0.2, 0, 1)
+            gr = np.clip(1.0 - (din - wm) / sp['grabenMeters'], 0, 1) * head
+            d = need * ramp * (up_ + sp['grabenShare'] * gr) * sector
+            d = nd.gaussian_filter(d, 1.0) * sector
+            b -= d
+            ys, xs = np.nonzero(sector)
+            _COLLAPSES.append((t, ys.mean() * cell, xs.mean() * cell, np.sqrt(sector.sum() / np.pi) * cell * 1.5))
+            return -float(d.max()), float(sector.sum() * cell * cell / 1e6), float(FS[src].min())
     ts = fc.get('toeShare', None)
     if ts is None:   # (the old spoon: deepest in the middle)
         d = depth * np.sqrt(np.clip(din / max(din.max(), cell), 0, 1)) * sector
@@ -2047,7 +2069,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             rift = con.intrusion(X, Z, t, fcc.get('riftPoreMeters', 3000.0)) if con is not None else None
             res = flank_collapse(b, s, g, sa, a, w, fixed, L, cell, fcc, t, rift)
             if res is not None:
-                log(f'    flank collapse at step {t + 1}: {res[0]:.1f} km3 from {res[1]:.0f} km2 (FS min {res[2]:.2f})')
+                log(f'    flank collapse at step {t + 1}: {res[0]:.1f} km3 from {res[1]:.0f} km2 (FS min {res[2]:.2f})' if res[0] >= 0 else
+                    f'    slump at step {t + 1}: {res[1]:.0f} km2 dropped up to {-res[0]:.0f} m (FS min {res[2]:.2f})')
         # landslides: loose material deeper than the slope can hold fails
         # and runs out as a debris flow (to a fan, a valley floor, a river,
         # the sea)

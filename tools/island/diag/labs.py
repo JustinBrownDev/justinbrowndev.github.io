@@ -463,6 +463,8 @@ def _shield_start(cone, Y, X, c0, R, top, cell, cfg):
     LAB_GRABEN=m (LAB_GRABEN_AT=share of R, 0.45; LAB_GRABEN_LEN=m, 16000; LAB_GRABEN_W=m, 4000; LAB_GRABEN_AZ=deg from
       upwind, 90; LAB_GRABEN_SKEW=deg, 20): a half-graben across the flank, its fault facing the summit (Kaua'i's
       Makaweli graben: Waimea Canyon runs along the fault that gathered the flank's drainage);
+    LAB_SLUMP=pore ratio (LAB_SLUMP_AZ=deg, 90; LAB_SLUMP_N, 1): the model's own slump (flankCollapse.slump) beside an
+      active rift through the summit, that many times;
     LAB_LOBES=m (LAB_LOBES_ELONG, 6; LAB_LOBES_SCALE=m, 2000): flow lobes and channels, roughness
       stretched LAB_LOBES_ELONG times downslope (radially), as lava fields are."""
     E = lambda k, d: float(os.environ.get(k, d))
@@ -506,7 +508,24 @@ def _shield_start(cone, Y, X, c0, R, top, cell, cfg):
         py, px = dz - uy * x0, dx - ux * x0
         along, up = py * ty + px * tx, py * ny + px * nx
         cone = cone - E('LAB_GRABEN', 0) * st(1 - up / w) * (up >= 0) * st((L / 2 - np.abs(along)) / 1000.0) * land0
-    if any(E(k, 0) > 0 for k in ('LAB_RIDGE', 'LAB_LOBES', 'LAB_CALDERA', 'LAB_SCARP', 'LAB_GRABEN')):
+    if E('LAB_SLUMP', 0) > 0:
+        # the model's own slump (erode.flank_collapse, flankCollapse.slump) on the start: an active rift through the
+        # summit, LAB_SLUMP_AZ deg round from the wind's line (default 90: across it), its pore ratio LAB_SLUMP
+        fc = dict(cfg['flankCollapse'])
+        fc['slump'] = dict(fc['slump'], enabled=True)
+        fc['riftPoreRatio'] = E('LAB_SLUMP', 0)
+        a0 = np.arctan2(vy, vx) + np.radians(E('LAB_SLUMP_AZ', 90))
+        m = fc.get('riftPoreMeters', 3000.0)
+        along, across = dz * np.sin(a0) + dx * np.cos(a0), -dz * np.cos(a0) + dx * np.sin(a0)
+        rift = np.maximum(np.exp(-(r / m) ** 2), np.exp(-(across / m) ** 2) * (np.abs(along) < 0.9 * R))
+        erode._COLLAPSES.clear()
+        z = np.zeros_like(cone)
+        for k in range(int(E('LAB_SLUMP_N', 1))):
+            res = erode.flank_collapse(cone, z.copy(), z.copy(), z.copy(), z.copy(), z.copy(), cone <= 0, 0.0, cell, fc, 10 ** 6 * k, rift)
+            print('  slump: none (the flank holds)' if res is None else f'  slump: {res[1]:.0f} km2 dropped up to {-res[0]:.0f} m (FS min {res[2]:.2f})'
+                  if res[0] < 0 else f'  collapse, not a slump: {res[0]:.0f} km3 from {res[1]:.0f} km2 (FS min {res[2]:.2f})')
+        erode._COLLAPSES.clear()
+    if any(E(k, 0) > 0 for k in ('LAB_RIDGE', 'LAB_LOBES', 'LAB_CALDERA', 'LAB_SCARP', 'LAB_GRABEN', 'LAB_SLUMP')):
         print(f'  shield start: top {cone.max():.0f} m, land {np.mean(cone > 0) / max(np.mean(land0), 1e-9):.2f} of the even cone\'s')
     return cone
 

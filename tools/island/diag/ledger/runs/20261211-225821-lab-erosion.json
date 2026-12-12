@@ -1,0 +1,61 @@
+{
+ "id": "20261211-225821-lab-erosion",
+ "lab": "erosion",
+ "when": "2026-12-11T22:58:21",
+ "host": "lab",
+ "commit": "a919b01d",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/labs.py",
+  "tools/island/erode.py",
+  "tools/island/island.json"
+ ],
+ "diff": "diff --git a/tools/island/diag/labs.py b/tools/island/diag/labs.py\nindex 26768ae5..94424262 100644\n--- a/tools/island/diag/labs.py\n+++ b/tools/island/diag/labs.py\n@@ -463,6 +463,8 @@ def _shield_start(cone, Y, X, c0, R, top, cell, cfg):\n     LAB_GRABEN=m (LAB_GRABEN_AT=share of R, 0.45; LAB_GRABEN_LEN=m, 16000; LAB_GRABEN_W=m, 4000; LAB_GRABEN_AZ=deg from\n       upwind, 90; LAB_GRABEN_SKEW=deg, 20): a half-graben across the flank, its fault facing the summit (Kaua'i's\n       Makaweli graben: Waimea Canyon runs along the fault that gathered the flank's drainage);\n+    LAB_SLUMP=pore ratio (LAB_SLUMP_AZ=deg, 90; LAB_SLUMP_N, 1): the model's own slump (flankCollapse.slump) beside an\n+      active rift through the summit, that many times;\n     LAB_LOBES=m (LAB_LOBES_ELONG, 6; LAB_LOBES_SCALE=m, 2000): flow lobes and channels, roughness\n       stretched LAB_LOBES_ELONG times downslope (radially), as lava fields are.\"\"\"\n     E = lambda k, d: float(os.environ.get(k, d))\n@@ -506,7 +508,24 @@ def _shield_start(cone, Y, X, c0, R, top, cell, cfg):\n         py, px = dz - uy * x0, dx - ux * x0\n         along, up = py * ty + px * tx, py * ny + px * nx\n         cone = cone - E('LAB_GRABEN', 0) * st(1 - up / w) * (up >= 0) * st((L / 2 - np.abs(along)) / 1000.0) * land0\n-    if any(E(k, 0) > 0 for k in ('LAB_RIDGE', 'LAB_LOBES', 'LAB_CALDERA', 'LAB_SCARP', 'LAB_GRABEN')):\n+    if E('LAB_SLUMP', 0) > 0:\n+        # the model's own slump (erode.flank_collapse, flankCollapse.slump) on the start: an active rift through the\n+        # summit, LAB_SLUMP_AZ deg round from the wind's line (default 90: across it), its pore ratio LAB_SLUMP\n+        fc = dict(cfg['flankCollapse'])\n+        fc['slump'] = dict(fc['slump'], enabled=True)\n+        fc['riftPoreRatio'] = E('LAB_SLUMP', 0)\n+        a0 = np.arctan2(vy, vx) + np.radians(E('LAB_SLUMP_AZ', 90))\n+        m = fc.get('riftPoreMeters', 3000.0)\n+        along, across = dz * np.sin(a0) + dx * np.cos(a0), -dz * np.cos(a0) + dx * np.sin(a0)\n+        rift = np.maximum(np.exp(-(r / m) ** 2), np.exp(-(across / m) ** 2) * (np.abs(along) < 0.9 * R))\n+        erode._COLLAPSES.clear()\n+        z = np.zeros_like(cone)\n+        for k in range(int(E('LAB_SLUMP_N', 1))):\n+            res = erode.flank_collapse(cone, z.copy(), z.copy(), z.copy(), z.copy(), z.copy(), cone <= 0, 0.0, cell, fc, 10 ** 6 * k, rift)\n+            print('  slump: none (the flank holds)' if res is None else f'  slump: {res[1]:.0f} km2 dropped up to {-res[0]:.0f} m (FS min {res[2]:.2f})'\n+                  if res[0] < 0 else f'  collapse, not a slump: {res[0]:.0f} km3 from {res[1]:.0f} km2 (FS min {res[2]:.2f})')\n+        erode._COLLAPSES.clear()\n+    if any(E(k, 0) > 0 for k in ('LAB_RIDGE', 'LAB_LOBES', 'LAB_CALDERA', 'LAB_SCARP', 'LAB_GRABEN', 'LAB_SLUMP')):\n         print(f'  shield start: top {cone.max():.0f} m, land {np.mean(cone > 0) / max(np.mean(land0), 1e-9):.2f} of the even cone\\'s')\n     return cone\n \ndiff --git a/tools/island/erode.py b/tools/island/erode.py\nindex 24efc0d3..d48039c1 100644\n--- a/tools/island/erode.py\n+++ b/tools/island/erode.py\n@@ -1630,7 +1630,7 @@ def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0, rift=None):\n     there: intrusions pressurize and push the flank beside a busy rift, the\n     trigger of the real giant collapses (Hilina, Nuuanu, El Golfo), which\n     the mean slope to the sea alone never fails on a realistic shield.\n-    -> (km3 removed, sector km2, FS min) or None.\"\"\"\n+    -> (km3 removed, sector km2, FS min) or None; for a slump (below) the first is minus its largest drop, m.\"\"\"\n     from scipy import ndimage as nd\n     h = b + s\n     sm = nd.gaussian_filter(h, fc['smoothMeters'] / cell / 2)\n@@ -1701,6 +1701,28 @@ def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0, rift=None):\n     hs_ = np.where(sector, sm, np.nan)\n     lo_, hi_ = L, max(float(np.nanmax(hs_)), L + 1.0)\n     up_ = np.clip((sm - lo_) / (hi_ - lo_), 0, 1)\n+    # a slump (`flankCollapse.slump`): a flank only just past failing does not run away. It slips until\n+    # it is stable again and stops (Kilauea's Hilina slump, Kohala's Pololu, Kaua'i's Makaweli block):\n+    # the head drop that brings the plane's slope back to FS = 1 is (1 - FS) of the relief; where that is\n+    # no more than maxDropMeters the sector goes down as a block, most at its head and nothing at the\n+    # coast (it rotates back), and the gap its seaward slip opens under the headwall founders as a head\n+    # graben grabenMeters wide, grabenShare of the drop deeper: a trough along the headwall's foot that\n+    # the flank's streams fall into and follow (Waimea Canyon along the Makaweli fault; Kohala's valleys\n+    # along the Pololu faults). Nothing leaves the island; a larger deficit is the avalanche below.\n+    sp = fc.get('slump') or {}\n+    if sp.get('enabled'):\n+        need = float(np.percentile((1.0 - FS[src]) * np.maximum(sm[src] - L, 0.0), 90))\n+        if 0 < need <= sp['maxDropMeters']:\n+            wm = fc.get('wallMeters', 300.0)\n+            ramp = np.clip(din / wm, 0, 1)\n+            head = np.clip((up_ - 0.5) / 0.2, 0, 1)\n+            gr = np.clip(1.0 - (din - wm) / sp['grabenMeters'], 0, 1) * head\n+            d = need * ramp * (up_ + sp['grabenShare'] * gr) * sector\n+            d = nd.gaussian_filter(d, 1.0) * sector\n+            b -= d\n+            ys, xs = np.nonzero(sector)\n+            _COLLAPSES.append((t, ys.mean() * cell, xs.mean() * cell, np.sqrt(sector.sum() / np.pi) * cell * 1.5))\n+            return -float(d.max()), float(sector.sum() * cell * cell / 1e6), float(FS[src].min())\n     ts = fc.get('toeShare', None)\n     if ts is None:   # (the old spoon: deepest in the middle)\n         d = depth * np.sqrt(np.clip(din / max(din.max(), cell), 0, 1)) * sector\n@@ -2047,7 +2069,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat\n             rift = con.intrusion(X, Z, t, fcc.get('riftPoreMeters', 3000.0)) if con is not None else None\n             res = flank_collapse(b, s, g, sa, a, w, fixed, L, cell, fcc, t, rift)\n             if res is not None:\n-                log(f'    flank collapse at step {t + 1}: {res[0]:.1f} km3 from {res[1]:.0f} km2 (FS min {res[2]:.2f})')\n+                log(f'    flank collapse at step {t + 1}: {res[0]:.1f} km3 from {res[1]:.0f} km2 (FS min {res[2]:.2f})' if res[0] >= 0 else\n+                    f'    slump at step {t + 1}: {res[1]:.0f} km2 dropped up to {-res[0]:.0f} m (FS min {res[2]:.2f})')\n         # landslides: loose material deeper than the slope can hold fails\n         # and runs out as a debris flow (to a fan, a valley floor, a river,\n         # the sea)\ndiff --git a/tools/island/island.json b/tools/island/island.json\nindex db0c91f9..fcac6bae 100644\n--- a/tools/island/island.json\n+++ b/tools/island/island.json\n@@ -258,7 +258,9 @@\n   \"flankCollapse\": {\n     \"_doc\": \"Flank collapse (erode.flank_collapse): a sector of the volcano slides into the sea in one event (Nuuanu, Wailau, El Golfo), leaving an amphitheatre headwall the waves keep steep. A deep slab depthMeters thick (at most reliefShare of the relief above the sea) on the plane from each point down to the sea (ground smoothed over smoothMeters; slope = drop to sea level over the distance to the sea) fails where FS = (cohesionMPa / (rho g H) + cos^2 t (1 - poreRatio) tan(frictionDeg)) / (sin t cos t) < 1: the worst connected area (at least minAreaKm2) and the ground downslope of it to the sea at its width, down to a slip surface depthShare of the sector's size deep: an amphitheatre, deepest under the upper flank (the headwall's foot), toeShare of that at the old coast, rising from zero at the rim on land over wallMeters (walls; never below floorMeters); checked every everySteps steps, at most one collapse each; open to the sea (no rim at the coast); ground that failed (1.5x the sector's radius) can't fail again for recurrenceSteps; the debris leaves the map (real runouts 50-200 km). poreRatio: water pressure from dikes and rain in the pile; frictionDeg, cohesionMPa: the rock mass with its weak layers (hyaloclastite, clinker).\",\n     \"enabled\": false, \"everySteps\": 50, \"smoothMeters\": 3000, \"depthMeters\": 500, \"frictionDeg\": 30, \"poreRatio\": 0.5, \"riftPoreRatio\": 0.5, \"riftPoreMeters\": 3000,\n-    \"cohesionMPa\": 1.0, \"reliefShare\": 0.25, \"minAreaKm2\": 5, \"depthShare\": 0.1, \"toeShare\": 0.3, \"wallMeters\": 300, \"floorMeters\": -1000, \"recurrenceSteps\": 300\n+    \"cohesionMPa\": 1.0, \"reliefShare\": 0.25, \"minAreaKm2\": 5, \"depthShare\": 0.1, \"toeShare\": 0.3, \"wallMeters\": 300, \"floorMeters\": -1000, \"recurrenceSteps\": 300,\n+    \"_slump\": \"A slump (off): a flank only just past failing slips until it is stable again and stops, instead of running away (Kilauea's Hilina slump: head scarps to 500 m; Kohala's Pololu slump; Kaua'i's Makaweli block, down ~400 m+). The head drop that brings the plane back to FS = 1 is (1 - FS) of the relief (p90 over the failing area); where it is no more than maxDropMeters the sector goes down as a block, most at its head, nothing at the coast, and the gap its seaward slip opens under the headwall founders as a head graben grabenMeters wide, grabenShare of the drop deeper: a trough along the headwall's foot that gathers the flank's streams (Waimea Canyon along the Makaweli fault; Kohala's great valleys along the Pololu faults: Lamb et al. 2007). Nothing leaves the island; a larger deficit is the avalanche.\",\n+    \"slump\": {\"enabled\": false, \"maxDropMeters\": 600, \"grabenMeters\": 2500, \"grabenShare\": 1.0}\n   },\n   \"seaLevel\": {\n     \"lowMeters\": -60,",
+ "island_json": "916379c5d4",
+ "ecology_json": "d433128170",
+ "args": [
+  "flankCollapse.cohesionMPa=0.5"
+ ],
+ "env": {
+  "LAB_CELL": "240",
+  "LAB_SLUMP": "0.9",
+  "LAB_STEPS": "2"
+ },
+ "note": "",
+ "cwd": ".../exp/slump-test",
+ "outdir": ".../exp/slump-test",
+ "metrics": {
+  "top_m": 2285.9922,
+  "valley_depth_mean_m": 9.4367,
+  "valley_depth_p99_m": 132.997,
+  "wind_lee_incision": 1.2515,
+  "valley_spacing_m": 4607.6692,
+  "peak_sharpness": 0.1912,
+  "inc_4fold": 0.0596,
+  "inc_8fold": 0.302,
+  "inc_noise": 0.2045,
+  "rv_per10km_200": 0.08,
+  "rv_ratio_700_200": 5.5426,
+  "rv_cv400": NaN,
+  "rv_p90p50": 1.4407,
+  "vd_n_400": 23.0,
+  "vd_per10km_400": 2.1463,
+  "vd_p50_400": 27.5516,
+  "vd_p90p50_400": 1.9397,
+  "vd_tail10_400": 2.0223,
+  "vd_cv_400": 0.6626,
+  "vd_n_q25": 22.0,
+  "vd_per10km_q25": 2.2495,
+  "vd_p50_q25": 31.2158,
+  "vd_p90p50_q25": 1.8645,
+  "vd_tail10_q25": 2.3806,
+  "vd_cv_q25": 0.5605
+ },
+ "status": "ok",
+ "seconds": 6.1,
+ "peak_mb": 245,
+ "output": "  slump: 285 km2 dropped up to 590 m (FS min 0.83)\n  shield start: top 2305 m, land 1.00 of the even cone's\nerosion: 3 s, 2 steps at 240 m; top 2286 m (cone 2500); valley depth mean 9 m, p99 133 m; windward/leeward incision 1.25\n  around the ring at 11 km: valley spacing 4608 m, peak sharpness 0.19 (one sharp peak: a comb); deepest valley over the median 6.0\n  incision harmonics by azimuth: 4-fold 0.060, 8-fold 0.302, others 0.204\n  real-island valley measure: per 10 km at 200/400/700 m 0.1/0.3/0.4 (700/200 5.54; real 1.8-5.2, 1.4-2.1); at 400 m n=3, spacing CV nan (real 0.65-0.95), depth p50/p90 34/49 m, p90/p50 1.44 (real 2.4-5.2)\n  valleydepth z 400 m: n=23 (2.1/10 km), depth p50 28 m, p90/p50 1.94 [1.50-2.16] (real 2.9-6.6), tail10 x2.02 [1.57-2.15] (real 3.3-6.1), spacing CV 0.66 [0.49-0.75] (real 0.58-0.82)\n  valleydepth z 562 m: n=22 (2.2/10 km), depth p50 31 m, p90/p50 1.86 [1.55-2.54] (real 2.9-6.6), tail10 x2.38 [1.66-2.63] (real 3.3-6.1), spacing CV 0.56 [0.42-0.63] (real 0.58-0.82)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261211-225821-lab-erosion-lab-erosion.png"
+ ]
+}

@@ -1,0 +1,149 @@
+{
+ "lab": "erosion",
+ "_doc": "The model's own slump (flankCollapse.slump, erode.flank_collapse) as the start of the giants: a flank beside an active rift that slips until stable, leaving a headwall and a head graben along its foot. giants2 (hand-placed trough): top1 24-34%, top3 40-51%; with scarp + caldera + weak core at 900 steps every giants number in the real band. Does the trough the stability model makes do the same? The lab cone (7 deg) needs cohesion 0.5 MPa and rift pore ratio 0.9 to slump (285 km2, throw ~300 m). The 'slump:' and 'shield start:' lines in each log say what failed. Targets: top1 >= 20%, top3 >= 40%, width >= 1.4 km, depth/width <= 0.5.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "erosionK=0.09"
+ ],
+ "runs": [
+  {
+   "name": "m1-slump-rift-across-wind",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "m2-slump-rift-along-wind",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_SLUMP": "0.9",
+    "LAB_SLUMP_AZ": "0"
+   },
+   "set": [
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "m3-slump-rift-45",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_SLUMP": "0.9",
+    "LAB_SLUMP_AZ": "45"
+   },
+   "set": [
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "m4-slump-rift-135",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_SLUMP": "0.9",
+    "LAB_SLUMP_AZ": "135"
+   },
+   "set": [
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "m5-two-slumps",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_SLUMP": "0.9",
+    "LAB_SLUMP_N": "2"
+   },
+   "set": [
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "m6-slump-weak-core",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "flankCollapse.cohesionMPa=0.5",
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "m7-slump-weak-core-shed",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "flankCollapse.cohesionMPa=0.5",
+    "geology.alteration.enabled=true",
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0"
+   ]
+  },
+  {
+   "name": "m8-slump-deeper-graben",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "flankCollapse.cohesionMPa=0.5",
+    "flankCollapse.slump.grabenShare=2.0"
+   ]
+  },
+  {
+   "name": "m9-slump-no-graben",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "flankCollapse.cohesionMPa=0.5",
+    "flankCollapse.slump.grabenShare=0.0"
+   ]
+  },
+  {
+   "name": "m10-slump-weak-core-900",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "flankCollapse.cohesionMPa=0.5",
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "m11-slump-weak-core-shed-900",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "flankCollapse.cohesionMPa=0.5",
+    "geology.alteration.enabled=true",
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0"
+   ]
+  },
+  {
+   "name": "m12-two-slumps-weak-core-shed",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_SLUMP": "0.9",
+    "LAB_SLUMP_N": "2"
+   },
+   "set": [
+    "flankCollapse.cohesionMPa=0.5",
+    "geology.alteration.enabled=true",
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0"
+   ]
+  }
+ ]
+}

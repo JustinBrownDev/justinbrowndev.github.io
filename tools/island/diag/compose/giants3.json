@@ -1,0 +1,120 @@
+{
+ "lab": "erosion",
+ "_doc": "Hierarchy and cross-section together in 1.2 Myr. giants2 (by basin): a fault trough gathering a flank's drainage gives the real hierarchy (top1 24-34%, top3 40-51%, giant 81-134 km2; lee trough nothing); with caldera + weak core at 450 steps 34 / 50%, 760 m deep, 1423 m wide, 0.53, walls 41/53; with scarp + caldera at 900 steps 29 / 40%, 647 m, 1527 m, 0.42, 35/42 (all in the real band). wide3: fast shedding (weathering x10 + rockfall x10 on weak walls) brings the real cross-section in 1.2 Myr. Here both.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "erosionK=0.09"
+ ],
+ "runs": [
+  {
+   "name": "k1-graben-caldera-core-shed",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_GRABEN": "300",
+    "LAB_CALDERA": "300"
+   },
+   "set": [
+    "geology.alteration.enabled=true",
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0"
+   ]
+  },
+  {
+   "name": "k2-graben600-caldera-core-shed",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_GRABEN": "600",
+    "LAB_CALDERA": "300"
+   },
+   "set": [
+    "geology.alteration.enabled=true",
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0"
+   ]
+  },
+  {
+   "name": "k3-graben-windward-caldera-core-shed",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_GRABEN": "300",
+    "LAB_GRABEN_AZ": "0",
+    "LAB_CALDERA": "300"
+   },
+   "set": [
+    "geology.alteration.enabled=true",
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0"
+   ]
+  },
+  {
+   "name": "k4-graben-long-inner-caldera-core-shed",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_GRABEN": "300",
+    "LAB_GRABEN_LEN": "24000",
+    "LAB_GRABEN_AT": "0.35",
+    "LAB_CALDERA": "300"
+   },
+   "set": [
+    "geology.alteration.enabled=true",
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0"
+   ]
+  },
+  {
+   "name": "k5-graben-caldera-scarp-core-shed",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_GRABEN": "300",
+    "LAB_CALDERA": "300",
+    "LAB_SCARP": "300"
+   },
+   "set": [
+    "geology.alteration.enabled=true",
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0"
+   ]
+  },
+  {
+   "name": "k6-graben-caldera-core-shed-x3",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_GRABEN": "300",
+    "LAB_CALDERA": "300"
+   },
+   "set": [
+    "geology.alteration.enabled=true",
+    "soilProduction=0.9",
+    "rockfallMetersPerKyr=0.9"
+   ]
+  },
+  {
+   "name": "k7-graben-caldera-core-shed-900",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_GRABEN": "300",
+    "LAB_CALDERA": "300"
+   },
+   "set": [
+    "geology.alteration.enabled=true",
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0"
+   ]
+  },
+  {
+   "name": "k8-graben-caldera-core-shed-walls-0.5",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_GRABEN": "300",
+    "LAB_CALDERA": "300"
+   },
+   "set": [
+    "geology.alteration.enabled=true",
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0",
+    "rockMinSlope=0.5"
+   ]
+  }
+ ]
+}

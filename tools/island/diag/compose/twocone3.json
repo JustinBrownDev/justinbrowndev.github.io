@@ -1,0 +1,121 @@
+{
+ "lab": "erosion",
+ "_doc": "twocone2's u3 / u4 again: there the slump did not fire (cohesion 0.8 holds the gentler 16 km cone). One-step checks (12-12): at 0.5 MPa a slump (361 km2 down up to 994 m); at 0.35 a collapse (420 km3: an avalanche scar). w1 slump; w2 slump, rift 45 deg (toward the saddle); w3 the avalanche; w4 the avalanche, rift 45 deg. All with storms and 200 m of sinking. Read: does the trough or the scar become the island's great valley, and does it send its water to the saddle?",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "erosionK=0.09"
+ ],
+ "runs": [
+  {
+   "name": "w1-slump",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_CELL": "160",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "16000",
+    "LAB_TOP": "2400",
+    "LAB_CONE2": "7,22,1400,14000",
+    "LAB_SNAP": "300",
+    "LAB_SINK": "200",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "w2-slump-rift45",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_CELL": "160",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "16000",
+    "LAB_TOP": "2400",
+    "LAB_CONE2": "7,22,1400,14000",
+    "LAB_SNAP": "300",
+    "LAB_SINK": "200",
+    "LAB_SLUMP": "0.9",
+    "LAB_SLUMP_AZ": "45"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "w3-avalanche",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_CELL": "160",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "16000",
+    "LAB_TOP": "2400",
+    "LAB_CONE2": "7,22,1400,14000",
+    "LAB_SNAP": "300",
+    "LAB_SINK": "200",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "flankCollapse.cohesionMPa=0.35"
+   ]
+  },
+  {
+   "name": "w4-avalanche-rift45",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_CELL": "160",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "16000",
+    "LAB_TOP": "2400",
+    "LAB_CONE2": "7,22,1400,14000",
+    "LAB_SNAP": "300",
+    "LAB_SINK": "200",
+    "LAB_SLUMP": "0.9",
+    "LAB_SLUMP_AZ": "45"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "flankCollapse.cohesionMPa=0.35"
+   ]
+  }
+ ]
+}

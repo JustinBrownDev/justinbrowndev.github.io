@@ -1430,7 +1430,7 @@ def overland_share(rain, age_kyr, climate, ic, parts=None):
     return out / np.maximum(P, 1e-9)
 
 
-def flood_factor(h, recv, dist_m, accum, P_mm, C_mm, phi, Qb_cms, stm, fc, m, cell):
+def flood_factor(h, recv, dist_m, accum, P_mm, C_mm, phi, Qb_cms, stm, fc, m, cell, parts=None):
     """Floods do the cutting (`floods`): the year's water as days, not its
     mean. Each wet day's storm is one quantile of the storm law (the same
     quantile over a whole basin: a storm covers it), its excess over each
@@ -1446,7 +1446,12 @@ def flood_factor(h, recv, dist_m, accum, P_mm, C_mm, phi, Qb_cms, stm, fc, m, ce
     day: 1e-5 is a ~500-year day on 200 wet days)."""
     from scipy.special import gamma
     k, wd = stm['stormShape'], stm['wetDays']
-    s = (np.maximum(P_mm, 0) / wd / gamma(1 + 1 / k)).ravel()
+    # by weather system (`rainWinds`; parts = rainfall_parts): each brings its share of the year's rain on its own
+    # wet days (a Kona low's few days are far heavier than the trades' showers), a class of days of its own
+    systems = [(np.maximum(P_mm, 0), wd)]
+    if parts is not None and len(parts) > 1:
+        tot = np.maximum(sum(np.maximum(p, 0) for p, _ in parts), 1e-9)
+        systems = [(np.maximum(P_mm, 0) * np.maximum(p, 0) / tot, w_ or wd) for p, w_ in parts]
     C = np.broadcast_to(C_mm, h.shape).ravel()
     hf = h.ravel()
     S = np.where(recv >= 0, np.maximum(hf - hf[np.maximum(recv, 0)], 0) / np.maximum(dist_m, 1e-9), 0.0)
@@ -1461,18 +1466,22 @@ def flood_factor(h, recv, dist_m, accum, P_mm, C_mm, phi, Qb_cms, stm, fc, m, ce
         om = rg * Q
         Qm = Q ** m
         return [Qm * np.clip(1 - c / np.maximum(om, 1e-12), 0, 1) if c > 0 else Qm for c in oc]
-    fw = min(wd / 365.0, 1.0)
     e = np.concatenate([[1.0], np.logspace(np.log10(fc['bodyExceedance']), np.log10(fc['tailExceedance']), fc['bins'] - 1), [0.0]])
-    num = [(1 - fw) * x for x in work(Qb)]
-    for j in range(len(e) - 1):
-        p = np.sqrt(e[j] * e[j + 1]) if e[j + 1] > 0 else e[j] / 2
-        d = s * (-np.log(p)) ** (1 / k)
-        x = np.maximum(d - C, 0)
-        if not x.any():
-            continue
-        Qd = accum(x / 1000 * cell * cell) / 86400 + Qb
-        for n_, wk in zip(num, work(Qd)):
-            n_ += fw * (e[j] - e[j + 1]) * wk
+    fws = [w_ / 365.0 for _, w_ in systems]
+    if sum(fws) > 1:
+        fws = [f / sum(fws) for f in fws]
+    num = [(1 - sum(fws)) * x for x in work(Qb)]
+    for (Pi, wi), fw in zip(systems, fws):
+        s = (Pi / wi / gamma(1 + 1 / k)).ravel()
+        for j in range(len(e) - 1):
+            p = np.sqrt(e[j] * e[j + 1]) if e[j + 1] > 0 else e[j] / 2
+            d = s * (-np.log(p)) ** (1 / k)
+            x = np.maximum(d - C, 0)
+            if not x.any():
+                continue
+            Qd = accum(x / 1000 * cell * cell) / 86400 + Qb
+            for n_, wk in zip(num, work(Qd)):
+                n_ += fw * (e[j] - e[j + 1]) * wk
     ref = np.maximum(mean, 1e-12) ** m
     return num[0] / ref, num[1] / ref, mean
 
@@ -2181,7 +2190,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         if fc is not None:
             # floods do the cutting (`floods`): the days' discharges against the bed's threshold
             Qb = accum_plain((spring_vol / (365 * 86400)).ravel()) if spring_vol is not None else None
-            fr_, fls_, _ = flood_factor(h, recv, dist * cell, accum_plain, P_mm, C_mm, phi_f, Qb, stm, fc, m, cell)
+            fr_, fls_, _ = flood_factor(h, recv, dist * cell, accum_plain, P_mm, C_mm, phi_f, Qb, stm, fc, m, cell, rain_parts)
             Kb_i, Ks_i = Kb_i * np.maximum(fr_, 1e-9), Ks * np.maximum(fls_, 1e-9)   # (the kernel divides by the loose rate)
             if INFIL_LOG is not None and hasattr(INFIL_LOG, 'floods') and it % 10 == 0:
                 INFIL_LOG.floods.append((t, fr_.reshape(h.shape).astype(np.float32)))

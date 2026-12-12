@@ -54,6 +54,8 @@ if __name__ == '__main__':
             o = coastshape.measure(h, c)
             out.append(f"  coast: land {o['land']:.0f} km2, top {o['top']:.0f} m; bays {o['bay_share']*100:.2f}%, {o['bay_n']:.1f} /100 km, reach p50/p90 {o['reach'][0]:.0f}/{o['reach'][1]:.0f} m; shore x{o['shore']:.2f}; "
                        f"floors {o['floor_km2']:.1f} km2 = {o['floor_share']*100:.2f}%; cliff p10/p50/p90 {o['cliff'][0]:.0f}/{o['cliff'][1]:.0f}/{o['cliff'][2]:.0f} m, cut {o['cut']*100:.0f}%, mouth {o['mouth']*100:.0f}%; turn {o['turn']:.1f} /100 km")
+            import macro
+            out.append('  macro: ' + ' '.join(macro.line('', macro.measure(h, c)).split()))
             out.append(form.ascii_map(*form.load(npz), km=1.0))
             continue
         out += [l for l in log if l.startswith(('stage:', '  land', '  volcano'))]

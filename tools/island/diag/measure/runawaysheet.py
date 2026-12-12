@@ -16,7 +16,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import coastshape, runaway
 
 REAL = [('Kaua‘i', 'kauai.cop'), ('Tahiti', 'tahiti.cop'), ('Réunion', 'reunion.cop'), ('East Moloka‘i', 'molokai_e'),
-        ('West Maui', 'w_maui.cop'), ('Pohnpei', 'pohnpei.cop')]
+        ('West Maui', 'w_maui.cop'), ('Pohnpei', 'pohnpei.cop'), ('Moorea', 'moorea.cop'), ('Nuku Hiva', 'nuku_hiva.cop'),
+        ('Tutuila', 'tutuila.cop'), ('Hiva Oa', 'hiva_oa.cop')]
 YOUNG = [('Kohala (young)', 'kohala'), ('Tenerife (dry, young cover)', 'tenerife.cop')]
 OURS = [('bake q-bl-sea', 'q-bl-sea'), ('bake q-w6', 'q-w6')]
 E = os.path.join(os.environ.get('ISLAND_WORK', 'work'), 'exp')
@@ -45,6 +46,8 @@ def panel(ax, lbl, o, col):
         ov[m] = matplotlib.colors.to_rgba(hexc, 0.72)
     ax.imshow(img); ax.imshow(ov)
     ax.contour(o['up'][s].astype(float), [0.5], colors=[INK], linewidths=0.7)
+    from skimage.morphology import convex_hull_image
+    ax.contour(convex_hull_image(o['land'][s]).astype(float), [0.5], colors=['#d62828'], linewidths=0.9, linestyles='dashed')
     H = h.shape[0]
     n = 10000 / c
     ax.plot([6, 6 + n], [H - 6, H - 6], color=INK, lw=2.5, solid_capstyle='butt'); ax.text(6 + n / 2, H - 9, '10 km', ha='center', va='bottom', fontsize=8, color=INK)
@@ -96,10 +99,14 @@ if __name__ == '__main__':
     for a in ax.ravel(): a.axis('off')
     for a, (lbl, _) in zip(ax.ravel(), show):
         a.axis('on'); panel(a, lbl, M[lbl], M[lbl]['col'])
-    fig.suptitle('Who cut the island? Each valley is one drainage basin; ground more than 100 m under the ridge-top surface is tinted. '
-                 'Red, orange, yellow, green, violet: the five largest valleys. Grey-blue: all the others. Line: the contour at 0.2 of the summit.\n'
-                 'Brown frame: real, the target. Grey frame: real, young. Blue frame: ours.', fontsize=11, x=0.01, ha='left', color=INK)
-    fig.tight_layout(rect=(0, 0, 1, 0.96)); fig.savefig(os.path.join(out, 'atlas.png'), dpi=95); plt.close(fig)
+    fig.suptitle('Who cut the island? Each valley is one drainage basin; ground more than 100 m under the ridge-top surface is tinted.
+'
+                 'Red, orange, yellow, green, violet: the five largest valleys. Grey-blue: all the others.
+'
+                 'Black line: the contour at 0.2 of the summit. Dashed red: the shore’s convex hull (a round island fills it).
+'
+                 'Brown frame: real. Grey frame: real, young. Blue frame: ours.', fontsize=12, x=0.01, ha='left', color=INK)
+    fig.tight_layout(rect=(0, 0, 1, 0.94)); fig.savefig(os.path.join(out, 'atlas.png'), dpi=95); plt.close(fig)
 
     # --- walk
     wk = [x for x in REAL[:5] + OURS[:1] + labs if x[0] in M]

@@ -1,0 +1,374 @@
+{
+ "lab": "erosion",
+ "_doc": "The graben that gathers, and the slump by its own trigger. LAB_COLLAPSE=1: the model's flank test runs inside the run under a rift in eruption through the summit (a 30-step check: slump at step 10, 473 km2 down up to 488 m, a chevron graben at the summit). slump.scissor: the block drops by its own deficit along the headwall, so the graben's floor slopes along it to one end. Traced on the even cone: the flank holds at the default 1 MPa up to pore ratio 0.95 and slumps at 0.97; at 0.5 MPa it slumps at 0.9. Even against scissor, how often it moves, the graben's depth and width, the rift's line against the wind, with the falls' threshold and the dikes' anisotropy, in time (LAB_SNAP every 150 steps: runaway.py --series on the lab-snap files), sinking under the record sea, and the avalanche. Read: does the summit's water leave by one or two valleys (top1, Neff, p, beheaded), relictBig, coast.*.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "erosionK=0.09"
+ ],
+ "runs": [
+  {
+   "name": "g1-slump-weak-even",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_COLLAPSE": "1",
+    "LAB_SNAP": "150"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.enabled=true",
+    "flankCollapse.slump.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "g2-slump-weak-scissor",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_COLLAPSE": "1",
+    "LAB_SNAP": "150"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.enabled=true",
+    "flankCollapse.slump.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.cohesionMPa=0.5",
+    "flankCollapse.slump.scissor=true"
+   ]
+  },
+  {
+   "name": "g3-slump-default-rock-scissor",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_COLLAPSE": "1",
+    "LAB_SNAP": "150"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.enabled=true",
+    "flankCollapse.slump.enabled=true",
+    "flankCollapse.riftPoreRatio=0.97",
+    "flankCollapse.slump.scissor=true"
+   ]
+  },
+  {
+   "name": "g4-scissor-once",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_COLLAPSE": "1",
+    "LAB_SNAP": "150"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.enabled=true",
+    "flankCollapse.slump.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.cohesionMPa=0.5",
+    "flankCollapse.slump.scissor=true",
+    "flankCollapse.recurrenceSteps=5000"
+   ]
+  },
+  {
+   "name": "g5-scissor-often",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_COLLAPSE": "1",
+    "LAB_SNAP": "150"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.enabled=true",
+    "flankCollapse.slump.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.cohesionMPa=0.5",
+    "flankCollapse.slump.scissor=true",
+    "flankCollapse.recurrenceSteps=100"
+   ]
+  },
+  {
+   "name": "g6-scissor-deep-graben",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_COLLAPSE": "1",
+    "LAB_SNAP": "150"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.enabled=true",
+    "flankCollapse.slump.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.cohesionMPa=0.5",
+    "flankCollapse.slump.scissor=true",
+    "flankCollapse.slump.grabenShare=2.0"
+   ]
+  },
+  {
+   "name": "g7-scissor-wide-graben",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_COLLAPSE": "1",
+    "LAB_SNAP": "150"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.enabled=true",
+    "flankCollapse.slump.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.cohesionMPa=0.5",
+    "flankCollapse.slump.scissor=true",
+    "flankCollapse.slump.grabenMeters=5000"
+   ]
+  },
+  {
+   "name": "g8-scissor-rift-along-wind",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_COLLAPSE": "1",
+    "LAB_SNAP": "150",
+    "LAB_SLUMP_AZ": "0"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.enabled=true",
+    "flankCollapse.slump.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.cohesionMPa=0.5",
+    "flankCollapse.slump.scissor=true"
+   ]
+  },
+  {
+   "name": "g9-scissor-rift-45",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_COLLAPSE": "1",
+    "LAB_SNAP": "150",
+    "LAB_SLUMP_AZ": "45"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.enabled=true",
+    "flankCollapse.slump.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.cohesionMPa=0.5",
+    "flankCollapse.slump.scissor=true"
+   ]
+  },
+  {
+   "name": "g10-scissor-threshold",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_COLLAPSE": "1",
+    "LAB_SNAP": "150"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.enabled=true",
+    "flankCollapse.slump.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.cohesionMPa=0.5",
+    "flankCollapse.slump.scissor=true",
+    "lips.threshold.enabled=true"
+   ]
+  },
+  {
+   "name": "g11-scissor-threshold-anisotropy",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_COLLAPSE": "1",
+    "LAB_SNAP": "150"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.enabled=true",
+    "flankCollapse.slump.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.cohesionMPa=0.5",
+    "flankCollapse.slump.scissor=true",
+    "lips.threshold.enabled=true",
+    "groundwater.conductivity.dikeAnisotropy=true"
+   ]
+  },
+  {
+   "name": "g12-scissor-threshold-anisotropy-1350",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_COLLAPSE": "1",
+    "LAB_SNAP": "150"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.enabled=true",
+    "flankCollapse.slump.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.cohesionMPa=0.5",
+    "flankCollapse.slump.scissor=true",
+    "lips.threshold.enabled=true",
+    "groundwater.conductivity.dikeAnisotropy=true"
+   ]
+  },
+  {
+   "name": "g13-all-sink600-record",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_COLLAPSE": "1",
+    "LAB_SNAP": "150",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.enabled=true",
+    "flankCollapse.slump.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.cohesionMPa=0.5",
+    "flankCollapse.slump.scissor=true",
+    "lips.threshold.enabled=true",
+    "groundwater.conductivity.dikeAnisotropy=true",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600"
+   ]
+  },
+  {
+   "name": "g14-avalanche-allowed",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_COLLAPSE": "1",
+    "LAB_SNAP": "150"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.cohesionMPa=0.5",
+    "lips.threshold.enabled=true"
+   ]
+  }
+ ]
+}

@@ -25,8 +25,14 @@ def disk(r):
     return x * x + y * y <= r * r
 
 
+def split(nm):
+    """NAME:MINAGE -> (NAME, MINAGE or ''); a drive letter's colon is not one."""
+    a, _, b = nm.rpartition(':')
+    return (a, b) if a and b.replace('.', '').isdigit() else (nm, '')
+
+
 def age_mask(nm, shape, c):
-    nm, _, a = nm.partition(':')
+    nm, a = split(nm)
     if not a:
         return None
     d = np.load(os.path.join(E, nm, 'evolution.npz'))
@@ -61,5 +67,5 @@ def line(lbl, o):
 if __name__ == '__main__':
     print(f"{'':22}    km2 |  volume    | depth mean / p50 / p90 / max m  | >30 >100 >300 m  | within 10 m | in wide valleys | ridge-top slope")
     for nm in sys.argv[1:]:
-        h, c = coastshape.load(nm.partition(':')[0])
-        print(line(os.path.basename(nm).replace('.npz', ''), measure(h, c, age_mask(nm, h.shape, c))))
+        h, c = coastshape.load(split(nm)[0])
+        print(line((os.path.basename(os.path.dirname(nm)) if nm.endswith('.npz') else nm), measure(h, c, age_mask(nm, h.shape, c))))

@@ -1,0 +1,158 @@
+{
+ "lab": "erosion",
+ "_doc": "Valley widening, third pass: wide1/wide2 showed rivers x3 give the bake's deep slots (gone 16%, wide 23%) and that weak walls only widen valleys that are already deep (1800 steps + rockMinSlope 0.7: wide 51%). Cross fast cutting with the walls' processes. Read macro: wide (real 53-76%) at gone 17-32%.",
+ "base": [],
+ "runs": [
+  {
+   "name": "d1-rivers-x3-walls-0.7",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "erosionK=0.09",
+    "rockMinSlope=0.7"
+   ]
+  },
+  {
+   "name": "d2-rivers-x3-walls-0.5",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "erosionK=0.09",
+    "rockMinSlope=0.5"
+   ]
+  },
+  {
+   "name": "d3-rivers-x3-walls-0.35",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "erosionK=0.09",
+    "rockMinSlope=0.35"
+   ]
+  },
+  {
+   "name": "d4-rivers-x3-weathering-x10",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "erosionK=0.09",
+    "soilProduction=3.0"
+   ]
+  },
+  {
+   "name": "d5-rivers-x3-walls-0.7-weathering-rockfall",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "erosionK=0.09",
+    "rockMinSlope=0.7",
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0"
+   ]
+  },
+  {
+   "name": "d6-rivers-x3-walls-0.5-weathering-rockfall",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "erosionK=0.09",
+    "rockMinSlope=0.5",
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0"
+   ]
+  },
+  {
+   "name": "d7-d5-900-steps",
+   "env": {
+    "LAB_STEPS": "900"
+   },
+   "set": [
+    "erosionK=0.09",
+    "rockMinSlope=0.7",
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0"
+   ]
+  },
+  {
+   "name": "d8-walls-0.5-weathering-rockfall-900",
+   "env": {
+    "LAB_STEPS": "900"
+   },
+   "set": [
+    "rockMinSlope=0.5",
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0"
+   ]
+  },
+  {
+   "name": "d9-walls-0.5-1800",
+   "env": {
+    "LAB_STEPS": "1800"
+   },
+   "set": [
+    "rockMinSlope=0.5"
+   ]
+  },
+  {
+   "name": "d10-rivers-x3-walls-0.7-lateral-x10",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "erosionK=0.09",
+    "rockMinSlope=0.7",
+    "lateral.rate=0.5",
+    "lateral.maxShare=0.5"
+   ]
+  },
+  {
+   "name": "d11-rivers-x3-walls-0.7-deep-saprolite",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "erosionK=0.09",
+    "rockMinSlope=0.7",
+    "saprolite.rate=3.0",
+    "saprolite.depthMeters=50"
+   ]
+  },
+  {
+   "name": "d12-rivers-x3-walls-0.7-heads",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "erosionK=0.09",
+    "rockMinSlope=0.7",
+    "heads.enabled=true"
+   ]
+  },
+  {
+   "name": "d13-rivers-x3-walls-0.7-max-1.2",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "erosionK=0.09",
+    "rockMinSlope=0.7",
+    "rockMaxSlope=1.2"
+   ]
+  },
+  {
+   "name": "d14-rivers-x3-900",
+   "env": {
+    "LAB_STEPS": "900"
+   },
+   "set": [
+    "erosionK=0.09"
+   ]
+  }
+ ]
+}

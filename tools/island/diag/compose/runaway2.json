@@ -1,0 +1,200 @@
+{
+ "lab": "erosion",
+ "_doc": "Runaway, second pass. runaway1: ground that keeps drinking (clogKyr 1000, or oldMmPerDay 150) sheds no water at all: no valleys (gone 0.2%), baseflow changes nothing (nothing cuts down to the table), rivers x8 nothing; clogKyr 100: thin cut (gone 2.2%), windward/lee 7.9; **dike water + heads on the drinking cone (n13): three isolated valleys of 8 / 6 / 6 km2, 380 m deep, 722 m wide, on an otherwise uncut cone (0.3 valleys /100 km2)**: the runaway character, small. Area exponent 0.65: the cone wears flat, still a comb (7 / 18%). Here: the regime between (old ground drinking 60-90 mm a day), and n13 grown: time, faster heads, weak core, a slump to start a trough down to the dike water.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "erosionK=0.09",
+  "rockfallMetersPerKyr=0.9"
+ ],
+ "runs": [
+  {
+   "name": "p1-old-drinks-60",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60"
+   ]
+  },
+  {
+   "name": "p2-old-drinks-90",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=90"
+   ]
+  },
+  {
+   "name": "p3-old-drinks-60-rivers-x8",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24"
+   ]
+  },
+  {
+   "name": "p4-old-drinks-90-rivers-x8",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=90",
+    "erosionK=0.24"
+   ]
+  },
+  {
+   "name": "p5-old-60-x8-baseflow-dikes-heads",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true"
+   ]
+  },
+  {
+   "name": "p6-old-90-x8-baseflow-dikes-heads",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=90",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true"
+   ]
+  },
+  {
+   "name": "p7-n13-900-steps",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.clogKyr=1000",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true"
+   ]
+  },
+  {
+   "name": "p8-n13-heads-x3",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.clogKyr=1000",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "heads.metersPerKyr=100",
+    "heads.maxMetersPerKyr=300"
+   ]
+  },
+  {
+   "name": "p9-n13-weak-core",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.clogKyr=1000",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "p10-clog-100-x8-baseflow-dikes-heads",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true"
+   ]
+  },
+  {
+   "name": "p11-clog-300-x8-baseflow-dikes-heads",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.clogKyr=300",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true"
+   ]
+  },
+  {
+   "name": "p12-n13-slump",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_RIFT": "3000",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.clogKyr=1000",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "p13-old-90-x8-baseflow-dikes-heads-slump",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_RIFT": "3000",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=90",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "p14-old-60-x8-baseflow-dikes-heads-900",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true"
+   ]
+  }
+ ]
+}

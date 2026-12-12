@@ -1,0 +1,36 @@
+{
+ "lab": "erosion",
+ "_doc": "twocone1's t3 again (the pair sunk 400 m: the saddle a 12.6 km2 floor) with the storms in the floods and the ground's materials saved (sand, lime, peat, limestone; fines = soil - coarse - sand): what the floors and the saddle are made of, and whether the mangal and the reef (both on by default) took them.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "erosionK=0.09"
+ ],
+ "runs": [
+  {
+   "name": "v1-pair-sink400-materials",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_CELL": "160",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "13000",
+    "LAB_TOP": "2400",
+    "LAB_CONE2": "6,17,1300,12000",
+    "LAB_SNAP": "300",
+    "LAB_SINK": "400"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]"
+   ]
+  }
+ ]
+}

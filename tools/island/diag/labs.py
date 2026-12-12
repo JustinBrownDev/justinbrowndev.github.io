@@ -482,8 +482,17 @@ def lab_erosion(cfg):
     ax[2].set_xlabel('valleys around the ring')
     fig.tight_layout()
     fig.savefig('lab-erosion.png', dpi=60)
+    extra = {}
+    if ev.get('stack') is not None:
+        # what the ground is made of, m of each laid-down material (timeline's stack): floors.py reads mud, peat, sand, reef
+        for mat in ('peat', 'limestone', 'beachrock', 'eolianite'):
+            if mat in timeline.MID:
+                extra['mat_' + mat] = ev['stack'].total([timeline.MID[mat]]).astype(np.float32)
+    for k_ in ('sand', 'lime', 'rain', 'saprolite'):          # (soil = all the loose ground; coarse and sand its parts: the rest is fines, mud)
+        if ev.get(k_) is not None:
+            extra[k_] = np.asarray(ev[k_]).astype(np.float32)
     np.savez_compressed('lab-erosion.npz', height=h, cell=cell, soil=ev['soil'].astype(np.float32),
-                        coarse=ev['coarse'].astype(np.float32), alluvium=ev['alluvium'].astype(np.float32))
+                        coarse=ev['coarse'].astype(np.float32), alluvium=ev['alluvium'].astype(np.float32), **extra)
     if ev.get('trace'):
         # each stage's work over the run per cell (erode.TRACE): lower / raise / rock, m (the incision audit)
         np.savez_compressed('lab-erosion-trace.npz', **{f'{st}.{k}': v[k].astype(np.float32) for st, v in ev['trace'].items()

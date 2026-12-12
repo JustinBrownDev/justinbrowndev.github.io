@@ -1,0 +1,189 @@
+{
+ "lab": "erosion",
+ "_doc": "Runaway, third pass: grow p14. runaway2: old ground drinking 60 mm a day + rivers x8 + baseflow + dike water + heads at 900 steps (p14): 2.0 valleys /100 km2 on flanks 56% still within 10 m of their first surface, three largest 40 / 32 / 30 km2, 641 m deep, 1298 m wide, depth/width 0.49, walls 34/41, macro wide 53%, top1 / top3 16 / 38%: few big valleys between intact planezes, nothing placed, but three near-equal ones. Here: what in p14 does it (no heads; no dikes), how far it goes (time, rivers, heads, rockfall, the drinking rate) and whether a weak core or the model's slump picks one winner.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "erosionK=0.09",
+  "rockfallMetersPerKyr=0.9"
+ ],
+ "runs": [
+  {
+   "name": "q1-p14-weak-core",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "q2-p14-slump",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "q3-p14-weak-core-slump",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "q4-old-45",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=45",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true"
+   ]
+  },
+  {
+   "name": "q5-old-75",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=75",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true"
+   ]
+  },
+  {
+   "name": "q6-p14-rivers-x16",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.48",
+    "baseflow.enabled=true",
+    "heads.enabled=true"
+   ]
+  },
+  {
+   "name": "q7-p14-heads-x3",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "heads.metersPerKyr=100",
+    "heads.maxMetersPerKyr=300"
+   ]
+  },
+  {
+   "name": "q8-p14-rockfall-x10",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "rockfallMetersPerKyr=3.0"
+   ]
+  },
+  {
+   "name": "q9-p14-no-heads",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true"
+   ]
+  },
+  {
+   "name": "q10-p14-no-dikes-no-heads",
+   "env": {
+    "LAB_STEPS": "900"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24"
+   ]
+  },
+  {
+   "name": "q11-p14-1350-steps",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true"
+   ]
+  },
+  {
+   "name": "q12-p14-weak-core-slump-two",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_SLUMP": "0.9",
+    "LAB_SLUMP_N": "2"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  }
+ ]
+}

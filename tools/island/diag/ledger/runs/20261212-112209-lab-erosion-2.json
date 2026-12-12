@@ -1,0 +1,72 @@
+{
+ "id": "20261212-112209-lab-erosion-2",
+ "lab": "erosion",
+ "when": "2026-12-12T11:22:09",
+ "host": "lab",
+ "commit": "eb358712",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/compose/accept1.json"
+ ],
+ "diff": "",
+ "island_json": "916379c5d4",
+ "ecology_json": "d433128170",
+ "args": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "geology.alteration.enabled=true",
+  "flankCollapse.cohesionMPa=0.5",
+  "heads.metersPerKyr=100",
+  "heads.maxMetersPerKyr=300",
+  "rockfallMetersPerKyr=0.3"
+ ],
+ "env": {
+  "LAB_RIFT": "3000",
+  "LAB_SLUMP": "0.9",
+  "LAB_STEPS": "900"
+ },
+ "note": "compose: r8-900",
+ "cwd": "$WORK/exp/compose/accept1/r8-900",
+ "outdir": "$WORK/exp/compose/accept1/r8-900",
+ "metrics": {
+  "heads_km3": 189.7616,
+  "top_m": 2083.2389,
+  "valley_depth_mean_m": 34.3843,
+  "valley_depth_p99_m": 322.3546,
+  "wind_lee_incision": 2.5693,
+  "valley_spacing_m": 4936.7885,
+  "peak_sharpness": 0.1812,
+  "inc_4fold": 0.3395,
+  "inc_8fold": 0.2621,
+  "inc_noise": 0.1037,
+  "rv_per10km_200": 1.6746,
+  "rv_ratio_700_200": 1.9211,
+  "rv_cv400": 1.0302,
+  "rv_p90p50": 2.6573,
+  "scatter": 2.9623,
+  "vd_n_400": 94.0,
+  "vd_per10km_400": 2.6721,
+  "vd_p50_400": 167.6003,
+  "vd_p90p50_400": 2.5707,
+  "vd_tail10_400": 2.1427,
+  "vd_cv_400": 2.131,
+  "vd_n_q25": 90.0,
+  "vd_per10km_q25": 2.6733,
+  "vd_p50_q25": 194.4219,
+  "vd_p90p50_q25": 2.0133,
+  "vd_tail10_q25": 1.8325,
+  "vd_cv_q25": 2.1671
+ },
+ "status": "ok",
+ "seconds": 3427.6,
+ "peak_mb": 621,
+ "output": "  slump: 375 km2 dropped up to 649 m (FS min 0.82)\n  shield start: top 2272 m, land 1.00 of the even cone's\n  heads: 91 a step, 18976 cells dropped, 189.76 km3 taken\nerosion: 3422 s, 900 steps at 120 m; top 2083 m (cone 2500); valley depth mean 34 m, p99 322 m; windward/leeward incision 2.57\n  around the ring at 11 km: valley spacing 4937 m, peak sharpness 0.18 (one sharp peak: a comb); deepest valley over the median 2.2\n  incision harmonics by azimuth: 4-fold 0.339, 8-fold 0.262, others 0.104\n  real-island valley measure: per 10 km at 200/400/700 m 1.7/2.5/3.2 (700/200 1.92; real 1.8-5.2, 1.4-2.1); at 400 m n=88, spacing CV 1.03 (real 0.65-0.95), depth p50/p90 106/282 m, p90/p50 2.66 (real 2.4-5.2)\n  scatter: x2.96 (real x2.9-6.4), depth-area r 0.82, n=88\n  valleydepth z 400 m: n=94 (2.7/10 km), depth p50 168 m, p90/p50 2.57 [2.05-2.89] (real 2.9-6.6), tail10 x2.14 [1.88-2.37] (real 3.3-6.1), spacing CV 2.13 [0.86-2.37] (real 0.58-0.82)\n  valleydepth z 518 m: n=90 (2.7/10 km), depth p50 194 m, p90/p50 2.01 [1.80-2.29] (real 2.9-6.6), tail10 x1.83 [1.60-1.96] (real 3.3-6.1), spacing CV 2.17 [1.00-2.45] (real 0.58-0.82)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261212-112209-lab-erosion-2-lab-erosion.png"
+ ]
+}

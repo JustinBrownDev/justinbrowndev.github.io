@@ -261,7 +261,30 @@ def wind_vector(cfg):
 
 
 def rainfall(h, sea, cell, cfg):
-    """Relative rainfall (land mean = 1) on the grid of `h`: orographic rain
+    """The year's rain (land mean = 1): the prevailing wind's (rainfall_wind), and, with `rainWinds`, the other
+    weather systems' each as its share of the year (a Kona low's southerlies, a passing cyclone: winds from
+    another quarter, and deep enough to have no inversion over them), each rained out over the island as it stands."""
+    parts = rainfall_parts(h, sea, cell, cfg)
+    return parts[0][0] if len(parts) == 1 else sum(p for p, _ in parts)
+
+
+def rainfall_parts(h, sea, cell, cfg):
+    """The year's rain by weather system: [(its rain field, its wet days a year or None = infiltration.wetDays)],
+    the prevailing wind's first; the fields sum to rainfall()."""
+    others = [w for w in (cfg.get('rainWinds') or []) if w.get('share', 0) > 0]
+    if not others:
+        return [(rainfall_wind(h, sea, cell, cfg), None)]
+    parts = [((1 - sum(w['share'] for w in others)) * rainfall_wind(h, sea, cell, cfg), None)]
+    for w in others:
+        c2 = dict(cfg, windFromDegrees=cfg['windFromDegrees'] + w.get('turnDegrees', 180))
+        if not w.get('inversion', False):
+            c2['inversion'] = None
+        parts.append((w['share'] * rainfall_wind(h, sea, cell, c2), w.get('wetDays')))
+    return parts
+
+
+def rainfall_wind(h, sea, cell, cfg):
+    """Relative rainfall (land mean = 1) on the grid of `h` under one wind: orographic rain
     (moist air on the prevailing wind, rained out where it is pushed uphill,
     recharged over the sea), drifting downwind as it falls
     (`rainDriftMeters`), plus a maritime share that falls everywhere
@@ -1378,7 +1401,7 @@ def infiltration_capacity(age_kyr, climate, ic):
     return ic['oldMmPerDay'] + (ic['freshMmPerDay'] - ic['oldMmPerDay']) * np.exp(-W / ic['clogKyr'])
 
 
-def overland_share(rain, age_kyr, climate, ic):
+def overland_share(rain, age_kyr, climate, ic, parts=None):
     """The share of the year's rain that runs off over the ground: storms,
     not the mean (`infiltration`). Rain on wet days (wetDays a year) is a
     stretched exponential in depth d (Weibull, shape stormShape < 1: heavy
@@ -1392,9 +1415,19 @@ def overland_share(rain, age_kyr, climate, ic):
     from scipy.special import gammaincc, gamma
     k = ic['stormShape']
     P = ic['rainBaseMm'] + np.maximum(rain, 0) * ic['rainOrographicMm']
-    s = np.maximum(P / ic['wetDays'], 1e-6) / gamma(1 + 1 / k)
     C = infiltration_capacity(age_kyr, climate, ic)
-    return gammaincc(1 / k, (C / s) ** k)
+    if parts is None or len(parts) == 1:
+        s = np.maximum(P / ic['wetDays'], 1e-6) / gamma(1 + 1 / k)
+        return gammaincc(1 / k, (C / s) ** k)
+    # by weather system (`rainWinds`): each brings its share of the year's rain on its own wet days (a Kona low's
+    # few days a winter are far heavier than a trade shower: more of it runs off), the excess summed
+    out = np.zeros_like(P)
+    tot = np.maximum(sum(np.maximum(p, 0) for p, _ in parts), 1e-9)
+    for p, wd in parts:
+        Pi = P * np.maximum(p, 0) / tot
+        si = np.maximum(Pi / (wd or ic['wetDays']), 1e-6) / gamma(1 + 1 / k)
+        out += Pi * gammaincc(1 / k, (C / si) ** k)
+    return out / np.maximum(P, 1e-9)
 
 
 def flood_factor(h, recv, dist_m, accum, P_mm, C_mm, phi, Qb_cms, stm, fc, m, cell):
@@ -1954,7 +1987,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         tm.last = _time.perf_counter()
         if it % rain_every == 0:
             sea_now = drowned(b + s, edge, sea_level(t, total, cfg['seaLevel'])) | edge
-            rain = rainfall(np.where(sea_now, 0.0, b + s), sea_now, cell, cfg)
+            rain_parts = rainfall_parts(np.where(sea_now, 0.0, b + s), sea_now, cell, cfg)
+            rain = rain_parts[0][0] if len(rain_parts) == 1 else sum(p for p, _ in rain_parts)
             kd, creep_passes, runoff, wind_k = rain_fields(rain)
         # chemical weathering is fastest where it is wet and warm (low)
         climate = (1 - cfg['weatheringRainShare'] + cfg['weatheringRainShare'] * rain) * \
@@ -1998,7 +2032,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         if ic is not None:
             # fresh lava drinks the storms; weathering clogs it (`infiltration`): only the part of
             # each storm above the ground's capacity runs off and cuts
-            phi = overland_share(rain, (t - last) * ic['kyrPerStep'] + ic['startAgeKyr'], climate, ic)
+            phi = overland_share(rain, (t - last) * ic['kyrPerStep'] + ic['startAgeKyr'], climate, ic, rain_parts)
             rof = rof * phi.ravel()
             if INFIL_LOG is not None:
                 INFIL_LOG.append((t, phi))

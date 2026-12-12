@@ -295,6 +295,8 @@
   "rainBase": 0.005,
   "rainLift": 0.1,
   "rainMinimum": 0.03,
+  "_rainWinds": "The year's other weather (erode.rainfall): a list of {share (of the year's rain), turnDegrees (the wind's bearing round from windFromDegrees, default 180), inversion (false: a deep system, no cap), wetDays (its wet days a year, for infiltration's storm law: default infiltration.wetDays; a Kona low's ~10-20 days make each far heavier than a trade shower, so more runs off)}. NOTE the trades keep infiltration.wetDays. The trades bring Hawai'i's windward rain, but the lee sides get most of theirs from a few Kona lows and fronts a winter (southerlies and westerlies, the inversion gone: Kona storms give leeward O'ahu and Kaua'i half or more of their year: Giambelluca et al. 2013; Chu et al. 1993), and the Marquesas and Societies from the South Pacific Convergence Zone's disturbances from the north and west. Without them a tall cone's lee is in rain shadow for as long as its summit stands over the inversion and is not cut (bays1local, 2026-12-12). null = the prevailing wind only. e.g. [{\"share\": 0.25, \"turnDegrees\": 180, \"wetDays\": 20}].",
+  "rainWinds": null,
   "rainMaritime": 0.12,
   "rainDriftMeters": 3000,
   "rainEverySteps": 10,

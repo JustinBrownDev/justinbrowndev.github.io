@@ -1,0 +1,66 @@
+{
+ "id": "20261212-120308-lab-erosion-4",
+ "lab": "erosion",
+ "when": "2026-12-12T12:03:08",
+ "host": "lab",
+ "commit": "1c72eace",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/labs.py",
+  "tools/island/erode.py",
+  "tools/island/island.json"
+ ],
+ "diff": "diff --git a/tools/island/diag/labs.py b/tools/island/diag/labs.py\nindex 8e3e9dea..2be2164c 100644\n--- a/tools/island/diag/labs.py\n+++ b/tools/island/diag/labs.py\n@@ -380,6 +380,7 @@ def lab_erosion(cfg):\n                 af = np.maximum(af, alt['riftShare'] * on * np.exp(-(across / cfg['construction']['core']['riftMeters']) ** 2))\n         erode.LAB_ALTER = af\n     erode.HEADS_LOG = [] if (cfg.get('heads') or {}).get('enabled') else None\n+    erode.COLLAPSE_LOG = [] if (cfg.get('flankCollapse') or {}).get('enabled') else None   # (in the run, by their own trigger: the dike core as the busy rift)\n     erode.LAB_SINK = float(os.environ.get('LAB_SINK', 0)) / steps\n     erode.LAB_SNAP = int(os.environ.get('LAB_SNAP', 0))   # LAB_SNAP=N: lab-snap-STEP.npz every N steps (runaway.py --series reads them)\n     t0 = time.time()\n@@ -392,6 +393,10 @@ def lab_erosion(cfg):\n     erode.LAB_ALTER = None\n     erode.LAB_SINK = 0.0\n     erode.LAB_SNAP = 0\n+    if erode.COLLAPSE_LOG is not None:\n+        print('  flank failures in the run: ' + ('none (the flank held)' if not erode.COLLAPSE_LOG else '; '.join(\n+            (f'step {c[0]}: slump, {c[2]:.0f} km2 down up to {-c[1]:.0f} m (FS {c[3]:.2f})' if c[1] < 0 else f'step {c[0]}: avalanche, {c[1]:.0f} km3 from {c[2]:.0f} km2 (FS {c[3]:.2f})') for c in erode.COLLAPSE_LOG)))\n+        erode.COLLAPSE_LOG = None\n     if erode.HEADS_LOG:\n         hl = np.array([r[1:] for r in erode.HEADS_LOG], float)\n         print(f'  heads: {hl[:, 0].mean():.0f} a step, {hl[:, 1].sum():.0f} cells dropped, {hl[:, 2].sum() / 1e9:.2f} km3 taken')\ndiff --git a/tools/island/erode.py b/tools/island/erode.py\nindex 8c4363fa..e29fab28 100644\n--- a/tools/island/erode.py\n+++ b/tools/island/erode.py\n@@ -900,6 +900,7 @@ HEADS_LOG = None   # (a list: (step, heads, cells dropped, m3) per step, for lab\n LAB_ALTER = None   # labs without construction: an alteration field (0..1, geology.alteration), as con.altered gives\n LAB_SNAP = 0       # labs: write lab-snap-STEP.npz (height above the sea then, cell) every this many steps (0: none)\n LAB_SINK = 0.0     # labs without construction: the ground sinks this far a step (m), as a volcano's subsidence does\n+COLLAPSE_LOG = None   # labs: [(step, km3 or minus the drop m, km2, FS min)] of the run's flank collapses and slumps\n LAB_DIKES = None   # labs without construction: a dike-core field (0..1) for the water table, as con.core gives\n EVENT_LOG = None   # (labs: a list to collect each step's great storm: (step, centre (x, z) m, peak mm, slid m3))\n \n@@ -1734,7 +1735,22 @@ def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0, rift=None):\n             ramp = np.clip(din / wm, 0, 1)\n             head = np.clip((up_ - 0.5) / 0.2, 0, 1)\n             gr = np.clip(1.0 - (din - wm) / sp['grabenMeters'], 0, 1) * head\n-            d = need * ramp * (up_ + sp['grabenShare'] * gr) * sector\n+            amt = need\n+            if sp.get('scissor'):\n+                # a scissor fault: the block does not go down evenly along its headwall. Each part drops by its own\n+                # deficit (the (1 - FS) relief of the failing ground upslope of it, smoothed over a quarter of the\n+                # sector's width; the p90 is still `need`), dying out toward the end that barely failed: the head\n+                # graben's floor then slopes ALONG the headwall to the deep end and the water it gathers leaves by\n+                # one exit (Kohala's summit graben turns the summit's rain to Waipi'o and Honokane; nothing placed:\n+                # the asymmetry is the rift's, the wind's wet side's and the old valleys', through FS)\n+                loc = np.where(src, (1.0 - FS) * np.maximum(sm - L, 0.0), 0.0)\n+                sgm = max(width / 4 / cell, 1.0)\n+                num, den = nd.gaussian_filter(loc, sgm), nd.gaussian_filter(src.astype(float), sgm)\n+                amt = np.where(den > 1e-6, num / np.maximum(den, 1e-6), 0.0)\n+                amt = nd.gaussian_filter(np.where(sector, amt, 0.0), sgm)\n+                p90 = float(np.percentile(amt[sector], 90))\n+                amt = np.minimum(amt * need / max(p90, 1e-9), sp['maxDropMeters'])\n+            d = amt * ramp * (up_ + sp['grabenShare'] * gr) * sector\n             d = nd.gaussian_filter(d, 1.0) * sector\n             b -= d\n             ys, xs = np.nonzero(sector)\n@@ -2083,9 +2099,11 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat\n         # a flank collapse (`flankCollapse`): a sector of the volcano slides into the sea\n         fcc = cfg.get('flankCollapse')\n         if fcc and fcc.get('enabled') and (t + 1) % fcc['everySteps'] == 0:\n-            rift = con.intrusion(X, Z, t, fcc.get('riftPoreMeters', 3000.0)) if con is not None else None\n+            rift = con.intrusion(X, Z, t, fcc.get('riftPoreMeters', 3000.0)) if con is not None else LAB_DIKES   # (labs: the dike core as a busy rift)\n             res = flank_collapse(b, s, g, sa, a, w, fixed, L, cell, fcc, t, rift)\n             if res is not None:\n+                if COLLAPSE_LOG is not None:\n+                    COLLAPSE_LOG.append((t + 1,) + tuple(res))\n                 log(f'    flank collapse at step {t + 1}: {res[0]:.1f} km3 from {res[1]:.0f} km2 (FS min {res[2]:.2f})' if res[0] >= 0 else\n                     f'    slump at step {t + 1}: {res[1]:.0f} km2 dropped up to {-res[0]:.0f} m (FS min {res[2]:.2f})')\n         # landslides: loose material deeper than the slope can hold fails\ndiff --git a/tools/island/island.json b/tools/island/island.json\nindex c9d06ed5..9b0e6282 100644\n--- a/tools/island/island.json\n+++ b/tools/island/island.json\n@@ -261,7 +261,7 @@\n     \"enabled\": false, \"everySteps\": 50, \"smoothMeters\": 3000, \"depthMeters\": 500, \"frictionDeg\": 30, \"poreRatio\": 0.5, \"riftPoreRatio\": 0.5, \"riftPoreMeters\": 3000,\n     \"cohesionMPa\": 1.0, \"reliefShare\": 0.25, \"minAreaKm2\": 5, \"depthShare\": 0.1, \"toeShare\": 0.3, \"wallMeters\": 300, \"floorMeters\": -1000, \"recurrenceSteps\": 300,\n     \"_slump\": \"A slump (off): a flank only just past failing slips until it is stable again and stops, instead of running away (Kilauea's Hilina slump: head scarps to 500 m; Kohala's Pololu slump; Kaua'i's Makaweli block, down ~400 m+). The head drop that brings the plane back to FS = 1 is (1 - FS) of the relief (p90 over the failing area); where it is no more than maxDropMeters the sector goes down as a block, most at its head, nothing at the coast, and the gap its seaward slip opens under the headwall founders as a head graben grabenMeters wide, grabenShare of the drop deeper: a trough along the headwall's foot that gathers the flank's streams (Waimea Canyon along the Makaweli fault; Kohala's great valleys along the Pololu faults: Lamb et al. 2007). Nothing leaves the island; a larger deficit is the avalanche.\",\n-    \"slump\": {\"enabled\": false, \"maxDropMeters\": 600, \"grabenMeters\": 2500, \"grabenShare\": 1.0}\n+    \"slump\": {\"enabled\": false, \"maxDropMeters\": 600, \"grabenMeters\": 2500, \"grabenShare\": 1.0, \"scissor\": false, \"_scissor\": \"true: the block drops by its own deficit along the headwall (a scissor fault dying out toward the end that barely failed) instead of evenly, so the head graben's floor slopes along the headwall and the water it gathers leaves by one end (Kohala's summit graben feeding Waipi'o; Lamb et al. 2007: fault-bounded divides gave a few streams the discharge). The asymmetry comes from FS alone: the rift's pore pressure, the flank's shape.\"}\n   },\n   \"seaLevel\": {\n     \"lowMeters\": -60,",
+ "island_json": "3da2b5b9f1",
+ "ecology_json": "d433128170",
+ "args": [
+  "flankCollapse.enabled=true",
+  "flankCollapse.everySteps=25",
+  "flankCollapse.slump.enabled=true",
+  "flankCollapse.riftPoreRatio=0.85",
+  "flankCollapse.cohesionMPa=0.5",
+  "flankCollapse.slump.scissor=true"
+ ],
+ "env": {
+  "LAB_RIFT": "3000",
+  "LAB_STEPS": "60"
+ },
+ "note": "in-run slump trigger pore 0.85 cohesion 0.5 scissor true",
+ "cwd": "$WORK/exp/labs/slump-0.85-0.5-true",
+ "outdir": "$WORK/exp/labs/slump-0.85-0.5-true",
+ "metrics": {
+  "top_m": 2453.5975,
+  "valley_depth_mean_m": 7.0132,
+  "valley_depth_p99_m": 56.5169,
+  "wind_lee_incision": 1.3262,
+  "valley_spacing_m": 4607.6692,
+  "peak_sharpness": 0.1646,
+  "inc_4fold": 0.0281,
+  "inc_8fold": 0.0657,
+  "inc_noise": 0.0404,
+  "rv_per10km_200": 1.6886,
+  "rv_ratio_700_200": 0.7609,
+  "rv_cv400": 0.7441,
+  "rv_p90p50": 1.4569,
+  "scatter": 2.0778,
+  "vd_n_400": 63.0,
+  "vd_per10km_400": 4.7319,
+  "vd_p50_400": 33.6576,
+  "vd_p90p50_400": 2.0484,
+  "vd_tail10_400": 1.9124,
+  "vd_cv_400": 0.6852,
+  "vd_n_q25": 53.0,
+  "vd_per10km_q25": 4.5792,
+  "vd_p50_q25": 34.1762,
+  "vd_p90p50_q25": 2.206,
+  "vd_tail10_q25": 1.8998,
+  "vd_cv_q25": 0.6676
+ },
+ "status": "ok",
+ "seconds": 296.4,
+ "peak_mb": 521,
+ "output": "erosion: 291 s, 60 steps at 120 m; top 2454 m (cone 2500); valley depth mean 7 m, p99 57 m; windward/leeward incision 1.33\n  around the ring at 11 km: valley spacing 4608 m, peak sharpness 0.16 (one sharp peak: a comb); deepest valley over the median 2.3\n  incision harmonics by azimuth: 4-fold 0.028, 8-fold 0.066, others 0.040\n  real-island valley measure: per 10 km at 200/400/700 m 1.7/1.9/1.3 (700/200 0.76; real 1.8-5.2, 1.4-2.1); at 400 m n=25, spacing CV 0.74 (real 0.65-0.95), depth p50/p90 44/64 m, p90/p50 1.46 (real 2.4-5.2)\n  scatter: x2.08 (real x2.9-6.4), depth-area r 0.18, n=25\n  valleydepth z 400 m: n=63 (4.7/10 km), depth p50 34 m, p90/p50 2.05 [1.85-2.36] (real 2.9-6.6), tail10 x1.91 [1.68-2.07] (real 3.3-6.1), spacing CV 0.69 [0.51-0.79] (real 0.58-0.82)\n  valleydepth z 611 m: n=53 (4.6/10 km), depth p50 34 m, p90/p50 2.21 [1.82-2.43] (real 2.9-6.6), tail10 x1.90 [1.59-1.99] (real 3.3-6.1), spacing CV 0.67 [0.55-0.73] (real 0.58-0.82)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261212-120308-lab-erosion-4-lab-erosion.png"
+ ]
+}

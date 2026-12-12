@@ -1,0 +1,68 @@
+{
+ "id": "20261212-144944-lab-erosion",
+ "lab": "erosion",
+ "when": "2026-12-12T14:49:44",
+ "host": "lab",
+ "commit": "dc0efa4a",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/erode.py",
+  "tools/island/island.json"
+ ],
+ "diff": "diff --git a/tools/island/erode.py b/tools/island/erode.py\nindex 6cc7b15e..7f750949 100644\n--- a/tools/island/erode.py\n+++ b/tools/island/erode.py\n@@ -261,7 +261,30 @@ def wind_vector(cfg):\n \n \n def rainfall(h, sea, cell, cfg):\n-    \"\"\"Relative rainfall (land mean = 1) on the grid of `h`: orographic rain\n+    \"\"\"The year's rain (land mean = 1): the prevailing wind's (rainfall_wind), and, with `rainWinds`, the other\n+    weather systems' each as its share of the year (a Kona low's southerlies, a passing cyclone: winds from\n+    another quarter, and deep enough to have no inversion over them), each rained out over the island as it stands.\"\"\"\n+    parts = rainfall_parts(h, sea, cell, cfg)\n+    return parts[0][0] if len(parts) == 1 else sum(p for p, _ in parts)\n+\n+\n+def rainfall_parts(h, sea, cell, cfg):\n+    \"\"\"The year's rain by weather system: [(its rain field, its wet days a year or None = infiltration.wetDays)],\n+    the prevailing wind's first; the fields sum to rainfall().\"\"\"\n+    others = [w for w in (cfg.get('rainWinds') or []) if w.get('share', 0) > 0]\n+    if not others:\n+        return [(rainfall_wind(h, sea, cell, cfg), None)]\n+    parts = [((1 - sum(w['share'] for w in others)) * rainfall_wind(h, sea, cell, cfg), None)]\n+    for w in others:\n+        c2 = dict(cfg, windFromDegrees=cfg['windFromDegrees'] + w.get('turnDegrees', 180))\n+        if not w.get('inversion', False):\n+            c2['inversion'] = None\n+        parts.append((w['share'] * rainfall_wind(h, sea, cell, c2), w.get('wetDays')))\n+    return parts\n+\n+\n+def rainfall_wind(h, sea, cell, cfg):\n+    \"\"\"Relative rainfall (land mean = 1) on the grid of `h` under one wind: orographic rain\n     (moist air on the prevailing wind, rained out where it is pushed uphill,\n     recharged over the sea), drifting downwind as it falls\n     (`rainDriftMeters`), plus a maritime share that falls everywhere\n@@ -1378,7 +1401,7 @@ def infiltration_capacity(age_kyr, climate, ic):\n     return ic['oldMmPerDay'] + (ic['freshMmPerDay'] - ic['oldMmPerDay']) * np.exp(-W / ic['clogKyr'])\n \n \n-def overland_share(rain, age_kyr, climate, ic):\n+def overland_share(rain, age_kyr, climate, ic, parts=None):\n     \"\"\"The share of the year's rain that runs off over the ground: storms,\n     not the mean (`infiltration`). Rain on wet days (wetDays a year) is a\n     stretched exponential in depth d (Weibull, shape stormShape < 1: heavy\n@@ -1392,9 +1415,19 @@ def overland_share(rain, age_kyr, climate, ic):\n     from scipy.special import gammaincc, gamma\n     k = ic['stormShape']\n     P = ic['rainBaseMm'] + np.maximum(rain, 0) * ic['rainOrographicMm']\n-    s = np.maximum(P / ic['wetDays'], 1e-6) / gamma(1 + 1 / k)\n     C = infiltration_capacity(age_kyr, climate, ic)\n-    return gammaincc(1 / k, (C / s) ** k)\n+    if parts is None or len(parts) == 1:\n+        s = np.maximum(P / ic['wetDays'], 1e-6) / gamma(1 + 1 / k)\n+        return gammaincc(1 / k, (C / s) ** k)\n+    # by weather system (`rainWinds`): each brings its share of the year's rain on its own wet days (a Kona low's\n+    # few days a winter are far heavier than a trade shower: more of it runs off), the excess summed\n+    out = np.zeros_like(P)\n+    tot = np.maximum(sum(np.maximum(p, 0) for p, _ in parts), 1e-9)\n+    for p, wd in parts:\n+        Pi = P * np.maximum(p, 0) / tot\n+        si = np.maximum(Pi / (wd or ic['wetDays']), 1e-6) / gamma(1 + 1 / k)\n+        out += Pi * gammaincc(1 / k, (C / si) ** k)\n+    return out / np.maximum(P, 1e-9)\n \n \n def flood_factor(h, recv, dist_m, accum, P_mm, C_mm, phi, Qb_cms, stm, fc, m, cell):\n@@ -1954,7 +1987,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat\n         tm.last = _time.perf_counter()\n         if it % rain_every == 0:\n             sea_now = drowned(b + s, edge, sea_level(t, total, cfg['seaLevel'])) | edge\n-            rain = rainfall(np.where(sea_now, 0.0, b + s), sea_now, cell, cfg)\n+            rain_parts = rainfall_parts(np.where(sea_now, 0.0, b + s), sea_now, cell, cfg)\n+            rain = rain_parts[0][0] if len(rain_parts) == 1 else sum(p for p, _ in rain_parts)\n             kd, creep_passes, runoff, wind_k = rain_fields(rain)\n         # chemical weathering is fastest where it is wet and warm (low)\n         climate = (1 - cfg['weatheringRainShare'] + cfg['weatheringRainShare'] * rain) * \\\n@@ -1998,7 +2032,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat\n         if ic is not None:\n             # fresh lava drinks the storms; weathering clogs it (`infiltration`): only the part of\n             # each storm above the ground's capacity runs off and cuts\n-            phi = overland_share(rain, (t - last) * ic['kyrPerStep'] + ic['startAgeKyr'], climate, ic)\n+            phi = overland_share(rain, (t - last) * ic['kyrPerStep'] + ic['startAgeKyr'], climate, ic, rain_parts)\n             rof = rof * phi.ravel()\n             if INFIL_LOG is not None:\n                 INFIL_LOG.append((t, phi))\ndiff --git a/tools/island/island.json b/tools/island/island.json\nindex 9b0e6282..e03ff36c 100644\n--- a/tools/island/island.json\n+++ b/tools/island/island.json\n@@ -295,6 +295,8 @@\n   \"rainBase\": 0.005,\n   \"rainLift\": 0.1,\n   \"rainMinimum\": 0.03,\n+  \"_rainWinds\": \"The year's other weather (erode.rainfall): a list of {share (of the year's rain), turnDegrees (the wind's bearing round from windFromDegrees, default 180), inversion (false: a deep system, no cap), wetDays (its wet days a year, for infiltration's storm law: default infiltration.wetDays; a Kona low's ~10-20 days make each far heavier than a trade shower, so more runs off)}. NOTE the trades keep infiltration.wetDays. The trades bring Hawai'i's windward rain, but the lee sides get most of theirs from a few Kona lows and fronts a winter (southerlies and westerlies, the inversion gone: Kona storms give leeward O'ahu and Kaua'i half or more of their year: Giambelluca et al. 2013; Chu et al. 1993), and the Marquesas and Societies from the South Pacific Convergence Zone's disturbances from the north and west. Without them a tall cone's lee is in rain shadow for as long as its summit stands over the inversion and is not cut (bays1local, 2026-12-12). null = the prevailing wind only. e.g. [{\\\"share\\\": 0.25, \\\"turnDegrees\\\": 180, \\\"wetDays\\\": 20}].\",\n+  \"rainWinds\": null,\n   \"rainMaritime\": 0.12,\n   \"rainDriftMeters\": 3000,\n   \"rainEverySteps\": 10,",
+ "island_json": "f819ee44cf",
+ "ecology_json": "d433128170",
+ "args": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "erosionK=0.24",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]"
+ ],
+ "env": {
+  "LAB_RIFT": "3000",
+  "LAB_SINK": "600",
+  "LAB_STEPS": "20"
+ },
+ "note": "",
+ "cwd": "tools/island",
+ "outdir": "tools/island",
+ "metrics": {
+  "heads_km3": 0.8198,
+  "top_m": 1859.3604,
+  "valley_depth_mean_m": 4.1458,
+  "valley_depth_p99_m": 38.6407,
+  "wind_lee_incision": 1.3346,
+  "valley_spacing_m": 4607.6692,
+  "peak_sharpness": 0.1707,
+  "inc_4fold": 0.1938,
+  "inc_8fold": 0.2133,
+  "inc_noise": 0.1794,
+  "rv_per10km_200": 0.1164,
+  "rv_ratio_700_200": 5.7395,
+  "rv_cv400": NaN,
+  "rv_p90p50": 1.1202,
+  "vd_n_400": 14.0,
+  "vd_per10km_400": 1.8727,
+  "vd_p50_400": 25.5111,
+  "vd_p90p50_400": 1.8424,
+  "vd_tail10_400": 1.8685,
+  "vd_cv_400": 0.6704,
+  "vd_n_q25": 10.0,
+  "vd_per10km_q25": 1.4172,
+  "vd_p50_q25": 25.8154,
+  "vd_p90p50_q25": 1.84,
+  "vd_tail10_q25": 3.0268,
+  "vd_cv_q25": 0.5628
+ },
+ "status": "ok",
+ "seconds": 100.1,
+ "peak_mb": 667,
+ "output": "  heads: 107 a step, 63 cells dropped, 0.82 km3 taken\nerosion: 94 s, 20 steps at 120 m; top 1859 m (cone 2500); valley depth mean 4 m, p99 39 m; windward/leeward incision 1.33\n  around the ring at 11 km: valley spacing 4608 m, peak sharpness 0.17 (one sharp peak: a comb); deepest valley over the median 4.6\n  incision harmonics by azimuth: 4-fold 0.194, 8-fold 0.213, others 0.179\n  real-island valley measure: per 10 km at 200/400/700 m 0.1/0.4/0.7 (700/200 5.74; real 1.8-5.2, 1.4-2.1); at 400 m n=3, spacing CV nan (real 0.65-0.95), depth p50/p90 33/37 m, p90/p50 1.12 (real 2.4-5.2)\n  valleydepth z 400 m: n=14 (1.9/10 km), depth p50 26 m, p90/p50 1.84 [1.30-1.94] (real 2.9-6.6), tail10 x1.87 [1.31-1.96] (real 3.3-6.1), spacing CV 0.67 [0.36-0.79] (real 0.58-0.82)\n  valleydepth z 463 m: n=10 (1.4/10 km), depth p50 26 m, p90/p50 1.84 [1.15-2.93] (real 2.9-6.6), tail10 x3.03 [1.21-3.07] (real 3.3-6.1), spacing CV 0.56 [0.38-0.65] (real 0.58-0.82)\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261212-144944-lab-erosion-lab-erosion.png"
+ ]
+}

@@ -1,0 +1,21 @@
+{
+ "lab": "erosion",
+ "_doc": "Valley widening, second pass (office): long times and the walls' own processes on the erosion lab's cone (2500 m, 20 km, 120 m). Read macro: wide (real 53-76%), relict (20-44%), gone (17-32%). ria1's r0 is the 450-step base (wide 26%).",
+ "base": [],
+ "runs": [
+  {"name": "t1-1800-steps", "env": {"LAB_STEPS": "1800"}},
+  {"name": "t2-1800-steps-weak-walls", "env": {"LAB_STEPS": "1800"}, "set": ["rockMinSlope=0.7"]},
+  {"name": "t3-1800-steps-sink600-record", "env": {"LAB_STEPS": "1800", "LAB_SINK": "600"}, "set": ["seaLevel.record.enabled=true", "seaLevel.record.runKyr=2400"]},
+  {"name": "s1-walls-0.5", "env": {"LAB_STEPS": "450"}, "set": ["rockMinSlope=0.5"]},
+  {"name": "s2-walls-1.0", "env": {"LAB_STEPS": "450"}, "set": ["rockMinSlope=1.0"]},
+  {"name": "s3-walls-0.7-max-1.2", "env": {"LAB_STEPS": "450"}, "set": ["rockMinSlope=0.7", "rockMaxSlope=1.2"]},
+  {"name": "s4-weathering-x10", "env": {"LAB_STEPS": "450"}, "set": ["soilProduction=3.0"]},
+  {"name": "s5-saprolite-x10-deep", "env": {"LAB_STEPS": "450"}, "set": ["saprolite.rate=3.0", "saprolite.depthMeters=50"]},
+  {"name": "s6-creep-x10", "env": {"LAB_STEPS": "450"}, "set": ["creepDiffusivity=[1000,500]"]},
+  {"name": "s7-talus-0.6-soilcrit-0.7", "env": {"LAB_STEPS": "450"}, "set": ["talusSlope=0.6", "soilCriticalSlope=0.7"]},
+  {"name": "s8-rockfall-x10", "env": {"LAB_STEPS": "450"}, "set": ["rockfallMetersPerKyr=3.0"]},
+  {"name": "s9-wet-x2", "env": {"LAB_STEPS": "450"}, "set": ["rainBase=0.01", "rainLift=0.2"]},
+  {"name": "c1-walls-weathering-rockfall", "env": {"LAB_STEPS": "450"}, "set": ["rockMinSlope=0.7", "soilProduction=3.0", "rockfallMetersPerKyr=3.0"]},
+  {"name": "c2-walls-weathering-rockfall-900", "env": {"LAB_STEPS": "900"}, "set": ["rockMinSlope=0.7", "soilProduction=3.0", "rockfallMetersPerKyr=3.0"]}
+ ]
+}

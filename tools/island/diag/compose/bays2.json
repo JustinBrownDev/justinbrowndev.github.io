@@ -1,0 +1,362 @@
+{
+ "lab": "erosion",
+ "_doc": "Around the bays Justin liked (bays1: b5 sink 600 default sea; b9 sink 600 + record + slump; b12 sink 600 + record + swells). What the liked ones share: 600 m of sinking, and a flank that is not even (broad swells: unequal catchments; the slump: one side let down). Here: the swells and the slump on b5's default sea; both under the record sea; 450 m; the swells' size; the falls' threshold; the slump fired in the run (scissor) and twice; the rift along the wind; and a bigger cone (3200 m, 26 km) so that 600 m of sinking leaves an island. Snapshots every 450 steps. Read: Justin's eye first (the atlas), tellapart coast.* against the bayed class, land left.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "erosionK=0.09"
+ ],
+ "runs": [
+  {
+   "name": "c1-b5-swells",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600",
+    "LAB_SNAP": "450",
+    "LAB_ROUGH": "120",
+    "LAB_ROUGH_SCALE": "8000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000"
+   ]
+  },
+  {
+   "name": "c2-b5-slump",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600",
+    "LAB_SNAP": "450",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "c3-b5-swells-slump",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600",
+    "LAB_SNAP": "450",
+    "LAB_ROUGH": "120",
+    "LAB_ROUGH_SCALE": "8000",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "c4-record-swells-slump",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600",
+    "LAB_SNAP": "450",
+    "LAB_ROUGH": "120",
+    "LAB_ROUGH_SCALE": "8000",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "c5-sink450-record-swells",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "450",
+    "LAB_SNAP": "450",
+    "LAB_ROUGH": "120",
+    "LAB_ROUGH_SCALE": "8000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600"
+   ]
+  },
+  {
+   "name": "c6-sink450-record-slump",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "450",
+    "LAB_SNAP": "450",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "c7-record-big-swells",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600",
+    "LAB_SNAP": "450",
+    "LAB_ROUGH": "200",
+    "LAB_ROUGH_SCALE": "12000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600"
+   ]
+  },
+  {
+   "name": "c8-record-small-swells",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600",
+    "LAB_SNAP": "450",
+    "LAB_ROUGH": "80",
+    "LAB_ROUGH_SCALE": "5000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600"
+   ]
+  },
+  {
+   "name": "c9-record-swells-threshold",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600",
+    "LAB_SNAP": "450",
+    "LAB_ROUGH": "120",
+    "LAB_ROUGH_SCALE": "8000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600",
+    "lips.threshold.enabled=true"
+   ]
+  },
+  {
+   "name": "c10-record-swells-scissor-slump-in-run",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600",
+    "LAB_SNAP": "450",
+    "LAB_ROUGH": "120",
+    "LAB_ROUGH_SCALE": "8000",
+    "LAB_COLLAPSE": "1"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600",
+    "flankCollapse.cohesionMPa=0.5",
+    "flankCollapse.enabled=true",
+    "flankCollapse.slump.enabled=true",
+    "flankCollapse.slump.scissor=true",
+    "flankCollapse.riftPoreRatio=0.9"
+   ]
+  },
+  {
+   "name": "c11-record-swells-two-slumps",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600",
+    "LAB_SNAP": "450",
+    "LAB_ROUGH": "120",
+    "LAB_ROUGH_SCALE": "8000",
+    "LAB_SLUMP": "0.9",
+    "LAB_SLUMP_N": "2"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "c12-record-swells-rift-along-wind",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600",
+    "LAB_SNAP": "450",
+    "LAB_ROUGH": "120",
+    "LAB_ROUGH_SCALE": "8000",
+    "LAB_SLUMP": "0.9",
+    "LAB_SLUMP_AZ": "0"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "c13-bigger-cone-sink600-record-swells",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600",
+    "LAB_SNAP": "450",
+    "LAB_ROUGH": "120",
+    "LAB_ROUGH_SCALE": "8000",
+    "LAB_TOP": "3200",
+    "LAB_RADIUS": "26000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600"
+   ]
+  },
+  {
+   "name": "c14-bigger-cone-sink600-default-swells-slump",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600",
+    "LAB_SNAP": "450",
+    "LAB_ROUGH": "120",
+    "LAB_ROUGH_SCALE": "8000",
+    "LAB_SLUMP": "0.9",
+    "LAB_TOP": "3200",
+    "LAB_RADIUS": "26000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,70 @@
+{
+ "lab": "erosion",
+ "_doc": "The acceptance sheet's lab side: runaway4's r8 (the best lab base so far) at 450 / 900 / 1350 steps, run locally so its ground can be drawn beside the real islands (diag/measure/runawaysheet.py).",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2"
+ ],
+ "runs": [
+  {
+   "name": "r8-450",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_RIFT": "3000",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "geology.alteration.enabled=true",
+    "flankCollapse.cohesionMPa=0.5",
+    "heads.metersPerKyr=100",
+    "heads.maxMetersPerKyr=300",
+    "rockfallMetersPerKyr=0.3"
+   ]
+  },
+  {
+   "name": "r8-900",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_RIFT": "3000",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "geology.alteration.enabled=true",
+    "flankCollapse.cohesionMPa=0.5",
+    "heads.metersPerKyr=100",
+    "heads.maxMetersPerKyr=300",
+    "rockfallMetersPerKyr=0.3"
+   ]
+  },
+  {
+   "name": "r8-1350",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "geology.alteration.enabled=true",
+    "flankCollapse.cohesionMPa=0.5",
+    "heads.metersPerKyr=100",
+    "heads.maxMetersPerKyr=300",
+    "rockfallMetersPerKyr=0.3"
+   ]
+  }
+ ]
+}

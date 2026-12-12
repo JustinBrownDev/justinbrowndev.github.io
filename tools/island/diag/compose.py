@@ -56,6 +56,11 @@ if __name__ == '__main__':
                        f"floors {o['floor_km2']:.1f} km2 = {o['floor_share']*100:.2f}%; cliff p10/p50/p90 {o['cliff'][0]:.0f}/{o['cliff'][1]:.0f}/{o['cliff'][2]:.0f} m, cut {o['cut']*100:.0f}%, mouth {o['mouth']*100:.0f}%; turn {o['turn']:.1f} /100 km")
             import macro
             out.append('  macro: ' + ' '.join(macro.line('', macro.measure(h, c)).split()))
+            import giants
+            g = giants.measure(h, c)
+            if g:
+                out.append(f"  giants: {g['n']:.1f} valleys /100 km2; volume in top 1 / 3 {g['top1']*100:.0f}% / {g['top3']*100:.0f}%; three largest " + '/'.join(f'{x:.0f}' for x in g['area']) +
+                           f" km2, depth p90 {g['depth']:.0f} m, width {g['width']:.0f} m, depth/width {g['depth']/max(g['width'],1):.2f}, walls p50/p90 {g['wall'][0]:.0f}/{g['wall'][1]:.0f} deg, flat floor {g['floor']*100:.0f}%")
             out.append(form.ascii_map(*form.load(npz), km=1.0))
             continue
         out += [l for l in log if l.startswith(('stage:', '  land', '  volcano'))]

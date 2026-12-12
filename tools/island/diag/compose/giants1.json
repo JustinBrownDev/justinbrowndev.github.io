@@ -1,0 +1,142 @@
+{
+ "lab": "erosion",
+ "_doc": "The handful of great valleys. Real (giants.py, 120 m): the largest valley holds 45-80% of the valleys' missing volume, the three largest 73-98%; they are 560-830 m deep, 1.4-2.1 km wide at half depth (depth/width 0.34-0.47; young Kohala 0.76), walls p50 27-36 / p90 43-52 deg; each heads in its volcano's caldera or altered core (Waimea, Papenoo, Iao, Wailau). Lab cones: top1 11-23%, depth/width 0.8, walls 47/55. Base here: walls at the real slopes (rockMinSlope 0.7, max 1.2) and fast rivers (K x3, the bakes' pace); then a weak core for the heads to reach. Read giants (top1, top3, width, walls) and macro (wide).",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "erosionK=0.09"
+ ],
+ "runs": [
+  {
+   "name": "g0-real-walls-fast-rivers",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": []
+  },
+  {
+   "name": "g1-weak-core",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "g2-weak-core-wide-6km-x30",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "geology.alteration.enabled=true",
+    "geology.alteration.summitMeters=6000",
+    "geology.alteration.erodibility=30"
+   ]
+  },
+  {
+   "name": "g3-weak-core-caldera",
+   "env": {
+    "LAB_CALDERA": "300",
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "g4-weak-core-scarp",
+   "env": {
+    "LAB_SCARP": "300",
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "g5-weak-core-rifts",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "geology.alteration.enabled=true",
+    "geology.alteration.riftShare=0.5"
+   ]
+  },
+  {
+   "name": "g6-weak-core-dike-water-heads",
+   "env": {
+    "LAB_RIFT": "3000",
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "geology.alteration.enabled=true",
+    "heads.enabled=true"
+   ]
+  },
+  {
+   "name": "g7-weak-core-caldera-scarp-900",
+   "env": {
+    "LAB_CALDERA": "300",
+    "LAB_SCARP": "300",
+    "LAB_STEPS": "900"
+   },
+   "set": [
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "g8-weak-core-900",
+   "env": {
+    "LAB_STEPS": "900"
+   },
+   "set": [
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "g9-weak-core-weathering-rockfall",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "geology.alteration.enabled=true",
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0"
+   ]
+  },
+  {
+   "name": "g10-weak-core-log-erodibility",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "geology.alteration.enabled=true",
+    "geology.erodibilityLog=true"
+   ]
+  },
+  {
+   "name": "g11-weak-core-sink300-record-900",
+   "env": {
+    "LAB_SINK": "300",
+    "LAB_STEPS": "900"
+   },
+   "set": [
+    "geology.alteration.enabled=true",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=2400"
+   ]
+  },
+  {
+   "name": "g12-weak-core-slow-rivers-900",
+   "env": {
+    "LAB_STEPS": "900"
+   },
+   "set": [
+    "geology.alteration.enabled=true",
+    "erosionK=0.03"
+   ]
+  }
+ ]
+}

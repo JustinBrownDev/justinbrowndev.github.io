@@ -323,7 +323,8 @@ def lab_erosion(cfg):
     cfg['construction']['enabled'] = False
     if 'volcanism' in cfg:
         cfg['volcanism']['enabled'] = False
-    cfg['flankCollapse']['enabled'] = False
+    if os.environ.get('LAB_COLLAPSE') != '1':            # LAB_COLLAPSE=1: flank failures in the run, by their own trigger (the settings' flankCollapse; LAB_RIFT's dike core is the busy rift)
+        cfg['flankCollapse']['enabled'] = False
     if 'farLoad' in cfg and os.environ.get('LAB_FARLOAD') != '1':
         # (as _cone: the far load's bulge lifted this lab's cone ~125 m over the run's second half, a base-level
         # fall in every erosion-lab number until 2026-12-10; LAB_FARLOAD=1 keeps it, to reproduce those)
@@ -380,6 +381,20 @@ def lab_erosion(cfg):
                 af = np.maximum(af, alt['riftShare'] * on * np.exp(-(across / cfg['construction']['core']['riftMeters']) ** 2))
         erode.LAB_ALTER = af
     erode.HEADS_LOG = [] if (cfg.get('heads') or {}).get('enabled') else None
+    erode.COLLAPSE_LOG = None
+    if (cfg.get('flankCollapse') or {}).get('enabled'):
+        # LAB_COLLAPSE=1: flank failures inside the run by the model's own test (every flankCollapse.everySteps), under a rift
+        # in eruption through the summit, LAB_SLUMP_AZ deg round from the wind's line (default 90), pressurized along its
+        # whole length (riftPoreRatio over riftPoreMeters): the same rift LAB_SLUMP fires once at the start. Traced on the
+        # even cone (2026-12-12): at the default cohesion 1 MPa the flank holds up to riftPoreRatio 0.95 and slumps at 0.97;
+        # at 0.5 MPa it slumps at 0.9; the dike core's tapering rift (LAB_RIFT) pressurizes too small an area to fail at all.
+        erode.COLLAPSE_LOG = []
+        vy_, vx_ = erode.wind_vector(cfg)
+        a0 = np.arctan2(vy_, vx_) + np.radians(float(os.environ.get('LAB_SLUMP_AZ', 90)))
+        m_ = cfg['flankCollapse'].get('riftPoreMeters', 3000.0)
+        dz_, dx_ = Y - c0, X - c0
+        al_, ac_ = dz_ * np.sin(a0) + dx_ * np.cos(a0), -dz_ * np.cos(a0) + dx_ * np.sin(a0)
+        erode.LAB_PORE = np.maximum(np.exp(-(np.hypot(dz_, dx_) / m_) ** 2), np.exp(-(ac_ / m_) ** 2) * (np.abs(al_) < 0.9 * R))
     erode.LAB_SINK = float(os.environ.get('LAB_SINK', 0)) / steps
     erode.LAB_SNAP = int(os.environ.get('LAB_SNAP', 0))   # LAB_SNAP=N: lab-snap-STEP.npz every N steps (runaway.py --series reads them)
     t0 = time.time()
@@ -392,6 +407,11 @@ def lab_erosion(cfg):
     erode.LAB_ALTER = None
     erode.LAB_SINK = 0.0
     erode.LAB_SNAP = 0
+    if erode.COLLAPSE_LOG is not None:
+        print('  flank failures in the run: ' + ('none (the flank held)' if not erode.COLLAPSE_LOG else '; '.join(
+            (f'step {c[0]}: slump, {c[2]:.0f} km2 down up to {-c[1]:.0f} m (FS {c[3]:.2f})' if c[1] < 0 else f'step {c[0]}: avalanche, {c[1]:.0f} km3 from {c[2]:.0f} km2 (FS {c[3]:.2f})') for c in erode.COLLAPSE_LOG)))
+        erode.COLLAPSE_LOG = None
+        erode.LAB_PORE = None
     if erode.HEADS_LOG:
         hl = np.array([r[1:] for r in erode.HEADS_LOG], float)
         print(f'  heads: {hl[:, 0].mean():.0f} a step, {hl[:, 1].sum():.0f} cells dropped, {hl[:, 2].sum() / 1e9:.2f} km3 taken')

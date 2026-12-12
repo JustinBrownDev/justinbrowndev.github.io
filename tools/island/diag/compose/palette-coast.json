@@ -1,0 +1,278 @@
+{
+ "_doc": "The coast palette (Justin, 2026-12-12: 'tag those settings for when we want to refine other shapes; the spread on these tests is a good palette'). Each tag is an erosion-lab recipe (python diag/labs.py erosion BASE SET..., with ENV) and the coast it gave on the even cone (2500 m, 20 km, 120 m cells): reach for a tag when a part of a composed island should have that coast. Numbers from runaway.py / tellapart.py (LABS 'bays1 read'); pictures: the office's exp/compose/bays1 and exp/accept-bays1, local exp/compose/bays1local for bayed and the two many-bayed. All are composed from preconditions (how far the old volcano has sunk, which sea, how even the flank, whether a slump let it down); nothing is placed.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "erosionK=0.09"
+ ],
+ "tags": {
+  "round-giants": {
+   "from": "runaway5/s11-s3-1350-steps",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000"
+   ],
+   "look": "a round shore; a handful of giant valleys heading at the summit, ending on the outline",
+   "measured": "1350 steps: 24.5% gone, Neff 7.4, sea inside the shore 1.5%, mouths 0.045 radii in; 6 of 42 misses (wide band)",
+   "real": "Kaua'i, Tahiti, Reunion"
+  },
+  "round-sunk": {
+   "from": "bays1/b1-sink300-default-sea",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "300"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000"
+   ],
+   "look": "still round after 300 m of sinking under the default sea; wide-headed valleys",
+   "measured": "832 km2 left; sea inside 2.2%, mouths 0.043; Neff 6.3; 4 misses",
+   "real": "a smaller Kaua'i"
+  },
+  "few-long-bays": {
+   "from": "bays1/b2-sink300-record",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "300"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600"
+   ],
+   "look": "a few long arms of the sea up the giants; cliff all round",
+   "measured": "801 km2; sea inside 4.7%, mouths 0.26, bay reach 4.5 km; Neff 8.4; 4 misses",
+   "real": "Moorea (its bays are shorter)",
+   "justin": "liked less than b5"
+  },
+  "bayed": {
+   "from": "bays1/b5-sink600-default-sea",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000"
+   ],
+   "look": "bays at every large valley, cliffs broken by low mouths",
+   "measured": "456 km2; sea inside 11.0%, mouths 0.44, reach 3.3 km, turn 9.7; Neff 9.1; 4 misses",
+   "real": "Nuku Hiva, Hiva Oa",
+   "justin": "LIKED (over b2)"
+  },
+  "deep-bayed": {
+   "from": "bays1/b3-sink600-record",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600"
+   ],
+   "look": "more and deeper bays than any real island measured; all cliff",
+   "measured": "459 km2; sea inside 15.9%, mouths 0.59, reach 3.2 km; Neff 22; 10 misses",
+   "real": "past Tutuila"
+  },
+  "many-bayed-slump": {
+   "from": "bays1/b9-sink600-record-slump",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600",
+    "flankCollapse.cohesionMPa=0.5"
+   ],
+   "look": "a ragged, many-bayed coast; one side let down by the slump; many small valleys reach the sea",
+   "measured": "448 km2; sea inside 16.3%, mouths 0.47, reach 3.3 km; Neff 51; 12 misses",
+   "real": "Tutuila / Hiva Oa, more so",
+   "justin": "LIKED ESPECIALLY"
+  },
+  "many-bayed-swells": {
+   "from": "bays1/b12-sink600-record-swells",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600",
+    "LAB_ROUGH": "120",
+    "LAB_ROUGH_SCALE": "8000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600"
+   ],
+   "look": "a ragged, many-bayed coast on an uneven flank (broad swells: unequal catchments)",
+   "measured": "439 km2; sea inside 17.8%, mouths 0.70, reach 5.6 km; Neff 62; 16 misses",
+   "real": "Tutuila, more so",
+   "justin": "LIKED ESPECIALLY"
+  },
+  "fjorded": {
+   "from": "bays1/b10-sink600-record-control-heads",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600"
+   ],
+   "look": "very long arms (6.8 km) with the heads' retreat capped",
+   "measured": "475 km2; sea inside 13.0%, mouths 0.74; Neff 21; 12 misses",
+   "real": "none measured"
+  },
+  "cliffed-bays": {
+   "from": "bays1/b11-sink600-record-bake-sea",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600",
+    "seafloor.cliffRetreatMeters=100",
+    "reef.growthMeters=20",
+    "seafloor.breakDepthMeters=2"
+   ],
+   "look": "bays cut back by the sea's cliff retreat and reef: shorter bays, very high cliffs",
+   "measured": "402 km2; sea inside 14.2%, reach 2.7 km, cliff p50 258 m; Neff 18; 13 misses",
+   "real": "none measured"
+  },
+  "drowned-remnant": {
+   "from": "bays1/b4-sink1000-record",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "1000"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600"
+   ],
+   "look": "the island broken into a ragged remnant by 1000 m of sinking",
+   "measured": "206 km2; sea inside 22.5%; Neff 100; 20 misses",
+   "real": "an almost-atoll stage"
+  },
+  "drowned-remnant-swells-slump": {
+   "from": "bays1/b13-sink1000-record-swells-slump",
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "1000",
+    "LAB_ROUGH": "120",
+    "LAB_ROUGH_SCALE": "8000",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=3600",
+    "flankCollapse.cohesionMPa=0.5"
+   ],
+   "look": "the same on swells with the slump: the most broken",
+   "measured": "159 km2; sea inside 36.9%; Neff 193; 22 misses"
+  }
+ }
+}

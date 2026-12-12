@@ -1,6 +1,6 @@
 {
  "lab": "erosion",
- "_doc": "The lee's storms (rainWinds, 2026-12-12). b5 (sink 600, default sea) is cut on the windward half only: its lee is in the trades' rain shadow until the summit is under the inversion. On b5's ground at step 450 the lee's storm runoff is 43 mm a year against the windward 308; with a quarter of the year's rain brought by Kona lows from the opposite quarter on 20 days, 247 against 217. k1: that. k2: 15% on 15 days. k3: 25% on 20 days from across the trades (turn 90). Read: is the lee cut and bayed (atlas; tellapart, bayed class), and does the windward keep its giants.",
+ "_doc": "The lee's storms (rainWinds, 2026-12-12). b5 (sink 600, default sea) is cut on the windward half only: its lee is in the trades' rain shadow until the summit is under the inversion. On b5's ground at step 450 the lee's storm runoff is 43 mm a year against the windward 308; with a quarter of the year's rain brought by Kona lows from the opposite quarter on 20 days, 247 against 217. k1: that. k2: 15% on 15 days. k3: 25% on 20 days from across the trades (turn 90). Read: is the lee cut and bayed (atlas; tellapart, bayed class), and does the windward keep its giants. (Cut to k1 alone, 12-12: Justin: targeted tests, not exhaustive ones.)",
  "base": [
   "rockMinSlope=0.7",
   "rockMaxSlope=1.2",
@@ -26,48 +26,6 @@
     "heads.exponent=2",
     "heads.maxMetersPerKyr=1000",
     "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]"
-   ]
-  },
-  {
-   "name": "k2-kona-15pct-15days",
-   "env": {
-    "LAB_STEPS": "1350",
-    "LAB_RIFT": "3000",
-    "LAB_SINK": "600",
-    "LAB_SNAP": "450"
-   },
-   "set": [
-    "infiltration.enabled=true",
-    "infiltration.oldMmPerDay=60",
-    "erosionK=0.24",
-    "baseflow.enabled=true",
-    "heads.enabled=true",
-    "geology.alteration.enabled=true",
-    "heads.metersPerKyr=30",
-    "heads.exponent=2",
-    "heads.maxMetersPerKyr=1000",
-    "rainWinds=[{\"share\":0.15,\"turnDegrees\":180,\"wetDays\":15}]"
-   ]
-  },
-  {
-   "name": "k3-kona-25pct-20days-turn90",
-   "env": {
-    "LAB_STEPS": "1350",
-    "LAB_RIFT": "3000",
-    "LAB_SINK": "600",
-    "LAB_SNAP": "450"
-   },
-   "set": [
-    "infiltration.enabled=true",
-    "infiltration.oldMmPerDay=60",
-    "erosionK=0.24",
-    "baseflow.enabled=true",
-    "heads.enabled=true",
-    "geology.alteration.enabled=true",
-    "heads.metersPerKyr=30",
-    "heads.exponent=2",
-    "heads.maxMetersPerKyr=1000",
-    "rainWinds=[{\"share\":0.25,\"turnDegrees\":90,\"wetDays\":20}]"
    ]
   }
  ]

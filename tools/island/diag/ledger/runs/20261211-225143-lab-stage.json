@@ -1,0 +1,42 @@
+{
+ "id": "20261211-225143-lab-stage",
+ "lab": "stage",
+ "when": "2026-12-11T22:51:43",
+ "host": "lab",
+ "commit": "770c069a",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/construct.py",
+  "tools/island/island.json"
+ ],
+ "diff": "diff --git a/tools/island/construct.py b/tools/island/construct.py\nindex 8bdccdd9..e24b8f87 100644\n--- a/tools/island/construct.py\n+++ b/tools/island/construct.py\n@@ -530,6 +530,9 @@ class Construction:\n         el = ep.reshape(self.lshape[0], k, self.lshape[1], k).any((1, 3))\n         addl = np.zeros(self.lshape)\n         M = None\n+        cal = cc.get('caldera') or {}\n+        cal_on = bool(cal.get('enabled'))\n+        drained = {}\n         for i, v in enumerate(self.v):\n             V = self.supply(i, t)\n             if V <= 0:\n@@ -579,6 +582,8 @@ class Construction:\n                 v['erupted'] += kept\n                 if post:\n                     v['post'] += kept\n+                elif cal_on and _hash(i, int(t), e, 0) >= cc['rifts']['summitShare']:\n+                    drained[i] = drained.get(i, 0.0) + kept     # (a rift eruption: vents() takes the same hash)\n                 self.flows += 1\n         # back on the level's grid (bilinear: the thickness, not a staircase of lava-grid cells)\n         if k > 1:\n@@ -622,6 +627,29 @@ class Construction:\n             self.pending -= sink\n         else:\n             sink = np.zeros_like(b)\n+        # the summit caldera (`construction.caldera`): lava erupted from a rift was drawn from the store\n+        # under the summit, and the store's roof founders after it (Kilauea 2018: 0.8 km3 of collapse for\n+        # ~1 km3 erupted down the rift). A block radiusMeters across (x the volcano's scale^(1/3)), its\n+        # wall wallMeters wide, sinks by drainShare of the rift's lava over its area, less as the floor\n+        # nears maxDepthMeters below the rim (the block comes to rest on the store's floor). Summit\n+        # eruptions pond in it and fill it; what is left when the shield stage ends is the caldera the\n+        # valleys later head in (Kaua'i's Olokele, West Maui's 'Iao, East Moloka'i's).\n+        if drained:\n+            Zc, Xc = np.mgrid[0:Hh, 0:W].astype(np.float64) * cell\n+            hn = b + s + add\n+            for i, dv in drained.items():\n+                v = self.v[i]\n+                r0 = cal['radiusMeters'] * v.get('scale', 1.0) ** (1.0 / 3.0)\n+                d = np.hypot(Zc - v['z'], Xc - v['x'])\n+                q = np.clip((r0 - d) / cal['wallMeters'] + 0.5, 0, 1)\n+                blk = q * q * (3 - 2 * q)\n+                ring = (d > r0 + cal['wallMeters']) & (d < r0 + 2 * cal['wallMeters'] + 2 * cell)\n+                if blk.sum() <= 0 or not ring.any():\n+                    continue\n+                depth = float(hn[ring].mean() - (hn * blk).sum() / blk.sum())\n+                room = float(np.clip(1.0 - depth / cal['maxDepthMeters'], 0, 1))\n+                sink = sink + cal['drainShare'] * dv * room / (blk.sum() * cell * cell) * blk\n+                v['caldera'] = depth\n         return add, sink - lift * ~edge\n \n     def _spread(self, t, hl, ul, lc, el):\ndiff --git a/tools/island/island.json b/tools/island/island.json\nindex 28875ca0..632430b2 100644\n--- a/tools/island/island.json\n+++ b/tools/island/island.json\n@@ -226,6 +226,8 @@\n     \"seedMinShare\": 0.35,\n     \"trackEndMeters\": 6000,\n     \"hotspot\": {\"startShare\": 0.0, \"endShare\": 0.75, \"fluxGrowth\": 3.0},\n+    \"_caldera\": \"The summit caldera (off). Lava erupted from a rift is drawn from the store under the summit and the store's roof founders after it (Kilauea 2018: ~0.8 km3 of collapse for ~1 km3 erupted on the lower east rift). A block radiusMeters across (x the volcano's supply scale^(1/3); real: Kilauea 3 x 5 km, Mauna Loa 2.4 x 4.8, East Moloka'i ~7, Ko'olau ~13, Kaua'i's Olokele 16-19 km across), its wall wallMeters wide, sinks by drainShare of each step's rift lava over its area, less as its floor nears maxDepthMeters below the rim (the block rests on the store's floor; real floors 150-600 m down, fills over 1 km thick). Summit eruptions pond in it and refill it; what stands when the shield stage ends is where the great valleys head (Olokele, 'Iao, Wailau).\",\n+    \"caldera\": {\"enabled\": false, \"radiusMeters\": 3000, \"wallMeters\": 400, \"drainShare\": 0.3, \"maxDepthMeters\": 600},\n     \"postshield\": {\"enabled\": true, \"startShare\": 0.75, \"ventMeters\": 3500, \"eruptionKm3\": 0.05, \"yieldPa\": 50000, \"maxMeters\": 40},\n     \"volcano\": {\"lifeShare\": 0.35, \"peakShare\": 0.35, \"shape\": 2, \"volumeKm3\": 6000},\n     \"rifts\": {\"stressMeters\": 8000, \"buttressSlope\": 0.02, \"bendRadians\": 0.35, \"summitShare\": 0.3, \"summitMeters\": 1500,",
+ "island_json": "2ab96745d5",
+ "ecology_json": "d433128170",
+ "args": [
+  "world.mapKm=[40,40]",
+  "construction.caldera.enabled=true",
+  "construction.caldera.drainShare=0.0",
+  "construction.postshield.startShare=0.94"
+ ],
+ "env": {
+  "LAB_STEPS": "300",
+  "LAB_SUMMITS": "20,20"
+ },
+ "note": "",
+ "cwd": "$WORK/exp/cal-test",
+ "outdir": "$WORK/exp/cal-test",
+ "metrics": {
+  "land_km2": 345.3552,
+  "top": 1438.1614,
+  "age_p50": 632.0,
+  "under10": 0.0,
+  "under100": 0.0126
+ },
+ "status": "ok",
+ "seconds": 34.1,
+ "peak_mb": 217,
+ "output": "stage: 33 s, 300 steps of 8.00 kyr, 30015 flows; hotspot ends at 0.75, life 0.35, peak 0.35, shape 2, postshield from 0.94\n  land 345 km2, top 1438 m; surface age on land p25/50/75 [488. 632. 752.] kyr; share under 4/10/30/100/300 kyr: 0%/0%/0%/1%/8%\n  volcano 0: born 0 kyr into the run (2400 kyr old), 4029 km3 (368 postshield); postshield for 1512 kyr; last 100 kyr 0 km3; within 12 km: top 1438 m, age p50 632 kyr, under 10 kyr 0%\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261211-225143-lab-stage-lab-stage.png"
+ ]
+}

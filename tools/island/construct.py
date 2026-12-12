@@ -530,6 +530,9 @@ class Construction:
         el = ep.reshape(self.lshape[0], k, self.lshape[1], k).any((1, 3))
         addl = np.zeros(self.lshape)
         M = None
+        cal = cc.get('caldera') or {}
+        cal_on = bool(cal.get('enabled'))
+        drained = {}
         for i, v in enumerate(self.v):
             V = self.supply(i, t)
             if V <= 0:
@@ -579,6 +582,8 @@ class Construction:
                 v['erupted'] += kept
                 if post:
                     v['post'] += kept
+                elif cal_on and _hash(i, int(t), e, 0) >= cc['rifts']['summitShare']:
+                    drained[i] = drained.get(i, 0.0) + kept     # (a rift eruption: vents() takes the same hash)
                 self.flows += 1
         # back on the level's grid (bilinear: the thickness, not a staircase of lava-grid cells)
         if k > 1:
@@ -622,6 +627,29 @@ class Construction:
             self.pending -= sink
         else:
             sink = np.zeros_like(b)
+        # the summit caldera (`construction.caldera`): lava erupted from a rift was drawn from the store
+        # under the summit, and the store's roof founders after it (Kilauea 2018: 0.8 km3 of collapse for
+        # ~1 km3 erupted down the rift). A block radiusMeters across (x the volcano's scale^(1/3)), its
+        # wall wallMeters wide, sinks by drainShare of the rift's lava over its area, less as the floor
+        # nears maxDepthMeters below the rim (the block comes to rest on the store's floor). Summit
+        # eruptions pond in it and fill it; what is left when the shield stage ends is the caldera the
+        # valleys later head in (Kaua'i's Olokele, West Maui's 'Iao, East Moloka'i's).
+        if drained:
+            Zc, Xc = np.mgrid[0:Hh, 0:W].astype(np.float64) * cell
+            hn = b + s + add
+            for i, dv in drained.items():
+                v = self.v[i]
+                r0 = cal['radiusMeters'] * v.get('scale', 1.0) ** (1.0 / 3.0)
+                d = np.hypot(Zc - v['z'], Xc - v['x'])
+                q = np.clip((r0 - d) / cal['wallMeters'] + 0.5, 0, 1)
+                blk = q * q * (3 - 2 * q)
+                ring = (d > r0 + cal['wallMeters']) & (d < r0 + 2 * cal['wallMeters'] + 2 * cell)
+                if blk.sum() <= 0 or not ring.any():
+                    continue
+                depth = float(hn[ring].mean() - (hn * blk).sum() / blk.sum())
+                room = float(np.clip(1.0 - depth / cal['maxDepthMeters'], 0, 1))
+                sink = sink + cal['drainShare'] * dv * room / (blk.sum() * cell * cell) * blk
+                v['caldera'] = depth
         return add, sink - lift * ~edge
 
     def _spread(self, t, hl, ul, lc, el):

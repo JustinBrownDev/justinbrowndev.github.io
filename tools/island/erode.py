@@ -898,6 +898,7 @@ _FRAMES = frames.Recorder()   # the ground every few steps, for watching the run
 INFIL_LOG = None   # (labs: a list to collect (step, overland share) each step; read-only)
 HEADS_LOG = None   # (a list: (step, heads, cells dropped, m3) per step, for labs)
 LAB_ALTER = None   # labs without construction: an alteration field (0..1, geology.alteration), as con.altered gives
+LAB_SNAP = 0       # labs: write lab-snap-STEP.npz (height above the sea then, cell) every this many steps (0: none)
 LAB_SINK = 0.0     # labs without construction: the ground sinks this far a step (m), as a volcano's subsidence does
 LAB_DIKES = None   # labs without construction: a dike-core field (0..1) for the water table, as con.core gives
 EVENT_LOG = None   # (labs: a list to collect each step's great storm: (step, centre (x, z) m, peak mm, slid m3))
@@ -2432,6 +2433,9 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         tm('uplift and hold')
         if _FRAMES.on:
             _FRAMES.step(t, cell, b, s, sa, np.where(stk.thk[0] > 0, stk.mat[0], 0), fixed, L)
+        if LAB_SNAP and (t + 1) % LAB_SNAP == 0 and t + 1 < total:
+            # (labs: the ground every LAB_SNAP steps, above the sea of its time: one run read as a time series)
+            np.savez_compressed(f'lab-snap-{t + 1:04d}.npz', height=(b + s - L).astype(np.float32), cell=cell)
         if (it % 50 == 0 or it == steps - 1) and not (~fixed).any():
             log(f'  {cell:.0f} m step {t + 1}/{total}: no land yet (top {(b + s).max():.0f} m, sea at {L:.0f} m'
                 + (f', {con.flows} flows' if con is not None else '') + ')')

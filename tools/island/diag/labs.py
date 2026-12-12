@@ -381,6 +381,7 @@ def lab_erosion(cfg):
         erode.LAB_ALTER = af
     erode.HEADS_LOG = [] if (cfg.get('heads') or {}).get('enabled') else None
     erode.LAB_SINK = float(os.environ.get('LAB_SINK', 0)) / steps
+    erode.LAB_SNAP = int(os.environ.get('LAB_SNAP', 0))   # LAB_SNAP=N: lab-snap-STEP.npz every N steps (runaway.py --series reads them)
     t0 = time.time()
     # LAB_TRACE=1: each stage's work per cell saved to lab-erosion-trace.npz (erode.TRACE; the run is the same)
     erode.TRACE = {} if os.environ.get('LAB_TRACE') == '1' else None
@@ -390,6 +391,7 @@ def lab_erosion(cfg):
     erode.LAB_DIKES = None
     erode.LAB_ALTER = None
     erode.LAB_SINK = 0.0
+    erode.LAB_SNAP = 0
     if erode.HEADS_LOG:
         hl = np.array([r[1:] for r in erode.HEADS_LOG], float)
         print(f'  heads: {hl[:, 0].mean():.0f} a step, {hl[:, 1].sum():.0f} cells dropped, {hl[:, 2].sum() / 1e9:.2f} km3 taken')

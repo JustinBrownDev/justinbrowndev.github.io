@@ -321,7 +321,8 @@ def lab_erosion(cfg):
     R = float(os.environ.get('LAB_RADIUS', 20000))
     # LAB_CONE2='along_km,across_km,top_m,radius_m': a second volcano beside the first, its summit that far downwind
     # (negative: upwind) and across the wind from the first's; the two merge where they overlap (the higher ground),
-    # a saddle between them. The grid grows to hold both; the rift, the weak rock and the slump stay the first's.
+    # a saddle between them. The grid grows to hold both; each has its own dike core, rifts and weak summit rock (LAB_RIFT,
+    # geology.alteration); the slump and the shield-start shapes stay the first's.
     cone2 = [float(x) for x in os.environ['LAB_CONE2'].split(',')] if os.environ.get('LAB_CONE2') else None
     n = int((2 * R + 16000 + (2000 * max(abs(cone2[0]), abs(cone2[1])) + 2 * max(cone2[3] - R, 0) if cone2 else 0)) / cell)
     cfg['construction']['enabled'] = False
@@ -346,11 +347,13 @@ def lab_erosion(cfg):
     c0 = n // 2 * cell
     r = np.hypot(Y - c0, X - c0)
     cone = np.where(r < R, top * (1 - r / R) ** 1.2, -(r - R) * 0.15)
+    centres = [(c0, c0, R)]
     if cone2:
         vy2, vx2 = erode.wind_vector(cfg)
         cy2 = c0 + 1000 * (cone2[0] * vy2 + cone2[1] * vx2)
         cx2 = c0 + 1000 * (cone2[0] * vx2 - cone2[1] * vy2)
         r2 = np.hypot(Y - cy2, X - cx2)
+        centres.append((cy2, cx2, cone2[3]))
         cone = np.maximum(cone, np.where(r2 < cone2[3], cone2[2] * (1 - r2 / cone2[3]) ** 1.2, -(r2 - cone2[3]) * 0.15))
     cone = np.maximum(cone, -2000.0)
     # LAB_ROUGH / LAB_ROUGH_SCALE: the lava's roughness on the cone (m, and its largest scale, m)
@@ -366,29 +369,33 @@ def lab_erosion(cfg):
     # rift zones across the wind, LAB_RIFT wide, 0.9 R long), as a volcano's dikes hold water high (Ko'olau)
     rift_m = float(os.environ.get('LAB_RIFT', 0))
     if rift_m > 0:
-        dz, dx = Y - c0, X - c0
-        core = np.exp(-(dz * dz + dx * dx) / 3000.0 ** 2)
+        core = 0.0
         vy, vx = erode.wind_vector(cfg)
-        for sg in (1, -1):
-            cz, cx = sg * vx, -sg * vy          # across the wind
-            along = dz * cz + dx * cx
-            across = -dz * cx + dx * cz
-            on = np.clip(1 - along / (0.9 * R), 0, 1) * (along > 0)
-            core = np.maximum(core, on * np.exp(-(across / rift_m) ** 2))
+        for cy_, cx_, R_ in centres:               # each volcano's own core and rifts
+            dz, dx = Y - cy_, X - cx_
+            core = np.maximum(core, np.exp(-(dz * dz + dx * dx) / 3000.0 ** 2))
+            for sg in (1, -1):
+                cz, cx = sg * vx, -sg * vy          # across the wind
+                along = dz * cz + dx * cx
+                across = -dz * cx + dx * cz
+                on = np.clip(1 - along / (0.9 * R_), 0, 1) * (along > 0)
+                core = np.maximum(core, on * np.exp(-(across / rift_m) ** 2))
         erode.LAB_DIKES = core
     alt = cfg['geology'].get('alteration') or {}
     if alt.get('enabled'):
         # the summit's weak rock (geology.alteration; con.altered's shape): the cone's summit, and riftShare of it
         # along two rifts across the wind (core.riftMeters wide, 0.9 R long)
-        dz, dx = Y - c0, X - c0
-        af = np.exp(-(dz * dz + dx * dx) / alt['summitMeters'] ** 2)
-        if alt.get('riftShare', 0) > 0:
-            vy, vx = erode.wind_vector(cfg)
-            for sg in (1, -1):
-                cz, cx = sg * vx, -sg * vy
-                along = dz * cz + dx * cx; across = -dz * cx + dx * cz
-                on = np.clip(1 - along / (0.9 * R), 0, 1) * (along > 0)
-                af = np.maximum(af, alt['riftShare'] * on * np.exp(-(across / cfg['construction']['core']['riftMeters']) ** 2))
+        af = 0.0
+        vy, vx = erode.wind_vector(cfg)
+        for cy_, cx_, R_ in centres:
+            dz, dx = Y - cy_, X - cx_
+            af = np.maximum(af, np.exp(-(dz * dz + dx * dx) / alt['summitMeters'] ** 2))
+            if alt.get('riftShare', 0) > 0:
+                for sg in (1, -1):
+                    cz, cx = sg * vx, -sg * vy
+                    along = dz * cz + dx * cx; across = -dz * cx + dx * cz
+                    on = np.clip(1 - along / (0.9 * R_), 0, 1) * (along > 0)
+                    af = np.maximum(af, alt['riftShare'] * on * np.exp(-(across / cfg['construction']['core']['riftMeters']) ** 2))
         erode.LAB_ALTER = af
     erode.HEADS_LOG = [] if (cfg.get('heads') or {}).get('enabled') else None
     erode.COLLAPSE_LOG = None

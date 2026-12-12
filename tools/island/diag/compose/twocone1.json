@@ -1,6 +1,6 @@
 {
  "lab": "erosion",
- "_doc": "Two volcanoes (LAB_CONE2, 2026-12-12; Justin: move to two-cone experiments that test whether the processes interact as expected, targeted not exhaustive). A tall cone (2400 m, 13 km) and a lower one (1300 m, 12 km) 18 km to its south, a saddle between, 160 m cells, 900 steps. Four runs, one question each. t1 (s3 alone): do giants still head at each summit, and which volcano's streams take the saddle? t2 (+ Kona storms): does the tall cone's lee and the low cone in its shadow get cut? t3 (+ storms + 400 m of sinking): does the saddle drown to an isthmus or a strait, with bays on both, and is there a lowland in the middle fed from both sides (Justin's south feature)? t4 (t3 + the slump on the tall cone's flank): does a collapse on one volcano change its neighbour's drainage? Read the atlas first.",
+ "_doc": "Two volcanoes (LAB_CONE2, 2026-12-12; Justin: move to two-cone experiments that test whether the processes interact as expected, targeted not exhaustive). A tall cone (2400 m, 13 km) and a lower one (1300 m, 12 km) 18 km to its south, a saddle between, 160 m cells, 900 steps. Four runs, one question each. t1 (s3 alone): do giants still head at each summit, and which volcano's streams take the saddle? t2 (+ Kona storms): does the tall cone's lee and the low cone in its shadow get cut? t3 (+ storms + 400 m of sinking): does the saddle drown to an isthmus or a strait, with bays on both, and is there a lowland in the middle fed from both sides (Justin's south feature)? t4 (t3 + the slump on the tall cone's flank): does a collapse on one volcano change its neighbour's drainage? Read the atlas first. (Restarted 12-12 16:00: each cone now has its own rift core and weak summit rock: in the first start the low cone, with neither, was not cut at all by step 300; and t4's slump at 0.5 MPa took the tall cone's whole north half, summit 2424 -> 1526 m, on this smaller cone: cohesion 0.8.)",
  "base": [
   "rockMinSlope=0.7",
   "rockMaxSlope=1.2",
@@ -103,7 +103,7 @@
     "heads.exponent=2",
     "heads.maxMetersPerKyr=1000",
     "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
-    "flankCollapse.cohesionMPa=0.5"
+    "flankCollapse.cohesionMPa=0.8"
    ]
   }
  ]

@@ -1,0 +1,132 @@
+{
+ "lab": "erosion",
+ "_doc": "Capture by structure: a half-graben across the flank, its fault facing the summit (LAB_GRABEN; Kaua'i's Makaweli graben, Waimea Canyon along its fault), gathers the flank's drainage into one river. Base as giants1 (real wall slopes, rivers x3). Read giants (three largest km2, width, depth/width) and macro (wide).",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "erosionK=0.09"
+ ],
+ "runs": [
+  {
+   "name": "h1-graben-300",
+   "env": {
+    "LAB_GRABEN": "300",
+    "LAB_STEPS": "450"
+   },
+   "set": []
+  },
+  {
+   "name": "h2-graben-600",
+   "env": {
+    "LAB_GRABEN": "600",
+    "LAB_STEPS": "450"
+   },
+   "set": []
+  },
+  {
+   "name": "h3-graben-windward",
+   "env": {
+    "LAB_GRABEN": "300",
+    "LAB_GRABEN_AZ": "0",
+    "LAB_STEPS": "450"
+   },
+   "set": []
+  },
+  {
+   "name": "h4-graben-lee",
+   "env": {
+    "LAB_GRABEN": "300",
+    "LAB_GRABEN_AZ": "180",
+    "LAB_STEPS": "450"
+   },
+   "set": []
+  },
+  {
+   "name": "h5-graben-long-inner",
+   "env": {
+    "LAB_GRABEN": "300",
+    "LAB_GRABEN_LEN": "24000",
+    "LAB_GRABEN_AT": "0.35",
+    "LAB_STEPS": "450"
+   },
+   "set": []
+  },
+  {
+   "name": "h6-graben-weak-core",
+   "env": {
+    "LAB_GRABEN": "300",
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "h7-graben-caldera-weak-core",
+   "env": {
+    "LAB_GRABEN": "300",
+    "LAB_CALDERA": "300",
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "h8-graben-scarp-weak-core",
+   "env": {
+    "LAB_GRABEN": "300",
+    "LAB_SCARP": "300",
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "h9-graben-weak-core-900",
+   "env": {
+    "LAB_GRABEN": "300",
+    "LAB_STEPS": "900"
+   },
+   "set": [
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "h10-graben-scarp-caldera-weak-core-900",
+   "env": {
+    "LAB_GRABEN": "300",
+    "LAB_SCARP": "300",
+    "LAB_CALDERA": "300",
+    "LAB_STEPS": "900"
+   },
+   "set": [
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "h11-graben-slow-rivers-900",
+   "env": {
+    "LAB_GRABEN": "300",
+    "LAB_STEPS": "900"
+   },
+   "set": [
+    "erosionK=0.03"
+   ]
+  },
+  {
+   "name": "h12-graben-weak-core-sink300-record-900",
+   "env": {
+    "LAB_GRABEN": "300",
+    "LAB_SINK": "300",
+    "LAB_STEPS": "900"
+   },
+   "set": [
+    "geology.alteration.enabled=true",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=2400"
+   ]
+  }
+ ]
+}

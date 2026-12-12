@@ -460,6 +460,9 @@ def _shield_start(cone, Y, X, c0, R, top, cell, cfg):
     LAB_SCARP=m (LAB_SCARP_AT=share of R, 0.5; LAB_SCARP_DEG=deg, 50): a slump on the windward
       flank: beyond the headwall the flank dropped that far (Pololu, Nu'uanu's pali); LAB_SCARP_AZ=deg
       turns it that far round from upwind (0), for replicates;
+    LAB_GRABEN=m (LAB_GRABEN_AT=share of R, 0.45; LAB_GRABEN_LEN=m, 16000; LAB_GRABEN_W=m, 4000; LAB_GRABEN_AZ=deg from
+      upwind, 90; LAB_GRABEN_SKEW=deg, 20): a half-graben across the flank, its fault facing the summit (Kaua'i's
+      Makaweli graben: Waimea Canyon runs along the fault that gathered the flank's drainage);
     LAB_LOBES=m (LAB_LOBES_ELONG, 6; LAB_LOBES_SCALE=m, 2000): flow lobes and channels, roughness
       stretched LAB_LOBES_ELONG times downslope (radially), as lava fields are."""
     E = lambda k, d: float(os.environ.get(k, d))
@@ -491,7 +494,19 @@ def _shield_start(cone, Y, X, c0, R, top, cell, cfg):
         r0, half = E('LAB_SCARP_AT', 0.5) * R, np.radians(E('LAB_SCARP_DEG', 50) / 2)
         az = np.abs((np.arctan2(dz, dx) - np.arctan2(-vy, -vx) - np.radians(E('LAB_SCARP_AZ', 0)) + np.pi) % (2 * np.pi) - np.pi)  # from upwind (+ LAB_SCARP_AZ)
         cone = cone - E('LAB_SCARP', 0) * st((r - r0) / 400.0) * st((half - az) / np.radians(5)) * st((1.15 * R - r) / 1500.0)   # (the slump's toe on the apron)
-    if any(E(k, 0) > 0 for k in ('LAB_RIDGE', 'LAB_LOBES', 'LAB_CALDERA', 'LAB_SCARP')):
+    if E('LAB_GRABEN', 0) > 0:
+        # a half-graben across the flank: a fault facing the summit, the block on its summit side dropped
+        # (most at the fault, to nothing LAB_GRABEN_W uphill). Flank drainage meets the scarp's foot and runs along it
+        x0, L, w = E('LAB_GRABEN_AT', 0.45) * R, E('LAB_GRABEN_LEN', 16000), E('LAB_GRABEN_W', 4000)
+        a0 = np.arctan2(-vy, -vx) + np.radians(E('LAB_GRABEN_AZ', 90))            # the flank it lies on (from upwind)
+        uy, ux = np.sin(a0), np.cos(a0)
+        k = np.radians(E('LAB_GRABEN_SKEW', 20))                                  # the fault turned from square to the flank: its trough drains to one end
+        ny, nx = -(uy * np.cos(k) - ux * np.sin(k)), -(ux * np.cos(k) + uy * np.sin(k))   # across the fault, toward the summit
+        ty, tx = -nx, ny                                                           # along the fault
+        py, px = dz - uy * x0, dx - ux * x0
+        along, up = py * ty + px * tx, py * ny + px * nx
+        cone = cone - E('LAB_GRABEN', 0) * st(1 - up / w) * (up >= 0) * st((L / 2 - np.abs(along)) / 1000.0) * land0
+    if any(E(k, 0) > 0 for k in ('LAB_RIDGE', 'LAB_LOBES', 'LAB_CALDERA', 'LAB_SCARP', 'LAB_GRABEN')):
         print(f'  shield start: top {cone.max():.0f} m, land {np.mean(cone > 0) / max(np.mean(land0), 1e-9):.2f} of the even cone\'s')
     return cone
 

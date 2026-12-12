@@ -1,0 +1,124 @@
+{
+ "lab": "erosion",
+ "_doc": "Which of weathering and rockfall sets the pace of wall retreat, and the best valley set in 1.2 Myr. wide3: with rivers x3, weak walls alone do not widen (wide 30-35%), weathering x10 alone narrows (27%), walls + weathering x10 + rockfall x10 widen (43-51%, 1.0-1.1 km, depth/width 0.45-0.51): the walls retreat only as fast as rock is shed. giants1: caldera + scarp + weak core at 900 steps gave 1579 m, 0.38, top1 17%. Targets: top1 >= 20%, top3 >= 40%, width >= 1.4 km, depth/width <= 0.5, macro wide >= 53%.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "erosionK=0.09"
+ ],
+ "runs": [
+  {
+   "name": "r1-rockfall-x10",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "rockfallMetersPerKyr=3.0"
+   ]
+  },
+  {
+   "name": "r2-weathering-x10",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "soilProduction=3.0"
+   ]
+  },
+  {
+   "name": "r3-both-x10",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0"
+   ]
+  },
+  {
+   "name": "r4-both-x3",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "soilProduction=0.9",
+    "rockfallMetersPerKyr=0.9"
+   ]
+  },
+  {
+   "name": "r5-rockfall-x30",
+   "env": {
+    "LAB_STEPS": "450"
+   },
+   "set": [
+    "rockfallMetersPerKyr=9.0"
+   ]
+  },
+  {
+   "name": "r6-both-core-caldera-scarp",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_CALDERA": "300",
+    "LAB_SCARP": "300"
+   },
+   "set": [
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0",
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "r7-rockfall-core-caldera-scarp",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_CALDERA": "300",
+    "LAB_SCARP": "300"
+   },
+   "set": [
+    "rockfallMetersPerKyr=3.0",
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "r8-both-core-caldera",
+   "env": {
+    "LAB_STEPS": "450",
+    "LAB_CALDERA": "300"
+   },
+   "set": [
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0",
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "r9-both-core-caldera-scarp-900",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_CALDERA": "300",
+    "LAB_SCARP": "300"
+   },
+   "set": [
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0",
+    "geology.alteration.enabled=true"
+   ]
+  },
+  {
+   "name": "r10-both-core-caldera-scarp-sink300-record-900",
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_CALDERA": "300",
+    "LAB_SCARP": "300",
+    "LAB_SINK": "300"
+   },
+   "set": [
+    "soilProduction=3.0",
+    "rockfallMetersPerKyr=3.0",
+    "geology.alteration.enabled=true",
+    "seaLevel.record.enabled=true",
+    "seaLevel.record.runKyr=2400"
+   ]
+  }
+ ]
+}

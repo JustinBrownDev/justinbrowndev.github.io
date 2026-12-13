@@ -310,6 +310,23 @@ class Construction:
         # the share of its supply a volcano has erupted by each step of its life (the postshield stage
         # begins when it passes postshield.startShare)
         self._cum = np.cumsum(f) / f.sum()
+        # each volcano its own history (`construction.perVolcano`: a list beside world.summitsKm, null or
+        # {lifeShare, peakShare, shape, yieldPa, eruptionKm3}: what it has replaces the island's): the plume's
+        # supply was not the same under each (a shield at peak supply erupts large fluid flows fast; one on a
+        # waning supply builds slowly from smaller, stiffer ones and stands steeper)
+        pv = cc.get('perVolcano') or []
+        for i in range(n):
+            o = pv[i] if i < len(pv) and pv[i] else None
+            if not o:
+                continue
+            self.v[i]['own'] = o
+            if any(q in o for q in ('lifeShare', 'peakShare', 'shape')):
+                li = float(o.get('lifeShare', cc['volcano']['lifeShare'])) * total
+                ki, pi = float(o.get('shape', k)), float(o.get('peakShare', pk))
+                ti = np.arange(0, int(3 * li) + 1) / li
+                fi = ti ** ki * np.exp(-ki * ti / pi)
+                self.v[i]['pulse'] = fi / fi.sum() * cc['volcano']['volumeKm3'] * 1e9
+                self.v[i]['cum'] = np.cumsum(fi) / fi.sum()
         self.shape = None
         self.env = self.pending = None
         self.flows = 0
@@ -374,7 +391,8 @@ class Construction:
 
     def supply(self, i, t):
         a = int(np.floor(t - self.v[i]['birth']))
-        return float(self._pulse[a]) * self.v[i].get('scale', 1.0) if 0 <= a < len(self._pulse) else 0.0
+        pu = self.v[i].get('pulse', self._pulse)
+        return float(pu[a]) * self.v[i].get('scale', 1.0) if 0 <= a < len(pu) else 0.0
 
     def postshield(self, i, t):
         """True once volcano i's supply has waned into the postshield stage:
@@ -385,7 +403,8 @@ class Construction:
         if not ps or not ps.get('enabled', True):
             return False
         a = int(np.floor(t - self.v[i]['birth']))
-        return 0 <= a < len(self._cum) and self._cum[a] > ps['startShare']
+        cu = self.v[i].get('cum', self._cum)
+        return 0 <= a < len(cu) and cu[a] > ps['startShare']
 
     def _rifts(self, i, h, cell):
         """Rift azimuths for a volcano born now: across the least
@@ -564,6 +583,8 @@ class Construction:
             post = self.postshield(i, t)
             ps = cc['postshield'] if post else None
             ekm3, ypa = (ps['eruptionKm3'], ps['yieldPa']) if post else (fc['eruptionKm3'], fc['yieldPa'])
+            if not post and v.get('own'):
+                ekm3, ypa = float(v['own'].get('eruptionKm3', ekm3)), float(v['own'].get('yieldPa', ypa))
             if fc.get('wholeEruptions', False):
                 # eruptions are whole events: a waning volcano's trickle of supply gathers (in its
                 # magma store) until it holds one eruption's worth, then erupts it all: rarer

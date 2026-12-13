@@ -1,0 +1,84 @@
+{
+ "lab": "isle",
+ "_doc": "The first multi-structure labs on BUILT ground (labs.py isle: the volcanoes built in their order while every process works, one 160 m level; 12-12). The palette's recipe (r8 + s3's head walk + the storms + the record sea) on x7's eruption schedule. One question each. i1: an old north (born at 0) and a young south (born at 1.68 Myr) 22 km apart, equal lava: is the old one cut as the lab cones are, does the young one's load sink it into bays, what is the saddle? i2: the south born at 1.08 Myr (quiet for longer): both cut? the saddle a swamp? i3: i1 with flank collapse by the volcanoes' own dikes (cohesion 0.5 MPa, pore 0.9): does the old one fail, and does later lava dress the scar? i4: three volcanoes, a small one in the middle (the spine): the necks.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200"
+ ],
+ "runs": [
+  {
+   "name": "i1-pair-old-young",
+   "env": {
+    "LAB_CELL": "160",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300"
+   },
+   "set": [
+    "world.mapKm=[60,80]",
+    "construction.volcano.volumeKm3=6000",
+    "construction.hotspot.endShare=0.7",
+    "world.summitsKm=[[30,27,1.0],[30,49,1.0]]"
+   ]
+  },
+  {
+   "name": "i2-pair-south-older",
+   "env": {
+    "LAB_CELL": "160",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300"
+   },
+   "set": [
+    "world.mapKm=[60,80]",
+    "construction.volcano.volumeKm3=6000",
+    "construction.hotspot.endShare=0.45",
+    "world.summitsKm=[[30,27,1.0],[30,49,1.0]]"
+   ]
+  },
+  {
+   "name": "i3-pair-collapse",
+   "env": {
+    "LAB_CELL": "160",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300"
+   },
+   "set": [
+    "world.mapKm=[60,80]",
+    "construction.volcano.volumeKm3=6000",
+    "construction.hotspot.endShare=0.7",
+    "world.summitsKm=[[30,27,1.0],[30,49,1.0]]",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  },
+  {
+   "name": "i4-three-small-middle",
+   "env": {
+    "LAB_CELL": "160",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300"
+   },
+   "set": [
+    "world.mapKm=[60,80]",
+    "construction.volcano.volumeKm3=4500",
+    "construction.hotspot.endShare=0.7",
+    "world.summitsKm=[[30,21,1.2],[35,39,0.5],[30,57,1.3]]"
+   ]
+  }
+ ]
+}

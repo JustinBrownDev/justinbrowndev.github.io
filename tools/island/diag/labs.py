@@ -2364,6 +2364,87 @@ def lab_stage(cfg):
     _fig('stage', [('shade', (h, C, -300, h.max(), 'built by construction alone')), ('img', (np.where(land, np.log10(np.maximum(age, 1.0)), np.nan), 'age of the surface (log10 kyr)', 'inferno_r'))], size=8)
 
 
+# ---------------------------------------------------------------- the composed island, whole
+def lab_isle(cfg):
+    """A small composed island with every process on (2026-12-12; the multi-structure lab). The erosion
+    lab's cones are all the same age and ready-made; here the volcanoes are BUILT in their order
+    (`world.summitsKm` on `world.mapKm`, construction's schedule: hotspot.startShare / endShare, the
+    volcano's pulse, postshield), while rain, rivers, the sea and the plate's flexure work on them,
+    on one coarse level (LAB_CELL, 160 m; LAB_STEPS, 900 = the bake's 2.4 Myr). So: an old volcano
+    cut and sinking under a young one's load, lava from the young one reaching the old one's valleys
+    and bays, a saddle that is fed from both, a collapse followed by lava (flankCollapse with the
+    volcanoes' own dikes). It is bake-heightmap's evolution alone (no drawing, no levels, no
+    full-resolution steps after it): a lab, not a bake; the erosion recipe is given as settings.
+    LAB_SNAP=N: snapshots. Metrics: land, top, each volcano's age and lava, the surface's age;
+    writes lab-isle.npz (height, cell, age kyr, the ground's materials) for runaway.py, floors.py,
+    tellapart.py, coastshape.py."""
+    cell = float(os.environ.get('LAB_CELL', 160))
+    steps = int(os.environ.get('LAB_STEPS', 900))
+    cfg['drawing'] = None
+    cfg['evolution'] = [{'meters': cell, 'steps': steps}]
+    if 'frames' in cfg:
+        cfg['frames'] = None
+    if 'farLoad' in cfg and os.environ.get('LAB_FARLOAD') != '1':
+        cfg['farLoad']['enabled'] = False
+    cfg['construction']['enabled'] = True
+    w = cfg['world']
+    shape = (int(w['mapKm'][1] * 1000 / cell), int(w['mapKm'][0] * 1000 / cell))
+    sfc = cfg['seafloor']
+    target = np.full(shape, -float(sfc['maxDepthMeters']))
+    e = np.ones(shape, bool)
+    e[1:-1, 1:-1] = False
+    edge = nd.distance_transform_edt(~e) * cell < sfc['edgeMeters']
+    K = np.full(shape, cfg['erosionK'])
+    rain = erode.rainfall(target, np.ones(shape, bool), cell, cfg)
+    erode.HEADS_LOG = [] if (cfg.get('heads') or {}).get('enabled') else None
+    erode.COLLAPSE_LOG = [] if (cfg.get('flankCollapse') or {}).get('enabled') else None
+    erode.LAB_SNAP = int(os.environ.get('LAB_SNAP', 0))
+    t0 = time.time()
+    ev = erode.evolve(target, edge, edge, K, rain, np.zeros(shape), cell, cfg, log=(print if os.environ.get('LAB_LOG') == '1' else (lambda *a: None)))
+    erode.LAB_SNAP = 0
+    if erode.COLLAPSE_LOG is not None:
+        print('  flank failures in the run: ' + ('none (the flanks held)' if not erode.COLLAPSE_LOG else '; '.join(
+            (f'step {c[0]}: slump, {c[2]:.0f} km2 down up to {-c[1]:.0f} m (FS {c[3]:.2f})' if c[1] < 0 else f'step {c[0]}: avalanche, {c[1]:.0f} km3 from {c[2]:.0f} km2 (FS {c[3]:.2f})') for c in erode.COLLAPSE_LOG)))
+        erode.COLLAPSE_LOG = None
+    if erode.HEADS_LOG:
+        hl = np.array([r[1:] for r in erode.HEADS_LOG], float)
+        print(f'  heads: {hl[:, 0].mean():.0f} a step, {hl[:, 1].sum():.0f} cells dropped, {hl[:, 2].sum() / 1e9:.2f} km3 taken')
+    erode.HEADS_LOG = None
+    h = ev['height']
+    land = (h > 0) & ~edge
+    kyr = float((cfg.get('infiltration') or {}).get('kyrPerStep', 2.67))
+    age = np.asarray(ev['surfaceAge'], float) * kyr
+    cc = cfg['construction']
+    print(f'isle: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m ({steps * kyr:.0f} kyr), {ev.get("flows", 0)} flows; map {w["mapKm"][0]:.0f} x {w["mapKm"][1]:.0f} km, '
+          f'hotspot {cc["hotspot"]["startShare"]}-{cc["hotspot"]["endShare"]}, life {cc["volcano"]["lifeShare"]}, {cc["volcano"]["volumeKm3"]} km3 a volcano, yield {cc["flows"]["yieldPa"]} Pa')
+    if not land.any():
+        print('  no land'); np.savez_compressed('lab-isle.npz', height=h.astype(np.float32), cell=cell); return
+    sh = [float((age[land] < v).mean()) for v in (10, 100, 300, 1000)]
+    print(f'  land {_km2(land, cell):.0f} km2, top {h.max():.0f} m; under 100 / 300 m {(h[land] < 100).mean():.0%} / {(h[land] < 300).mean():.0%}; '
+          f'surface under 10 / 100 / 300 / 1000 kyr old: ' + ' / '.join(f'{v:.0%}' for v in sh))
+    Zc, Xc = (np.mgrid[0:shape[0], 0:shape[1]] + 0.5) * cell
+    inc = np.maximum(nd.gaussian_filter(h, 2000 / cell / 2) - h, 0) * land
+    for i, v in enumerate(ev.get('volcanoes') or []):
+        r = np.hypot(Xc - v['x'], Zc - v['z'])
+        near = land & (r < 10000)
+        print(f'  volcano {i} at ({v["x"] / 1e3:.0f}, {v["z"] / 1e3:.0f}) km: born at {v["birth"] * kyr:.0f} kyr ({(steps - v["birth"]) * kyr:.0f} kyr old), {v["erupted"] / 1e9:.0f} km3 ({v["post"] / 1e9:.0f} postshield); '
+              + f'sunk {-float(np.asarray(ev["uplift"])[r < 10000].mean()):.0f} m; '
+              + (f'within 10 km: top {h[r < 10000].max():.0f} m, surface age p50 {np.median(age[near]):.0f} kyr, valley depth mean {inc[near].mean():.0f} m, p99 {np.percentile(inc[near], 99):.0f} m' if near.any() else 'within 10 km: no land'))
+    M('land_km2', _km2(land, cell)); M('top', h.max()); M('under300', float((h[land] < 300).mean())); M('age_p50', float(np.median(age[land])))
+    extra = {}
+    if ev.get('stack') is not None:
+        for mat in ('peat', 'limestone', 'beachrock', 'eolianite'):
+            if mat in timeline.MID:
+                extra['mat_' + mat] = ev['stack'].total([timeline.MID[mat]]).astype(np.float32)
+    for k_ in ('sand', 'lime', 'saprolite'):
+        if ev.get(k_) is not None:
+            extra[k_] = np.asarray(ev[k_]).astype(np.float32)
+    np.savez_compressed('lab-isle.npz', height=h.astype(np.float32), cell=cell, age=age.astype(np.float32), soil=ev['soil'].astype(np.float32),
+                        coarse=ev['coarse'].astype(np.float32), alluvium=ev['alluvium'].astype(np.float32), **extra)
+    _fig('isle', [('shade', (h, cell, -300, h.max(), f'the composed island after {steps * kyr:.0f} kyr')),
+                  ('img', (np.where(land, np.log10(np.maximum(age, 1.0)), np.nan), 'age of the surface (log10 kyr)', 'inferno_r'))], size=8)
+
+
 # ---------------------------------------------------------------- lava deltas
 def lab_lavadelta(cfg):
     """The slope break at the shoreline and lava deltas (construct._flow's
@@ -5136,7 +5217,7 @@ if __name__ == '__main__':
             'makatea': lab_makatea, 'ecology': lab_ecology, 'rivers': lab_rivers, 'groundwater': lab_groundwater, 'memory': lab_memory,
             'slides': lab_slides, 'talus': lab_talus, 'soil': lab_soil, 'wind': lab_wind, 'duricrust': lab_duricrust, 'cement': lab_cement,
             'dunes': lab_dunes, 'deltas': lab_deltas, 'tidal': lab_tidal, 'mangal': lab_mangal, 'beaches': lab_beaches, 'lateral': lab_lateral, 'lips': lab_lips, 'gorge': lab_gorge,
-            'rifts': lab_rifts, 'flexure': lab_flexure, 'farload': lab_farload, 'cones': lab_cones, 'stage': lab_stage, 'lavadelta': lab_lavadelta,
+            'rifts': lab_rifts, 'flexure': lab_flexure, 'farload': lab_farload, 'cones': lab_cones, 'stage': lab_stage, 'isle': lab_isle, 'lavadelta': lab_lavadelta,
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,

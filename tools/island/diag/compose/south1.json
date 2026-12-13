@@ -1,0 +1,86 @@
+{
+ "lab": "isle",
+ "_doc": "Why is the south never cut? In neck2 the south is 2.0 Myr old at the end, its surface 700 kyr old (clogged: it sheds), and its valley depth is 0; the north itself was uncut at 1.2 Myr and cut by 2.4. Four suspects, one run each on neck2's n4 (no collapse, 1350 steps): s1 AGE: the hotspot ends at 0.2 (the south born at 0.72 Myr, 2.9 Myr old at the end). s2 BASE LEVEL: the sea's cliff work as the bakes carry it (cliffRetreatMeters 100, reef 20, break depth 2): a sea cliff round the south for valleys to cut back from. s3 SLOPE: stiffer lava (yieldPa 2500: steeper flanks). s4 RUNOFF: old ground drinks 30 mm a day (the default), not 60. The control is neck2 n4.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "world.mapKm=[70,90]",
+  "construction.volcano.volumeKm3=7500",
+  "construction.hotspot.endShare=0.45"
+ ],
+ "runs": [
+  {
+   "name": "s1-south-born-early",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.233",
+    "construction.hotspot.endShare=0.2"
+   ]
+  },
+  {
+   "name": "s2-sea-cliff-work",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.233",
+    "seafloor.cliffRetreatMeters=100",
+    "reef.growthMeters=20",
+    "seafloor.breakDepthMeters=2"
+   ]
+  },
+  {
+   "name": "s3-stiffer-lava",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.233",
+    "construction.flows.yieldPa=2500"
+   ]
+  },
+  {
+   "name": "s4-old-ground-drinks-30",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.233",
+    "infiltration.oldMmPerDay=30"
+   ]
+  }
+ ]
+}

@@ -51,5 +51,11 @@ if __name__ == '__main__':
                 for p in it[2].split(';'):
                     x, zz, lb = p.split(',')
                     a.plot(float(x), float(zz), 'r^', ms=6); a.text(float(x) + 1, float(zz) - 1, lb, color='r', fontsize=10, weight='bold')
-        ax[0, k].set_title((it[1] if len(it) > 1 and it[1] else os.path.basename(os.path.dirname(it[0]))) + f'\ntop {h.max():.0f} m, land {(h > 0).sum() * c * c / 1e6:.0f} km2', fontsize=11)
-    fig.tight_layout(); fig.savefig(out, dpi=75); print(out)
+        # the map's NAME (Comms): batch-run, e.g. tongue7-s1 (a snapshot: tongue7-s1@0900), so Justin can say which one
+        run = os.path.dirname(os.path.abspath(it[0])); base = os.path.basename(it[0])
+        name = os.path.basename(os.path.dirname(run)) + '-' + os.path.basename(run).split('-')[0] + (('@' + base[9:13]) if base.startswith('lab-snap-') else '')
+        desc = it[1] if len(it) > 1 and it[1] else os.path.basename(run)
+        ax[0, k].set_title(f'{name}\n{desc}\ntop {h.max():.0f} m, land {(h > 0).sum() * c * c / 1e6:.0f} km2', fontsize=11)
+        ax[0, k].text(0.02, 0.98, name, transform=ax[0, k].transAxes, ha='left', va='top', fontsize=15, fontweight='bold', color='white', bbox=dict(facecolor='black', alpha=0.6, pad=3, lw=0))
+    fig.suptitle('Figure ' + os.path.splitext(os.path.basename(out))[0], fontsize=14, fontweight='bold', x=0.01, ha='left')
+    fig.tight_layout(rect=(0, 0, 1, 0.97)); fig.savefig(out, dpi=75); print(out)

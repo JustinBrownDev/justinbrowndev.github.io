@@ -477,11 +477,11 @@ if __name__ == '__main__':
         core = np.maximum(core, np.exp(-((X - x * 1000) ** 2 + (Z - z * 1000) ** 2) / 6000.0 ** 2) * min(a / 1300.0, 1.5))
     rain = rainfall(h2)
     base = dict(wander=W, flutes=True, rain=rain, core=core, kcore=3.0, low=(250.0, 650.0), carve=0.06, carve_giant=0.9, rounds=4)
-    gx_ = dict(base, cap=1000.0, small=0.15, giant_km2=(20.0, 50.0), carve_giant=1.0, base=SINK + 100.0, kcore=6.0, join=0.004)
-    V = [('C: canvas8-C', dict(gx_)),
-         ('G: no cut through a rise over 15 m', dict(gx_, climb=15.0)),
-         ('H: G + no lanes (floors and corridors only where cut)', dict(gx_, climb=15.0, through=False)),
-         ('I: H + no floor strips at all', dict(gx_, climb=15.0, through=False, floor_m=0.0))]
+    gx_ = dict(base, cap=1000.0, small=0.15, giant_km2=(20.0, 50.0), carve_giant=1.0, kcore=6.0, join=0.004, climb=15.0, through=False, floor_m=0.0)
+    V = [('I: canvas10-I (no cut under 100 m)', dict(gx_, base=SINK + 100.0)),
+         ('J: no cut under 500 m', dict(gx_, base=SINK + 500.0, low=(SINK + 500.0, SINK + 900.0))),
+         ('K: no cut under 750 m', dict(gx_, base=SINK + 750.0, low=(SINK + 750.0, SINK + 1150.0))),
+         ('L: no cut under 1,000 m', dict(gx_, base=SINK + 1000.0, low=(SINK + 1000.0, SINK + 1400.0)))]
     tag = os.path.basename(sys.argv[2])[:-4]
     stages = []
     for t, kw in V:

@@ -1,0 +1,78 @@
+{
+ "lab": "isle",
+ "_doc": "wall1 (12-13): lateral erosion x10 widens 17%, weaker walls cut 30% less: no floor from either. wall2 tries the missing process, wall-foot sapping along the whole seeping channel (heads.wallMetersPerKyr, erode._walls_sap), on flows1's f1 (compare with it). b1: 1 m/kyr at 0.1 m3/s, ^0.5, cap 5. b2: 3 m/kyr, cap 10. b3: b1 at 120 m cells (does the width hold in metres: compare with cell1's f1).",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "world.mapKm=[70,90]",
+  "construction.volcano.volumeKm3=7500",
+  "construction.hotspot.endShare=0.45"
+ ],
+ "runs": [
+  {
+   "name": "b1-wall-1",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.16",
+    "construction.flows.minMeters=4",
+    "construction.volcano.volumeKm3=4000",
+    "heads.wallMetersPerKyr=1"
+   ]
+  },
+  {
+   "name": "b2-wall-3",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.16",
+    "construction.flows.minMeters=4",
+    "construction.volcano.volumeKm3=4000",
+    "heads.wallMetersPerKyr=3",
+    "heads.wallMaxMetersPerKyr=10"
+   ]
+  },
+  {
+   "name": "b3-wall-1-120m",
+   "env": {
+    "LAB_CELL": "120",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.16",
+    "construction.flows.minMeters=4",
+    "construction.volcano.volumeKm3=4000",
+    "heads.wallMetersPerKyr=1",
+    "heads.wallRings=12"
+   ]
+  }
+ ]
+}

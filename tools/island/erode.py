@@ -1589,7 +1589,84 @@ def heads_step(b, s, g, order, recv, dist_m, Q, seep, fixed, hd, cell, ef, eg, q
                         r = face * min(1.0, ds_ / dd)
                         take(k, r)
                         vol += r
+    wv = float(hd.get('wallMetersPerKyr') or 0.0)
+    if wv > 0:
+        vol += _walls_sap(b, s, g, z, ch, qs, fixed, hd, cell, ef, eg, width, wv)
     return heads.size, nd_, vol
+
+
+def _walls_sap(b, s, g, z, ch, qs, fixed, hd, cell, ef, eg, width, wv):
+    """The walls of a seeping valley stepping back at their foot
+    (`heads.wallMetersPerKyr`): along the whole seeping channel, not only at
+    its head, the wall beside the floor retreats v = wallMetersPerKyr x
+    (q / refCms)^wallExponent a kyr (q the stream's spring water there; at
+    most wallMaxMetersPerKyr), its rubble to the stream. Ground already down
+    at the floor's level (within minFaceMeters over floorSlope) is floor and
+    passes the retreat on to the wall behind it, wallRings cells out at most:
+    the floor gets a width in metres that grows with time, whatever the cell
+    (cell1: without this a valley is a slot at the rock's standing slope).
+    -> m3 a cell-area taken."""
+    H = z.size // width
+    fs, fmin, rg = hd['floorSlope'], hd['minFaceMeters'], hd['rockGravelShare']
+    q = qs / 3.156e7
+    v = np.minimum(wv / 1000.0 * (np.maximum(q, 0.0) / hd['refCms']) ** float(hd.get('wallExponent', 0.5)),
+                   float(hd.get('wallMaxMetersPerKyr', 5.0)) / 1000.0)
+    F = ch & (q >= (hd.get('minCms') or 0.0))
+    d = np.where(F, v * hd['kyrPerStep'] * 1000.0, 0.0).reshape(H, width)
+    F = F.reshape(H, width).copy()
+    z2 = z.reshape(H, width)
+    free = ~(fixed | ch).reshape(H, width)
+    done = np.zeros((H, width), bool)
+    vol = 0.0
+    for _ in range(int(hd.get('wallRings', 6))):
+        best = np.full((H, width), -np.inf)
+        bd = np.zeros((H, width))
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if not (dy or dx):
+                    continue
+                dd = cell * (1.4142 if dy and dx else 1.0)
+                ys, yd = (slice(0, H - 1), slice(1, H)) if dy > 0 else ((slice(1, H), slice(0, H - 1)) if dy < 0 else (slice(None), slice(None)))
+                xs, xd = (slice(0, width - 1), slice(1, width)) if dx > 0 else ((slice(1, width), slice(0, width - 1)) if dx < 0 else (slice(None), slice(None)))
+                face = np.where(F[ys, xs], z2[yd, xd] - (z2[ys, xs] + fs * dd), -np.inf)
+                with np.errstate(invalid='ignore'):
+                    share = face * np.minimum(1.0, d[ys, xs] / dd)      # (what this floor cell takes of its neighbour's face)
+                m = face > best[yd, xd]
+                best[yd, xd] = np.where(m, face, best[yd, xd])
+                bd[yd, xd] = np.where(m, np.where(np.isfinite(share), share, 0.0), bd[yd, xd])
+        cand = free & ~F & ~done & np.isfinite(best)
+        low = cand & (best <= fmin)                              # (already floor: the retreat passes on)
+        wall = cand & ~low & (bd > 0)
+        if wall.any():
+            k = np.nonzero(wall.ravel())[0]
+            r = bd.ravel()[k]
+            ds = np.minimum(s[k], r)
+            gs = np.where(s[k] > 0, g[k] * ds / np.maximum(s[k], 1e-12), 0.0)
+            ef[k] += ds - gs
+            eg[k] += gs
+            s[k] -= ds
+            g[k] -= gs
+            lr = r - ds
+            b[k] -= lr
+            ef[k] += lr * (1 - rg)
+            eg[k] += lr * rg
+            z[k] -= r
+            vol += float(r.sum())
+            done |= wall
+        if not low.any():
+            break
+        # the floor's new cells carry their floor's retreat on (the nearest floor cell's)
+        dn = np.zeros((H, width))
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if not (dy or dx):
+                    continue
+                ys, yd = (slice(0, H - 1), slice(1, H)) if dy > 0 else ((slice(1, H), slice(0, H - 1)) if dy < 0 else (slice(None), slice(None)))
+                xs, xd = (slice(0, width - 1), slice(1, width)) if dx > 0 else ((slice(1, width), slice(0, width - 1)) if dx < 0 else (slice(None), slice(None)))
+                dn[yd, xd] = np.maximum(dn[yd, xd], np.where(F[ys, xs], d[ys, xs], 0.0))
+        d = np.where(low, dn, d)
+        F = F | low
+    return vol
 
 
 def water_table_springs(h, sea, chan, s, g, w, a, hs, P_mm, phi, Qfine, cell, gw, bc, eco_cl, dikes=None, order=None, recv=None, share=None):

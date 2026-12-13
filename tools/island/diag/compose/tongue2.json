@@ -1,0 +1,78 @@
+{
+ "lab": "isle",
+ "_doc": "hist2 (office, 12-13): at cohesion 1.0 and 1.5 MPa no flank fails at all on the sheet island, the slow stiff south included (k1 and k3 identical line for line); at 0.5 the north fails with no rift (hist1). The window is between, and on tongues the flanks are steeper. tongue1's base (u1) with flank collapse on at three strengths; the report gives where each failure was: which volcano fails, on which side, and does the north hold?",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "world.mapKm=[100,120]",
+  "construction.flows.minMeters=4",
+  "construction.volcano.volumeKm3=4700",
+  "construction.hotspot.endShare=0.45",
+  "seaLevel.record.runKyr=3600"
+ ],
+ "runs": [
+  {
+   "name": "c1-cohesion-10",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.2], [69, 43, 0.8, 0.6], [35, 50, 1.1], [41, 71, 1.8], [19, 67, 1.1], [35, 95, 1.1], [55, 55, 0.9, 0.6]]",
+    "construction.volcano.lifeShare=0.16",
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.cohesionMPa=1.0"
+   ]
+  },
+  {
+   "name": "c2-cohesion-075",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.2], [69, 43, 0.8, 0.6], [35, 50, 1.1], [41, 71, 1.8], [19, 67, 1.1], [35, 95, 1.1], [55, 55, 0.9, 0.6]]",
+    "construction.volcano.lifeShare=0.16",
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.cohesionMPa=0.75"
+   ]
+  },
+  {
+   "name": "c3-cohesion-05",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.2], [69, 43, 0.8, 0.6], [35, 50, 1.1], [41, 71, 1.8], [19, 67, 1.1], [35, 95, 1.1], [55, 55, 0.9, 0.6]]",
+    "construction.volcano.lifeShare=0.16",
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  }
+ ]
+}

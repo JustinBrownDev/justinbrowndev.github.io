@@ -923,7 +923,7 @@ HEADS_LOG = None   # (a list: (step, heads, cells dropped, m3) per step, for lab
 LAB_ALTER = None   # labs without construction: an alteration field (0..1, geology.alteration), as con.altered gives
 LAB_SNAP = 0       # labs: write lab-snap-STEP.npz (height above the sea then, cell) every this many steps (0: none)
 LAB_SINK = 0.0     # labs without construction: the ground sinks this far a step (m), as a volcano's subsidence does
-COLLAPSE_LOG = None   # labs: [(step, km3 or minus the drop m, km2, FS min)] of the run's flank collapses and slumps
+COLLAPSE_LOG = None   # labs: [(step, km3 or minus the drop m, km2, FS min, x km, z km)] of the run's flank collapses and slumps
 LAB_PORE = None    # labs without construction: where dikes are being injected now (0..1), for flankCollapse's rift pore pressure
 LAB_DIKES = None   # labs without construction: a dike-core field (0..1) for the water table, as con.core gives
 EVENT_LOG = None   # (labs: a list to collect each step's great storm: (step, centre (x, z) m, peak mm, slid m3))
@@ -2143,10 +2143,15 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         fcc = cfg.get('flankCollapse')
         if fcc and fcc.get('enabled') and (t + 1) % fcc['everySteps'] == 0:
             rift = con.intrusion(X, Z, t, fcc.get('riftPoreMeters', 3000.0)) if con is not None else LAB_PORE   # (labs: a rift in eruption, LAB_COLLAPSE)
+            h_was = (b + s).copy() if COLLAPSE_LOG is not None else None
             res = flank_collapse(b, s, g, sa, a, w, fixed, L, cell, fcc, t, rift)
             if res is not None:
                 if COLLAPSE_LOG is not None:
-                    COLLAPSE_LOG.append((t + 1,) + tuple(res))
+                    dh = np.abs(h_was - (b + s))       # (labs: where it was: the centre of what moved, km)
+                    yy, xx = np.nonzero(dh > 0)
+                    wt = dh[yy, xx]
+                    at = ((xx * wt).sum() / wt.sum() * cell / 1e3, (yy * wt).sum() / wt.sum() * cell / 1e3) if len(wt) else (-1.0, -1.0)
+                    COLLAPSE_LOG.append((t + 1,) + tuple(res) + at)
                 log(f'    flank collapse at step {t + 1}: {res[0]:.1f} km3 from {res[1]:.0f} km2 (FS min {res[2]:.2f})' if res[0] >= 0 else
                     f'    slump at step {t + 1}: {res[1]:.0f} km2 dropped up to {-res[0]:.0f} m (FS min {res[2]:.2f})')
         # landslides: loose material deeper than the slope can hold fails

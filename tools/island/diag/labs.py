@@ -2407,7 +2407,7 @@ def lab_isle(cfg):
     erode.LAB_SNAP = 0
     if erode.COLLAPSE_LOG is not None:
         print('  flank failures in the run: ' + ('none (the flanks held)' if not erode.COLLAPSE_LOG else '; '.join(
-            (f'step {c[0]}: slump, {c[2]:.0f} km2 down up to {-c[1]:.0f} m (FS {c[3]:.2f})' if c[1] < 0 else f'step {c[0]}: avalanche, {c[1]:.0f} km3 from {c[2]:.0f} km2 (FS {c[3]:.2f})') for c in erode.COLLAPSE_LOG)))
+            (f'step {c[0]}: slump, {c[2]:.0f} km2 down up to {-c[1]:.0f} m (FS {c[3]:.2f})' if c[1] < 0 else f'step {c[0]}: avalanche, {c[1]:.0f} km3 from {c[2]:.0f} km2 (FS {c[3]:.2f})') + (f' at ({c[4]:.0f}, {c[5]:.0f}) km' if len(c) > 5 else '') for c in erode.COLLAPSE_LOG)))
         erode.COLLAPSE_LOG = None
     if erode.HEADS_LOG:
         hl = np.array([r[1:] for r in erode.HEADS_LOG], float)

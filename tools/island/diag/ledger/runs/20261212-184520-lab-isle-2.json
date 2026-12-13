@@ -1,0 +1,60 @@
+{
+ "id": "20261212-184520-lab-isle-2",
+ "lab": "isle",
+ "when": "2026-12-12T18:45:20",
+ "host": "lab",
+ "commit": "59b4b1cb",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/construct.py",
+  "tools/island/diag/labs.py",
+  "tools/island/erode.py",
+  "tools/island/island.json"
+ ],
+ "diff": "diff --git a/tools/island/construct.py b/tools/island/construct.py\nindex e24b8f87..5ec021ba 100644\n--- a/tools/island/construct.py\n+++ b/tools/island/construct.py\n@@ -260,7 +260,7 @@ class Construction:\n     \"\"\"The volcanoes and their state through the run (persists across the\n     evolution's levels; its grids follow the level's).\"\"\"\n \n-    def __init__(self, cc, summits, total, shares=None):\n+    def __init__(self, cc, summits, total, shares=None, births=None):\n         self.cc, self.total = cc, total\n         n = len(summits)\n         P = np.array(summits, np.float64).reshape(-1, 2)\n@@ -280,6 +280,10 @@ class Construction:\n         self.v = []\n         for i in range(n):\n             tb = (hs['startShare'] + (hs['endShare'] - hs['startShare']) * (proj[i] - proj.min()) / span) * total\n+            if births is not None and births[i] is not None:\n+                # (`world.summitsKm` [x, z, share, born]: born at that share of the run whatever its place on the track: a\n+                # late, small volcano on older ground: rejuvenated vents, a late shield between two giants)\n+                tb = float(births[i]) * total\n             self.v.append({'x': P[i, 0], 'z': P[i, 1], 'birth': tb, 'rifts': None, 'erupted': 0.0, 'post': 0.0})\n         # the hotspot's output grows through the run (hotspot.fluxGrowth: the last volcano's volume over\n         # the first's; the Hawaiian ridge's flux rose several times over the last few Myr, and the Big\ndiff --git a/tools/island/diag/labs.py b/tools/island/diag/labs.py\nindex e8ddb9aa..b35d1220 100644\n--- a/tools/island/diag/labs.py\n+++ b/tools/island/diag/labs.py\n@@ -2324,7 +2324,7 @@ def lab_stage(cfg):\n     C = cc['flows']['gridMeters']\n     shape = (int(cfg['world']['mapKm'][1] * 1000 / C), int(cfg['world']['mapKm'][0] * 1000 / C))\n     t0 = time.time()\n-    con = construct.Construction(cc, summits, total, shares)\n+    con = construct.Construction(cc, summits, total, shares, None if S else [s_[3] if len(s_) > 3 else None for s_ in cfg['world']['summitsKm']])\n     b = con.floor(shape, C)\n     z = np.zeros(shape)\n     s, g, w, a, sa, uplift = (z.copy() for _ in range(6))\ndiff --git a/tools/island/erode.py b/tools/island/erode.py\nindex 3f02fe06..56e0dbc4 100644\n--- a/tools/island/erode.py\n+++ b/tools/island/erode.py\n@@ -3362,7 +3362,8 @@ def evolve(target, outlet, fixed, K, rain, mw, cell, cfg, log=print):\n         # (no drawing: the summits are settings, `world.summitsKm`, in the order they are born)\n         wk = None if cfg.get('drawing') else cfg['world']['summitsKm']\n         summits = [(s_[0] * 1000.0, s_[1] * 1000.0) for s_ in wk] if wk else construct.seeds(target, cell, cc)\n-        con = construct.Construction(cc, summits, total, [s_[2] if len(s_) > 2 else 1.0 for s_ in wk] if wk else None)\n+        con = construct.Construction(cc, summits, total, [s_[2] if len(s_) > 2 else 1.0 for s_ in wk] if wk else None,\n+                                     [s_[3] if len(s_) > 3 else None for s_ in wk] if wk else None)\n         log('construction: ' + ', '.join(f\"summit ({v['x'] / 1000:.1f}, {v['z'] / 1000:.1f}) km born at step {v['birth']:.0f}\"\n                                          for v in con.v))\n     for lv in levels:\ndiff --git a/tools/island/island.json b/tools/island/island.json\nindex e03ff36c..b5b160e1 100644\n--- a/tools/island/island.json\n+++ b/tools/island/island.json\n@@ -1,7 +1,7 @@\n {\n   \"_drawing\": \"null: no drawing (the default since 2026-12-11: the island is composed, see _world). \\\"source/island-drawing.png\\\" brings the old seed back (frame, first summits, drawn biomes and lakes).\",\n   \"drawing\": null,\n-  \"_world\": \"With no drawing (drawing: null) the island is composed from preconditions: a map of open sea mapKm (x east, z south) and the first summits summitsKm ([x, z] or [x, z, share]: its share of the lava, the mean 1), in the order they are born (the hotspot track runs from the first to the last; a summit off that line is born when the plume passes abreast of it); everything else is the model's (construction: how much lava, when, how it is split; the sea, the climate). The drawn biomes are gone with the drawing: the biome maps carry one class until the model's own ecology writes them. Today's summits are the four the drawing seeded.\",\n+  \"_world\": \"With no drawing (drawing: null) the island is composed from preconditions: a map of open sea mapKm (x east, z south) and the first summits summitsKm ([x, z] or [x, z, share] or [x, z, share, born]: its share of the lava, the mean 1; born: the share of the run at which it is born, instead of its place on the track: a late small volcano on older ground), in the order they are born (the hotspot track runs from the first to the last; a summit off that line is born when the plume passes abreast of it); everything else is the model's (construction: how much lava, when, how it is split; the sea, the climate). The drawn biomes are gone with the drawing: the biome maps carry one class until the model's own ecology writes them. Today's summits are the four the drawing seeded.\",\n   \"world\": { \"mapKm\": [80, 100], \"summitsKm\": [[51.1, 27.5], [50.3, 41.6], [42.6, 58.7], [30.2, 67.8]], \"seedClass\": \"forest\" },\n   \"tipToTipMeters\": 60000,\n   \"seaMarginMeters\": 20000,",
+ "island_json": "31de53e060",
+ "ecology_json": "d433128170",
+ "args": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "world.mapKm=[60,80]",
+  "construction.hotspot.endShare=0.7",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "world.summitsKm=[[30,25,1.0],[37,38,0.15,0.85],[30,51,1.0]]",
+  "construction.volcano.volumeKm3=4000"
+ ],
+ "env": {
+  "LAB_CELL": "480",
+  "LAB_STEPS": "900"
+ },
+ "note": "isle scout na",
+ "cwd": "$WORK/exp/isle-scout/na",
+ "outdir": "$WORK/exp/isle-scout/na",
+ "metrics": {
+  "land_km2": 817.6896,
+  "top": 2079.8014,
+  "under300": 0.3787,
+  "age_p50": 5.34
+ },
+ "status": "ok",
+ "seconds": 332.6,
+ "peak_mb": 313,
+ "output": "  heads: 1 a step, 0 cells dropped, 1.92 km3 taken\nisle: 331 s, 900 steps at 480 m (2403 kyr), 53966 flows; map 60 x 80 km, hotspot 0.0-0.7, life 0.35, 4000 km3 a volcano, yield 1200 Pa\n  land 818 km2, top 2080 m; under 100 / 300 m 16% / 38%; surface under 10 / 100 / 300 / 1000 kyr old: 61% / 74% / 74% / 77%\n  volcano 0 at (30, 25) km: born at 0 kyr (2403 kyr old), 5340 km3 (339 postshield); sunk 263 m; within 10 km: top 2080 m, surface age p50 1140 kyr, valley depth mean 23 m, p99 234 m\n  volcano 1 at (37, 38) km: born at 2043 kyr (360 kyr old), 369 km3 (0 postshield); sunk 278 m; within 10 km: top 1511 m, surface age p50 5 kyr, valley depth mean 13 m, p99 177 m\n  volcano 2 at (30, 51) km: born at 1682 kyr (721 kyr old), 5101 km3 (151 postshield); sunk 267 m; within 10 km: top 1691 m, surface age p50 3 kyr, valley depth mean 3 m, p99 28 m\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261212-184520-lab-isle-2-lab-isle.png"
+ ]
+}

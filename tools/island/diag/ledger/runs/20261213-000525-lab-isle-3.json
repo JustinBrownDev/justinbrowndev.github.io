@@ -1,0 +1,59 @@
+{
+ "id": "20261213-000525-lab-isle-3",
+ "lab": "isle",
+ "when": "2026-12-13T00:05:25",
+ "host": "lab",
+ "commit": "ad58a1cf",
+ "branch": "island-construct",
+ "changed": [],
+ "diff": "",
+ "island_json": "f9ba7df45c",
+ "ecology_json": "d433128170",
+ "args": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "world.mapKm=[70,90]",
+  "construction.volcano.volumeKm3=7500",
+  "construction.hotspot.endShare=0.45",
+  "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+  "seaLevel.record.runKyr=3600",
+  "construction.volcano.lifeShare=0.10",
+  "construction.volcano.shape=12"
+ ],
+ "env": {
+  "LAB_CELL": "240",
+  "LAB_SNAP": "225",
+  "LAB_STEPS": "1350"
+ },
+ "note": "compose: t4-life-010-shape-12",
+ "cwd": "$WORK/exp/compose/tail1/t4-life-010-shape-12",
+ "outdir": "$WORK/exp/compose/tail1/t4-life-010-shape-12",
+ "metrics": {
+  "land_km2": 1512.7488,
+  "top": 2529.6592,
+  "under300": 0.3181,
+  "age_p50": 1679.43
+ },
+ "status": "ok",
+ "seconds": 5026.5,
+ "peak_mb": 464,
+ "output": "  heads: 3 a step, 584 cells dropped, 33.15 km3 taken\nisle: 5018 s, 1350 steps at 240 m (3604 kyr), 112721 flows; map 70 x 90 km, hotspot 0.0-0.45, life 0.1, 7500 km3 a volcano, yield 1200 Pa\n  land 1513 km2, top 2530 m; under 100 / 300 m 14% / 32%; surface under 10 / 100 / 300 / 1000 kyr old: 0% / 0% / 0% / 32%\n  volcano 0 at (35, 28) km: born at 0 kyr (3604 kyr old), 10964 km3 (798 postshield); sunk 408 m; within 10 km: top 2530 m, surface age p50 3284 kyr, valley depth mean 72 m, p99 419 m\n  volcano 1 at (45, 44) km: born at 2884 kyr (721 kyr old), 454 km3 (47 postshield); sunk 440 m; within 10 km: top 1214 m, surface age p50 462 kyr, valley depth mean 10 m, p99 114 m\n  volcano 2 at (35, 60) km: born at 1622 kyr (1982 kyr old), 7367 km3 (564 postshield); sunk 429 m; within 10 km: top 2084 m, surface age p50 1669 kyr, valley depth mean 8 m, p99 254 m\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261213-000525-lab-isle-3-lab-isle.png"
+ ]
+}

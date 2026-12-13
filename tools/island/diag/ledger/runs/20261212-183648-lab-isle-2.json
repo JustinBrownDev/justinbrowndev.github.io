@@ -1,0 +1,56 @@
+{
+ "id": "20261212-183648-lab-isle-2",
+ "lab": "isle",
+ "when": "2026-12-12T18:36:48",
+ "host": "lab",
+ "commit": "df744177",
+ "branch": "island-construct",
+ "changed": [],
+ "diff": "",
+ "island_json": "f819ee44cf",
+ "ecology_json": "d433128170",
+ "args": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "world.mapKm=[60,80]",
+  "construction.volcano.volumeKm3=6000",
+  "construction.hotspot.endShare=0.45",
+  "world.summitsKm=[[30,27,1.0],[30,49,1.0]]"
+ ],
+ "env": {
+  "LAB_CELL": "160",
+  "LAB_SNAP": "300",
+  "LAB_STEPS": "900"
+ },
+ "note": "compose: i2-pair-south-older",
+ "cwd": "$WORK/exp/compose/isle1/i2-pair-south-older",
+ "outdir": "$WORK/exp/compose/isle1/i2-pair-south-older",
+ "metrics": {
+  "land_km2": 466.9696,
+  "top": 1483.4376,
+  "under300": 0.1903,
+  "age_p50": 216.27
+ },
+ "status": "ok",
+ "seconds": 5430.4,
+ "peak_mb": 459,
+ "output": "  heads: 19 a step, 80 cells dropped, 9.71 km3 taken\nisle: 5427 s, 900 steps at 160 m (2403 kyr), 60156 flows; map 60 x 80 km, hotspot 0.0-0.45, life 0.35, 6000 km3 a volcano, yield 1200 Pa\n  land 467 km2, top 1483 m; under 100 / 300 m 4% / 19%; surface under 10 / 100 / 300 / 1000 kyr old: 1% / 14% / 71% / 78%\n  volcano 0 at (30, 27) km: born at 0 kyr (2403 kyr old), 5214 km3 (365 postshield); sunk 261 m; within 10 km: top 632 m, surface age p50 1231 kyr, valley depth mean 11 m, p99 194 m\n  volcano 1 at (30, 49) km: born at 1081 kyr (1322 kyr old), 4842 km3 (364 postshield); sunk 276 m; within 10 km: top 1483 m, surface age p50 174 kyr, valley depth mean 0 m, p99 11 m\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261212-183648-lab-isle-2-lab-isle.png"
+ ]
+}

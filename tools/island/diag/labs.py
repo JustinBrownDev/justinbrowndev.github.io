@@ -2402,10 +2402,15 @@ def lab_isle(cfg):
     erode.HEADS_LOG = [] if (cfg.get('heads') or {}).get('enabled') else None
     erode.COLLAPSE_LOG = [] if (cfg.get('flankCollapse') or {}).get('enabled') else None
     erode.FS_LOG = [] if erode.COLLAPSE_LOG is not None else None
+    erode.WALLS_LOG = [] if (cfg.get('heads') or {}).get('wallMetersPerKyr') else None
     erode.LAB_SNAP = int(os.environ.get('LAB_SNAP', 0))
     t0 = time.time()
     ev = erode.evolve(target, edge, edge, K, rain, np.zeros(shape), cell, cfg, log=(print if os.environ.get('LAB_LOG') == '1' else (lambda *a: None)))
     erode.LAB_SNAP = 0
+    if erode.WALLS_LOG:
+        wl = np.array(erode.WALLS_LOG, float)
+        print(f'  walls: {wl[:, 0].mean():.0f} seeping channel cells a step (max {wl[:, 0].max():.0f}), {wl[:, 1].mean():.0f} floor cells, {wl[:, 2].sum() * cell * cell / 1e9:.2f} km3 taken')
+    erode.WALLS_LOG = None
     if erode.FS_LOG:
         fl = erode.FS_LOG
         print('  flank stability by check (step: FS min at (x, z) km, slope to the sea deg, rift there / rift max, km2 under 1):')

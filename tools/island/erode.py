@@ -923,6 +923,7 @@ HEADS_LOG = None   # (a list: (step, heads, cells dropped, m3) per step, for lab
 LAB_ALTER = None   # labs without construction: an alteration field (0..1, geology.alteration), as con.altered gives
 LAB_SNAP = 0       # labs: write lab-snap-STEP.npz (height above the sea then, cell) every this many steps (0: none)
 LAB_SINK = 0.0     # labs without construction: the ground sinks this far a step (m), as a volcano's subsidence does
+WALLS_LOG = None     # labs: [(seeping channel cells, floor cells, m3 a cell-area taken)] a step of `heads.wallMetersPerKyr`
 FS_LOG = None        # labs: [(step, FS min on land, x km, z km, rift there 0..1, slope deg there, km2 under FS 1, rift max)] at every flank-collapse check
 COLLAPSE_LOG = None   # labs: [(step, km3 or minus the drop m, km2, FS min, x km, z km)] of the run's flank collapses and slumps
 LAB_PORE = None    # labs without construction: where dikes are being injected now (0..1), for flankCollapse's rift pore pressure
@@ -1619,9 +1620,13 @@ def _walls_sap(b, s, g, z, ch, qs, fixed, hd, cell, ef, eg, width, wv):
     free = ~(fixed | ch).reshape(H, width)
     done = np.zeros((H, width), bool)
     vol = 0.0
+    acc = hd.get('_wallAcc')
+    if acc is None or acc.size != z.size:
+        acc = hd['_wallAcc'] = np.zeros(z.size)
     for _ in range(int(hd.get('wallRings', 6))):
         best = np.full((H, width), -np.inf)
-        bd = np.zeros((H, width))
+        bd = np.zeros((H, width))      # (the retreat of the floor cell that takes this wall, m this step)
+        bl = np.ones((H, width))       # (and the distance to it, m)
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1):
                 if not (dy or dx):
@@ -1630,17 +1635,21 @@ def _walls_sap(b, s, g, z, ch, qs, fixed, hd, cell, ef, eg, width, wv):
                 ys, yd = (slice(0, H - 1), slice(1, H)) if dy > 0 else ((slice(1, H), slice(0, H - 1)) if dy < 0 else (slice(None), slice(None)))
                 xs, xd = (slice(0, width - 1), slice(1, width)) if dx > 0 else ((slice(1, width), slice(0, width - 1)) if dx < 0 else (slice(None), slice(None)))
                 face = np.where(F[ys, xs], z2[yd, xd] - (z2[ys, xs] + fs * dd), -np.inf)
-                with np.errstate(invalid='ignore'):
-                    share = face * np.minimum(1.0, d[ys, xs] / dd)      # (what this floor cell takes of its neighbour's face)
                 m = face > best[yd, xd]
                 best[yd, xd] = np.where(m, face, best[yd, xd])
-                bd[yd, xd] = np.where(m, np.where(np.isfinite(share), share, 0.0), bd[yd, xd])
+                bd[yd, xd] = np.where(m, d[ys, xs], bd[yd, xd])
+                bl[yd, xd] = np.where(m, dd, bl[yd, xd])
         cand = free & ~F & ~done & np.isfinite(best)
         low = cand & (best <= fmin)                              # (already floor: the retreat passes on)
         wall = cand & ~low & (bd > 0)
         if wall.any():
             k = np.nonzero(wall.ravel())[0]
-            r = bd.ravel()[k]
+            # the face crosses the cell in distance / retreat steps and the cell comes down in step with it
+            # (acc: how far the face is into the cell), reaching the floor's level as the face leaves it:
+            # the retreat in metres is the same whatever the cell
+            dk, lk = bd.ravel()[k], bl.ravel()[k]
+            r = best.ravel()[k] * np.minimum(1.0, dk / np.maximum(lk - acc[k], dk))
+            acc[k] += dk
             ds = np.minimum(s[k], r)
             gs = np.where(s[k] > 0, g[k] * ds / np.maximum(s[k], 1e-12), 0.0)
             ef[k] += ds - gs
@@ -1667,6 +1676,9 @@ def _walls_sap(b, s, g, z, ch, qs, fixed, hd, cell, ef, eg, width, wv):
                 dn[yd, xd] = np.maximum(dn[yd, xd], np.where(F[ys, xs], d[ys, xs], 0.0))
         d = np.where(low, dn, d)
         F = F | low
+        acc[low.ravel()] = 0.0
+    if WALLS_LOG is not None:
+        WALLS_LOG.append((int((ch & (q >= (hd.get('minCms') or 0.0))).sum()), int(F.sum()), vol))
     return vol
 
 

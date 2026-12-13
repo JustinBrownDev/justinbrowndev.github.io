@@ -1,0 +1,34 @@
+{
+ "id": "20261212-215816-lab-stage",
+ "lab": "stage",
+ "when": "2026-12-12T21:58:16",
+ "host": "lab",
+ "commit": "1a9dc3b3",
+ "branch": "island-construct",
+ "changed": [],
+ "diff": "",
+ "island_json": "31de53e060",
+ "ecology_json": "d433128170",
+ "args": [
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "world.mapKm=[70,70]",
+  "construction.volcano.volumeKm3=8000",
+  "world.summitsKm=[[35,35,1.0]]",
+  "construction.flows.yieldPa=1200",
+  "construction.flows.eruptionKm3=2.0"
+ ],
+ "env": {
+  "LAB_CELL": "240"
+ },
+ "note": "rate scout b-e2-y1200",
+ "cwd": "$WORK/exp/rate-scout/b-e2-y1200",
+ "outdir": "$WORK/exp/rate-scout/b-e2-y1200",
+ "metrics": {},
+ "status": "error: IndexError: index -1 is out of bounds for axis 0 with size 0",
+ "seconds": 144.3,
+ "peak_mb": 203,
+ "output": "stage: 144 s, 900 steps of 2.67 kyr, 13736 flows; hotspot ends at 0.75, life 0.35, peak 0.35, shape 4, postshield from 0.94\n",
+ "pictures": []
+}

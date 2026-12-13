@@ -1,0 +1,46 @@
+{
+ "id": "20261212-195346-lab-stage",
+ "lab": "stage",
+ "when": "2026-12-12T19:53:46",
+ "host": "lab",
+ "commit": "53d32c13",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/construct.py",
+  "tools/island/diag/labs.py",
+  "tools/island/diag/compose/design1.json"
+ ],
+ "diff": "diff --git a/tools/island/construct.py b/tools/island/construct.py\nindex 5ec021ba..668e0d9a 100644\n--- a/tools/island/construct.py\n+++ b/tools/island/construct.py\n@@ -331,13 +331,17 @@ class Construction:\n             # reach are in metres, not cells\n             fc = self.cc['flows']\n             self.k = max(1, int(round(fc['gridMeters'] / cell)))\n-            self.lshape = (-(-shape[0] // self.k), -(-shape[1] // self.k))\n+            # (a level coarser than the lava's grid, a coarse lab: the lava still runs at gridMeters, on a grid u times\n+            # finer than the level's. Until 2026-12-12 it ran on the level's own cells there, and a flow one coarse cell\n+            # wide is too wide and so too short: the x7 shield stood 5,840 m at 240 m cells against 3,915 m at 120.)\n+            self.u = max(1, int(round(cell / fc['gridMeters']))) if self.k == 1 else 1\n+            self.lshape = (-(-shape[0] // self.k), -(-shape[1] // self.k)) if self.u == 1 else (shape[0] * self.u, shape[1] * self.u)\n             # the ground is never perfectly even: lava picks its way by small irregularities (a fixed\n             # fractal of position, roughMeters), and each eruption sees its own window of it (an offset\n             # by a hash, as DOWNFLOW perturbs the ground per path), so the flows wander and, together,\n             # favour no direction of the grid\n             P = self.pad = 64\n-            lc = cell * self.k\n+            lc = cell * self.k / self.u\n             Z, X = np.mgrid[0:self.lshape[0] + 2 * P, 0:self.lshape[1] + 2 * P].astype(np.float64) * lc\n             self.rough = (fc['roughMeters'] * geology.fbm2(X, Z, fc['roughLongestMeters'], 2 * lc, 0.5, 517)\n                           if fc['roughMeters'] > 0 else np.zeros(X.shape))\n@@ -525,13 +529,27 @@ class Construction:\n         fc = cc['flows']\n         h = b + s\n         k, P = self.k, self.pad\n-        lc = cell * k\n+        u = self.u\n+        lc = cell * k / u\n         # the ground and the held ocean on the lava's grid\n         Hh, W = b.shape\n-        hp = np.pad(h, ((0, self.lshape[0] * k - Hh), (0, self.lshape[1] * k - W)), mode='edge')\n-        hl = hp.reshape(self.lshape[0], k, self.lshape[1], k).mean((1, 3))\n-        ep = np.pad(edge, ((0, self.lshape[0] * k - Hh), (0, self.lshape[1] * k - W)), mode='edge')\n-        el = ep.reshape(self.lshape[0], k, self.lshape[1], k).any((1, 3))\n+        if u > 1:\n+            # (the level is coarser than the lava's grid: the ground between the level's cell centres, bilinear)\n+            cy = np.clip((np.arange(Hh * u) + 0.5) / u - 0.5, 0, Hh - 1)\n+            cx = np.clip((np.arange(W * u) + 0.5) / u - 0.5, 0, W - 1)\n+            hl = nd.map_coordinates(h, np.meshgrid(cy, cx, indexing='ij'), order=1, mode='nearest')\n+            el = np.repeat(np.repeat(edge, u, 0), u, 1)\n+            # (and the lava's own fine relief, which the level's cells cannot hold: flow margins, levees, channels\n+            # between flows: what the last flows left below the level's scale, kept for the next ones)\n+            if getattr(self, 'detail', None) is None or self.detail.shape != hl.shape:\n+                self.detail = np.zeros_like(hl)\n+            self._up = lambda q: nd.map_coordinates(q, np.meshgrid(cy, cx, indexing='ij'), order=1, mode='nearest')\n+            hl = hl + self.detail\n+        else:\n+            hp = np.pad(h, ((0, self.lshape[0] * k - Hh), (0, self.lshape[1] * k - W)), mode='edge')\n+            hl = hp.reshape(self.lshape[0], k, self.lshape[1], k).mean((1, 3))\n+            ep = np.pad(edge, ((0, self.lshape[0] * k - Hh), (0, self.lshape[1] * k - W)), mode='edge')\n+            el = ep.reshape(self.lshape[0], k, self.lshape[1], k).any((1, 3))\n         addl = np.zeros(self.lshape)\n         M = None\n         cal = cc.get('caldera') or {}\n@@ -590,7 +608,11 @@ class Construction:\n                     drained[i] = drained.get(i, 0.0) + kept     # (a rift eruption: vents() takes the same hash)\n                 self.flows += 1\n         # back on the level's grid (bilinear: the thickness, not a staircase of lava-grid cells)\n-        if k > 1:\n+        if u > 1:\n+            add = addl.reshape(Hh, u, W, u).mean((1, 3)) * ~edge      # (each level cell: the mean of the lava laid on it)\n+            touched = np.repeat(np.repeat(add > 1e-3, u, 0), u, 1)\n+            self.detail = np.where(touched, (hl + addl) - self._up(h + add), self.detail)\n+        elif k > 1:\n             add = nd.zoom(addl, k, order=1, mode='nearest')[:Hh, :W] * ~edge\n         else:\n             add = addl[:Hh, :W] * ~edge\n@@ -614,9 +636,12 @@ class Construction:\n         # the flanks spread seaward from the rifts the dikes open\n         vc = cc.get('vertical') or {}\n         if vc.get('spreadShare', 0.0) > 0:\n-            up_ = np.pad(uplift, ((0, self.lshape[0] * k - Hh), (0, self.lshape[1] * k - W)), mode='edge')\n-            ul = up_.reshape(self.lshape[0], k, self.lshape[1], k).mean((1, 3))\n-            dT = self._spread(t, hl + addl, ul, lc, el)\n+            if u > 1:\n+                dT = self._spread(t, h + add, uplift, cell, edge)       # (on the level's own grid)\n+            else:\n+                up_ = np.pad(uplift, ((0, self.lshape[0] * k - Hh), (0, self.lshape[1] * k - W)), mode='edge')\n+                ul = up_.reshape(self.lshape[0], k, self.lshape[1], k).mean((1, 3))\n+                dT = self._spread(t, hl + addl, ul, lc, el)\n             if dT is not None:\n                 dT = nd.zoom(dT, k, order=1, mode='nearest')[:Hh, :W] if k > 1 else dT[:Hh, :W]\n                 lift = lift + dT\ndiff --git a/tools/island/diag/labs.py b/tools/island/diag/labs.py\nindex b35d1220..53095273 100644\n--- a/tools/island/diag/labs.py\n+++ b/tools/island/diag/labs.py\n@@ -2321,7 +2321,7 @@ def lab_stage(cfg):\n                else [(s_[0] * 1000.0, s_[1] * 1000.0) for s_ in cfg['world']['summitsKm']])\n     shares = None if S else [s_[2] if len(s_) > 2 else 1.0 for s_ in cfg['world']['summitsKm']]\n     cc = cfg['construction']\n-    C = cc['flows']['gridMeters']\n+    C = float(os.environ.get('LAB_CELL', cc['flows']['gridMeters']))   # (LAB_CELL: a level coarser or finer than the lava's own grid, as a coarse lab or a fine bake level runs it)\n     shape = (int(cfg['world']['mapKm'][1] * 1000 / C), int(cfg['world']['mapKm'][0] * 1000 / C))\n     t0 = time.time()\n     con = construct.Construction(cc, summits, total, shares, None if S else [s_[3] if len(s_) > 3 else None for s_ in cfg['world']['summitsKm']])",
+ "island_json": "31de53e060",
+ "ecology_json": "d433128170",
+ "args": [
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "world.mapKm=[60,80]",
+  "world.summitsKm=[[30,25,1.3],[30,52,0.7]]",
+  "construction.volcano.volumeKm3=6000",
+  "construction.hotspot.endShare=0.7"
+ ],
+ "env": {
+  "LAB_CELL": "480"
+ },
+ "note": "lava grid fix + detail, level 480",
+ "cwd": "$WORK/exp/isle-scout/fixb480",
+ "outdir": "$WORK/exp/isle-scout/fixb480",
+ "metrics": {
+  "land_km2": 235.4688,
+  "top": 1001.1256,
+  "age_p50": 1117.3333,
+  "under10": 0.0059,
+  "under100": 0.0059
+ },
+ "status": "ok",
+ "seconds": 531.5,
+ "peak_mb": 198,
+ "output": "stage: 528 s, 900 steps of 2.67 kyr, 57215 flows; hotspot ends at 0.7, life 0.35, peak 0.35, shape 4, postshield from 0.94\n  land 235 km2, top 1001 m; surface age on land p25/50/75 [1045. 1117. 1179.] kyr; share under 4/10/30/100/300 kyr: 0%/1%/1%/1%/1%\n  volcano 0: born 0 kyr into the run (2400 kyr old), 6119 km3 (474 postshield); postshield for 1749 kyr; last 100 kyr 0 km3; within 12 km: top 1001 m, age p50 1123 kyr, under 10 kyr 0%\n  volcano 1: born 1680 kyr into the run (720 kyr old), 2848 km3 (114 postshield); postshield for 69 kyr; last 100 kyr 171 km3; within 12 km: top 31 m, age p50 3 kyr, under 10 kyr 100%\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261212-195346-lab-stage-lab-stage.png"
+ ]
+}

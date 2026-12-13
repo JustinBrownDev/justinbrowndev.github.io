@@ -1,0 +1,61 @@
+{
+ "lab": "isle",
+ "_doc": "wall2 (12-13): wall-foot sapping at 1 and 3 m/kyr changed nothing (width 830 -> 821 / 751 m; at 120 m 646 -> 680 m). Two causes: the cell came down by a share of its face a step and never reached the floor (fixed: the face crosses the cell in metres, heads._wallAcc), and few channel cells seep at all (the heads line: 5 heads a step). wall3 reruns with the fix and counts the seeping channel cells (the isle lab's 'walls:' line). c1: 1 m/kyr. c2: 1 m/kyr whatever the spring's size (wallExponent 0).",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "world.mapKm=[70,90]",
+  "construction.volcano.volumeKm3=7500",
+  "construction.hotspot.endShare=0.45"
+ ],
+ "runs": [
+  {
+   "name": "c1-wall-1",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.16",
+    "construction.flows.minMeters=4",
+    "construction.volcano.volumeKm3=4000",
+    "heads.wallMetersPerKyr=1"
+   ]
+  },
+  {
+   "name": "c2-wall-1-any-spring",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.16",
+    "construction.flows.minMeters=4",
+    "construction.volcano.volumeKm3=4000",
+    "heads.wallMetersPerKyr=1",
+    "heads.wallExponent=0"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,46 @@
+{
+ "id": "20261213-012116-lab-stage",
+ "lab": "stage",
+ "when": "2026-12-13T01:21:16",
+ "host": "lab",
+ "commit": "89c25e8e",
+ "branch": "island-construct",
+ "changed": [],
+ "diff": "",
+ "island_json": "98e6cd8b79",
+ "ecology_json": "d433128170",
+ "args": [
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "world.mapKm=[100,120]",
+  "construction.hotspot.endShare=0.45",
+  "construction.volcano.lifeShare=0.16",
+  "construction.flows.yieldPa=1200",
+  "construction.flows.minMeters=4",
+  "construction.volcano.volumeKm3=4700",
+  "world.summitsKm=[[55,25,2.2],[69,43,0.8,0.6],[35,50,1.1],[41,71,1.8],[19,67,1.1],[35,95,1.1],[55,55,0.9,0.6]]"
+ ],
+ "env": {
+  "LAB_CELL": "480",
+  "LAB_RUN_KYR": "3600",
+  "LAB_STEPS": "1350"
+ },
+ "note": "tongue scout s2-lobes11-v4700",
+ "cwd": "$WORK/exp/tongue-scout/s2-lobes11-v4700",
+ "outdir": "$WORK/exp/tongue-scout/s2-lobes11-v4700",
+ "metrics": {
+  "land_km2": 3922.0992,
+  "top": 2289.7112,
+  "age_p50": 1002.6667,
+  "under10": 0.0,
+  "under100": 0.0
+ },
+ "status": "ok",
+ "seconds": 1013.5,
+ "peak_mb": 262,
+ "output": "stage: 1013 s, 1350 steps of 2.67 kyr, 165256 flows; hotspot ends at 0.45, life 0.16, peak 0.35, shape 4, postshield from 0.94\n  land 3922 km2, top 2290 m; surface age on land p25/50/75 [ 784. 1003. 1768.] kyr; share under 4/10/30/100/300 kyr: 0%/0%/0%/0%/0%\n  volcano 0: born 0 kyr into the run (3600 kyr old), 7604 km3 (496 postshield); postshield for 3155 kyr; last 100 kyr 0 km3; within 12 km: top 2290 m, age p50 2749 kyr, under 10 kyr 0%\n  volcano 1: born 2160 kyr into the run (1440 kyr old), 2900 km3 (181 postshield); postshield for 995 kyr; last 100 kyr 0 km3; within 12 km: top 1317 m, age p50 663 kyr, under 10 kyr 0%\n  volcano 2: born 579 kyr into the run (3021 kyr old), 3999 km3 (248 postshield); postshield for 2576 kyr; last 100 kyr 0 km3; within 12 km: top 971 m, age p50 997 kyr, under 10 kyr 0%\n  volcano 3: born 1065 kyr into the run (2535 kyr old), 6575 km3 (406 postshield); postshield for 2090 kyr; last 100 kyr 0 km3; within 12 km: top 1973 m, age p50 1688 kyr, under 10 kyr 0%\n  volcano 4: born 972 kyr into the run (2628 kyr old), 3479 km3 (248 postshield); postshield for 2183 kyr; last 100 kyr 0 km3; within 12 km: top 868 m, age p50 1813 kyr, under 10 kyr 0%\n  volcano 5: born 1620 kyr into the run (1980 kyr old), 3852 km3 (248 postshield); postshield for 1535 kyr; last 100 kyr 0 km3; within 12 km: top 1036 m, age p50 1181 kyr, under 10 kyr 0%\n  volcano 6: born 2160 kyr into the run (1440 kyr old), 3288 km3 (203 postshield); postshield for 995 kyr; last 100 kyr 0 km3; within 12 km: top 1526 m, age p50 656 kyr, under 10 kyr 0%\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261213-012116-lab-stage-lab-stage.png"
+ ]
+}

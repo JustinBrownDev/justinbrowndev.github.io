@@ -96,7 +96,7 @@ def pile(vol_km3=5250.0, tan_sea=np.tan(np.radians(14)), keep=KEEP):
 
 # ---- 2. the lava's own fabric: a fractal stretched down the fall line (tongues, without running one flow) ----
 @timed('2 flow fabric (fractal along the fall line)')
-def fabric(h, meters=12.0):
+def fabric(h, meters=6.0):
     gy, gx = np.gradient(nd.gaussian_filter(h, 3), C)
     n = np.maximum(np.hypot(gy, gx), 1e-9)
     ux, uz = gx / n, gy / n
@@ -138,7 +138,7 @@ def calderas(h, parts, radius=2600.0, depth=260.0, wall=500.0):
 
 # ---- 5. a flank collapse: a spoon-shaped scar cut where the flank is steep, high and unbuttressed ----
 @timed('5 flank collapse (spoon scar, direction by rule)')
-def collapse(h, x, z, width=np.radians(40), depth=900.0, length=26000.0, head=1500.0):
+def collapse(h, x, z, width=np.radians(55), depth=1300.0, length=30000.0, head=1500.0):
     """Direction: of 72 rays from the summit, the one whose ground falls farthest within 30 km (the tallest free face).
     The scar: a chute from just behind the summit at floor_deg, widening seaward, walls at wall_deg."""
     best, ba = -1e30, 0.0
@@ -197,18 +197,28 @@ def _net(h, jit, land):
 
 
 @njit(cache=True)
-def _cut(h, recv, order, rain, age, cell, K, m, ks, theta, amin, stall, amax=1e30):
-    """Area (rain-weighted) down the net; then up it from the sea: tau, the time the wave of cutting takes to arrive
-    (celerity K A^m), and the graded bed it leaves behind (slope ks A^-theta). Where tau < the ground's age the bed
-    is graded; above that front the old surface stands (a knickpoint, a hanging valley). Channels only (A > amin)."""
-    Hh, W = h.shape; hf = h.ravel(); n = len(order)
-    A = np.zeros(Hh * W)
+def _area(recv, order, rain, cell, shape0, shape1):
+    """Rain-weighted area down the net, and for each cell the area of the whole basin it belongs to (at its mouth)."""
+    A = np.zeros(shape0 * shape1); bo = np.zeros(shape0 * shape1)
     for c in order:
         A[c] = rain.flat[c] * cell * cell
-    for i in range(n - 1, -1, -1):
+    for i in range(len(order) - 1, -1, -1):
         c = order[i]; r = recv[c]
         if r >= 0:
             A[r] += A[c]
+    for c in order:
+        r = recv[c]
+        bo[c] = A[c] if r < 0 else bo[r]
+    return A, bo
+
+
+@njit(cache=True)
+def _cut(h, recv, order, A, age, cell, K, m, ks, theta, amin, stall, amax=1e30):
+    """Up the net from the sea: tau, the time the wave of cutting takes to arrive (celerity K A^m; K a field: weak
+    rock passes it faster), and the graded bed it leaves behind (slope ks A^-theta; ks a field: weak rock grades
+    gentler). Where tau < the ground's age the bed is graded; above that front the old surface stands (a knickpoint,
+    a hanging valley). Channels only (A > amin)."""
+    Hh, W = h.shape; hf = h.ravel()
     tau = np.zeros(Hh * W); bed = hf.copy(); chan = np.zeros(Hh * W, np.bool_)
     for c in order:
         r = recv[c]
@@ -220,11 +230,11 @@ def _cut(h, recv, order, rain, age, cell, K, m, ks, theta, amin, stall, amax=1e3
             chan[c] = True; continue          # (a stream too large for this round: its bed stays, smaller ones grade to it)
         d = cell * (1.4142135623730951 if (c // W != r // W and c % W != r % W) else 1.0)
         # (a stream under `stall` does not carry the wave on: its falls stand, its valley hangs: Lamb et al. 2007)
-        tau[c] = tau[r] + (d / (K * A[c] ** m) if A[c] >= stall else 1e30)
+        tau[c] = tau[r] + (d / (K.flat[c] * A[c] ** m) if A[c] >= stall else 1e30)
         if chan[r] and tau[c] <= age.flat[c] * 1000.0:
-            bed[c] = min(hf[c], bed[r] + ks * A[c] ** (-theta) * d); chan[c] = bed[c] < hf[c] - 1.0 or r < 0
+            bed[c] = min(hf[c], bed[r] + ks.flat[c] * A[c] ** (-theta) * d); chan[c] = bed[c] < hf[c] - 1.0 or r < 0
         # (a channel cell the wave has not reached keeps its height and passes no cut upstream)
-    return A, tau, bed, chan
+    return tau, bed, chan
 
 
 @njit(cache=True)
@@ -252,31 +262,72 @@ def _walls(h, bed, chan, cell, tw):
     return out
 
 
+def sstep(x):
+    x = np.clip(x, 0, 1); return x * x * (3 - 2 * x)
+
+
+def rainfall(h, wind_from_deg=270.0):
+    """The year's rain, mean 1 over the land, by rule: most at mid height (the cloud layer, ~1,100 m), little above the
+    inversion (~2,100 m), more on the slopes that face the wind. A stand-in for erode.rainfall, for the net's areas."""
+    hs = nd.gaussian_filter(h, 2000.0 / C)
+    gy, gx = np.gradient(hs, C)
+    a = np.radians(wind_from_deg)                    # the wind comes FROM this bearing (270 = from the west)
+    wx, wz = -np.sin(a), np.cos(a)                   # the way it blows (x east, z south)
+    up = np.clip((gx * wx + gz_(gy) * wz) / np.maximum(np.hypot(gx, gy), 1e-9), -1, 1)
+    r = 0.35 + 1.65 * np.exp(-((hs - 1100.0) / 800.0) ** 2) * (0.6 + 0.4 * up)
+    land = h > 0
+    return r / max(r[land].mean(), 1e-9)
+
+
+def gz_(gy):
+    return gy
+
+
 @timed('6 valleys (net from the coast + graded beds by age + walls)')
-def valleys(h, age, wander=120.0, K=6e-6, ks=130.0, wall_deg=(30.0, 42.0), amin=4e5, stall=STALL, flutes=False, flute_m2=FLUTE, flute_ks=FLUTEKS):
+def valleys(h, age, wander=120.0, carve=0.2, carve_giant=None, giant_km2=(40.0, 90.0), rounds=2, low=None, low_keep=0.15,
+            core=None, kcore=0.0, rain=None, K=6e-6, ks=130.0, wall_deg=(30.0, 42.0), amin=4e5, stall=STALL,
+            flutes=False, flute_m2=FLUTE, flute_ks=FLUTEKS):
     """wander (m, a number or a field): how far the net may climb against the ground to keep growing (0: the fall line,
     a comb of parallel valleys; more: branching trees, unequal basins). K (1/yr, A in m2, m 0.5): the wave of cutting
     climbs at K sqrt(A): 30 m/kyr at 25 km2 (Kohala's headwalls 47-60, Ka'ula'ula 33). ks: a graded bed's slope is
-    ks / sqrt(A): 0.04 at 10 km2. stall (m2): smaller streams' falls stand. Round 2 follows round 1's valleys.
-    flutes: a last round on the fall line with small channel heads and no stall: a small stream's graded bed is steep
-    (19 deg at 0.15 km2), so it only cuts ground steeper than that: valley walls, scars, cliffs: the feathered edges."""
+    ks / sqrt(A): 0.04 at 10 km2. stall (m2): smaller streams' falls stand. rounds: the age is spent in that many
+    equal parts, the net drawn afresh on the cut ground each time: a valley that got ahead drains more of the next
+    net (capture), runs faster still, and takes the interior: runaway in a handful of passes.
+    carve: the share of the ground's age the canvas spends (the bake has the rest). carve_giant: the share spent in
+    the giants' basins (a basin's area at its mouth, rain-weighted: none under giant_km2[0], full over giant_km2[1]):
+    the canvas takes the island-splitting cuts, which the bake is slowest to find, and leaves the small ones.
+    low = (z0, z1): outside the giants' basins the cut is turned down to low_keep on ground lower than z0 (full above
+    z1): the low coast is left to the bake. core (0..1 field) with kcore: weak rock: the wave runs (1 + kcore core)
+    times faster through it and the bed grades gentler by its root (amphitheatres in the altered summits).
+    flutes: a last round near the fall line with small channel heads and no stall: a small stream's graded bed is steep,
+    so it only cuts ground steeper than that: valley walls, scars, cliffs."""
     yy, xx = np.mgrid[0:SHAPE[0], 0:SHAPE[1]]
     jit = wander * (hash01(yy, xx, 77) + geology.fbm2(X, Z, 6000.0, 2 * C, 0.5, 78))
-    rain = np.ones(SHAPE)
+    rain = np.ones(SHAPE) if rain is None else rain
+    weak = 1.0 + kcore * (core if core is not None else 0.0) + np.zeros(SHAPE)
+    Kf, ksf = K * weak, ks / np.sqrt(weak)
+    cg = carve if carve_giant is None else carve_giant
     out = h
     # (walls between wall_deg's two angles, by a fixed fractal 1.5 km and finer: ribs and buttresses, not one even ramp)
     tw = np.tan(np.radians(wall_deg[0] + (wall_deg[1] - wall_deg[0]) * np.clip(0.5 + 0.5 * geology.fbm2(X, Z, 1500.0, 2 * C, 0.4, 79), 0, 1)))
-    for r in range(2):
+    g = np.zeros(SHAPE)
+    for r in range(rounds):
         land = out > 0
         recv, order = _net(out, jit if r == 0 else 0.25 * jit, land)
-        A, tau, bed, chan = _cut(out, recv, order, rain, age, C, K, 0.5, ks, 0.5, amin, stall)
+        A, bo = _area(recv, order, rain, C, SHAPE[0], SHAPE[1])
+        g = sstep((bo.reshape(SHAPE) / 1e6 - giant_km2[0]) / (giant_km2[1] - giant_km2[0]))
+        tau, bed, chan = _cut(out, recv, order, A, age * (carve + (cg - carve) * g) * (r + 1.0) / rounds, C, Kf, 0.5, ksf, 0.5, amin, stall)
         out = np.where(land, _walls(out, bed, chan, C, tw), out)
     if flutes:
         land = out > 0
-        recv, order = _net(out, 0.0 * jit, land)
-        A2, tau, bed, chan = _cut(out, recv, order, rain, np.full(SHAPE, 1e9), C, K, 0.5, flute_ks, 0.5, flute_m2, 0.0, amin)
+        recv, order = _net(out, 0.3 * np.minimum(jit, 60.0), land)
+        A2, bo2 = _area(recv, order, rain, C, SHAPE[0], SHAPE[1])
+        tau, bed, chan = _cut(out, recv, order, A2, np.full(SHAPE, 1e9), C, Kf, 0.5, np.full(SHAPE, flute_ks), 0.5, flute_m2, 0.0, amin)
         out = np.where(land, _walls(out, bed, chan, C, tw), out)
-    return out, A.reshape(SHAPE)
+    if low is not None:
+        keep = np.maximum(nd.gaussian_filter(g, 2), low_keep + (1 - low_keep) * sstep((h - low[0]) / (low[1] - low[0])))
+        out = h - (h - out) * keep
+    return out, {'A': A.reshape(SHAPE), 'giant': g}
 
 
 def wander_field(h, age, parts, kind, w0=140.0, floor=30.0, coast=6000.0):
@@ -308,14 +359,19 @@ def sink(h, meters):
 # ---- 8. flat floors: sediment fills each drowned mouth back to a gentle graded plain ----
 @timed('8 valley floors (fill to a graded plain)')
 def floors(h, slope=0.004, reach=6000.0):
-    """Ground within reach of the shore that lies under a plain rising at `slope` from the sea is raised to it,
-    where it is enclosed (a valley mouth, not the open shelf: the land's share within 1.5 km is over half)."""
+    """Sediment fills the drowned valleys back to a gentle plain rising at `slope` from the OPEN sea: every thread of
+    sea too narrow to be open water (under ~1.5 km across), and the ground beside it that lies under the plain within
+    `reach` where it is enclosed (a valley mouth, not the open shelf)."""
     sea = h <= 0
-    d = nd.distance_transform_edt(~nd.binary_opening(sea, iterations=6)) * C     # distance from the OPEN sea
+    open_sea = nd.binary_opening(sea, iterations=max(2, int(round(720.0 / C))))
+    lab, k = nd.label(open_sea)
+    if k > 1:
+        open_sea = lab == (np.bincount(lab.ravel())[1:].argmax() + 1)        # (the ocean, not a pond inside the land)
+    d = nd.distance_transform_edt(~open_sea) * C
     encl = nd.uniform_filter((h > 0).astype(float), int(3000 / C) | 1) > 0.55
     plain = 1.0 + slope * d
-    fill = (h < plain) & (d < reach) & encl
-    return np.where(fill, plain, h)
+    fill = (sea & ~open_sea) | ((h < plain) & (d < reach) & encl)
+    return np.where(fill, np.maximum(plain, h), h)
 
 
 def shade(ax, h, title):
@@ -332,21 +388,27 @@ def shade(ax, h, title):
 if __name__ == '__main__':
     # warm the compiled parts so the timings are the tools' own
     _h = np.maximum(1000 - 0.1 * np.hypot(X - 5e4, Z - 6e4), -100.0)
-    valleys(_h, np.full(SHAPE, 100.0), flutes=True); TIMES.clear()
+    valleys(_h, np.full(SHAPE, 100.0), flutes=True, low=(250.0, 650.0)); TIMES.clear()
     h0, age, parts = pile()
     h1 = calderas(cones(fabric(h0), parts), parts)
     s_ = [p for p in parts if p[0] == 'S'][0]
     h2, az = collapse(h1, s_[1], s_[2])
     age2 = np.where(h2 < h1 - 5, 600.0, age)                       # the scar is younger than the flank it cut
     SINK = float(os.environ.get('CANVAS_SINK', 150.0))
-    W = wander_field(h2, age2, parts, 'coast')
-    # carve: the share of each ground's age the canvas spends (the rest is left for the bake)
-    V = [(f'{k}: carve {cv:.2f}' + (' + flutes' if fl else ''), dict(wander=W, flutes=fl), cv)
-         for k, cv, fl in (('M', 0.10, True), ('N', 0.20, True), ('O', 0.30, True), ('P', 0.20, False))]
+    W = wander_field(h2, age2, parts, 'coast', w0=float(os.environ.get('CANVAS_W0', 140.0)))
+    core = np.zeros(SHAPE)
+    for nm, x, z, a, p, az_ in parts:
+        core = np.maximum(core, np.exp(-((X - x * 1000) ** 2 + (Z - z * 1000) ** 2) / 6000.0 ** 2) * min(a / 1300.0, 1.5))
+    rain = rainfall(h2)
+    base = dict(wander=W, flutes=True, rain=rain, core=core, kcore=3.0, low=(250.0, 650.0))
+    V = [('Q: carve 0.15 everywhere, 2 rounds', dict(base, carve=0.15, low=None)),
+         ('R: giants 0.5, rest 0.06, 4 rounds, low coast kept', dict(base, carve=0.06, carve_giant=0.5, rounds=4)),
+         ('S: giants 0.9, rest 0.06, 4 rounds, low coast kept', dict(base, carve=0.06, carve_giant=0.9, rounds=4)),
+         ('U: giants 0.9 (from 20-50 km2), rest 0.06, 4 rounds, low coast kept', dict(base, carve=0.06, carve_giant=0.9, rounds=4, giant_km2=(20.0, 50.0)))]
     tag = os.path.basename(sys.argv[2])[:-4]
     stages = []
-    for t, kw, cv in V:
-        hv, A = valleys(h2, age2 * cv, **kw)
+    for t, kw in V:
+        hv, info = valleys(h2, age2, **kw)
         hv = floors(sink(hv, SINK))
         stages.append((f'{tag}-{t}', hv))
         np.savez_compressed(sys.argv[2][:-4] + '-' + t[0] + '.npz', height=hv.astype(np.float32), cell=C)

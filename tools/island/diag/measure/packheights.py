@@ -1,6 +1,6 @@
 """Carry a batch's ground between machines in a few hundred KB a run: the heights alone, as 0.2 m integers.
 
-  python diag/measure/packheights.py pack   COMPOSE_DIR OUT.npz [--snaps]   every run's lab-erosion.npz (and, with --snaps, its lab-snap-*.npz)
+  python diag/measure/packheights.py pack   COMPOSE_DIR OUT.npz [--snaps]   every run's lab-erosion.npz / lab-isle.npz (and, with --snaps, its lab-snap-*.npz)
   python diag/measure/packheights.py unpack IN.npz OUT_DIR                  OUT_DIR/RUN/lab-erosion.npz (height, cell), OUT_DIR/RUN/lab-snap-*.npz
 
 The unpacked files read as the originals do in runaway.py, tellapart.py and runawaysheet.py (height and cell only)."""
@@ -16,7 +16,7 @@ SCALE = 0.2
 def pack(src, out, snaps=False):
     d = {}
     for run in sorted(glob.glob(os.path.join(src, '*', ''))):
-        files = [os.path.join(run, 'lab-erosion.npz')] + (sorted(glob.glob(os.path.join(run, 'lab-snap-*.npz'))) if snaps else [])
+        files = [os.path.join(run, 'lab-erosion.npz'), os.path.join(run, 'lab-isle.npz')] + (sorted(glob.glob(os.path.join(run, 'lab-snap-*.npz'))) if snaps else [])
         for f in files:
             if not os.path.exists(f):
                 continue

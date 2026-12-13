@@ -268,18 +268,24 @@ def valleys(h, age, wander=120.0, K=6e-6, ks=130.0, wall_deg=34.0, amin=4e5, sta
     return out, A.reshape(SHAPE)
 
 
-def wander_field(h, age, parts, kind, w0=140.0):
-    """Where the net wanders and where it combs, by rule. 'slope': full on gentle ground, none on steep (the fall line
-    rules a steep plane: parallel drainage). 'core': full in the weak core (each summit's altered, dike-shattered rock,
-    6 km; older = further rotted), a quarter on the flanks' fresh dipping flows. 'both': their product."""
+def wander_field(h, age, parts, kind, w0=140.0, floor=30.0, coast=6000.0):
+    """Where the net wanders and where it combs, by rule (m). 'slope': full on gentle ground, none on steep (the fall
+    line rules a steep plane: parallel drainage). 'core': full in the weak core (each summit's altered, dike-shattered
+    rock, 6 km; older = further rotted), a quarter on the flanks' fresh dipping flows. 'both': their product.
+    'coast': comb along the shore turning to wander inland (the outer flank is the lava's own even dip slope; inland the
+    streams meet the core, the caldera fill, each other): gentle x the larger of (distance inland over `coast`) and core.
+    floor: never less (an irregular comb, and no run of the grid's own directions)."""
     gy, gx = np.gradient(nd.gaussian_filter(h, 1500.0 / C), C)
     s = np.hypot(gy, gx)
     gentle = np.clip((0.30 - s) / (0.30 - 0.08), 0.1, 1.0)
     core = np.zeros(SHAPE)
     for nm, x, z, a, p, az in parts:
         core = np.maximum(core, np.exp(-((X - x * 1000) ** 2 + (Z - z * 1000) ** 2) / 6000.0 ** 2) * min(a / 1300.0, 1.5))
+    if kind == 'coast':
+        inland = np.clip((nd.distance_transform_edt(h > 0) * C - 1000.0) / coast, 0, 1)
+        return floor + w0 * gentle * np.maximum(inland, core)
     core = 0.25 + core
-    return w0 * {'slope': gentle, 'core': core, 'both': gentle * core}[kind]
+    return floor + w0 * {'slope': gentle, 'core': core, 'both': gentle * core}[kind]
 
 
 # ---- 7. sinking: the plate's sag after the building (old valleys' mouths drown: bays) ----
@@ -321,17 +327,15 @@ if __name__ == '__main__':
     s_ = [p for p in parts if p[0] == 'S'][0]
     h2, az = collapse(h1, s_[1], s_[2])
     age2 = np.where(h2 < h1 - 5, 600.0, age)                       # the scar is younger than the flank it cut
-    SINK = float(os.environ.get('CANVAS_SINK', 250.0))
-    V = [('A: wander 120 everywhere', dict(wander=120.0)),
-         ('B: wander by slope (comb on steep)', dict(wander=wander_field(h2, age2, parts, 'slope'))),
-         ('C: wander in the weak cores, comb on the flanks', dict(wander=wander_field(h2, age2, parts, 'core'))),
-         ('D: slope x core', dict(wander=wander_field(h2, age2, parts, 'both'))),
-         ('E: D + flutes on steep faces', dict(wander=wander_field(h2, age2, parts, 'both'), flutes=True)),
-         ('F: C + flutes', dict(wander=wander_field(h2, age2, parts, 'core'), flutes=True))]
+    SINK = float(os.environ.get('CANVAS_SINK', 150.0))
+    W = wander_field(h2, age2, parts, 'coast')
+    # carve: the share of each ground's age the canvas spends (the rest is left for the bake)
+    V = [(f'{k}: coast comb -> inland wander, carve {cv:.2f}' + (' + flutes' if fl else ''), dict(wander=W, flutes=fl), cv)
+         for k, cv, fl in (('G', 0.08, False), ('H', 0.15, False), ('I', 0.25, False), ('J', 0.08, True), ('K', 0.15, True), ('L', 0.25, True))]
     tag = os.path.basename(sys.argv[2])[:-4]
     stages = []
-    for t, kw in V:
-        hv, A = valleys(h2, age2, **kw)
+    for t, kw, cv in V:
+        hv, A = valleys(h2, age2 * cv, **kw)
         hv = floors(sink(hv, SINK))
         stages.append((f'{tag}-{t}', hv))
         np.savez_compressed(sys.argv[2][:-4] + '-' + t[0] + '.npz', height=hv.astype(np.float32), cell=C)

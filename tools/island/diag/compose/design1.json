@@ -1,0 +1,141 @@
+{
+ "lab": "isle",
+ "_doc": "Justin's premise on the real design (12-12 night), as isle labs at 240 m (lava on its own 120 m grid: the coarse-level fix): 'make the north start larger, have the flank collapse north/south on the east side of the volcano, with the volcano to the middle east shepherding the river west. The old north should get cut down and the south just needs to get cut longer.' x7's seven summits, the palette's recipe, storms, the record sea, flank collapse by the volcanoes' own dikes (0.5 MPa, pore 0.9). The wind is from the west (270): west is windward. d1: the north with 2.6 shares (x7: 1.8), the hotspot ending at 0.45. d2: d1 over 1350 steps (3.6 Myr, each volcano's life kept at 840 kyr by lifeShare 0.233: the south cut for longer). d3: d2, the north 3.2. d4: d2 with the mid-west volcano moved to the north's west foot and born early (0.15: a buttress, so the east flank is the free one) and the mid-east volcano at the north's south-east foot, born late (0.6: after the collapses, to turn the scar's river west). d5: d4, the north 3.2. d6: d4, the hotspot ending at 0.3 (the south older still). d7: d4 with the trades alone. d8: d4 with shorter lives (lifeShare 0.16 = 580 kyr: each volcano quiet sooner). Read: which side the north fails on and the scar's bearing; where its river goes; whether the south is cut; the neck (lowland, bay or lava).",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "world.mapKm=[100,120]",
+  "construction.volcano.volumeKm3=6500",
+  "flankCollapse.enabled=true",
+  "flankCollapse.riftPoreRatio=0.9",
+  "flankCollapse.cohesionMPa=0.5"
+ ],
+ "runs": [
+  {
+   "name": "d1-north-large",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.6], [69, 43, 0.5], [33, 49, 0.5], [41, 71, 2.2], [19, 67, 0.5], [35, 95, 0.5], [61, 83, 0.4]]",
+    "construction.hotspot.endShare=0.45"
+   ]
+  },
+  {
+   "name": "d2-north-large-long",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.6], [69, 43, 0.5], [33, 49, 0.5], [41, 71, 2.2], [19, 67, 0.5], [35, 95, 0.5], [61, 83, 0.4]]",
+    "construction.hotspot.endShare=0.45",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.233"
+   ]
+  },
+  {
+   "name": "d3-north-larger-long",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 3.2], [69, 43, 0.5], [33, 49, 0.5], [41, 71, 2.2], [19, 67, 0.5], [35, 95, 0.5], [61, 83, 0.4]]",
+    "construction.hotspot.endShare=0.45",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.233"
+   ]
+  },
+  {
+   "name": "d4-west-buttress-east-late",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.6], [66, 47, 0.5, 0.6], [38, 40, 0.5, 0.15], [41, 71, 2.2], [19, 67, 0.5], [35, 95, 0.5], [61, 83, 0.4]]",
+    "construction.hotspot.endShare=0.45",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.233"
+   ]
+  },
+  {
+   "name": "d5-d4-north-larger",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 3.2], [66, 47, 0.5, 0.6], [38, 40, 0.5, 0.15], [41, 71, 2.2], [19, 67, 0.5], [35, 95, 0.5], [61, 83, 0.4]]",
+    "construction.hotspot.endShare=0.45",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.233"
+   ]
+  },
+  {
+   "name": "d6-d4-south-older",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.6], [66, 47, 0.5, 0.6], [38, 40, 0.5, 0.15], [41, 71, 2.2], [19, 67, 0.5], [35, 95, 0.5], [61, 83, 0.4]]",
+    "construction.hotspot.endShare=0.3",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.233"
+   ]
+  },
+  {
+   "name": "d7-d4-trades-only",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.6], [66, 47, 0.5, 0.6], [38, 40, 0.5, 0.15], [41, 71, 2.2], [19, 67, 0.5], [35, 95, 0.5], [61, 83, 0.4]]",
+    "construction.hotspot.endShare=0.45",
+    "rainWinds=null",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.233"
+   ]
+  },
+  {
+   "name": "d8-d4-short-lives",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.6], [66, 47, 0.5, 0.6], [38, 40, 0.5, 0.15], [41, 71, 2.2], [19, 67, 0.5], [35, 95, 0.5], [61, 83, 0.4]]",
+    "construction.hotspot.endShare=0.45",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.16"
+   ]
+  }
+ ]
+}

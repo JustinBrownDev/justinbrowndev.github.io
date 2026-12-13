@@ -331,13 +331,17 @@ class Construction:
             # reach are in metres, not cells
             fc = self.cc['flows']
             self.k = max(1, int(round(fc['gridMeters'] / cell)))
-            self.lshape = (-(-shape[0] // self.k), -(-shape[1] // self.k))
+            # (a level coarser than the lava's grid, a coarse lab: the lava still runs at gridMeters, on a grid u times
+            # finer than the level's. Until 2026-12-12 it ran on the level's own cells there, and a flow one coarse cell
+            # wide is too wide and so too short: the x7 shield stood 5,840 m at 240 m cells against 3,915 m at 120.)
+            self.u = max(1, int(round(cell / fc['gridMeters']))) if self.k == 1 else 1
+            self.lshape = (-(-shape[0] // self.k), -(-shape[1] // self.k)) if self.u == 1 else (shape[0] * self.u, shape[1] * self.u)
             # the ground is never perfectly even: lava picks its way by small irregularities (a fixed
             # fractal of position, roughMeters), and each eruption sees its own window of it (an offset
             # by a hash, as DOWNFLOW perturbs the ground per path), so the flows wander and, together,
             # favour no direction of the grid
             P = self.pad = 64
-            lc = cell * self.k
+            lc = cell * self.k / self.u
             Z, X = np.mgrid[0:self.lshape[0] + 2 * P, 0:self.lshape[1] + 2 * P].astype(np.float64) * lc
             self.rough = (fc['roughMeters'] * geology.fbm2(X, Z, fc['roughLongestMeters'], 2 * lc, 0.5, 517)
                           if fc['roughMeters'] > 0 else np.zeros(X.shape))
@@ -525,13 +529,27 @@ class Construction:
         fc = cc['flows']
         h = b + s
         k, P = self.k, self.pad
-        lc = cell * k
+        u = self.u
+        lc = cell * k / u
         # the ground and the held ocean on the lava's grid
         Hh, W = b.shape
-        hp = np.pad(h, ((0, self.lshape[0] * k - Hh), (0, self.lshape[1] * k - W)), mode='edge')
-        hl = hp.reshape(self.lshape[0], k, self.lshape[1], k).mean((1, 3))
-        ep = np.pad(edge, ((0, self.lshape[0] * k - Hh), (0, self.lshape[1] * k - W)), mode='edge')
-        el = ep.reshape(self.lshape[0], k, self.lshape[1], k).any((1, 3))
+        if u > 1:
+            # (the level is coarser than the lava's grid: the ground between the level's cell centres, bilinear)
+            cy = np.clip((np.arange(Hh * u) + 0.5) / u - 0.5, 0, Hh - 1)
+            cx = np.clip((np.arange(W * u) + 0.5) / u - 0.5, 0, W - 1)
+            hl = nd.map_coordinates(h, np.meshgrid(cy, cx, indexing='ij'), order=1, mode='nearest')
+            el = np.repeat(np.repeat(edge, u, 0), u, 1)
+            # (and the lava's own fine relief, which the level's cells cannot hold: flow margins, levees, channels
+            # between flows: what the last flows left below the level's scale, kept for the next ones)
+            if getattr(self, 'detail', None) is None or self.detail.shape != hl.shape:
+                self.detail = np.zeros_like(hl)
+            self._up = lambda q: nd.map_coordinates(q, np.meshgrid(cy, cx, indexing='ij'), order=1, mode='nearest')
+            hl = hl + self.detail
+        else:
+            hp = np.pad(h, ((0, self.lshape[0] * k - Hh), (0, self.lshape[1] * k - W)), mode='edge')
+            hl = hp.reshape(self.lshape[0], k, self.lshape[1], k).mean((1, 3))
+            ep = np.pad(edge, ((0, self.lshape[0] * k - Hh), (0, self.lshape[1] * k - W)), mode='edge')
+            el = ep.reshape(self.lshape[0], k, self.lshape[1], k).any((1, 3))
         addl = np.zeros(self.lshape)
         M = None
         cal = cc.get('caldera') or {}
@@ -590,7 +608,11 @@ class Construction:
                     drained[i] = drained.get(i, 0.0) + kept     # (a rift eruption: vents() takes the same hash)
                 self.flows += 1
         # back on the level's grid (bilinear: the thickness, not a staircase of lava-grid cells)
-        if k > 1:
+        if u > 1:
+            add = addl.reshape(Hh, u, W, u).mean((1, 3)) * ~edge      # (each level cell: the mean of the lava laid on it)
+            touched = np.repeat(np.repeat(add > 1e-3, u, 0), u, 1)
+            self.detail = np.where(touched, (hl + addl) - self._up(h + add), self.detail)
+        elif k > 1:
             add = nd.zoom(addl, k, order=1, mode='nearest')[:Hh, :W] * ~edge
         else:
             add = addl[:Hh, :W] * ~edge
@@ -614,9 +636,12 @@ class Construction:
         # the flanks spread seaward from the rifts the dikes open
         vc = cc.get('vertical') or {}
         if vc.get('spreadShare', 0.0) > 0:
-            up_ = np.pad(uplift, ((0, self.lshape[0] * k - Hh), (0, self.lshape[1] * k - W)), mode='edge')
-            ul = up_.reshape(self.lshape[0], k, self.lshape[1], k).mean((1, 3))
-            dT = self._spread(t, hl + addl, ul, lc, el)
+            if u > 1:
+                dT = self._spread(t, h + add, uplift, cell, edge)       # (on the level's own grid)
+            else:
+                up_ = np.pad(uplift, ((0, self.lshape[0] * k - Hh), (0, self.lshape[1] * k - W)), mode='edge')
+                ul = up_.reshape(self.lshape[0], k, self.lshape[1], k).mean((1, 3))
+                dT = self._spread(t, hl + addl, ul, lc, el)
             if dT is not None:
                 dT = nd.zoom(dT, k, order=1, mode='nearest')[:Hh, :W] if k > 1 else dT[:Hh, :W]
                 lift = lift + dT

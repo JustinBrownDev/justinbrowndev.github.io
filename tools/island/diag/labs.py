@@ -2321,7 +2321,7 @@ def lab_stage(cfg):
                else [(s_[0] * 1000.0, s_[1] * 1000.0) for s_ in cfg['world']['summitsKm']])
     shares = None if S else [s_[2] if len(s_) > 2 else 1.0 for s_ in cfg['world']['summitsKm']]
     cc = cfg['construction']
-    C = cc['flows']['gridMeters']
+    C = float(os.environ.get('LAB_CELL', cc['flows']['gridMeters']))   # (LAB_CELL: a level coarser or finer than the lava's own grid, as a coarse lab or a fine bake level runs it)
     shape = (int(cfg['world']['mapKm'][1] * 1000 / C), int(cfg['world']['mapKm'][0] * 1000 / C))
     t0 = time.time()
     con = construct.Construction(cc, summits, total, shares, None if S else [s_[3] if len(s_) > 3 else None for s_ in cfg['world']['summitsKm']])
@@ -2370,7 +2370,7 @@ def lab_isle(cfg):
     lab's cones are all the same age and ready-made; here the volcanoes are BUILT in their order
     (`world.summitsKm` on `world.mapKm`, construction's schedule: hotspot.startShare / endShare, the
     volcano's pulse, postshield), while rain, rivers, the sea and the plate's flexure work on them,
-    on one coarse level (LAB_CELL, 160 m; LAB_STEPS, 900 = the bake's 2.4 Myr). So: an old volcano
+    on one coarse level (LAB_CELL, 240 m; LAB_STEPS, 900 = the bake's 2.4 Myr). So: an old volcano
     cut and sinking under a young one's load, lava from the young one reaching the old one's valleys
     and bays, a saddle that is fed from both, a collapse followed by lava (flankCollapse with the
     volcanoes' own dikes). It is bake-heightmap's evolution alone (no drawing, no levels, no
@@ -2378,7 +2378,10 @@ def lab_isle(cfg):
     LAB_SNAP=N: snapshots. Metrics: land, top, each volcano's age and lava, the surface's age;
     writes lab-isle.npz (height, cell, age kyr, the ground's materials) for runaway.py, floors.py,
     tellapart.py, coastshape.py."""
-    cell = float(os.environ.get('LAB_CELL', 160))
+    # (LAB_CELL: a whole multiple of construction.flows.gridMeters (120): 240, 480, or 120 itself. The lava runs on its own
+    # 120 m grid under a coarser level (construct: u, detail); at 160 m it would run on 160 m cells, its flows too wide, the
+    # island too tall: isle1 and neck1 did)
+    cell = float(os.environ.get('LAB_CELL', 240))
     steps = int(os.environ.get('LAB_STEPS', 900))
     cfg['drawing'] = None
     cfg['evolution'] = [{'meters': cell, 'steps': steps}]

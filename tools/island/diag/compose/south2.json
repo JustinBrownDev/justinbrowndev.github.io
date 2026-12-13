@@ -1,0 +1,85 @@
+{
+ "lab": "isle",
+ "_doc": "south1 found age alone cuts the south (born early: p99 244 m at 2.9 Myr; base level, stiffer lava, old ground at 30: nothing at 2.0 Myr). Traced: the lava's clogging runs on the weathering clock, age x climate, climate = (0.3 + 0.7 rain) exp(-height / weatheringColdMeters 1500): 0.15-0.3 on a 2 km dome, so the capacity e-folds in 400-700 kyr there, not clogKyr 100, and the runoff share is under 1% until 0.7-1.5 Myr (Mauna Kea's windward gulches at 0.5-2 km are in 70-240 kyr lava: ash and soil clog it far sooner). One run each on neck2's n4: c1 clogKyr 30; c2 clogKyr 10; c3 weatheringColdMeters 4000 (the cold barely slows it); c4 clogKyr 30 with the south born early.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "world.mapKm=[70,90]",
+  "construction.volcano.volumeKm3=7500",
+  "construction.hotspot.endShare=0.45"
+ ],
+ "runs": [
+  {
+   "name": "c1-clog-30",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.233",
+    "infiltration.clogKyr=30"
+   ]
+  },
+  {
+   "name": "c2-clog-10",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.233",
+    "infiltration.clogKyr=10"
+   ]
+  },
+  {
+   "name": "c3-cold-4000",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.233",
+    "weatheringColdMeters=4000"
+   ]
+  },
+  {
+   "name": "c4-clog-30-south-early",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.233",
+    "infiltration.clogKyr=30",
+    "construction.hotspot.endShare=0.2"
+   ]
+  }
+ ]
+}

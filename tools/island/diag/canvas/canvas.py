@@ -1,0 +1,321 @@
+"""canvas0: a cheap toolbox for the island's starting ground. Closed forms and one-pass operators, no time stepping.
+Every tool is a function of position (and of a fixed hash): no random numbers, nothing placed by hand
+beyond the composition already agreed (summits, shares, ages).   usage: canvas.py ISLAND_TOOLS OUT.png"""
+import sys, time, heapq
+import numpy as np
+from numba import njit
+from scipy import ndimage as nd
+sys.path.insert(0, sys.argv[1]); sys.path.insert(0, '.')
+import geology
+from bands import measure, SC
+
+C = 240.0
+SHAPE = (500, 416)
+Z, X = (np.mgrid[0:SHAPE[0], 0:SHAPE[1]].astype(np.float64) + 0.5) * C
+FLOOR = -4000.0
+#        x km, z km, share, age of its last lava (kyr), subaerial slope (deg)
+VOL = [('N', 55, 25, 2.2, 3400, 5.0), ('E', 69, 43, 0.8, 1800, 7.0), ('M', 55, 55, 0.9, 1700, 7.0), ('S', 41, 71, 1.8, 1250, 11.0),
+       ('W', 35, 50, 1.1, 1450, 7.0), ('W2', 19, 67, 1.1, 1350, 7.0), ('L', 35, 95, 1.1, 1300, 7.0)]
+TIMES = {}
+KEEP = float(sys.argv[3]) if len(sys.argv) > 3 else 0.7
+
+
+def timed(name):
+    def deco(f):
+        def g(*a, **k):
+            t = time.perf_counter(); r = f(*a, **k); TIMES[name] = TIMES.get(name, 0.0) + time.perf_counter() - t; return r
+        return g
+    return deco
+
+
+def hash01(a, b, salt):
+    """Fixed hash of integer arrays -> [0, 1)."""
+    h = (np.asarray(a, np.uint64) * np.uint64(0x9E3779B97F4A7C15)) ^ (np.asarray(b, np.uint64) * np.uint64(0xBF58476D1CE4E5B9)) ^ np.uint64(salt * 0x94D049BB133111EB % (1 << 64))
+    h ^= h >> np.uint64(31); h *= np.uint64(0xD6E8FEB86659FD93); h ^= h >> np.uint64(29)
+    return (h >> np.uint64(11)).astype(np.float64) / float(1 << 53)
+
+
+# ---- 1. the pile: lava at its angle of rest from a summit and two rifts (a sandcastle poured along a line) ----
+def skeleton(x, z, az, length, n=24):
+    """Summit + two rifts as points with a head start: lava poured at a rift point starts lower than at the summit."""
+    pts = [(x, z, 0.0)]
+    for a in (az, az + np.pi + 0.35):
+        for k in range(1, n + 1):
+            d = length * k / n
+            pts.append((x + d * np.cos(a), z + d * np.sin(a), d))
+    return np.array(pts)
+
+
+def pile_distance(sk, ridge=0.8):
+    """Distance to the skeleton, a rift point at d along it counting as ridge * d farther (the rift's crest descends)."""
+    D = np.full(SHAPE, 1e30)
+    for px, pz, d in sk:
+        np.minimum(D, np.hypot(X - px, Z - pz) + ridge * d, out=D)
+    return D
+
+
+def profile(D, H, tan_air, tan_sea):
+    """Height at distance D from the skeleton: tan_air above the sea, steeper below (lava quenches: the shore's slope break)."""
+    d0 = H / tan_air
+    return np.where(D < d0, H - tan_air * D, -tan_sea * (D - d0))
+
+
+@timed('1 pile (7 volcanoes, sized by volume)')
+def pile(vol_km3=5250.0, tan_sea=np.tan(np.radians(14)), keep=KEEP):
+    """Each volcano a pile whose volume above the old sea floor is its share (keep: what the plate's sag leaves standing);
+    the island is the highest of them. Rifts run along the contours of what is already there (the older piles), else north-south."""
+    h = np.full(SHAPE, FLOOR); parts = []
+    for nm, x, z, share, age, deg in sorted(VOL, key=lambda v: -v[4]):
+        iy, ix = int(z * 1000 / C), int(x * 1000 / C)
+        gy, gx = np.gradient(nd.gaussian_filter(h, 8000 / C), C)
+        g = np.hypot(gy[iy, ix], gx[iy, ix])
+        az = np.arctan2(gy[iy, ix], gx[iy, ix]) + np.pi / 2 if g > 0.02 else np.pi / 2
+        D = nd.gaussian_filter(pile_distance(skeleton(x * 1000.0, z * 1000.0, az, 14000.0)), 1200.0 / C)
+        ta = np.tan(np.radians(deg)); V = vol_km3 * share * keep * 1e9
+        lo, hi = -3000.0, 9000.0
+        for _ in range(30):
+            H = 0.5 * (lo + hi)
+            v = np.maximum((profile(D, H, ta, tan_sea) if H > 0 else H - tan_sea * D) - h, 0).sum() * C * C
+            lo, hi = (H, hi) if v < V else (lo, H)
+        p = profile(D, H, ta, tan_sea) if H > 0 else H - tan_sea * D
+        h = np.maximum(h, p); parts.append((nm, x, z, age, p, az))
+    age = np.zeros(SHAPE); top = np.full(SHAPE, -1e30)
+    for nm, x, z, a, p, az in parts:          # the surface's age: the youngest pile that reaches it
+        on = p >= h - 1.0
+        age = np.where(on, a, age)
+    return h, age, parts
+
+
+# ---- 2. the lava's own fabric: a fractal stretched down the fall line (tongues, without running one flow) ----
+@timed('2 flow fabric (fractal along the fall line)')
+def fabric(h, meters=12.0):
+    gy, gx = np.gradient(nd.gaussian_filter(h, 3), C)
+    n = np.maximum(np.hypot(gy, gx), 1e-9)
+    ux, uz = gx / n, gy / n
+    # coordinates along and across the slope, from the broad ground: long down it, short across it
+    along = X * ux + Z * uz; across = -X * uz + Z * ux
+    f = geology.fbm2(across, along / 8.0, 1600.0, 2 * C, 0.6, 901)
+    return h + meters * f * (h > -200)
+
+
+# ---- 3. cones: scattered about summits and rifts by a hash, each a small pile at 30 degrees ----
+@timed('3 cinder cones (hash along summits and rifts)')
+def cones(h, parts, per=40):
+    h = h.copy(); k = 0
+    for i, (nm, x, z, age, p, az) in enumerate(parts):
+        for e in range(per):
+            u = hash01(np.array([i]), np.array([e]), 3)[0], hash01(np.array([i]), np.array([e]), 4)[0], hash01(np.array([i]), np.array([e]), 5)[0]
+            a = az + (np.pi + 0.35 if u[0] > 0.5 else 0.0)
+            d = 16000.0 * u[1] ** 1.5; off = (u[2] - 0.5) * 3000.0
+            cx, cz = x * 1000 + d * np.cos(a) - off * np.sin(a), z * 1000 + d * np.sin(a) + off * np.cos(a)
+            hc = 40.0 + 140.0 * hash01(np.array([i]), np.array([e]), 6)[0] ** 2
+            iy, ix = int(cz / C), int(cx / C); r = int(hc / 0.58 / C) + 2
+            if not (r <= iy < SHAPE[0] - r and r <= ix < SHAPE[1] - r) or h[iy, ix] < 50:
+                continue
+            sl = np.s_[iy - r:iy + r + 1, ix - r:ix + r + 1]
+            h[sl] = np.maximum(h[sl], h[iy, ix] + hc - 0.58 * np.hypot(X[sl] - cx, Z[sl] - cz)); k += 1
+    return h
+
+
+# ---- 4. calderas: the summit block founders (a smooth-walled plug) ----
+@timed('4 calderas')
+def calderas(h, parts, radius=2600.0, depth=260.0, wall=500.0):
+    h = h.copy()
+    for nm, x, z, age, p, az in parts:
+        d = np.hypot(X - x * 1000, Z - z * 1000)
+        q = np.clip((radius - d) / wall + 0.5, 0, 1)
+        h -= depth * q * q * (3 - 2 * q) * (h > 300)
+    return h
+
+
+# ---- 5. a flank collapse: a spoon-shaped scar cut where the flank is steep, high and unbuttressed ----
+@timed('5 flank collapse (spoon scar, direction by rule)')
+def collapse(h, x, z, width=np.radians(40), depth=900.0, length=26000.0, head=1500.0):
+    """Direction: of 72 rays from the summit, the one whose ground falls farthest within 30 km (the tallest free face).
+    The scar: a chute from just behind the summit at floor_deg, widening seaward, walls at wall_deg."""
+    best, ba = -1e30, 0.0
+    for k in range(72):
+        a = 2 * np.pi * k / 72
+        r = np.arange(2000.0, 30000.0, C)
+        yy = np.clip(((z * 1000 + r * np.sin(a)) / C).astype(int), 0, SHAPE[0] - 1); xx = np.clip(((x * 1000 + r * np.cos(a)) / C).astype(int), 0, SHAPE[1] - 1)
+        drop = h[int(z * 1000 / C), int(x * 1000 / C)] - h[yy, xx].mean()
+        if drop > best:
+            best, ba = drop, a
+    dx, dz = X - (x * 1000 - head * np.cos(ba)), Z - (z * 1000 - head * np.sin(ba))
+    along = dx * np.cos(ba) + dz * np.sin(ba); across = -dx * np.sin(ba) + dz * np.cos(ba)
+    half = 2500.0 + np.tan(width / 2) * np.maximum(along, 0)
+    u = np.clip(along / length, 0, 1)
+    # deepest a fifth of the way down, a steep headwall, thinning to nothing at the toe; a parabola across
+    prof = np.where(u < 0.2, np.sin(np.pi / 2 * u / 0.2) ** 0.5, np.cos(np.pi / 2 * (u - 0.2) / 0.8) ** 2)
+    depth_ = depth * prof * np.clip(1 - (across / half) ** 2, 0, 1) * (along > 0)
+    cut = h - depth_
+    return cut, np.degrees(ba)
+
+
+# ---- 6. valleys: the stream-power law's exact answer for a given age, on a drainage net grown from the coast ----
+@njit(cache=True)
+def _net(h, jit, land):
+    """Drainage grown inland from the shore: always the next-cheapest cell (its height + a fixed hash), draining to the
+    cell that reached it. Every cell drains to the sea (no pits). jit 0: by height alone (near-radial on a cone);
+    larger: the net wanders and branches, and a few trees take most of the land."""
+    Hh, W = h.shape
+    recv = np.full(Hh * W, -1, np.int64); order = np.empty(Hh * W, np.int64); n = 0
+    seen = np.zeros(Hh * W, np.bool_)
+    dy = (-1, -1, -1, 0, 0, 1, 1, 1); dx = (-1, 0, 1, -1, 1, -1, 0, 1)
+    heap = [(0.0, 0)]; heap.pop()
+    for y in range(Hh):
+        for x in range(W):
+            if not land[y, x]:
+                continue
+            for k in range(8):
+                yy, xx = y + dy[k], x + dx[k]
+                if 0 <= yy < Hh and 0 <= xx < W and not land[yy, xx]:
+                    c = y * W + x
+                    if not seen[c]:
+                        seen[c] = True; heapq.heappush(heap, (h[y, x] + jit[y, x], c))
+                    break
+    while len(heap) > 0:
+        _, c = heapq.heappop(heap)
+        order[n] = c; n += 1
+        y, x = c // W, c % W
+        for k in range(8):
+            yy, xx = y + dy[k], x + dx[k]
+            if 0 <= yy < Hh and 0 <= xx < W and land[yy, xx]:
+                m = yy * W + xx
+                if not seen[m]:
+                    seen[m] = True; recv[m] = c
+                    heapq.heappush(heap, (max(h[yy, xx], h[y, x]) + jit[yy, xx], m))
+    return recv, order[:n]
+
+
+@njit(cache=True)
+def _cut(h, recv, order, rain, age, cell, K, m, ks, theta, amin):
+    """Area (rain-weighted) down the net; then up it from the sea: tau, the time the wave of cutting takes to arrive
+    (celerity K A^m), and the graded bed it leaves behind (slope ks A^-theta). Where tau < the ground's age the bed
+    is graded; above that front the old surface stands (a knickpoint, a hanging valley). Channels only (A > amin)."""
+    Hh, W = h.shape; hf = h.ravel(); n = len(order)
+    A = np.zeros(Hh * W)
+    for c in order:
+        A[c] = rain.flat[c] * cell * cell
+    for i in range(n - 1, -1, -1):
+        c = order[i]; r = recv[c]
+        if r >= 0:
+            A[r] += A[c]
+    tau = np.zeros(Hh * W); bed = hf.copy(); chan = np.zeros(Hh * W, np.bool_)
+    for c in order:
+        r = recv[c]
+        if A[c] < amin:
+            continue
+        if r < 0:
+            tau[c] = 0.0; bed[c] = min(hf[c], 1.0); chan[c] = True; continue
+        d = cell * (1.4142135623730951 if (c // W != r // W and c % W != r % W) else 1.0)
+        tau[c] = tau[r] + d / (K * A[c] ** m)
+        if chan[r] and tau[c] <= age.flat[c] * 1000.0:
+            bed[c] = min(hf[c], bed[r] + ks * A[c] ** (-theta) * d); chan[c] = bed[c] < hf[c] - 1.0 or r < 0
+        # (a channel cell the wave has not reached keeps its height and passes no cut upstream)
+    return A, tau, bed, chan
+
+
+@njit(cache=True)
+def _walls(h, bed, chan, cell, tan_wall):
+    """Valley sides: the ground no higher than a wall at tan_wall rising from any channel bed (a lower envelope of
+    cones; 16 directions so the walls favour no direction of the grid)."""
+    Hh, W = h.shape
+    out = h.copy()
+    dy = (-1, -1, -1, 0, 0, 1, 1, 1, -2, -2, -1, -1, 1, 1, 2, 2); dx = (-1, 0, 1, -1, 1, -1, 0, 1, -1, 1, -2, 2, -2, 2, -1, 1)
+    heap = [(0.0, 0)]; heap.pop()
+    for c in range(Hh * W):
+        if chan[c]:
+            out.flat[c] = bed[c]; heapq.heappush(heap, (bed[c], c))
+    while len(heap) > 0:
+        z, c = heapq.heappop(heap)
+        if z > out.flat[c] + 1e-9:
+            continue
+        y, x = c // W, c % W
+        for k in range(16):
+            yy, xx = y + dy[k], x + dx[k]
+            if 0 <= yy < Hh and 0 <= xx < W:
+                zz = z + tan_wall * cell * np.sqrt(dy[k] * dy[k] + dx[k] * dx[k])
+                if zz < out[yy, xx] - 1e-9:
+                    out[yy, xx] = zz; heapq.heappush(heap, (zz, yy * W + xx))
+    return out
+
+
+@timed('6 valleys (net from the coast + graded beds by age + walls)')
+def valleys(h, age, wander=120.0, K=6e-6, ks=130.0, wall_deg=34.0, amin=4e5, rounds=2):
+    """wander (m): how far the net may climb against the ground to keep growing (0: radial comb; more: branching trees,
+    unequal basins). K (1/yr, with A in m2, m 0.5): the wave of cutting climbs at K sqrt(A): 30 m/kyr at 25 km2
+    (Kohala's falls). ks: a graded bed's slope is ks / sqrt(A): 0.04 at 10 km2. Two rounds: the second net follows
+    the first round's valleys."""
+    yy, xx = np.mgrid[0:SHAPE[0], 0:SHAPE[1]]
+    jit = wander * (hash01(yy, xx, 77) + geology.fbm2(X, Z, 6000.0, 2 * C, 0.5, 78))
+    rain = np.ones(SHAPE)
+    out = h
+    for r in range(rounds):
+        land = out > 0
+        recv, order = _net(out, jit if r == 0 else 0.25 * jit, land)
+        A, tau, bed, chan = _cut(out, recv, order, rain, age, C, K, 0.5, ks, 0.5, amin)
+        out = np.where(land, _walls(out, bed, chan, C, np.tan(np.radians(wall_deg))), out)
+    return out, A.reshape(SHAPE)
+
+
+# ---- 7. sinking: the plate's sag after the building (old valleys' mouths drown: bays) ----
+@timed('7 sinking (bays)')
+def sink(h, meters):
+    return h - meters
+
+
+# ---- 8. flat floors: sediment fills each drowned mouth back to a gentle graded plain ----
+@timed('8 valley floors (fill to a graded plain)')
+def floors(h, slope=0.004, reach=6000.0):
+    """Ground within reach of the shore that lies under a plain rising at `slope` from the sea is raised to it,
+    where it is enclosed (a valley mouth, not the open shelf: the land's share within 1.5 km is over half)."""
+    sea = h <= 0
+    d = nd.distance_transform_edt(~nd.binary_opening(sea, iterations=6)) * C     # distance from the OPEN sea
+    encl = nd.uniform_filter((h > 0).astype(float), int(3000 / C) | 1) > 0.55
+    plain = slope * d
+    fill = (h < plain) & (d < reach) & encl
+    return np.where(fill, plain, h)
+
+
+def shade(ax, h, title):
+    from matplotlib.colors import LightSource
+    import matplotlib.pyplot as plt
+    ls = LightSource(315, 35)
+    rgb = ls.shade(np.maximum(h, -50.0), cmap=plt.cm.gist_earth, vert_exag=2.0, dx=C, dy=C, blend_mode='soft', vmin=-800, vmax=4400)
+    rgb[h <= 0] = [0.80, 0.87, 0.93, 1]
+    ax.imshow(rgb, extent=[0, SHAPE[1] * C / 1e3, SHAPE[0] * C / 1e3, 0], interpolation='bilinear')
+    ax.set_xticks(np.arange(0, 101, 10)); ax.set_yticks(np.arange(0, 121, 10)); ax.grid(color='k', alpha=0.18, lw=0.5); ax.tick_params(labelsize=7)
+    ax.set_title(title, fontsize=11)
+
+
+if __name__ == '__main__':
+    # warm the compiled parts so the timings are the tools' own
+    _h = np.maximum(1000 - 0.1 * np.hypot(X - 5e4, Z - 6e4), -100.0)
+    valleys(_h, np.full(SHAPE, 100.0)); TIMES.clear()
+    h0, age, parts = pile()
+    h1 = calderas(cones(fabric(h0), parts), parts)
+    s = [p for p in parts if p[0] == 'S'][0]
+    h2, az = collapse(h1, s[1], s[2])
+    age2 = np.where(h2 < h1 - 5, 600.0, age)                       # the scar is younger than the flank it cut
+    h3, A = valleys(h2, age2)
+    h3b, _ = valleys(h2, age2, wander=0.0)
+    h4 = sink(h3, 250.0)
+    np.save(sys.argv[2][:-4] + '-area.npy', A.astype(np.float32))
+    h5 = floors(h4)
+    stages = [('canvas0-a: the pile alone', h0), ('canvas0-b: + fabric, cones, calderas', h1), (f'canvas0-c: + flank collapse (rule chose {az:.0f} deg)', h2),
+              ('canvas0-d: + valleys by age, net wander 0 (comb)', h3b), ('canvas0-e: + valleys by age, net wander 120 m', h3), ('canvas0-f: e + sinking 250 m + floors', h5)]
+    for k, v in TIMES.items():
+        print(f'{v * 1000:8.0f} ms  {k}')
+    print(f"{'':44s} {'km2':>6s} {'top':>5s} {'slope':>5s}  " + '  '.join(f'{q:>5d}-{2 * q:<5d}' for q in SC))
+    for t, hh in stages:
+        km2, top, sl, rows = measure(hh, C)
+        print(f'{t[:44]:44s} {(hh > 0).sum() * C * C / 1e6:6.0f} {top:5.0f} {sl:5.1f}  ' + '  '.join(f'{r[0]:5.1f}/{r[1]:<5.1f}' for r in rows))
+    import matplotlib; matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots(2, 3, figsize=(21, 16.5))
+    for a, (t, hh) in zip(ax.flat, stages):
+        shade(a, hh, t)
+    fig.suptitle('canvas0: the island from closed forms and one-pass operators, no time stepping (grid 10 km, 240 m cells)', fontsize=15)
+    fig.tight_layout(); fig.savefig(sys.argv[2], dpi=80)
+    np.savez_compressed(sys.argv[2][:-4] + '.npz', height=h5.astype(np.float32), cell=C, e=h3.astype(np.float32))

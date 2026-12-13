@@ -1804,9 +1804,12 @@ def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0, rift=None):
         FS_LOG.append((t + 1, float(FS[fy_, fx_]), fx_ * cell / 1000, fy_ * cell / 1000, float(rift[fy_, fx_]) if rift is not None else 0.0,
                        float(np.degrees(th[fy_, fx_])), float(bad.sum() * cell * cell / 1e6), float(rift.max()) if rift is not None else 0.0))
     Y, Xg = np.mgrid[0:h.shape[0], 0:h.shape[1]]
-    for t0_, cy, cx, r in _COLLAPSES:
+    for t0_, cy, cx, r, *fp in _COLLAPSES:
         if t - t0_ < fc['recurrenceSteps']:
-            bad &= np.hypot(Y * cell - cy, Xg * cell - cx) > r
+            if fc.get('recurrenceFootprint') and fp and fp[0].shape == bad.shape:
+                bad &= ~fp[0]   # (the ground that slid, not a disc round its middle: a disc's edge is the next headwall's, a compass arc)
+            else:
+                bad &= np.hypot(Y * cell - cy, Xg * cell - cx) > r
     lab, n = nd.label(bad)
     if n == 0:
         return None
@@ -1846,6 +1849,10 @@ def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0, rift=None):
                 break
             fy, fx = fy + ny / nn, fx + nx / nn
     sector = nd.distance_transform_edt(~path) * cell <= width / 2
+    if fc.get('headFromSource'):
+        # the widening is for the run to the sea; above, the scar ends where the failing ground does
+        # (no farther from the sea than its own upper edge), not in the half-circle the widening draws
+        sector = src | (sector & (dsea <= float(dsea[src].max())))
     # the slip surface: an amphitheatre. It cuts deepest under the upper flank (the
     # headwall's foot: Nuuanu's Ko'olau Pali, ~1 km), shallower toward the old coast
     # (toeShare of the depth there; it runs on out under the sea), and the ground beside it
@@ -1890,7 +1897,7 @@ def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0, rift=None):
             d = nd.gaussian_filter(d, 1.0) * sector
             b -= d
             ys, xs = np.nonzero(sector)
-            _COLLAPSES.append((t, ys.mean() * cell, xs.mean() * cell, np.sqrt(sector.sum() / np.pi) * cell * 1.5))
+            _COLLAPSES.append((t, ys.mean() * cell, xs.mean() * cell, np.sqrt(sector.sum() / np.pi) * cell * 1.5, nd.binary_dilation(sector, iterations=max(1, int(round(fc.get('wallMeters', 300.0) / cell))))))
             return -float(d.max()), float(sector.sum() * cell * cell / 1e6), float(FS[src].min())
     ts = fc.get('toeShare', None)
     if ts is None:   # (the old spoon: deepest in the middle)
@@ -1908,7 +1915,7 @@ def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0, rift=None):
     b -= rk
     w[:] = np.maximum(w - rk, 0.0)
     ys, xs = np.nonzero(sector)
-    _COLLAPSES.append((t, ys.mean() * cell, xs.mean() * cell, np.sqrt(sector.sum() / np.pi) * cell * 1.5))
+    _COLLAPSES.append((t, ys.mean() * cell, xs.mean() * cell, np.sqrt(sector.sum() / np.pi) * cell * 1.5, nd.binary_dilation(sector, iterations=max(1, int(round(fc.get('wallMeters', 300.0) / cell))))))
     return float(d.sum() * cell * cell / 1e9), float(sector.sum() * cell * cell / 1e6), float(FS[src].min())
 
 

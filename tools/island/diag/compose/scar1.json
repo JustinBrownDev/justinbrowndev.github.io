@@ -1,0 +1,91 @@
+{
+ "lab": "isle",
+ "_doc": "tongue7 s1 / s2 (12-13): the steep south's scars read as compass arcs. Two causes in flank_collapse: the ground barred from failing again is a disc (the next headwall follows its edge), and the scar's head is the half-circle of the run-out's widening. scar1 (local, 480 m, against trace1 t2): k1 recurrenceFootprint, k2 headFromSource, k3 both.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "world.mapKm=[100,120]",
+  "construction.flows.minMeters=4",
+  "construction.volcano.volumeKm3=4700",
+  "construction.hotspot.endShare=0.45",
+  "seaLevel.record.runKyr=3600"
+ ],
+ "runs": [
+  {
+   "name": "k1-footprint",
+   "env": {
+    "LAB_CELL": "480",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.2, 0.0], [69, 43, 0.8, 0.4], [35, 50, 1.1, 0.5], [41, 71, 1.8, 0.45], [19, 67, 1.1, 0.52], [35, 95, 1.1, 0.54], [55, 55, 0.9, 0.43]]",
+    "construction.volcano.lifeShare=0.10",
+    "infiltration.clogKyr=30",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.07}, null, null, {\"eruptionKm3\": 0.12, \"yieldPa\": 2500, \"lifeShare\": 0.2}, null, null, null]",
+    "construction.volcano.volumeKm3=4900",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "flankCollapse.recurrenceFootprint=true"
+   ]
+  },
+  {
+   "name": "k2-head",
+   "env": {
+    "LAB_CELL": "480",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.2, 0.0], [69, 43, 0.8, 0.4], [35, 50, 1.1, 0.5], [41, 71, 1.8, 0.45], [19, 67, 1.1, 0.52], [35, 95, 1.1, 0.54], [55, 55, 0.9, 0.43]]",
+    "construction.volcano.lifeShare=0.10",
+    "infiltration.clogKyr=30",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.07}, null, null, {\"eruptionKm3\": 0.12, \"yieldPa\": 2500, \"lifeShare\": 0.2}, null, null, null]",
+    "construction.volcano.volumeKm3=4900",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "flankCollapse.headFromSource=true"
+   ]
+  },
+  {
+   "name": "k3-both",
+   "env": {
+    "LAB_CELL": "480",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.2, 0.0], [69, 43, 0.8, 0.4], [35, 50, 1.1, 0.5], [41, 71, 1.8, 0.45], [19, 67, 1.1, 0.52], [35, 95, 1.1, 0.54], [55, 55, 0.9, 0.43]]",
+    "construction.volcano.lifeShare=0.10",
+    "infiltration.clogKyr=30",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.07}, null, null, {\"eruptionKm3\": 0.12, \"yieldPa\": 2500, \"lifeShare\": 0.2}, null, null, null]",
+    "construction.volcano.volumeKm3=4900",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "flankCollapse.recurrenceFootprint=true",
+    "flankCollapse.headFromSource=true"
+   ]
+  }
+ ]
+}

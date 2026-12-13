@@ -60,7 +60,7 @@ def _hash(*k):
 
 
 @njit(cache=True)
-def _flow(H, vent, V, area, cell, L, hc, tan_min, h_min, h_max, sea_factor, p, edge, out, M, Mf, Md, cool):
+def _flow(H, vent, V, area, cell, L, hc, tan_min, h_min, h_max, sea_factor, p, edge, out, M, Mf, Md, cool, m0=0.0, mexp=0.0):
     """One flow over the ground H + out (`out`: the lava laid so far this
     step, added to). V (m3) leaves the vent; the highest cell holding lava
     goes first (a max-heap on the surface). A cell with lower neighbours
@@ -131,6 +131,12 @@ def _flow(H, vent, V, area, cell, L, hc, tan_min, h_min, h_max, sea_factor, p, e
             if cool > 0.0:
                 h *= np.exp(min(dm / cool, 30.0))
             h = min(max(h, h_min), h_max)
+            if m0 > 0.0 and m > m0:
+                # a flow is as deep as its discharge makes it (flows.channelKm3, channelExponent): lava
+                # gathered into a gulch runs many times deeper than the same lava spread over an open
+                # slope (depth ~ discharge^(1/3) for a viscous flow on a slope), and what it leaves when
+                # the eruption ends is deeper too: valley-filling flows (h_max does not bound them)
+                h *= (m / m0) ** mexp
             if sc < L:
                 h *= sea_factor
             keep = min(m, h * area * fac)
@@ -623,7 +629,8 @@ class Construction:
                 kept = _flow(hl + rg, iy * self.lshape[1] + ix, vs[e], lc * lc, lc, L,
                              ypa / (fc['density'] * 9.81), fc['minSlope'], fc['minMeters'], hmax,
                              fc['seaFactor'], fc['spreadExponent'], el, addl, M, Mf, Md,
-                             float(fc.get('coolMeters', 0.0)))
+                             float(fc.get('coolMeters', 0.0)),
+                             float(fc.get('channelKm3', 0.0)) * 1e9, float(fc.get('channelExponent', 0.0)))
                 v['erupted'] += kept
                 if post:
                     v['post'] += kept

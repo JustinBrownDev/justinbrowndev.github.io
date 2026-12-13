@@ -1,0 +1,87 @@
+{
+ "lab": "isle",
+ "_doc": "The moved-lobe composition (scout r1; COMPOSE 'Decided' 12-12 night): x7 with the north at 2.6 and the south-east lobe moved to M (55, 55), a chain with E (69, 43) on the east of the neck; wind from the west. Does the chain stand as a ridge line N - M - S, does the mid-west bight (x 32-50, z 35-48) get a floor and its water, and does S's now free south-east flank (x 58-68, z 70-88) fail or get cut? g1: M born late (0.6 of the run) at 0.7 shares, E on the track. g2: E born late too. g3: g2 with M at 1.0. g4: g2 without flank collapse (the control; overrides the base).",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "world.mapKm=[100,120]",
+  "construction.volcano.volumeKm3=6500",
+  "flankCollapse.enabled=true",
+  "flankCollapse.riftPoreRatio=0.9",
+  "flankCollapse.cohesionMPa=0.5"
+ ],
+ "runs": [
+  {
+   "name": "g1-M-late",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.6], [69, 43, 0.5], [33, 49, 0.5], [41, 71, 2.2], [19, 67, 0.5], [35, 95, 0.5], [55, 55, 0.7, 0.6]]",
+    "construction.hotspot.endShare=0.45",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.233"
+   ]
+  },
+  {
+   "name": "g2-chain-late",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.6], [69, 43, 0.5, 0.6], [33, 49, 0.5], [41, 71, 2.2], [19, 67, 0.5], [35, 95, 0.5], [55, 55, 0.7, 0.6]]",
+    "construction.hotspot.endShare=0.45",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.233"
+   ]
+  },
+  {
+   "name": "g3-chain-late-M-large",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.6], [69, 43, 0.5, 0.6], [33, 49, 0.5], [41, 71, 2.2], [19, 67, 0.5], [35, 95, 0.5], [55, 55, 1.0, 0.6]]",
+    "construction.hotspot.endShare=0.45",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.233"
+   ]
+  },
+  {
+   "name": "g4-chain-late-no-collapse",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.6], [69, 43, 0.5, 0.6], [33, 49, 0.5], [41, 71, 2.2], [19, 67, 0.5], [35, 95, 0.5], [55, 55, 0.7, 0.6]]",
+    "construction.hotspot.endShare=0.45",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.233",
+    "flankCollapse.enabled=false"
+   ]
+  }
+ ]
+}

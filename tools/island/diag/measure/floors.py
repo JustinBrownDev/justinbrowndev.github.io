@@ -1,6 +1,6 @@
 """Fill versus drowning: the low flat ground a drowned island has made, and where it lies.
 
-  python diag/measure/floors.py NAME_OR_NPZ ... [--z=10] [--pic=OUT.png]
+  python diag/measure/floors.py NAME_OR_NPZ ... [--z=10] [--pic=OUT.png] [--water]   (--water: the land draining through each of the three best-fed floors)
 
 A floor is land under Z m (default 10; the real DEMs are good to a few metres, and they are surface models: a mangal's
 canopy reads 10-20 m too high, so real swamp is under-counted) and gentler than 3 deg, in patches over 0.3 km2.
@@ -85,6 +85,31 @@ def measure(h, c, loose=None, z=10.0, full=False):
     return out
 
 
+def water(h, c, m, top=3):
+    """The water that reaches each floor (the measure's own masks, full=True): the land draining through it
+    (routed on the ground as it is; km2, and as a share of the island), the streams entering it from above
+    with over 1 km2 behind them, and the largest of those. A swamp needs both the flat ground and the water."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+    import hydro
+    land, low = m['_land'], m['_low']
+    out_ = ~land
+    f, order = hydro.route(np.where(land, h, np.minimum(h, 0.0)), out_)
+    recv, _ = hydro.receivers(f, out_)
+    A = hydro.accumulate(order, recv, (land * c * c / 1e6).ravel().astype(np.float64))
+    fl, k = nd.label(low)
+    flr = fl.ravel()
+    src = np.nonzero(recv >= 0)[0]
+    to = recv[src]
+    rows = []
+    for i in range(1, k + 1):
+        leave = src[(flr[src] == i) & (flr[to] != i)]
+        enter = src[(flr[src] != i) & (flr[to] == i)]
+        big = A[enter][A[enter] >= 1.0]
+        rows.append((float((flr == i).sum() * c * c / 1e6), float(A[leave].sum()), int(len(big)), float(big.max()) if len(big) else 0.0))
+    rows.sort(key=lambda r: -r[1])
+    return [dict(km2=r[0], through=r[1], share=r[1] / max(m['land'], 1e-9), streams=r[2], largest=r[3]) for r in rows[:top]]
+
+
 def line(nm, m):
     s = (f"{nm[:26]:26} {m['land']:6.0f} km2 | low {m['lowShare']*100:4.1f}% = {m['low']:5.1f} km2 in {m['n']:3d} | at bay heads {m['headShare']*100:3.0f}%"
          f" | bay water {m['bay']:5.1f} km2, fill {m['fill']:.2f} | largest {m['largest']:5.1f} km2, in {m['largestReach']:5.0f} m"
@@ -106,6 +131,9 @@ if __name__ == '__main__':
         m = measure(h, c, loose, z, full=bool(pic))
         lbl = os.path.basename(os.path.dirname(nm)) if nm.endswith('.npz') else nm
         print(line(lbl, m))
+        if '--water' in sys.argv:
+            for w_ in water(h, c, measure(h, c, loose, z, full=True)):
+                print(f"    floor of {w_['km2']:5.1f} km2: {w_['through']:6.1f} km2 of land drains through it ({w_['share']*100:4.1f}% of the island), {w_['streams']} streams over 1 km2 enter, the largest {w_['largest']:.1f} km2")
         rows.append((lbl, h, c, m))
     if pic:
         import matplotlib

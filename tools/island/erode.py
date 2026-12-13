@@ -928,6 +928,7 @@ FS_LOG = None        # labs: [(step, FS min on land, x km, z km, rift there 0..1
 COLLAPSE_LOG = None   # labs: [(step, km3 or minus the drop m, km2, FS min, x km, z km)] of the run's flank collapses and slumps
 LAB_PORE = None    # labs without construction: where dikes are being injected now (0..1), for flankCollapse's rift pore pressure
 LAB_DIKES = None   # labs without construction: a dike-core field (0..1) for the water table, as con.core gives
+SLIDE_LOG = None   # (labs: a list to collect each step's landslides: (step, m3 of loose ground that left the slopes for the rivers, lakes and sea))
 EVENT_LOG = None   # (labs: a list to collect each step's great storm: (step, centre (x, z) m, peak mm, slid m3))
 
 
@@ -2277,9 +2278,12 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             ev_mm, ev_c = storm_event(t, X, Z, P_mm, ~fixed, cell, ec, stm)
             Qw = accum_plain((ev_mm / ec['designStormMm'] * cell * cell).ravel())
             s_pre = s.sum()
+        s_pre_ = s.sum() if SLIDE_LOG is not None else 0.0
         _slide(b, s, g, f.ravel(), order, recv, dist * cell, Q, Qw, cell, coh, sl['wetAreaMeters'],
                sl['waterShare'], cfg['talusSlope'], co['reposeSlope'], sl['runoutSlope'],
                sl['riverAreaKm2'] * 1e6, cfg['flowSpreadExponent'], fixedf, sea_f.ravel(), sea_g.ravel(), slide_f, slide_g)
+        if SLIDE_LOG is not None:
+            SLIDE_LOG.append((t, float(s_pre_ - s.sum()) * cell * cell))
         if ec is not None and EVENT_LOG is not None:
             EVENT_LOG.append((t, ev_c, float(ev_mm.max()), float(s_pre - s.sum()) * cell * cell))
         tm('slide')

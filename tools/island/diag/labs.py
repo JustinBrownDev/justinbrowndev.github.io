@@ -2403,10 +2403,16 @@ def lab_isle(cfg):
     erode.COLLAPSE_LOG = [] if (cfg.get('flankCollapse') or {}).get('enabled') else None
     erode.FS_LOG = [] if erode.COLLAPSE_LOG is not None else None
     erode.WALLS_LOG = [] if (cfg.get('heads') or {}).get('wallMetersPerKyr') else None
+    erode.SLIDE_LOG = []
     erode.LAB_SNAP = int(os.environ.get('LAB_SNAP', 0))
     t0 = time.time()
     ev = erode.evolve(target, edge, edge, K, rain, np.zeros(shape), cell, cfg, log=(print if os.environ.get('LAB_LOG') == '1' else (lambda *a: None)))
     erode.LAB_SNAP = 0
+    if erode.SLIDE_LOG:
+        sl_ = np.array(erode.SLIDE_LOG, float)
+        q_ = max(1, len(sl_) // 4)
+        print(f'  slides: {sl_[:, 1].sum() / 1e9:.2f} km3 of loose ground off the slopes to the rivers and sea in the run; by quarter ' + ' / '.join(f'{sl_[i * q_:(i + 1) * q_ if i < 3 else None, 1].sum() / 1e9:.2f}' for i in range(4)) + f' km3; largest step {sl_[:, 1].max() / 1e6:.1f} million m3 (step {int(sl_[int(np.argmax(sl_[:, 1])), 0])})')
+    erode.SLIDE_LOG = None
     if erode.WALLS_LOG:
         wl = np.array(erode.WALLS_LOG, float)
         print(f'  walls: {wl[:, 0].mean():.0f} seeping channel cells a step (max {wl[:, 0].max():.0f}), {wl[:, 1].mean():.0f} floor cells, {wl[:, 2].sum() * cell * cell / 1e9:.2f} km3 taken')

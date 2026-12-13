@@ -1,0 +1,109 @@
+{
+ "lab": "isle",
+ "_doc": "The composed island on lava as tongues (flows.minMeters 4; COMPOSE 'Decided' 12-13): the first runs with erosion. Tuned by construction alone to the island's size (`$WORK/exp/tongue-scout`): 4,700 km3 mean gives ~3,900 km2; the small volcanoes need 1.1 shares to stand above the sea as tongues (at 0.5, W and S2 never surface). No flank collapse (hist2 is on the rock's strength). Short lives 0.16, clogKyr 30 (tail1's best). u1 the base: N 2.2, S 1.8, lobes 1.1, E 0.8 and M 0.9 born at 0.6. u2 lobes 0.8, N 2.4, S 2.0 (S2 an islet). u3 u1 with valley-filling flows (channelKm3 0.015, ^0.33). u4 u1 with W at (30, 50). u5 u1 at life 0.10. u6 u1 at clogKyr 100 (the control for the clog).",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "world.mapKm=[100,120]",
+  "construction.flows.minMeters=4",
+  "construction.volcano.volumeKm3=4700",
+  "construction.hotspot.endShare=0.45",
+  "seaLevel.record.runKyr=3600"
+ ],
+ "runs": [
+  {
+   "name": "u1-tongues-base",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.2], [69, 43, 0.8, 0.6], [35, 50, 1.1], [41, 71, 1.8], [19, 67, 1.1], [35, 95, 1.1], [55, 55, 0.9, 0.6]]",
+    "construction.volcano.lifeShare=0.16",
+    "infiltration.clogKyr=30"
+   ]
+  },
+  {
+   "name": "u2-lobes-08",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.4], [69, 43, 0.8, 0.6], [35, 50, 0.8], [41, 71, 2.0], [19, 67, 0.8], [35, 95, 0.8], [55, 55, 0.9, 0.6]]",
+    "construction.volcano.lifeShare=0.16",
+    "infiltration.clogKyr=30"
+   ]
+  },
+  {
+   "name": "u3-valley-filling",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.2], [69, 43, 0.8, 0.6], [35, 50, 1.1], [41, 71, 1.8], [19, 67, 1.1], [35, 95, 1.1], [55, 55, 0.9, 0.6]]",
+    "construction.volcano.lifeShare=0.16",
+    "infiltration.clogKyr=30",
+    "construction.flows.channelKm3=0.015",
+    "construction.flows.channelExponent=0.33"
+   ]
+  },
+  {
+   "name": "u4-W-30-50",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.2], [69, 43, 0.8, 0.6], [30, 50, 1.1], [41, 71, 1.8], [19, 67, 1.1], [35, 95, 1.1], [55, 55, 0.9, 0.6]]",
+    "construction.volcano.lifeShare=0.16",
+    "infiltration.clogKyr=30"
+   ]
+  },
+  {
+   "name": "u5-life-010",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.2], [69, 43, 0.8, 0.6], [35, 50, 1.1], [41, 71, 1.8], [19, 67, 1.1], [35, 95, 1.1], [55, 55, 0.9, 0.6]]",
+    "construction.volcano.lifeShare=0.10",
+    "infiltration.clogKyr=30"
+   ]
+  },
+  {
+   "name": "u6-clog-100",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.2], [69, 43, 0.8, 0.6], [35, 50, 1.1], [41, 71, 1.8], [19, 67, 1.1], [35, 95, 1.1], [55, 55, 0.9, 0.6]]",
+    "construction.volcano.lifeShare=0.16"
+   ]
+  }
+ ]
+}

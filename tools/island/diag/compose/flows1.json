@@ -1,0 +1,87 @@
+{
+ "lab": "isle",
+ "_doc": "Why does lava smooth the whole island (Justin, 12-13)? One model flow of 0.25 km3 is a sheet: 157 km2 at 0.6 m (minMeters 0.5; the yield thickness at 1200 Pa is centimetres), where Mauna Loa's 1984 flow (0.22 km3) covered 48 km2 at ~4.6 m; with flows at least 4 m thick (a flow is no thinner than its crust) the model's is 46 km2, 4.6 m, 24 km long, 2 km wide. Tongues leave old ground between them. By construction alone an 8,000 km3 cone then stands 2,593 m with 887 km2 (1,116 m, 256 km2 as sheets), so the volumes come down. On the neck pair (neck2's n4: no collapse, 1350 steps), short lives 0.16: f0 the sheets (7500 km3 mean); f1 4 m flows at 4000 km3; f2 f1 with eruption sizes 10x apart (sizeRange 10); f3 6 m flows at 3500 km3. Read: the valleys' onset on N and S through time (snaps every 600 kyr), the age mosaic, the heights.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "world.mapKm=[70,90]",
+  "construction.volcano.volumeKm3=7500",
+  "construction.hotspot.endShare=0.45"
+ ],
+ "runs": [
+  {
+   "name": "f0-sheets",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.16"
+   ]
+  },
+  {
+   "name": "f1-flows-4m",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.16",
+    "construction.flows.minMeters=4",
+    "construction.volcano.volumeKm3=4000"
+   ]
+  },
+  {
+   "name": "f2-flows-4m-sizes",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.16",
+    "construction.flows.minMeters=4",
+    "construction.volcano.volumeKm3=4000",
+    "construction.flows.sizeRange=10"
+   ]
+  },
+  {
+   "name": "f3-flows-6m",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.16",
+    "construction.flows.minMeters=6",
+    "construction.volcano.volumeKm3=3500"
+   ]
+  }
+ ]
+}

@@ -517,6 +517,8 @@ class Construction:
                 continue
             if self.supply(i, t) <= 0 or self.postshield(i, t):
                 continue
+            if (v.get('own') or {}).get('collapse') is False:
+                continue        # (`construction.perVolcano` collapse: false: its rifts never pressurize a flank to failure)
             act = 1.0
             dz, dx = Z - v['z'], X - v['x']
             m = np.exp(-(dz * dz + dx * dx) / meters ** 2)

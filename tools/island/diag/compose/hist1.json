@@ -1,0 +1,75 @@
+{
+ "lab": "isle",
+ "_doc": "The history (COMPOSE, 12-12 night): the north spewed large amounts quickly (the island's eruptions, 0.25 km3, 1200 Pa, a short life: gentle) and is eaten for longer; the south is built slower and steeper (construction.perVolcano: smaller, stiffer eruptions, a long life), waning but not dead at the end, and only its rifts can fail a flank (collapse: false on the rest): does it fail by its own trigger, and to the south-east, its free side? The composed base: W at (35, 50), the east chain E, M born at 0.40 / 0.43, S after them, its lobes after S; storms; short lives. h1: S born at 0.45, 0.12 km3 at 2500 Pa, life 0.4. h2: S of smaller eruptions alone (0.06 km3, 1200 Pa), a smaller share. h3: h1 with S and its lobes later (0.55): the collapse more recent.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "world.mapKm=[100,120]",
+  "construction.volcano.volumeKm3=6500",
+  "flankCollapse.enabled=true",
+  "flankCollapse.riftPoreRatio=0.9",
+  "flankCollapse.cohesionMPa=0.5"
+ ],
+ "runs": [
+  {
+   "name": "h1-S-slow-stiff",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.6, 0.0], [69, 43, 0.5, 0.4], [35, 50, 0.5, 0.5], [41, 71, 1.2, 0.45], [19, 67, 0.5, 0.52], [35, 95, 0.5, 0.54], [55, 55, 0.7, 0.43]]",
+    "construction.perVolcano=[{\"collapse\": false}, {\"collapse\": false}, {\"collapse\": false}, {\"eruptionKm3\": 0.12, \"yieldPa\": 2500, \"lifeShare\": 0.4}, {\"collapse\": false}, {\"collapse\": false}, {\"collapse\": false}]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.16",
+    "construction.volcano.volumeKm3=5500"
+   ]
+  },
+  {
+   "name": "h2-S-small-eruptions",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.6, 0.0], [69, 43, 0.5, 0.4], [35, 50, 0.5, 0.5], [41, 71, 0.9, 0.45], [19, 67, 0.5, 0.52], [35, 95, 0.5, 0.54], [55, 55, 0.7, 0.43]]",
+    "construction.perVolcano=[{\"collapse\": false}, {\"collapse\": false}, {\"collapse\": false}, {\"eruptionKm3\": 0.06, \"lifeShare\": 0.4}, {\"collapse\": false}, {\"collapse\": false}, {\"collapse\": false}]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.16",
+    "construction.volcano.volumeKm3=5500"
+   ]
+  },
+  {
+   "name": "h3-S-slow-stiff-later",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.6, 0.0], [69, 43, 0.5, 0.4], [35, 50, 0.5, 0.6], [41, 71, 1.2, 0.55], [19, 67, 0.5, 0.62], [35, 95, 0.5, 0.64], [55, 55, 0.7, 0.43]]",
+    "construction.perVolcano=[{\"collapse\": false}, {\"collapse\": false}, {\"collapse\": false}, {\"eruptionKm3\": 0.12, \"yieldPa\": 2500, \"lifeShare\": 0.4}, {\"collapse\": false}, {\"collapse\": false}, {\"collapse\": false}]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.16",
+    "construction.volcano.volumeKm3=5500"
+   ]
+  }
+ ]
+}

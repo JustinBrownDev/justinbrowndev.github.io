@@ -1,0 +1,83 @@
+{
+ "lab": "isle",
+ "_doc": "south2 found the valleys wait on the last lava, not the birth: the north was uncut at 1.2 Myr whatever the clogging, half its surface repaved until 1.3 Myr (life 0.233 of 3.6 Myr, the pulse's tail to 3 lives). Does a volcano that stops sooner start being cut sooner? On neck2's n4 (no collapse, 1350 steps, snaps every 600 kyr): t1 life 0.10 (360 kyr); t2 life 0.16 and a narrow pulse (shape 12: little tail); t3 life 0.10 and clogKyr 30; t4 life 0.10, shape 12. The control is neck2 n4 (life 0.233, shape 4).",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "world.mapKm=[70,90]",
+  "construction.volcano.volumeKm3=7500",
+  "construction.hotspot.endShare=0.45"
+ ],
+ "runs": [
+  {
+   "name": "t1-life-010",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.10"
+   ]
+  },
+  {
+   "name": "t2-life-016-shape-12",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.16",
+    "construction.volcano.shape=12"
+   ]
+  },
+  {
+   "name": "t3-life-010-clog-30",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.10",
+    "infiltration.clogKyr=30"
+   ]
+  },
+  {
+   "name": "t4-life-010-shape-12",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[35,28,1.7],[45,44,0.1,0.8],[35,60,1.2]]",
+    "seaLevel.record.runKyr=3600",
+    "construction.volcano.lifeShare=0.10",
+    "construction.volcano.shape=12"
+   ]
+  }
+ ]
+}

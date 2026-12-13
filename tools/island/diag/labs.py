@@ -2412,6 +2412,10 @@ def lab_isle(cfg):
         sl_ = np.array(erode.SLIDE_LOG, float)
         q_ = max(1, len(sl_) // 4)
         print(f'  slides: {sl_[:, 1].sum() / 1e9:.2f} km3 of loose ground off the slopes to the rivers and sea in the run; by quarter ' + ' / '.join(f'{sl_[i * q_:(i + 1) * q_ if i < 3 else None, 1].sum() / 1e9:.2f}' for i in range(4)) + f' km3; largest step {sl_[:, 1].max() / 1e6:.1f} million m3 (step {int(sl_[int(np.argmax(sl_[:, 1])), 0])})')
+    if erode.SLIDE_LOG and len(erode.SLIDE_LOG[0]) > 2:
+        print('  slides, the trace (step: soil-covered cells steeper than 0.4, their mean wetness m, cells past friction, cells deeper than they hold, cohesion m, soil m):')
+        for c_ in erode.SLIDE_LOG[::max(1, len(erode.SLIDE_LOG) // 12)]:
+            print(f'    {c_[0]:5d}: {c_[2]:6d} cells, m {c_[3]:.3f}, {c_[4]:6d} past friction, {c_[5]:6d} too deep, cohesion {c_[6]:.2f} m, soil {c_[7]:.2f} m')
     erode.SLIDE_LOG = None
     if erode.WALLS_LOG:
         wl = np.array(erode.WALLS_LOG, float)

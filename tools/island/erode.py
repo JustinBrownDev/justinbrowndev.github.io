@@ -2279,11 +2279,21 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             Qw = accum_plain((ev_mm / ec['designStormMm'] * cell * cell).ravel())
             s_pre = s.sum()
         s_pre_ = s.sum() if SLIDE_LOG is not None else 0.0
+        if SLIDE_LOG is not None:
+            # the trace: how wet the soil gets where it is steep (m of _slide), and how many cells are past holding
+            ff_ = f.ravel(); rr_ = np.where(recv >= 0, recv, np.arange(recv.size))
+            sl_ = np.maximum((ff_ - ff_[rr_]) / (dist.ravel() * cell), 0.0)
+            st_ = (sl_ > 0.4) & ~fixedf & (s.ravel() > 0)
+            sn_ = sl_ / np.sqrt(1 + sl_ * sl_)
+            m_ = np.minimum(1.0, Qw / cell / (sl['wetAreaMeters'] * np.maximum(sn_, 1e-6)))
+            tp_ = cfg['talusSlope'] * (1.0 - sl['waterShare'] * m_)
+            zc_ = coh / np.maximum((sl_ - tp_) / (1 + sl_ * sl_), 1e-9)
+            _slide_dbg = (int(st_.sum()), float(m_[st_].mean()) if st_.any() else 0.0, int((st_ & (sl_ > tp_)).sum()), int((st_ & (sl_ > tp_) & (s.ravel() > zc_)).sum()), float(np.median(coh[st_])) if st_.any() else 0.0, float(np.median(s.ravel()[st_])) if st_.any() else 0.0)
         _slide(b, s, g, f.ravel(), order, recv, dist * cell, Q, Qw, cell, coh, sl['wetAreaMeters'],
                sl['waterShare'], cfg['talusSlope'], co['reposeSlope'], sl['runoutSlope'],
                sl['riverAreaKm2'] * 1e6, cfg['flowSpreadExponent'], fixedf, sea_f.ravel(), sea_g.ravel(), slide_f, slide_g)
         if SLIDE_LOG is not None:
-            SLIDE_LOG.append((t, float(s_pre_ - s.sum()) * cell * cell))
+            SLIDE_LOG.append((t, float(s_pre_ - s.sum()) * cell * cell) + _slide_dbg)
         if ec is not None and EVENT_LOG is not None:
             EVENT_LOG.append((t, ev_c, float(ev_mm.max()), float(s_pre - s.sum()) * cell * cell))
         tm('slide')

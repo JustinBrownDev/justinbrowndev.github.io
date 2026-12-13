@@ -213,7 +213,7 @@ def _area(recv, order, rain, cell, shape0, shape1):
 
 
 @njit(cache=True)
-def _cut(h, recv, order, A, age, cell, K, m, ks, theta, amin, stall, amax=1e30, base=0.0):
+def _cut(h, recv, order, A, age, cell, K, m, ks, theta, amin, stall, amax=1e30, base=0.0, h0=None, climb=1e30):
     """Up the net from the sea: tau, the time the wave of cutting takes to arrive (celerity K A^m; K a field: weak
     rock passes it faster), and the graded bed it leaves behind (slope ks A^-theta; ks a field: weak rock grades
     gentler). Where tau < the ground's age the bed is graded; above that front the old surface stands (a knickpoint,
@@ -226,6 +226,10 @@ def _cut(h, recv, order, A, age, cell, K, m, ks, theta, amin, stall, amax=1e30, 
             continue
         if r < 0:
             tau[c] = 0.0; bed[c] = min(hf[c], 1.0); chan[c] = True; continue
+        if h0 is not None and h0.flat[r] > h0.flat[c] + climb:
+            # (the net crossed a rise here: the first ground stood higher downstream. No valley is cut through it: the
+            # wave stops, and what lies upstream keeps its ground: a valley ends where it meets uncut ground, no trench on)
+            tau[c] = 1e30; continue
         if hf[c] <= base:
             # (ground at or under the level the valleys join: no cut; the bed is the ground, and grades up from it)
             tau[c] = tau[r]; chan[c] = True; continue
@@ -265,6 +269,37 @@ def _walls(h, bed, chan, cell, tw):
     return out
 
 
+@njit(cache=True)
+def _join(h, land, eps, cell):
+    """No ground lower than the ground it must drain across: from the shore inland, always the lowest next, each cell
+    is raised to at least its outlet's height plus a gentle grade (eps). A valley cut deeper than the uncut ground
+    between it and the sea is brought back up to meet that ground: a graded floor running out onto it, no trench
+    behind it."""
+    Hh, W = h.shape
+    out = h.copy(); seen = np.zeros(Hh * W, np.bool_)
+    dy = (-1, -1, -1, 0, 0, 1, 1, 1); dx = (-1, 0, 1, -1, 1, -1, 0, 1)
+    heap = [(0.0, 0)]; heap.pop()
+    for y in range(Hh):
+        for x in range(W):
+            if land[y, x]:
+                for k in range(8):
+                    yy, xx = y + dy[k], x + dx[k]
+                    if yy < 0 or yy >= Hh or xx < 0 or xx >= W or not land[yy, xx]:
+                        seen[y * W + x] = True; heapq.heappush(heap, (h[y, x], y * W + x)); break
+    while len(heap) > 0:
+        z, c = heapq.heappop(heap)
+        y, x = c // W, c % W
+        for k in range(8):
+            yy, xx = y + dy[k], x + dx[k]
+            if 0 <= yy < Hh and 0 <= xx < W and land[yy, xx]:
+                m = yy * W + xx
+                if not seen[m]:
+                    seen[m] = True
+                    zz = max(h[yy, xx], z + eps * cell * np.sqrt(dy[k] * dy[k] + dx[k] * dx[k]))
+                    out[yy, xx] = zz; heapq.heappush(heap, (zz, m))
+    return out
+
+
 def sstep(x):
     x = np.clip(x, 0, 1); return x * x * (3 - 2 * x)
 
@@ -287,7 +322,7 @@ def gz_(gy):
 
 
 @timed('6 valleys (net from the coast + graded beds by age + walls)')
-def valleys(h, age, wander=120.0, carve=0.2, carve_giant=None, giant_km2=(40.0, 90.0), rounds=2, low=None, low_keep=0.15, cap=None, trunk_km2=(3.0, 15.0), small=0.3, floor_m=500.0, base=0.0, head_km2=0.6,
+def valleys(h, age, wander=120.0, carve=0.2, carve_giant=None, giant_km2=(40.0, 90.0), rounds=2, low=None, low_keep=0.15, cap=None, trunk_km2=(3.0, 15.0), small=0.3, floor_m=500.0, base=0.0, head_km2=0.6, join=0.0, climb=1e30, through=True,
             core=None, kcore=0.0, rain=None, K=6e-6, ks=130.0, wall_deg=(30.0, 42.0), amin=4e5, stall=STALL,
             flutes=False, flute_m2=FLUTE, flute_ks=FLUTEKS):
     """wander (m, a number or a field): how far the net may climb against the ground to keep growing (0: the fall line,
@@ -305,7 +340,12 @@ def valleys(h, age, wander=120.0, carve=0.2, carve_giant=None, giant_km2=(40.0, 
     flutes: a last round near the fall line with small channel heads and no stall: a small stream's graded bed is steep,
     so it only cuts ground steeper than that: valley walls, scars, cliffs.
     base (m): no valley is cut under this height: the level of the low ground the valleys run out onto. A bed is the
-    ground itself up to there and grades up from it, so a valley meets the coastal ground level, never trenched under it."""
+    ground itself up to there and grades up from it, so a valley meets the coastal ground level, never trenched under it.
+    climb (m): the net may wander over small rises, but no valley is cut through a rise higher than this in the first
+    ground (a trunk does not trench a lane through a neighbour's untouched flank to reach the sea). through False: the
+    trunks' corridors and floors only where there is a cut (they fade out onto the ground instead of running on to the sea).
+    join (a slope): at the end, every cell is raised to at least its outlet's height plus this grade (_join): no valley
+    is left deeper than the ground between it and the sea."""
     yy, xx = np.mgrid[0:SHAPE[0], 0:SHAPE[1]]
     jit = wander * (hash01(yy, xx, 77) + geology.fbm2(X, Z, 6000.0, 2 * C, 0.5, 78))
     rain = np.ones(SHAPE) if rain is None else rain
@@ -321,7 +361,7 @@ def valleys(h, age, wander=120.0, carve=0.2, carve_giant=None, giant_km2=(40.0, 
         recv, order = _net(out, jit if r == 0 else 0.25 * jit, land)
         A, bo = _area(recv, order, rain, C, SHAPE[0], SHAPE[1])
         g = sstep((bo.reshape(SHAPE) / 1e6 - giant_km2[0]) / (giant_km2[1] - giant_km2[0]))
-        tau, bed, chan = _cut(out, recv, order, A, age * (carve + (cg - carve) * g) * (r + 1.0) / rounds, C, Kf, 0.5, ksf, 0.5, amin, stall, 1e30, base)
+        tau, bed, chan = _cut(out, recv, order, A, age * (carve + (cg - carve) * g) * (r + 1.0) / rounds, C, Kf, 0.5, ksf, 0.5, amin, stall, 1e30, base, h, climb)
         out = np.where(land, _walls(out, bed, chan, C, tw), out)
     if flutes:
         land = out > 0
@@ -340,7 +380,7 @@ def valleys(h, age, wander=120.0, carve=0.2, carve_giant=None, giant_km2=(40.0, 
         Ar = A.reshape(SHAPE) / 1e6; gi = g > 0.5
         keep = np.zeros(SHAPE)
         for a_min, w in ((trunk_km2[1], cap), (trunk_km2[0], 0.5 * cap), (head_km2, 0.3 * cap)):     # (the heads keep their branches)
-            t = gi & (Ar >= a_min) & ((h - out > 5.0) | (a_min >= trunk_km2[1]))     # (the trunk itself: all the way to the sea)
+            t = gi & (Ar >= a_min) & ((h - out > 5.0) | (through and a_min >= trunk_km2[1]))     # (the trunk itself: all the way to the sea)
             if t.any():
                 d = nd.distance_transform_edt(~t) * C
                 keep = np.maximum(keep, 1.0 - sstep((d - w) / w))
@@ -350,7 +390,7 @@ def valleys(h, age, wander=120.0, carve=0.2, carve_giant=None, giant_km2=(40.0, 
         out = h - (h - out) * keep
         # the trunks' floors: a flat strip at the bed's level, wider downstream (floor_m at 50 km2, as its root): the
         # valley is carried level to the coast, and the bake finds a graded floor to work on
-        t = gi & (Ar >= trunk_km2[1])
+        t = gi & (Ar >= trunk_km2[1]) & (through | (h - out > 5.0))
         if floor_m > 0 and t.any():
             d, (iy, ix) = nd.distance_transform_edt(~t, return_indices=True)
             d = d * C
@@ -358,7 +398,11 @@ def valleys(h, age, wander=120.0, carve=0.2, carve_giant=None, giant_km2=(40.0, 
             fz = out[iy, ix] + 0.03 * d
             out = np.where((d <= wf) & (out > fz) & (h > 0), fz, out)
         g = keep
-    return out, {'A': A.reshape(SHAPE), 'giant': g}
+    filled = 0.0
+    if join > 0:
+        o2 = _join(out, out > 0, join, C)
+        filled = float((o2 - out).sum() * C * C / 1e9); out = o2
+    return out, {'A': A.reshape(SHAPE), 'giant': g, 'filled_km3': filled}
 
 
 def wander_field(h, age, parts, kind, w0=140.0, floor=30.0, coast=6000.0):
@@ -433,15 +477,16 @@ if __name__ == '__main__':
         core = np.maximum(core, np.exp(-((X - x * 1000) ** 2 + (Z - z * 1000) ** 2) / 6000.0 ** 2) * min(a / 1300.0, 1.5))
     rain = rainfall(h2)
     base = dict(wander=W, flutes=True, rain=rain, core=core, kcore=3.0, low=(250.0, 650.0), carve=0.06, carve_giant=0.9, rounds=4)
-    gx_ = dict(base, cap=1000.0, small=0.15, giant_km2=(20.0, 50.0), carve_giant=1.0)
-    V = [('X: canvas7-X (beds graded to the sea)', dict(gx_, head_km2=1e9)),
-         ('A: beds join the ground at 250 m', dict(gx_, base=SINK + 100.0)),
-         ('B: beds join the ground at 400 m', dict(gx_, base=SINK + 250.0)),
-         ('C: A + weak core x6', dict(gx_, base=SINK + 100.0, kcore=6.0))]
+    gx_ = dict(base, cap=1000.0, small=0.15, giant_km2=(20.0, 50.0), carve_giant=1.0, base=SINK + 100.0, kcore=6.0, join=0.004)
+    V = [('C: canvas8-C', dict(gx_)),
+         ('G: no cut through a rise over 15 m', dict(gx_, climb=15.0)),
+         ('H: G + no lanes (floors and corridors only where cut)', dict(gx_, climb=15.0, through=False)),
+         ('I: H + no floor strips at all', dict(gx_, climb=15.0, through=False, floor_m=0.0))]
     tag = os.path.basename(sys.argv[2])[:-4]
     stages = []
     for t, kw in V:
         hv, info = valleys(h2, age2, **kw)
+        print(t[:40], 'filled back km3:', round(info['filled_km3'], 1))
         hv = floors(sink(hv, SINK))
         stages.append((f'{tag}-{t}', hv))
         np.savez_compressed(sys.argv[2][:-4] + '-' + t[0] + '.npz', height=hv.astype(np.float32), cell=C)

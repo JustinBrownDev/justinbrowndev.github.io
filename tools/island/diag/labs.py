@@ -2324,7 +2324,7 @@ def lab_stage(cfg):
     C = cc['flows']['gridMeters']
     shape = (int(cfg['world']['mapKm'][1] * 1000 / C), int(cfg['world']['mapKm'][0] * 1000 / C))
     t0 = time.time()
-    con = construct.Construction(cc, summits, total, shares)
+    con = construct.Construction(cc, summits, total, shares, None if S else [s_[3] if len(s_) > 3 else None for s_ in cfg['world']['summitsKm']])
     b = con.floor(shape, C)
     z = np.zeros(shape)
     s, g, w, a, sa, uplift = (z.copy() for _ in range(6))

@@ -260,7 +260,7 @@ class Construction:
     """The volcanoes and their state through the run (persists across the
     evolution's levels; its grids follow the level's)."""
 
-    def __init__(self, cc, summits, total, shares=None):
+    def __init__(self, cc, summits, total, shares=None, births=None):
         self.cc, self.total = cc, total
         n = len(summits)
         P = np.array(summits, np.float64).reshape(-1, 2)
@@ -280,6 +280,10 @@ class Construction:
         self.v = []
         for i in range(n):
             tb = (hs['startShare'] + (hs['endShare'] - hs['startShare']) * (proj[i] - proj.min()) / span) * total
+            if births is not None and births[i] is not None:
+                # (`world.summitsKm` [x, z, share, born]: born at that share of the run whatever its place on the track: a
+                # late, small volcano on older ground: rejuvenated vents, a late shield between two giants)
+                tb = float(births[i]) * total
             self.v.append({'x': P[i, 0], 'z': P[i, 1], 'birth': tb, 'rifts': None, 'erupted': 0.0, 'post': 0.0})
         # the hotspot's output grows through the run (hotspot.fluxGrowth: the last volcano's volume over
         # the first's; the Hawaiian ridge's flux rose several times over the last few Myr, and the Big

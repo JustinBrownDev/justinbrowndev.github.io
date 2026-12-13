@@ -1,0 +1,128 @@
+{
+ "lab": "isle",
+ "_doc": "tongue5 (office, 12-13): no flank fails on the milder south; y5 (milder S, 4,900 km3: 3,824 km2, bays 0.61%, shore x1.22) and y6 (fast broad north alone: 3,975 km2, 12.2 km2 of floor water, 10 streams) are the two bases; S's life 0.35 (y3) has the best coast yet (bays 0.90%, reach p90 5.1 km, x1.30) but S erupts to the end and the valleys are shallow. tongue6, while the failure is traced locally: the valley floor's width on the composed island. z1: y5 + lateral erosion x10 (wall1: +17% width). z2: y5 with S's life 0.27. z3: y6 + lateral x10. z4: y5 + wall-foot sapping 1 m/kyr (heads.wallMetersPerKyr; new, its first lab wall2 still running locally). z5: y5 + sapping 3 m/kyr (cap 10). z6: y6 + sapping 1 m/kyr.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "world.mapKm=[100,120]",
+  "construction.flows.minMeters=4",
+  "construction.volcano.volumeKm3=4700",
+  "construction.hotspot.endShare=0.45",
+  "seaLevel.record.runKyr=3600"
+ ],
+ "runs": [
+  {
+   "name": "z1-y5-lateral-x10",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.2, 0.0], [69, 43, 0.8, 0.4], [35, 50, 1.1, 0.5], [41, 71, 1.8, 0.45], [19, 67, 1.1, 0.52], [35, 95, 1.1, 0.54], [55, 55, 0.9, 0.43]]",
+    "construction.volcano.lifeShare=0.10",
+    "infiltration.clogKyr=30",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.07}, null, null, {\"eruptionKm3\": 0.18, \"yieldPa\": 1800, \"lifeShare\": 0.2}, null, null, null]",
+    "construction.volcano.volumeKm3=4900",
+    "lateral.rate=0.5",
+    "lateral.maxShare=0.5"
+   ]
+  },
+  {
+   "name": "z2-S-life-027",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.2, 0.0], [69, 43, 0.8, 0.4], [35, 50, 1.1, 0.5], [41, 71, 1.8, 0.45], [19, 67, 1.1, 0.52], [35, 95, 1.1, 0.54], [55, 55, 0.9, 0.43]]",
+    "construction.volcano.lifeShare=0.10",
+    "infiltration.clogKyr=30",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.07}, null, null, {\"eruptionKm3\": 0.18, \"yieldPa\": 1800, \"lifeShare\": 0.27}, null, null, null]",
+    "construction.volcano.volumeKm3=4900"
+   ]
+  },
+  {
+   "name": "z3-y6-lateral-x10",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.2, 0.0], [69, 43, 0.8, 0.4], [35, 50, 1.1, 0.5], [41, 71, 1.8, 0.45], [19, 67, 1.1, 0.52], [35, 95, 1.1, 0.54], [55, 55, 0.9, 0.43]]",
+    "construction.volcano.lifeShare=0.10",
+    "infiltration.clogKyr=30",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.07}, null, null, null, null, null, null]",
+    "construction.volcano.volumeKm3=4950",
+    "lateral.rate=0.5",
+    "lateral.maxShare=0.5"
+   ]
+  },
+  {
+   "name": "z4-y5-wall-1",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.2, 0.0], [69, 43, 0.8, 0.4], [35, 50, 1.1, 0.5], [41, 71, 1.8, 0.45], [19, 67, 1.1, 0.52], [35, 95, 1.1, 0.54], [55, 55, 0.9, 0.43]]",
+    "construction.volcano.lifeShare=0.10",
+    "infiltration.clogKyr=30",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.07}, null, null, {\"eruptionKm3\": 0.18, \"yieldPa\": 1800, \"lifeShare\": 0.2}, null, null, null]",
+    "construction.volcano.volumeKm3=4900",
+    "heads.wallMetersPerKyr=1"
+   ]
+  },
+  {
+   "name": "z5-y5-wall-3",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.2, 0.0], [69, 43, 0.8, 0.4], [35, 50, 1.1, 0.5], [41, 71, 1.8, 0.45], [19, 67, 1.1, 0.52], [35, 95, 1.1, 0.54], [55, 55, 0.9, 0.43]]",
+    "construction.volcano.lifeShare=0.10",
+    "infiltration.clogKyr=30",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.07}, null, null, {\"eruptionKm3\": 0.18, \"yieldPa\": 1800, \"lifeShare\": 0.2}, null, null, null]",
+    "construction.volcano.volumeKm3=4900",
+    "heads.wallMetersPerKyr=3",
+    "heads.wallMaxMetersPerKyr=10"
+   ]
+  },
+  {
+   "name": "z6-y6-wall-1",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "world.summitsKm=[[55, 25, 2.2, 0.0], [69, 43, 0.8, 0.4], [35, 50, 1.1, 0.5], [41, 71, 1.8, 0.45], [19, 67, 1.1, 0.52], [35, 95, 1.1, 0.54], [55, 55, 0.9, 0.43]]",
+    "construction.volcano.lifeShare=0.10",
+    "infiltration.clogKyr=30",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.07}, null, null, null, null, null, null]",
+    "construction.volcano.volumeKm3=4950",
+    "heads.wallMetersPerKyr=1"
+   ]
+  }
+ ]
+}

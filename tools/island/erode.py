@@ -923,6 +923,7 @@ HEADS_LOG = None   # (a list: (step, heads, cells dropped, m3) per step, for lab
 LAB_ALTER = None   # labs without construction: an alteration field (0..1, geology.alteration), as con.altered gives
 LAB_SNAP = 0       # labs: write lab-snap-STEP.npz (height above the sea then, cell) every this many steps (0: none)
 LAB_SINK = 0.0     # labs without construction: the ground sinks this far a step (m), as a volcano's subsidence does
+FS_LOG = None        # labs: [(step, FS min on land, x km, z km, rift there 0..1, slope deg there, km2 under FS 1, rift max)] at every flank-collapse check
 COLLAPSE_LOG = None   # labs: [(step, km3 or minus the drop m, km2, FS min, x km, z km)] of the run's flank collapses and slumps
 LAB_PORE = None    # labs without construction: where dikes are being injected now (0..1), for flankCollapse's rift pore pressure
 LAB_DIKES = None   # labs without construction: a dike-core field (0..1) for the water table, as con.core gives
@@ -1786,6 +1787,10 @@ def flank_collapse(b, s, g, sa, a, w, sea, L, cell, fc, t=0, rift=None):
             pr = pr + (fc['riftPoreRatio'] - pr) * rift
         FS = np.where(th > 1e-3, (c + np.cos(th) ** 2 * (1 - pr) * tf) / (np.sin(th) * np.cos(th)), np.inf)
     bad = land & (FS < 1.0)
+    if FS_LOG is not None and land.any():
+        fy_, fx_ = np.unravel_index(np.argmin(np.where(land, FS, np.inf)), FS.shape)
+        FS_LOG.append((t + 1, float(FS[fy_, fx_]), fx_ * cell / 1000, fy_ * cell / 1000, float(rift[fy_, fx_]) if rift is not None else 0.0,
+                       float(np.degrees(th[fy_, fx_])), float(bad.sum() * cell * cell / 1e6), float(rift.max()) if rift is not None else 0.0))
     Y, Xg = np.mgrid[0:h.shape[0], 0:h.shape[1]]
     for t0_, cy, cx, r in _COLLAPSES:
         if t - t0_ < fc['recurrenceSteps']:

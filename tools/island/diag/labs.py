@@ -2401,10 +2401,17 @@ def lab_isle(cfg):
     rain = erode.rainfall(target, np.ones(shape, bool), cell, cfg)
     erode.HEADS_LOG = [] if (cfg.get('heads') or {}).get('enabled') else None
     erode.COLLAPSE_LOG = [] if (cfg.get('flankCollapse') or {}).get('enabled') else None
+    erode.FS_LOG = [] if erode.COLLAPSE_LOG is not None else None
     erode.LAB_SNAP = int(os.environ.get('LAB_SNAP', 0))
     t0 = time.time()
     ev = erode.evolve(target, edge, edge, K, rain, np.zeros(shape), cell, cfg, log=(print if os.environ.get('LAB_LOG') == '1' else (lambda *a: None)))
     erode.LAB_SNAP = 0
+    if erode.FS_LOG:
+        fl = erode.FS_LOG
+        print('  flank stability by check (step: FS min at (x, z) km, slope to the sea deg, rift there / rift max, km2 under 1):')
+        for c in fl[::max(1, len(fl) // 27)]:
+            print(f'    {c[0]:5d}: FS {c[1]:.2f} at ({c[2]:.0f}, {c[3]:.0f}), {c[5]:.0f} deg, rift {c[4]:.2f} / {c[7]:.2f}, {c[6]:.0f} km2')
+        erode.FS_LOG = None
     if erode.COLLAPSE_LOG is not None:
         print('  flank failures in the run: ' + ('none (the flanks held)' if not erode.COLLAPSE_LOG else '; '.join(
             (f'step {c[0]}: slump, {c[2]:.0f} km2 down up to {-c[1]:.0f} m (FS {c[3]:.2f})' if c[1] < 0 else f'step {c[0]}: avalanche, {c[1]:.0f} km3 from {c[2]:.0f} km2 (FS {c[3]:.2f})') + (f' at ({c[4]:.0f}, {c[5]:.0f}) km' if len(c) > 5 else '') for c in erode.COLLAPSE_LOG)))

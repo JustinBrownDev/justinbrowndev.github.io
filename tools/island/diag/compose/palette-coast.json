@@ -425,6 +425,68 @@
    ],
    "look": "the pair sunk 400 m with a slump on the tall cone: the slump's trough is one valley across the whole volcano, to a bay",
    "measured": "399 km2; Neff 9.4"
+  },
+  "pair-saddle-swamp": {
+   "from": "floors1/v1-pair-sink400-materials",
+   "base": [
+    "rockMinSlope=0.7",
+    "rockMaxSlope=1.2",
+    "erosionK=0.09"
+   ],
+   "env": {
+    "LAB_STEPS": "900",
+    "LAB_CELL": "160",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "13000",
+    "LAB_TOP": "2400",
+    "LAB_CONE2": "6,17,1300,12000",
+    "LAB_SNAP": "300",
+    "LAB_SINK": "400"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]"
+   ],
+   "look": "two volcanoes sunk 400 m with storms from the lee: the saddle is a neck of low ground between them, mud with mangrove peat on it, swamp at the bay heads on both sides, a reef ring offshore (strongest on the lee)",
+   "measured": "412 km2; floors 21 km2 (5.1%), the saddle's 11 km2; floors 68% fines, peat over 0.5 m on 87% of them (mean 8 m); reef limestone on 32% of the shallow shore sea",
+   "real": "Maui's isthmus (dry there); Pohnpei's and Kosrae's mangrove fringes",
+   "justin": "his south feature (water feeding lowland mangroves in the middle of the island)"
+  },
+  "valleys-all-round": {
+   "from": "lee2/k1-kona-25pct-20days",
+   "base": [
+    "rockMinSlope=0.7",
+    "rockMaxSlope=1.2",
+    "erosionK=0.09"
+   ],
+   "env": {
+    "LAB_STEPS": "1350",
+    "LAB_RIFT": "3000",
+    "LAB_SINK": "600",
+    "LAB_SNAP": "450"
+   },
+   "set": [
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]"
+   ],
+   "look": "b5 with a quarter of the rain from Kona storms on 20 days: valleys on every side (the lee's cut by floods from the shore), fewer and shorter bays, more low ground",
+   "measured": "538 km2; Neff 5.4; lee relief p50 209 m (b5 178); bay water 24 km2 (b5 59), floors 7.1% of the land, fill 0.60"
   }
  }
 }

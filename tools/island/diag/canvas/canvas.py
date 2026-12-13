@@ -284,7 +284,7 @@ def gz_(gy):
 
 
 @timed('6 valleys (net from the coast + graded beds by age + walls)')
-def valleys(h, age, wander=120.0, carve=0.2, carve_giant=None, giant_km2=(40.0, 90.0), rounds=2, low=None, low_keep=0.15,
+def valleys(h, age, wander=120.0, carve=0.2, carve_giant=None, giant_km2=(40.0, 90.0), rounds=2, low=None, low_keep=0.15, cap=None, trunk_km2=(3.0, 15.0), small=0.3, floor_m=500.0,
             core=None, kcore=0.0, rain=None, K=6e-6, ks=130.0, wall_deg=(30.0, 42.0), amin=4e5, stall=STALL,
             flutes=False, flute_m2=FLUTE, flute_ks=FLUTEKS):
     """wander (m, a number or a field): how far the net may climb against the ground to keep growing (0: the fall line,
@@ -324,9 +324,35 @@ def valleys(h, age, wander=120.0, carve=0.2, carve_giant=None, giant_km2=(40.0, 
         A2, bo2 = _area(recv, order, rain, C, SHAPE[0], SHAPE[1])
         tau, bed, chan = _cut(out, recv, order, A2, np.full(SHAPE, 1e9), C, Kf, 0.5, np.full(SHAPE, flute_ks), 0.5, flute_m2, 0.0, amin)
         out = np.where(land, _walls(out, bed, chan, C, tw), out)
-    if low is not None:
+    if low is not None and cap is None:
         keep = np.maximum(nd.gaussian_filter(g, 2), low_keep + (1 - low_keep) * sstep((h - low[0]) / (low[1] - low[0])))
         out = h - (h - out) * keep
+    if cap is not None:
+        # the cut is kept whole only in a corridor along the giants' trunks (streams over trunk_km2[1]: `cap` m either
+        # side, fading out by twice that; their larger branches, over trunk_km2[0]: half as wide), from the highest
+        # reach the wave got to, down through the low coast to the sea. Everything else keeps `small` of its cut on
+        # high ground and low_keep on the low coast: the bake's to make.
+        Ar = A.reshape(SHAPE) / 1e6; gi = g > 0.5
+        keep = np.zeros(SHAPE)
+        for a_min, w in ((trunk_km2[1], cap), (trunk_km2[0], 0.5 * cap)):
+            t = gi & (Ar >= a_min) & ((h - out > 5.0) | (a_min >= trunk_km2[1]))     # (the trunk itself: all the way to the sea)
+            if t.any():
+                d = nd.distance_transform_edt(~t) * C
+                keep = np.maximum(keep, 1.0 - sstep((d - w) / w))
+        lo = low if low is not None else (250.0, 650.0)
+        rest = low_keep + (small - low_keep) * sstep((h - lo[0]) / (lo[1] - lo[0]))
+        keep = np.maximum(keep, rest)
+        out = h - (h - out) * keep
+        # the trunks' floors: a flat strip at the bed's level, wider downstream (floor_m at 50 km2, as its root): the
+        # valley is carried level to the coast, and the bake finds a graded floor to work on
+        t = gi & (Ar >= trunk_km2[1])
+        if floor_m > 0 and t.any():
+            d, (iy, ix) = nd.distance_transform_edt(~t, return_indices=True)
+            d = d * C
+            wf = floor_m * np.sqrt(np.clip(Ar[iy, ix] / 50.0, 0.05, 1.5))
+            fz = out[iy, ix] + 0.03 * d
+            out = np.where((d <= wf) & (out > fz) & (h > 0), fz, out)
+        g = keep
     return out, {'A': A.reshape(SHAPE), 'giant': g}
 
 
@@ -358,12 +384,13 @@ def sink(h, meters):
 
 # ---- 8. flat floors: sediment fills each drowned mouth back to a gentle graded plain ----
 @timed('8 valley floors (fill to a graded plain)')
-def floors(h, slope=0.004, reach=6000.0):
+def floors(h, slope=0.004, reach=6000.0, open_m=1500.0):
     """Sediment fills the drowned valleys back to a gentle plain rising at `slope` from the OPEN sea: every thread of
-    sea too narrow to be open water (under ~1.5 km across), and the ground beside it that lies under the plain within
+    sea too narrow to be open water (under ~2 x open_m across: the trunks' drowned floors are filled level, for the bake), and the ground beside it that lies under the plain within
     `reach` where it is enclosed (a valley mouth, not the open shelf)."""
     sea = h <= 0
-    open_sea = nd.binary_opening(sea, iterations=max(2, int(round(720.0 / C))))
+    it = max(2, int(round(open_m / C)))
+    open_sea = nd.binary_dilation(nd.binary_erosion(sea, iterations=it, border_value=1), iterations=it) & sea     # (the map's edge is sea)
     lab, k = nd.label(open_sea)
     if k > 1:
         open_sea = lab == (np.bincount(lab.ravel())[1:].argmax() + 1)        # (the ocean, not a pond inside the land)
@@ -400,11 +427,11 @@ if __name__ == '__main__':
     for nm, x, z, a, p, az_ in parts:
         core = np.maximum(core, np.exp(-((X - x * 1000) ** 2 + (Z - z * 1000) ** 2) / 6000.0 ** 2) * min(a / 1300.0, 1.5))
     rain = rainfall(h2)
-    base = dict(wander=W, flutes=True, rain=rain, core=core, kcore=3.0, low=(250.0, 650.0))
-    V = [('Q: carve 0.15 everywhere, 2 rounds', dict(base, carve=0.15, low=None)),
-         ('R: giants 0.5, rest 0.06, 4 rounds, low coast kept', dict(base, carve=0.06, carve_giant=0.5, rounds=4)),
-         ('S: giants 0.9, rest 0.06, 4 rounds, low coast kept', dict(base, carve=0.06, carve_giant=0.9, rounds=4)),
-         ('U: giants 0.9 (from 20-50 km2), rest 0.06, 4 rounds, low coast kept', dict(base, carve=0.06, carve_giant=0.9, rounds=4, giant_km2=(20.0, 50.0)))]
+    base = dict(wander=W, flutes=True, rain=rain, core=core, kcore=3.0, low=(250.0, 650.0), carve=0.06, carve_giant=0.9, rounds=4)
+    V = [('W: trunks capped at 1 km, rest 0.15, floors', dict(base, cap=1000.0, small=0.15)),
+         ('X: W + giants from 20-50 km2, age in full', dict(base, cap=1000.0, small=0.15, giant_km2=(20.0, 50.0), carve_giant=1.0)),
+         ('Y: X + trunks capped at 1.5 km', dict(base, cap=1500.0, small=0.15, giant_km2=(20.0, 50.0), carve_giant=1.0)),
+         ('Z: X + weak core x6', dict(base, cap=1000.0, small=0.15, giant_km2=(20.0, 50.0), carve_giant=1.0, kcore=6.0))]
     tag = os.path.basename(sys.argv[2])[:-4]
     stages = []
     for t, kw in V:

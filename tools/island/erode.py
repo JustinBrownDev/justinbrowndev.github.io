@@ -1491,7 +1491,7 @@ def flood_factor(h, recv, dist_m, accum, P_mm, C_mm, phi, Qb_cms, stm, fc, m, ce
 
 
 @njit(cache=True)
-def _walls(b, s, g, order, recv, dist_m, Q, wet, fixed, q_river, min_h, min_slope, max_run, retreat, debris_m, coarse, runout):
+def _walls(b, s, g, order, recv, dist_m, Q, wet, fixed, q_river, min_h, min_slope, max_run, retreat, debris_m, coarse, runout, foot_h, floor_s):
     """Valley walls and heads stepping back (`walls`; see walls_step). -> (cells that shed, m of ground shed summed)."""
     n = b.size
     z = b + s
@@ -1517,11 +1517,20 @@ def _walls(b, s, g, order, recv, dist_m, Q, wet, fixed, q_river, min_h, min_slop
         if k < 0 or k == i or r < 0 or fixed[i]:
             continue
         H = z[i] - base[i]
-        if H < min_h or run[i] > max_run or H < min_slope * run[i]:
-            continue
         if s[k] > debris_m:
             continue                                # (the last fall's rubble still lies at the foot: the wall is buttressed)
-        F = z[i] - z[r]
+        if foot_h > 0.0:
+            # the wall's foot alone (`footMeters`): the cell that stands over the valley floor (its receiver within
+            # foot_h of the river's level) is undercut toward the floor's level; the wall above it is left to steepen
+            # and fall by the rock's own rule. A wall goes back parallel to itself and the floor widens flat, where
+            # shedding from every wall cell at once (walls1) laid the walls back (24 deg from 29) and filled the floors.
+            if z[r] - base[i] > foot_h or H < min_h:
+                continue
+            F = z[i] - (z[r] + floor_s * dist_m[i])
+        else:
+            if H < min_h or run[i] > max_run or H < min_slope * run[i]:
+                continue
+            F = z[i] - z[r]
         if F <= 0.0:
             continue
         d = F * min(retreat * wet[i] / dist_m[i], 1.0)
@@ -1570,7 +1579,8 @@ def walls_step(b, s, g, order, recv, dist_m, Q, rain, fixed, wc, cell):
     kyr = wc.get('kyrPerStep', 2.67) * wc.get('everySteps', 1)
     wet = np.clip(rain.ravel() / wc.get('rainRef', 1.0), 0.0, wc.get('wetMax', 2.0))
     return _walls(b, s, g, order, recv, dist_m, Q, wet, fixed, wc['riverAreaKm2'] * 1e6, wc['minHeightMeters'], wc['minSlope'],
-                  wc['maxRunMeters'], wc['metersPerKyr'] * kyr, wc['debrisMeters'], wc['coarseShare'], max(1, int(round(wc['runoutMeters'] / cell))))
+                  wc['maxRunMeters'], wc['metersPerKyr'] * kyr, wc['debrisMeters'], wc['coarseShare'], max(1, int(round(wc['runoutMeters'] / cell))),
+                  float(wc.get('footMeters') or 0.0), float(wc.get('floorSlope', 0.05)))
 
 
 def heads_step(b, s, g, order, recv, dist_m, Q, seep, fixed, hd, cell, ef, eg, qch, width):

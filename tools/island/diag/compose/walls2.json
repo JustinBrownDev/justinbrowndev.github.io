@@ -1,0 +1,82 @@
+{
+ "lab": "erosion",
+ "_doc": "walls2 (12-13 night): walls1 failed (shown): every wall cell shedding at once laid the walls back (p50 24 deg from 29), filled the floors (giants 559 m deep from 649, depth:width 0.22 from 0.29), did not lift the upper mountain (15 / 13 / 10 / 7 / 4% at 0.5-1.0 against h3's 24 / 13 / 10 / 7 / 3) and was rubble-limited (6 m/kyr = 2 m/kyr). The foot alone (`walls.footMeters` 40, minHeightMeters 60: the cell over the floor is undercut, the wall above falls by the rock's rule): m1 2 m/kyr. m2 6 m/kyr. m3 2 m/kyr with the rock walls falling at 3 m/kyr (rockfallMetersPerKyr x10, which align6 found idle: with an undercut foot it should bite). m4 the 4,400 m cone, as m3.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "infiltration.clogKyr=30",
+  "lateral.rate=0.5",
+  "lateral.maxShare=0.5",
+  "seaLevel.record.runKyr=2403",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "walls.enabled=true",
+  "walls.footMeters=40",
+  "walls.minHeightMeters=60"
+ ],
+ "runs": [
+  {
+   "name": "m1-foot-2",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500"
+   },
+   "set": []
+  },
+  {
+   "name": "m2-foot-6",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500"
+   },
+   "set": [
+    "walls.metersPerKyr=6"
+   ]
+  },
+  {
+   "name": "m3-foot-2-rockfall-3",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500"
+   },
+   "set": [
+    "rockfallMetersPerKyr=3"
+   ]
+  },
+  {
+   "name": "m4-tall-foot-2-rockfall-3",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "22000",
+    "LAB_TOP": "4400"
+   },
+   "set": [
+    "rockfallMetersPerKyr=3"
+   ]
+  }
+ ]
+}

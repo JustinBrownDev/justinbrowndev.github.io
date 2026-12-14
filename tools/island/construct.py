@@ -278,6 +278,7 @@ class Construction:
             self.track = np.array([0.0, 1.0])
         proj = (P - P[0]) @ self.track if n else np.zeros(0)
         span = max(proj.max() - proj.min(), 1.0) if n else 1.0
+        self._along = (proj - proj.min()) / span if n else np.zeros(0)   # each summit's place along the track, 0..1
         hs = cc['hotspot']
         # where the plume is under the plate: along the track, from the first summit at startShare of
         # the run to the last at endShare (and on past it), the swell's centre
@@ -426,6 +427,16 @@ class Construction:
         g = np.array([gy[y, x], gx[y, x]])
         gn = np.hypot(*g)
         along_track = np.arctan2(self.track[1], self.track[0])   # (dz, dx) -> angle in the (z, x) plane
+        sd = rc.get('stressDegrees')
+        if sd:
+            # the regional stress turning along the chain (`rifts.stressDegrees` [at the first summit, at the last], compass
+            # bearings of the direction dikes open along; turned through the smaller angle, rifts being axes): a bend in the
+            # plate's stress under the chain, as the Hawaiian volcanoes' rifts turn from island to island. Outside the map:
+            # a precondition, like the track itself, which it replaces for the rifts
+            d0, d1 = float(sd[0]), float(sd[1])
+            dd = (d1 - d0 + 90.0) % 180.0 - 90.0
+            th = np.radians(d0 + dd * float(self._along[i]))
+            along_track = np.arctan2(-np.cos(th), np.sin(th))
         if gn > rc['buttressSlope']:
             a = np.arctan2(g[0], g[1]) + np.pi / 2             # along the contours
             w = 1.0

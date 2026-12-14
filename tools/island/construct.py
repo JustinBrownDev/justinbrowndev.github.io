@@ -645,7 +645,7 @@ class Construction:
                 v['erupted'] += kept
                 if post:
                     v['post'] += kept
-                elif cal_on and _hash(i, int(t), e, 0) >= cc['rifts']['summitShare']:
+                elif (v.get('own') or {}).get('caldera', cal_on) and cal and _hash(i, int(t), e, 0) >= cc['rifts']['summitShare']:   # (`perVolcano` caldera: true / false: this volcano's own)
                     drained[i] = drained.get(i, 0.0) + kept     # (a rift eruption: vents() takes the same hash)
                 self.flows += 1
         # back on the level's grid (bilinear: the thickness, not a staircase of lava-grid cells)

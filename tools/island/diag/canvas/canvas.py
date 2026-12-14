@@ -213,7 +213,7 @@ def _area(recv, order, rain, cell, shape0, shape1):
 
 
 @njit(cache=True)
-def _cut(h, recv, order, A, age, cell, K, m, ks, theta, amin, stall, amax=1e30, base=0.0, h0=None, climb=1e30):
+def _cut(h, recv, order, A, age, cell, K, m, ks, theta, amin, stall, amax, base, h0, climb):
     """Up the net from the sea: tau, the time the wave of cutting takes to arrive (celerity K A^m; K a field: weak
     rock passes it faster), and the graded bed it leaves behind (slope ks A^-theta; ks a field: weak rock grades
     gentler). Where tau < the ground's age the bed is graded; above that front the old surface stands (a knickpoint,
@@ -230,7 +230,7 @@ def _cut(h, recv, order, A, age, cell, K, m, ks, theta, amin, stall, amax=1e30, 
             # (the net crossed a rise here: the first ground stood higher downstream. No valley is cut through it: the
             # wave stops, and what lies upstream keeps its ground: a valley ends where it meets uncut ground, no trench on)
             tau[c] = 1e30; continue
-        if hf[c] <= base:
+        if hf[c] <= base.flat[c]:
             # (ground at or under the level the valleys join: no cut; the bed is the ground, and grades up from it)
             tau[c] = tau[r]; chan[c] = True; continue
         if A[c] > amax:
@@ -322,6 +322,20 @@ def gz_(gy):
 
 
 @timed('6 valleys (net from the coast + graded beds by age + walls)')
+def own_top(h, parts, slope_deg=7.0, smooth=3000.0):
+    """Each cell's own volcano's top (m): the volcano whose cone (its top, falling at slope_deg) stands highest over the
+    cell, smoothed across the seams. For a line set as a share of each dome's own height (a small old volcano is
+    primed at its own scale, not left whole under the tall one's line)."""
+    best = np.full(SHAPE, -1e30); top = np.zeros(SHAPE)
+    for p in parts:
+        x, z = p[1] * 1000.0, p[2] * 1000.0
+        r = np.hypot(X - x, Z - z)
+        t = float(h[r < 3000.0].max())
+        e = t - np.tan(np.radians(slope_deg)) * r
+        top = np.where(e > best, t, top); best = np.maximum(best, e)
+    return nd.gaussian_filter(top, smooth / C)
+
+
 def valleys(h, age, wander=120.0, carve=0.2, carve_giant=None, giant_km2=(40.0, 90.0), rounds=2, low=None, low_keep=0.15, cap=None, trunk_km2=(3.0, 15.0), small=0.3, floor_m=500.0, base=0.0, head_km2=0.6, join=0.0, climb=1e30, through=True, lowpass=0.0,
             core=None, kcore=0.0, rain=None, K=6e-6, ks=130.0, wall_deg=(30.0, 42.0), amin=4e5, stall=STALL,
             flutes=False, flute_m2=FLUTE, flute_ks=FLUTEKS):
@@ -353,6 +367,7 @@ def valleys(h, age, wander=120.0, carve=0.2, carve_giant=None, giant_km2=(40.0, 
     Kf, ksf = K * weak, ks / np.sqrt(weak)
     cg = carve if carve_giant is None else carve_giant
     out = h
+    bf = np.ascontiguousarray(np.broadcast_to(np.asarray(base, float), SHAPE))     # (a height, or a field: own_top's share)
     # (walls between wall_deg's two angles, by a fixed fractal 1.5 km and finer: ribs and buttresses, not one even ramp)
     tw = np.tan(np.radians(wall_deg[0] + (wall_deg[1] - wall_deg[0]) * np.clip(0.5 + 0.5 * geology.fbm2(X, Z, 1500.0, 2 * C, 0.4, 79), 0, 1)))
     g = np.zeros(SHAPE)
@@ -361,13 +376,13 @@ def valleys(h, age, wander=120.0, carve=0.2, carve_giant=None, giant_km2=(40.0, 
         recv, order = _net(out, jit if r == 0 else 0.25 * jit, land)
         A, bo = _area(recv, order, rain, C, SHAPE[0], SHAPE[1])
         g = sstep((bo.reshape(SHAPE) / 1e6 - giant_km2[0]) / (giant_km2[1] - giant_km2[0]))
-        tau, bed, chan = _cut(out, recv, order, A, age * (carve + (cg - carve) * g) * (r + 1.0) / rounds, C, Kf, 0.5, ksf, 0.5, amin, stall, 1e30, base, h, climb)
+        tau, bed, chan = _cut(out, recv, order, A, age * (carve + (cg - carve) * g) * (r + 1.0) / rounds, C, Kf, 0.5, ksf, 0.5, amin, stall, 1e30, bf, h, climb)
         out = np.where(land, _walls(out, bed, chan, C, tw), out)
     if flutes:
         land = out > 0
         recv, order = _net(out, 0.3 * np.minimum(jit, 60.0), land)
         A2, bo2 = _area(recv, order, rain, C, SHAPE[0], SHAPE[1])
-        tau, bed, chan = _cut(out, recv, order, A2, np.full(SHAPE, 1e9), C, Kf, 0.5, np.full(SHAPE, flute_ks), 0.5, flute_m2, 0.0, amin, base)
+        tau, bed, chan = _cut(out, recv, order, A2, np.full(SHAPE, 1e9), C, Kf, 0.5, np.full(SHAPE, flute_ks), 0.5, flute_m2, 0.0, amin, bf, h, 1e30)
         out = np.where(land, _walls(out, bed, chan, C, tw), out)
     if low is not None and cap is None:
         keep = np.maximum(nd.gaussian_filter(g, 2), low_keep + (1 - low_keep) * sstep((h - low[0]) / (low[1] - low[0])))
@@ -468,7 +483,7 @@ def shade(ax, h, title):
 if __name__ == '__main__':
     # warm the compiled parts so the timings are the tools' own
     _h = np.maximum(1000 - 0.1 * np.hypot(X - 5e4, Z - 6e4), -100.0)
-    valleys(_h, np.full(SHAPE, 100.0), flutes=True, low=(250.0, 650.0)); TIMES.clear()
+    valleys(_h, np.full(SHAPE, 100.0), flutes=True, low=(250.0, 650.0), climb=15.0); TIMES.clear()
     h0, age, parts = pile()
     h1 = calderas(cones(fabric(h0), parts), parts)
     s_ = [p for p in parts if p[0] == 'S'][0]
@@ -482,10 +497,12 @@ if __name__ == '__main__':
     rain = rainfall(h2)
     base = dict(wander=W, flutes=True, rain=rain, core=core, kcore=3.0, low=(250.0, 650.0), carve=0.06, carve_giant=0.9, rounds=4)
     gx_ = dict(base, cap=1000.0, small=0.15, giant_km2=(20.0, 50.0), carve_giant=1.0, kcore=6.0, join=0.004, climb=15.0, through=False, floor_m=0.0)
-    k_ = dict(gx_, base=SINK + 750.0, low=(SINK + 750.0, SINK + 1150.0))
-    V = [('K: canvas11-K (no cut under 750 m)', k_),
-         ('M: K, cut low-passed 250 m', dict(k_, lowpass=250.0)),
-         ('N: K, cut low-passed 400 m', dict(k_, lowpass=400.0)),
+    k_ = dict(gx_, base=SINK + 750.0, low=(SINK + 750.0, SINK + 1150.0), lowpass=250.0)
+    ot = own_top(h2, parts) - SINK                                      # each cell's own dome's final height
+    own = lambda sh: dict(k_, base=SINK + sh * ot, low=(SINK + sh * ot, SINK + sh * ot + 400.0))
+    V = [('M: no cut under 750 m (canvas12-M)', k_),
+         ('Q: no cut under 0.18 of each dome own height', own(0.18)),
+         ('R: under 0.25 of its own height', own(0.25)),
          ('P: no valleys at all (the control)', dict(k_, carve=0.0, carve_giant=0.0, flutes=False))]
     tag = os.path.basename(sys.argv[2])[:-4]
     stages = []

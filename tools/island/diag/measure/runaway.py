@@ -22,6 +22,9 @@ Over time:  python diag/measure/runaway.py --series A.npz B.npz [C.npz]   (one w
   stalled valleys whose cut grew less than a quarter as fast as the whole island's (losers: hanging, starved)
   beheaded  valleys whose catchment shrank by more than 15% (their headwaters went to a neighbour: capture)
   runaway = Neff FALLING while gone rises, with p > 0 and losers. See runawaysheet.py.
+By volcano:  python diag/measure/runaway.py --by "55,25;69,43;..." A.npz ...   (summits in map km, x,z; labs only)
+  the real band is single volcanoes (Kaua'i, Tahiti, West Maui...): a chain of seven with five valleys each reads Neff 35 as a
+  whole and is not a comb. Each basin goes to the summit nearest the centre of its own cut; Neff / top1 / top3 per volcano.
 """
 import os, sys
 import numpy as np
@@ -126,6 +129,24 @@ def growth(a, b):
     return dict(p=p, stalled=int((g < 0.25 * whole).sum()), beheaded=int((r[:, 3] < 0.85 * r[:, 2]).sum()), n=len(r), rows=r, whole=whole)
 
 
+def by_volcano(o, summits):
+    """Rows of (cut km3, share of the island's cut, basins, Neff, top1, top3) per summit (map km x, z) from a full measure."""
+    c = o['cell']; pad = int(round(7000 / c))
+    bas, d = o['bas'], o['d']
+    n = int(bas.max()); idx = np.arange(1, n + 1)
+    zz, xx = np.indices(bas.shape)
+    w = np.maximum(nd.sum(d, bas, idx), 1e-9)
+    cz = nd.sum(d * zz, bas, idx) / w; cx = nd.sum(d * xx, bas, idx) / w
+    sx = np.array([s[0] * 1000 / c + pad for s in summits]); sz = np.array([s[1] * 1000 / c + pad for s in summits])
+    own = np.argmin((cx[:, None] - sx[None]) ** 2 + (cz[:, None] - sz[None]) ** 2, 1)
+    vol = o['vol']; rows = []
+    for k in range(len(summits)):
+        v = np.sort(vol[own == k])[::-1]
+        t = max(v.sum(), 1e-9); s = v / t
+        rows.append((t, t / max(vol.sum(), 1e-9), int((v > 0.01 * t).sum()), 1.0 / max((s * s).sum(), 1e-9), s[:1].sum(), s[:3].sum()))
+    return rows
+
+
 def line(lbl, o):
     return (f"{lbl:22} {o['km2']:6.0f} {o['top']:5.0f} | gone {o['gone']*100:5.1f}% | Neff {o['neff']:5.1f} | top1/3/5 {o['top1']*100:3.0f}/{o['top3']*100:3.0f}/{o['top5']*100:3.0f}% | "
             f"giant {o['giant_km2']:5.0f} km2 = {o['giant_share']*100:4.1f}% of the land, {o['giant_depth']:4.0f} m | reach {o['reach']:.2f} | deep {o['deep']*100:4.1f}% | indent {o['indent']*100:4.1f}%")
@@ -135,8 +156,20 @@ if __name__ == '__main__':
     print(f"{'':22}    km2 top m | volume      | valleys    | share of the cut    | the largest valley's deep ground, depth p90 | heads  | > 300 m    | 0.2-summit contour")
     ser = '--series' in sys.argv
     prev = None
-    for nm in [a for a in sys.argv[1:] if a != '--series']:
+    args = [a for a in sys.argv[1:] if a != '--series']
+    by = None
+    if '--by' in args:
+        i = args.index('--by')
+        by = [tuple(float(v) for v in p.split(',')) for p in args[i + 1].split(';')]
+        del args[i:i + 2]
+    for nm in args:
         hh, cc = coastshape.load(nm)
+        if by:
+            o = measure(hh, cc, full=True)
+            print(line(os.path.basename(os.path.dirname(nm)), o), flush=True)
+            for sm, r in zip(by, by_volcano(o, by)):
+                print(f"    ({sm[0]:.0f},{sm[1]:.0f}): cut {r[0]:6.1f} km3 = {r[1]*100:4.1f}% of the island's | {r[2]:3d} valleys over 1% | Neff {r[3]:5.1f} | top1 / 3 {r[4]*100:3.0f} / {r[5]*100:3.0f}%")
+            continue
         if ser:
             o = measure(hh, cc, full=True)
             print(line(os.path.basename(os.path.dirname(nm)), o), flush=True)

@@ -1,0 +1,61 @@
+{
+ "lab": "canvas",
+ "_doc": "canvaslab3 (12-13): the merge. tongue11's d2 (c6 with storms on both sides, built and eroded 3.6 Myr at the office: gone 9%, the south summit a whole dome) primed by diag/canvas/prime.py with the canvas's valleys as it stands, then 300 more steps (800 kyr) of the long model: c1 primed (giants their whole age), c2 primed (0.3 of it), c3 d2 as baked (the control: the same 800 kyr more, no priming).",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "infiltration.clogKyr=30",
+  "flankCollapse.enabled=true",
+  "flankCollapse.riftPoreRatio=0.9",
+  "flankCollapse.everySteps=10",
+  "flankCollapse.cohesionMPa=0.75",
+  "lateral.rate=0.5",
+  "lateral.maxShare=0.5",
+  "rainWinds=[{\"share\":0.5,\"turnDegrees\":180,\"wetDays\":20}]",
+  "flankCollapse.recurrenceFootprint=true",
+  "seaLevel.record.runKyr=801"
+ ],
+ "runs": [
+  {
+   "name": "c1-d2-primed",
+   "env": {
+    "LAB_CANVAS": "S:/jweb-island/exp/prime1-d2.npz",
+    "LAB_CELL": "240",
+    "LAB_STEPS": "300",
+    "LAB_SNAP": "100"
+   },
+   "set": []
+  },
+  {
+   "name": "c2-d2-primed-0.3",
+   "env": {
+    "LAB_CANVAS": "S:/jweb-island/exp/prime1-d2q.npz",
+    "LAB_CELL": "240",
+    "LAB_STEPS": "300",
+    "LAB_SNAP": "100"
+   },
+   "set": []
+  },
+  {
+   "name": "c3-d2-as-baked",
+   "env": {
+    "LAB_CANVAS": "S:/jweb-island/exp/prime1-d2none.npz",
+    "LAB_CELL": "240",
+    "LAB_STEPS": "300",
+    "LAB_SNAP": "100"
+   },
+   "set": []
+  }
+ ]
+}

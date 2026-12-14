@@ -322,7 +322,7 @@ def gz_(gy):
 
 
 @timed('6 valleys (net from the coast + graded beds by age + walls)')
-def valleys(h, age, wander=120.0, carve=0.2, carve_giant=None, giant_km2=(40.0, 90.0), rounds=2, low=None, low_keep=0.15, cap=None, trunk_km2=(3.0, 15.0), small=0.3, floor_m=500.0, base=0.0, head_km2=0.6, join=0.0, climb=1e30, through=True,
+def valleys(h, age, wander=120.0, carve=0.2, carve_giant=None, giant_km2=(40.0, 90.0), rounds=2, low=None, low_keep=0.15, cap=None, trunk_km2=(3.0, 15.0), small=0.3, floor_m=500.0, base=0.0, head_km2=0.6, join=0.0, climb=1e30, through=True, lowpass=0.0,
             core=None, kcore=0.0, rain=None, K=6e-6, ks=130.0, wall_deg=(30.0, 42.0), amin=4e5, stall=STALL,
             flutes=False, flute_m2=FLUTE, flute_ks=FLUTEKS):
     """wander (m, a number or a field): how far the net may climb against the ground to keep growing (0: the fall line,
@@ -398,6 +398,10 @@ def valleys(h, age, wander=120.0, carve=0.2, carve_giant=None, giant_km2=(40.0, 
             fz = out[iy, ix] + 0.03 * d
             out = np.where((d <= wf) & (out > fz) & (h > 0), fz, out)
         g = keep
+    if lowpass > 0:
+        # (the cut alone is low-passed, a Gaussian of `lowpass` m: the valleys keep their volume and place, the small
+        # stuff under that scale is left for the long model to make)
+        out = h - nd.gaussian_filter(h - out, lowpass / C)
     filled = 0.0
     if join > 0:
         o2 = _join(out, out > 0, join, C)
@@ -478,18 +482,21 @@ if __name__ == '__main__':
     rain = rainfall(h2)
     base = dict(wander=W, flutes=True, rain=rain, core=core, kcore=3.0, low=(250.0, 650.0), carve=0.06, carve_giant=0.9, rounds=4)
     gx_ = dict(base, cap=1000.0, small=0.15, giant_km2=(20.0, 50.0), carve_giant=1.0, kcore=6.0, join=0.004, climb=15.0, through=False, floor_m=0.0)
-    V = [('I: canvas10-I (no cut under 100 m)', dict(gx_, base=SINK + 100.0)),
-         ('J: no cut under 500 m', dict(gx_, base=SINK + 500.0, low=(SINK + 500.0, SINK + 900.0))),
-         ('K: no cut under 750 m', dict(gx_, base=SINK + 750.0, low=(SINK + 750.0, SINK + 1150.0))),
-         ('L: no cut under 1,000 m', dict(gx_, base=SINK + 1000.0, low=(SINK + 1000.0, SINK + 1400.0)))]
+    k_ = dict(gx_, base=SINK + 750.0, low=(SINK + 750.0, SINK + 1150.0))
+    V = [('K: canvas11-K (no cut under 750 m)', k_),
+         ('M: K, cut low-passed 250 m', dict(k_, lowpass=250.0)),
+         ('N: K, cut low-passed 400 m', dict(k_, lowpass=400.0)),
+         ('P: no valleys at all (the control)', dict(k_, carve=0.0, carve_giant=0.0, flutes=False))]
     tag = os.path.basename(sys.argv[2])[:-4]
     stages = []
     for t, kw in V:
         hv, info = valleys(h2, age2, **kw)
         print(t[:40], 'filled back km3:', round(info['filled_km3'], 1))
+        ground = hv                                 # (before the sinking: what a lab starts from; it sinks in the run)
         hv = floors(sink(hv, SINK))
         stages.append((f'{tag}-{t}', hv))
-        np.savez_compressed(sys.argv[2][:-4] + '-' + t[0] + '.npz', height=hv.astype(np.float32), cell=C)
+        np.savez_compressed(sys.argv[2][:-4] + '-' + t[0] + '.npz', height=hv.astype(np.float32), cell=C, ground=ground.astype(np.float32),
+                            core=core.astype(np.float32), sink=SINK)
     for k, v in TIMES.items():
         print(f'{v * 1000:8.0f} ms  {k}')
     import matplotlib; matplotlib.use('Agg')

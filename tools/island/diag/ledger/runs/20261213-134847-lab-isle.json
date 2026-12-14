@@ -1,0 +1,67 @@
+{
+ "id": "20261213-134847-lab-isle",
+ "lab": "isle",
+ "when": "2026-12-13T13:48:47",
+ "host": "lab",
+ "commit": "f59f6fc2",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/labs.py",
+  "tools/island/erode.py",
+  "tools/island/diag/compose/storm2.json"
+ ],
+ "diff": "diff --git a/tools/island/diag/labs.py b/tools/island/diag/labs.py\nindex 5b02c80a..cc655127 100644\n--- a/tools/island/diag/labs.py\n+++ b/tools/island/diag/labs.py\n@@ -2412,6 +2412,10 @@ def lab_isle(cfg):\n         sl_ = np.array(erode.SLIDE_LOG, float)\n         q_ = max(1, len(sl_) // 4)\n         print(f'  slides: {sl_[:, 1].sum() / 1e9:.2f} km3 of loose ground off the slopes to the rivers and sea in the run; by quarter ' + ' / '.join(f'{sl_[i * q_:(i + 1) * q_ if i < 3 else None, 1].sum() / 1e9:.2f}' for i in range(4)) + f' km3; largest step {sl_[:, 1].max() / 1e6:.1f} million m3 (step {int(sl_[int(np.argmax(sl_[:, 1])), 0])})')\n+    if erode.SLIDE_LOG and len(erode.SLIDE_LOG[0]) > 2:\n+        print('  slides, the trace (step: soil-covered cells steeper than 0.4, their mean wetness m, cells past friction, cells deeper than they hold, cohesion m, soil m):')\n+        for c_ in erode.SLIDE_LOG[::max(1, len(erode.SLIDE_LOG) // 12)]:\n+            print(f'    {c_[0]:5d}: {c_[2]:6d} cells, m {c_[3]:.3f}, {c_[4]:6d} past friction, {c_[5]:6d} too deep, cohesion {c_[6]:.2f} m, soil {c_[7]:.2f} m')\n     erode.SLIDE_LOG = None\n     if erode.WALLS_LOG:\n         wl = np.array(erode.WALLS_LOG, float)\ndiff --git a/tools/island/erode.py b/tools/island/erode.py\nindex 6d5179d0..9a903a8a 100644\n--- a/tools/island/erode.py\n+++ b/tools/island/erode.py\n@@ -2279,11 +2279,21 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat\n             Qw = accum_plain((ev_mm / ec['designStormMm'] * cell * cell).ravel())\n             s_pre = s.sum()\n         s_pre_ = s.sum() if SLIDE_LOG is not None else 0.0\n+        if SLIDE_LOG is not None:\n+            # the trace: how wet the soil gets where it is steep (m of _slide), and how many cells are past holding\n+            ff_ = f.ravel(); rr_ = np.where(recv >= 0, recv, np.arange(recv.size))\n+            sl_ = np.maximum((ff_ - ff_[rr_]) / (dist.ravel() * cell), 0.0)\n+            st_ = (sl_ > 0.4) & ~fixedf & (s.ravel() > 0)\n+            sn_ = sl_ / np.sqrt(1 + sl_ * sl_)\n+            m_ = np.minimum(1.0, Qw / cell / (sl['wetAreaMeters'] * np.maximum(sn_, 1e-6)))\n+            tp_ = cfg['talusSlope'] * (1.0 - sl['waterShare'] * m_)\n+            zc_ = coh / np.maximum((sl_ - tp_) / (1 + sl_ * sl_), 1e-9)\n+            _slide_dbg = (int(st_.sum()), float(m_[st_].mean()) if st_.any() else 0.0, int((st_ & (sl_ > tp_)).sum()), int((st_ & (sl_ > tp_) & (s.ravel() > zc_)).sum()), float(np.median(coh[st_])) if st_.any() else 0.0, float(np.median(s.ravel()[st_])) if st_.any() else 0.0)\n         _slide(b, s, g, f.ravel(), order, recv, dist * cell, Q, Qw, cell, coh, sl['wetAreaMeters'],\n                sl['waterShare'], cfg['talusSlope'], co['reposeSlope'], sl['runoutSlope'],\n                sl['riverAreaKm2'] * 1e6, cfg['flowSpreadExponent'], fixedf, sea_f.ravel(), sea_g.ravel(), slide_f, slide_g)\n         if SLIDE_LOG is not None:\n-            SLIDE_LOG.append((t, float(s_pre_ - s.sum()) * cell * cell))\n+            SLIDE_LOG.append((t, float(s_pre_ - s.sum()) * cell * cell) + _slide_dbg)\n         if ec is not None and EVENT_LOG is not None:\n             EVENT_LOG.append((t, ev_c, float(ev_mm.max()), float(s_pre - s.sum()) * cell * cell))\n         tm('slide')",
+ "island_json": "c191aa3304",
+ "ecology_json": "d433128170",
+ "args": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "world.mapKm=[100,120]",
+  "construction.flows.minMeters=4",
+  "construction.volcano.volumeKm3=4700",
+  "construction.hotspot.endShare=0.45",
+  "seaLevel.record.runKyr=3600",
+  "world.summitsKm=[[55, 25, 2.2, 0.0], [69, 43, 0.8, 0.4], [35, 50, 1.1, 0.5], [41, 71, 1.8, 0.45], [19, 67, 1.1, 0.52], [35, 95, 1.1, 0.54], [55, 55, 0.9, 0.43]]",
+  "construction.volcano.lifeShare=0.10",
+  "infiltration.clogKyr=30",
+  "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.07}, null, null, {\"eruptionKm3\": 0.18, \"yieldPa\": 1800, \"lifeShare\": 0.2}, null, null, null]",
+  "construction.volcano.volumeKm3=4900",
+  "lateral.rate=0.5",
+  "lateral.maxShare=0.5"
+ ],
+ "env": {
+  "LAB_CELL": "960",
+  "LAB_STEPS": "1350"
+ },
+ "note": "compose: m1-base",
+ "cwd": "$WORK/exp/compose/storm2/m1-base",
+ "outdir": "$WORK/exp/compose/storm2/m1-base",
+ "metrics": {
+  "land_km2": 3375.8208,
+  "top": 2887.6149,
+  "under300": 0.1815,
+  "age_p50": 1260.24
+ },
+ "status": "ok",
+ "seconds": 982.9,
+ "peak_mb": 352,
+ "output": "  slides: 0.00 km3 of loose ground off the slopes to the rivers and sea in the run; by quarter 0.00 / 0.00 / 0.00 / 0.00 km3; largest step 0.0 million m3 (step 0)\n  slides, the trace (step: soil-covered cells steeper than 0.4, their mean wetness m, cells past friction, cells deeper than they hold, cohesion m, soil m):\n        0:      0 cells, m 0.000,      0 past friction,      0 too deep, cohesion 0.00 m, soil 0.00 m\n      112:      0 cells, m 0.000,      0 past friction,      0 too deep, cohesion 0.00 m, soil 0.00 m\n      224:      0 cells, m 0.000,      0 past friction,      0 too deep, cohesion 0.00 m, soil 0.00 m\n      336:      0 cells, m 0.000,      0 past friction,      0 too deep, cohesion 0.00 m, soil 0.00 m\n      448:      0 cells, m 0.000,      0 past friction,      0 too deep, cohesion 0.00 m, soil 0.00 m\n      560:      0 cells, m 0.000,      0 past friction,      0 too deep, cohesion 0.00 m, soil 0.00 m\n      672:      0 cells, m 0.000,      0 past friction,      0 too deep, cohesion 0.00 m, soil 0.00 m\n      784:      0 cells, m 0.000,      0 past friction,      0 too deep, cohesion 0.00 m, soil 0.00 m\n      896:      0 cells, m 0.000,      0 past friction,      0 too deep, cohesion 0.00 m, soil 0.00 m\n     1008:      0 cells, m 0.000,      0 past friction,      0 too deep, cohesion 0.00 m, soil 0.00 m\n     1120:      0 cells, m 0.000,      0 past friction,      0 too deep, cohesion 0.00 m, soil 0.00 m\n     1232:      0 cells, m 0.000,      0 past friction,      0 too deep, cohesion 0.00 m, soil 0.00 m\n     1344:      0 cells, m 0.000,      0 past friction,      0 too deep, cohesion 0.00 m, soil 0.00 m\n  heads: 28 a step, 0 cells dropped, 189.46 km3 taken\nisle: 982 s, 1350 steps at 960 m (3604 kyr), 165983 flows; map 100 x 120 km, hotspot 0.0-0.45, life 0.1, 4900 km3 a volcano, yield 1200 Pa\n  land 3376 km2, top 2888 m; under 100 / 300 m 4% / 18%; surface under 10 / 100 / 300 / 1000 kyr old: 0% / 0% / 0% / 15%\n  volcano 0 at (55, 25) km: born at 0 kyr (3604 kyr old), 7055 km3 (531 postshield); sunk 508 m; within 10 km: top 1307 m, surface age p50 3175 kyr, valley depth mean 30 m, p99 228 m\n  volcano 1 at (69, 43) km: born at 1442 kyr (2163 kyr old), 2909 km3 (184 postshield); sunk 545 m; within 10 km: top 291 m, surface age p50 1426 kyr, valley depth mean 5 m, p99 44 m\n  volcano 2 at (35, 50) km: born at 1802 kyr (1802 kyr old), 4188 km3 (253 postshield); sunk 700 m; within 10 km: top 1704 m, surface age p50 1255 kyr, valley depth mean 3 m, p99 30 m\n  volcano 3 at (41, 71) km: born at 1622 kyr (1982 kyr old), 6859 km3 (419 postshield); sunk 710 m; within 10 km: top 2888 m, surface age p50 854 kyr, valley depth mean 0 m, p99 4 m\n  volcano 4 at (19, 67) km: born at 1874 kyr (1730 kyr old), 3966 km3 (253 postshield); sunk 608 m; within 10 km: top 1799 m, surface age p50 1193 kyr, valley depth mean 1 m, p99 22 m\n  volcano 5 at (35, 95) km: born at 1946 kyr (1658 kyr old), 3939 km3 (253 postshield); sunk 516 m; within 10 km: top 1041 m, surface age p50 1124 kyr, valley depth mean 8 m, p99 157 m\n  volcano 6 at (55, 55) km: born at 1550 kyr (2055 kyr old), 3428 km3 (207 postshield); sunk 689 m; within 10 km: top 1519 m, surface age p50 1426 kyr, valley depth mean 5 m, p99 32 m\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261213-134847-lab-isle-lab-isle.png"
+ ]
+}

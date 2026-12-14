@@ -2470,6 +2470,85 @@ def lab_isle(cfg):
                   ('img', (np.where(land, np.log10(np.maximum(age, 1.0)), np.nan), 'age of the surface (log10 kyr)', 'inferno_r'))], size=8)
 
 
+# ---------------------------------------------------------------- the canvas, handed to the long model
+def lab_canvas(cfg):
+    """The long model on a ready-made island: the instant canvas (diag/canvas/canvas.py: pile, fabric, cones,
+    calderas, collapse, the great valleys primed on the domes) is the starting ground, and rain, rivers, hillslopes
+    and the sea work on it with no construction (as the erosion lab does on its cone; upliftStart 1). LAB_CANVAS: a
+    canvas .npz (its `ground`: the canvas before its sinking; `core`: the weak summit rock and dike cores; `sink` m).
+    The ground sinks the canvas's `sink` over the run (LAB_SINK overrides), so the coast the canvas left whole is the
+    long model's to make. LAB_CELL (240), LAB_STEPS (300), LAB_SNAP. Writes lab-isle.npz (height, cell, the ground's
+    materials: read by runaway.py, tellapart.py, floors.py, coastshape.py as the isle lab's) and lab-canvas-start.npz."""
+    cell = float(os.environ.get('LAB_CELL', 240))
+    steps = int(os.environ.get('LAB_STEPS', 300))
+    z = np.load(os.environ['LAB_CANVAS'])
+    g0, c0 = z['ground'].astype(float), float(z['cell'])
+    core0 = z['core'].astype(float)
+    f = cell / c0
+    if abs(f - round(f)) < 1e-9 and f >= 1:
+        k = int(round(f)); sh = (g0.shape[0] // k, g0.shape[1] // k)
+        blk = lambda a: a[:sh[0] * k, :sh[1] * k].reshape(sh[0], k, sh[1], k).mean((1, 3))
+        ground, core = blk(g0), blk(core0)
+    else:
+        ground, core = nd.zoom(g0, 1 / f, order=1), nd.zoom(core0, 1 / f, order=1)
+    shape = ground.shape
+    cfg['drawing'] = None
+    cfg['construction']['enabled'] = False
+    if 'volcanism' in cfg:
+        cfg['volcanism']['enabled'] = False
+    if os.environ.get('LAB_COLLAPSE') != '1':
+        cfg['flankCollapse']['enabled'] = False            # (the canvas carries its own scar)
+    if 'farLoad' in cfg and os.environ.get('LAB_FARLOAD') != '1':
+        cfg['farLoad']['enabled'] = False
+    cfg['upliftStart'] = 1.0
+    cfg['evolution'] = [{'meters': cell, 'steps': steps}]
+    if 'frames' in cfg:
+        cfg['frames'] = None
+    e = np.ones(shape, bool)
+    e[1:-1, 1:-1] = False
+    edge = nd.distance_transform_edt(~e) * cell < 1000
+    K = np.full(shape, cfg['erosionK'])
+    rain = erode.rainfall(ground, ground <= 0, cell, cfg)
+    erode.LAB_DIKES = np.clip(core, 0, 1)
+    if (cfg['geology'].get('alteration') or {}).get('enabled'):
+        erode.LAB_ALTER = np.clip(core, 0, 1)
+    erode.HEADS_LOG = [] if (cfg.get('heads') or {}).get('enabled') else None
+    erode.COLLAPSE_LOG = None
+    sink = float(os.environ.get('LAB_SINK', float(z['sink']) if 'sink' in z else 0.0))
+    erode.LAB_SINK = sink / steps
+    erode.LAB_SNAP = int(os.environ.get('LAB_SNAP', 0))
+    np.savez_compressed('lab-canvas-start.npz', height=(ground - sink).astype(np.float32), cell=cell)
+    t0 = time.time()
+    ev = erode.evolve(ground, edge, edge, K, rain, np.zeros(shape), cell, cfg, log=(print if os.environ.get('LAB_LOG') == '1' else (lambda *a: None)))
+    erode.LAB_DIKES = None; erode.LAB_ALTER = None; erode.LAB_SINK = 0.0; erode.LAB_SNAP = 0
+    if erode.HEADS_LOG:
+        hl = np.array([r[1:] for r in erode.HEADS_LOG], float)
+        print(f'  heads: {hl[:, 0].mean():.0f} a step, {hl[:, 1].sum():.0f} cells dropped, {hl[:, 2].sum() / 1e9:.2f} km3 taken')
+    erode.HEADS_LOG = None
+    h = ev['height']
+    land = (h > 0) & ~edge
+    kyr = float((cfg.get('infiltration') or {}).get('kyrPerStep', 2.67))
+    start = ground - sink
+    l0 = (start > 0) & ~edge
+    took = np.maximum(start - h, 0) * l0
+    inc = np.maximum(nd.gaussian_filter(h, 2000 / cell / 2) - h, 0) * land
+    inc0 = np.maximum(nd.gaussian_filter(start, 2000 / cell / 2) - start, 0) * l0
+    print(f'canvas: {time.time() - t0:.0f} s, {steps} steps at {cell:.0f} m ({steps * kyr:.0f} kyr) on {os.path.basename(os.environ["LAB_CANVAS"])}, sunk {sink:.0f} m')
+    print(f'  land {_km2(l0, cell):.0f} -> {_km2(land, cell):.0f} km2, top {start.max():.0f} -> {h.max():.0f} m; the long model took {took.sum() * cell * cell / 1e9:.0f} km3 '
+          f'({took.sum() / max((start * l0).sum(), 1):.1%} of the canvas above the sea)')
+    print(f'  valley depth (below the 2 km smoothing) mean {inc0[l0].mean():.0f} -> {inc[land].mean():.0f} m, p99 {np.percentile(inc0[l0], 99):.0f} -> {np.percentile(inc[land], 99):.0f} m')
+    M('land_km2', _km2(land, cell)); M('top', h.max()); M('took_km3', took.sum() * cell * cell / 1e9); M('valley_depth_p99_m', np.percentile(inc[land], 99))
+    extra = {}
+    for k_ in ('sand', 'lime', 'saprolite'):
+        if ev.get(k_) is not None:
+            extra[k_] = np.asarray(ev[k_]).astype(np.float32)
+    np.savez_compressed('lab-isle.npz', height=h.astype(np.float32), cell=cell, soil=ev['soil'].astype(np.float32),
+                        coarse=ev['coarse'].astype(np.float32), alluvium=ev['alluvium'].astype(np.float32), **extra)
+    import shutil; shutil.copyfile('lab-isle.npz', 'lab-canvas.npz')      # (compose.py reads lab-LAB.npz)
+    _fig('canvas', [('shade', (start, cell, -300, start.max(), 'the canvas (sunk)')),
+                    ('shade', (h, cell, -300, start.max(), f'after {steps * kyr:.0f} kyr of the long model'))], size=8)
+
+
 # ---------------------------------------------------------------- lava deltas
 def lab_lavadelta(cfg):
     """The slope break at the shoreline and lava deltas (construct._flow's
@@ -5242,7 +5321,7 @@ if __name__ == '__main__':
             'makatea': lab_makatea, 'ecology': lab_ecology, 'rivers': lab_rivers, 'groundwater': lab_groundwater, 'memory': lab_memory,
             'slides': lab_slides, 'talus': lab_talus, 'soil': lab_soil, 'wind': lab_wind, 'duricrust': lab_duricrust, 'cement': lab_cement,
             'dunes': lab_dunes, 'deltas': lab_deltas, 'tidal': lab_tidal, 'mangal': lab_mangal, 'beaches': lab_beaches, 'lateral': lab_lateral, 'lips': lab_lips, 'gorge': lab_gorge,
-            'rifts': lab_rifts, 'flexure': lab_flexure, 'farload': lab_farload, 'cones': lab_cones, 'stage': lab_stage, 'isle': lab_isle, 'lavadelta': lab_lavadelta,
+            'rifts': lab_rifts, 'flexure': lab_flexure, 'farload': lab_farload, 'cones': lab_cones, 'stage': lab_stage, 'isle': lab_isle, 'canvas': lab_canvas, 'lavadelta': lab_lavadelta,
             'plateau': lab_plateau, 'geology': lab_geology, 'fog': lab_fog, 'lakes': lab_lakes, 'channels': lab_channels,
             'budget': lab_budget, 'sweeps': lab_sweeps,
             'riparian': lab_riparian, 'shoaling': lab_shoaling, 'provenance': lab_provenance, 'conduits': lab_conduits,

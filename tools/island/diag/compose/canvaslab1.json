@@ -1,0 +1,71 @@
+{
+ "lab": "canvas",
+ "_doc": "canvaslab1 (12-13): the long model (c6's erosion recipe, no construction, 300 steps = 800 kyr at 240 m, sinking 150 m) on the canvas: K as tuned, its cut low-passed 250 m (M) and 400 m (N), and the same island with no valleys primed (P, the control). Does the priming carry; does the small stuff intrude; does the long model make the coast?",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "infiltration.clogKyr=30",
+  "flankCollapse.enabled=true",
+  "flankCollapse.riftPoreRatio=0.9",
+  "flankCollapse.everySteps=10",
+  "flankCollapse.cohesionMPa=0.75",
+  "lateral.rate=0.5",
+  "lateral.maxShare=0.5",
+  "rainWinds=[{\"share\":0.5,\"turnDegrees\":180,\"wetDays\":20}]",
+  "flankCollapse.recurrenceFootprint=true",
+  "seaLevel.record.runKyr=801"
+ ],
+ "runs": [
+  {
+   "name": "a1-M-lowpass-250",
+   "env": {
+    "LAB_CANVAS": "S:/jweb-island/exp/canvas12-M.npz",
+    "LAB_CELL": "240",
+    "LAB_STEPS": "300",
+    "LAB_SNAP": "100"
+   },
+   "set": []
+  },
+  {
+   "name": "a2-K-no-lowpass",
+   "env": {
+    "LAB_CANVAS": "S:/jweb-island/exp/canvas12-K.npz",
+    "LAB_CELL": "240",
+    "LAB_STEPS": "300",
+    "LAB_SNAP": "100"
+   },
+   "set": []
+  },
+  {
+   "name": "a3-N-lowpass-400",
+   "env": {
+    "LAB_CANVAS": "S:/jweb-island/exp/canvas12-N.npz",
+    "LAB_CELL": "240",
+    "LAB_STEPS": "300",
+    "LAB_SNAP": "100"
+   },
+   "set": []
+  },
+  {
+   "name": "a4-P-no-valleys",
+   "env": {
+    "LAB_CANVAS": "S:/jweb-island/exp/canvas12-P.npz",
+    "LAB_CELL": "240",
+    "LAB_STEPS": "300",
+    "LAB_SNAP": "100"
+   },
+   "set": []
+  }
+ ]
+}

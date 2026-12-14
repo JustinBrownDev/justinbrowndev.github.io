@@ -25,7 +25,7 @@ Over time:  python diag/measure/runaway.py --series A.npz B.npz [C.npz]   (one w
 By volcano:  python diag/measure/runaway.py --by "55,25;69,43;..." A.npz ...   (summits in map km, x,z; labs only)
   the real band is single volcanoes (Kaua'i, Tahiti, West Maui...): a chain of seven with five valleys each reads Neff 35 as a
   whole and is not a comb. Each basin goes to the summit nearest the centre of its own cut; Neff / top1 / top3 per volcano,
-  and reach on the volcano's own top. (tellapart.py --by=... judges neff / top1 / top5 / reach by these.)
+  and reach and the mid-height planform on the volcano's own top (the highest ground within 3 km of its summit) and own ground (nearest summit). (tellapart.py --by=... judges neff / top1 / top5 / reach by these.)
 """
 import os, sys
 import numpy as np
@@ -141,7 +141,10 @@ def by_volcano(o, summits):
     sx = np.array([s[0] * 1000 / c + pad for s in summits]); sz = np.array([s[1] * 1000 / c + pad for s in summits])
     own = np.argmin((cx[:, None] - sx[None]) ** 2 + (cz[:, None] - sz[None]) ** 2, 1)
     vol = o['vol']; rows = []
+    near = np.argmin((xx[None] - sx[:, None, None]) ** 2 + (zz[None] - sz[:, None, None]) ** 2, 0)   # the ground nearest each summit
     for k in range(len(summits)):
+        vor = o['land'] & (near == k)
+        tk = max(float(o['h'][vor & ((xx - sx[k]) ** 2 + (zz - sz[k]) ** 2 <= (3000 / c) ** 2)].max(initial=0.0)), 1.0)   # its own top: within 3 km of the summit
         mine = np.nonzero(own == k)[0]
         mine = mine[np.argsort(-vol[mine])]
         v = vol[mine]
@@ -149,8 +152,19 @@ def by_volcano(o, summits):
         # the reach on the volcano's own height: the highest envelope its three largest cut into, over its own top
         g = np.isin(bas, mine + 1)
         t3 = np.isin(bas, mine[:3] + 1) & (d > 100.0)
-        reach = (o['env'][t3].max() / max(o['h'][g].max(), 1.0)) if t3.any() and g.any() else 0.0
-        rows.append((t, t / max(vol.sum(), 1e-9), int((v > 0.01 * t).sum()), 1.0 / max((s * s).sum(), 1e-9), s[:1].sum(), s[:3].sum(), s[:5].sum(), reach))
+        reach = min(o['env'][t3 & vor].max(initial=0.0) / tk, 1.0)
+        # the planform at 0.35 and 0.5 of the volcano's OWN top, on its own ground (tellapart's indent.z for one volcano)
+        ind = []
+        for z in (0.35, 0.5):
+            up = vor & (o['h'] > z * tk)
+            lab, nl = nd.label(up)
+            if nl > 1:
+                up = lab == (np.bincount(lab.ravel())[1:].argmax() + 1)
+            up = nd.binary_fill_holes(up)
+            cl = nd.binary_closing(up, macro.disk(int(round(3000 / c)))) & vor
+            ind.append((cl & ~up).sum() / max(cl.sum(), 1))
+        rows.append((t, t / max(vol.sum(), 1e-9), int((v > 0.01 * t).sum()), 1.0 / max((s * s).sum(), 1e-9), s[:1].sum(), s[:3].sum(), s[:5].sum(), reach,
+                     ind[0], ind[1], tk))
     return rows
 
 
@@ -175,7 +189,7 @@ if __name__ == '__main__':
             o = measure(hh, cc, full=True)
             print(line(os.path.basename(os.path.dirname(nm)), o), flush=True)
             for sm, r in zip(by, by_volcano(o, by)):
-                print(f"    ({sm[0]:.0f},{sm[1]:.0f}): cut {r[0]:6.1f} km3 = {r[1]*100:4.1f}% of the island's | {r[2]:3d} valleys over 1% | Neff {r[3]:5.1f} | top1 / 3 {r[4]*100:3.0f} / {r[5]*100:3.0f}% | reach {r[7]:.2f}")
+                print(f"    ({sm[0]:.0f},{sm[1]:.0f}): cut {r[0]:6.1f} km3 = {r[1]*100:4.1f}% of the island's | {r[2]:3d} valleys over 1% | Neff {r[3]:5.1f} | top1 / 3 {r[4]*100:3.0f} / {r[5]*100:3.0f}% | reach {r[7]:.2f} | top {r[10]:4.0f} m, indent 0.35 / 0.5 {r[8]*100:4.1f} / {r[9]*100:4.1f}%")
             continue
         if ser:
             o = measure(hh, cc, full=True)

@@ -45,7 +45,7 @@ def battery(h, c, by=None):
         # the mean over the volcanoes weighted by their cut, those under 3% of the island's cut left out
         rows = [r for r in runaway.by_volcano(o, by) if r[1] >= 0.03]
         w = np.array([r[0] for r in rows]); w = w / w.sum()
-        for k, j in (('neff', 3), ('top1', 4), ('top5', 6), ('reach', 7)):
+        for k, j in (('neff', 3), ('top1', 4), ('top5', 6), ('reach', 7), ('indent.0.35', 8), ('indent.0.5', 9)):
             m[k] = float((w * np.array([r[j] for r in rows])).sum())
     m['top5v'] = m['gone'] * m['top5']
     cs = coastshape.measure(h, c)
@@ -86,7 +86,8 @@ def battery(h, c, by=None):
             up = lab == (np.bincount(lab.ravel())[1:].argmax() + 1)
         up = nd.binary_fill_holes(up)
         cl = nd.binary_closing(up, r3)
-        m[f'indent.{z}'] = (cl & ~up).sum() / max(cl.sum(), 1)
+        if not (by and z in (0.35, 0.5)):
+            m[f'indent.{z}'] = (cl & ~up).sum() / max(cl.sum(), 1)
     ok = land & (H > 30)
     lab, n = nd.label(ok & (d < 10))
     m['relictBig'] = (np.bincount(lab.ravel())[1:].max() / land.sum()) if n else 0.0

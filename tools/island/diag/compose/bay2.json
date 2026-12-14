@@ -1,0 +1,90 @@
+{
+ "lab": "isle",
+ "_doc": "bay2 (office, 12-14): bay1's k3 replaced. volcanism.subsidenceMeters does not reach a built island (office traced it), so the late sinking is now its own term, construction.lateSink (erode.evolve; 0 = outputs unchanged): metres at an even rate over the run's second half. On j2: k5 300 m (0.17 mm/yr, Tahiti's order), k6 600 m (0.33 mm/yr, a large step). Smoke-tested coarse: sunk +595 m per volcano, land 3,588 -> 2,546 km2. Do drowned valley mouths make the bays?",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "world.mapKm=[100,120]",
+  "construction.flows.minMeters=4",
+  "construction.volcano.volumeKm3=4700",
+  "construction.hotspot.endShare=0.45",
+  "seaLevel.record.runKyr=3600"
+ ],
+ "runs": [
+  {
+   "name": "k5-late-sink-300",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "construction.volcano.lifeShare=0.10",
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "construction.volcano.volumeKm3=5250",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "world.summitsKm=[[55, 25, 3.2, 0.0], [69, 43, 0.8, 0.08], [35, 50, 1.1, 0.16], [41, 71, 2.0, 0.12], [19, 67, 1.1, 0.18], [35, 95, 1.1, 0.2], [55, 55, 0.9, 0.1]]",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "construction.rifts.stressDegrees=[135,170]",
+    "construction.rifts.trackWeight=0.5",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.07}, null, null, {\"eruptionKm3\": 0.12, \"yieldPa\": 2500, \"lifeShare\": 0.2, \"caldera\": true}, null, null, null]",
+    "construction.caldera.drainShare=0.01",
+    "construction.caldera.maxDepthMeters=300",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "construction.lateSink={\"meters\":300,\"fromShare\":0.5}"
+   ]
+  },
+  {
+   "name": "k6-late-sink-600",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "construction.volcano.lifeShare=0.10",
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "construction.volcano.volumeKm3=5250",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "world.summitsKm=[[55, 25, 3.2, 0.0], [69, 43, 0.8, 0.08], [35, 50, 1.1, 0.16], [41, 71, 2.0, 0.12], [19, 67, 1.1, 0.18], [35, 95, 1.1, 0.2], [55, 55, 0.9, 0.1]]",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "construction.rifts.stressDegrees=[135,170]",
+    "construction.rifts.trackWeight=0.5",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.07}, null, null, {\"eruptionKm3\": 0.12, \"yieldPa\": 2500, \"lifeShare\": 0.2, \"caldera\": true}, null, null, null]",
+    "construction.caldera.drainShare=0.01",
+    "construction.caldera.maxDepthMeters=300",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "construction.lateSink={\"meters\":600,\"fromShare\":0.5}"
+   ]
+  }
+ ]
+}

@@ -2096,6 +2096,13 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
     if con is not None:
         rate = 0.0   # built, not uplifted
     sink = LAB_SINK * ~edge if LAB_SINK else 0.0
+    # a built island's late sinking (construction.lateSink): the plate under an
+    # ageing island goes on sinking after the load's own flexure has relaxed
+    # (the lithosphere cools and the island rides off the hotspot's swell):
+    # `meters` at an even rate from `fromShare` of the run to its end. 0: none
+    ls = ((cfg.get('construction') or {}).get('lateSink') or {}) if con is not None else {}
+    late_sink = ls.get('meters', 0.0) / max((1.0 - ls.get('fromShare', 0.5)) * total, 1.0)
+    late_from = ls.get('fromShare', 0.5) * total
     # isostasy: the crust floats, so where erosion unloads it, it rises
     # again by isostasy.share of the net lowering (density of the crust over
     # the mantle's), spread over the plate's flexure (isostasy.flexMeters);
@@ -2688,7 +2695,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         # under water what comes or goes displaces water, not air: a
         # lighter load (Airy: (rho_sed - rho_water) / (rho_mantle - rho_water))
         lost = lost * np.where(fixed, iso.get('underWaterShare', iso['share']) / max(iso['share'], 1e-9), 1.0)
-        lift = (rate * volc.build_factor(Z, t) - volc.subsidence(Z, t) * ~edge if volc is not None else rate) - sink + \
+        lift = (rate * volc.build_factor(Z, t) - volc.subsidence(Z, t) * ~edge if volc is not None else rate) - sink - (late_sink * ~edge if late_sink > 0 and t >= late_from else 0.0) + \
             (iso['share'] * lowpass(lost, cell, iso['flexMeters']) * ~edge if iso['share'] > 0 else 0.0)
         if far is not None:
             # the far island's load grows: the plate's bulge rises with it

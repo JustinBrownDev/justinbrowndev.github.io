@@ -247,6 +247,8 @@
                  "swellMeters": 0, "swellRadiusMeters": 300000, "downstreamShare": 3.0,
                  "spreadShare": 0.0, "spreadSmoothMeters": 3000, "spreadSlope": 0.05, "spreadRampMeters": 3000, "spreadFlankMeters": 40000, "spreadFullMeters": 3000, "spreadTaper": 0.3},
     "flexure": {"share": 0.3, "underWaterShare": 0.7, "flexMeters": 30000, "relaxSteps": 60},
+    "lateSink": {"meters": 0, "fromShare": 0.5},
+    "_lateSink": "A built island's late sinking (erode.evolve): the plate under an ageing island goes on sinking after the load's own flexure has relaxed (the lithosphere cools; the island rides off the hotspot's swell). `meters` at an even rate from `fromShare` of the run to its end. Real: Hawaii's older islands ~0.02-0.04 mm/yr, Tahiti ~0.15-0.25 mm/yr. 0: none (outputs unchanged).",
     "core": {"summitMeters": 3000, "riftMeters": 800, "depthMeters": 1500},
     "pileShare": 1.0,
     "pileSmoothMeters": 2000,

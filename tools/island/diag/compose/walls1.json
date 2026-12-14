@@ -1,0 +1,78 @@
+{
+ "lab": "erosion",
+ "_doc": "walls1 (12-13 night): the first lab of `walls` (valley walls and heads stepping back at a rate by their rain, the rubble to the river at the foot, the wall standing while the rubble lies there). On the quarter-storms cone (control align4 h3: gone 21.2%, top1 23%, giants 2,238 m wide, depth:width 0.29, the cut 25 / 25 / 27 / 26 / 25 / 24 / 13 / 10 / 7 / 3% by height) and the 4,400 m one (control align5 i3: 11.3%, whole above 0.5). k1 walls at 2 m/kyr. k2 6 m/kyr. k3 2 m/kyr with rivers from 1 km2 clearing the rubble. k4 the 4,400 m cone at 2 m/kyr. Read: cutby, runaway (top1, Neff: does it concentrate or comb), giants' width and walls, the walls line (cells a step, km3).",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "infiltration.clogKyr=30",
+  "lateral.rate=0.5",
+  "lateral.maxShare=0.5",
+  "seaLevel.record.runKyr=2403",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "walls.enabled=true"
+ ],
+ "runs": [
+  {
+   "name": "k1-walls-2",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500"
+   },
+   "set": []
+  },
+  {
+   "name": "k2-walls-6",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500"
+   },
+   "set": [
+    "walls.metersPerKyr=6"
+   ]
+  },
+  {
+   "name": "k3-walls-2-river-1km2",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500"
+   },
+   "set": [
+    "walls.riverAreaKm2=1"
+   ]
+  },
+  {
+   "name": "k4-tall-walls-2",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "22000",
+    "LAB_TOP": "4400"
+   },
+   "set": []
+  }
+ ]
+}

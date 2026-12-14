@@ -438,6 +438,10 @@
     "washReduction": 0.0,
     "organicMeters": 0.002
   },
+  "walls": {
+    "_doc": "Valley walls and heads stepping back, the river carrying the rubble away (erode.walls_step; off; Justin 2026-12-13: valley-scale collapse). A cell is wall if it stands minHeightMeters above the river it drains to (the first channel of riverAreaKm2 down its path, within maxRunMeters) at more than minSlope overall; it goes back metersPerKyr x its rain (land mean 1, at most wetMax) a kyr, shedding its drop to its receiver x retreat / distance (loose first, then rock, coarseShare as blocks) onto the river's bed over runoutMeters below the foot; while more than debrisMeters of loose ground lies at the foot the walls above stand. The face is read from the valley, not the cell (at 240 m a 700 m wall is three cells at ~30 deg: no angle rule fires; LABS align6). Real rates to check against: Waipi'o ~1-2 km wide in ~0.35 Myr (2-3 m/kyr a wall), Tahiti's valleys 2-4 km half-width in ~1 Myr.",
+    "enabled": false, "everySteps": 1, "kyrPerStep": 2.67, "metersPerKyr": 2, "riverAreaKm2": 3, "minHeightMeters": 150, "minSlope": 0.3, "maxRunMeters": 3000, "debrisMeters": 10, "coarseShare": 0.5, "runoutMeters": 1000, "rainRef": 1.0, "wetMax": 2.0
+  },
   "slides": { "cohesionMeters": 0.3, "wetAreaMeters": 400, "waterShare": 0.5, "runoutSlope": 0.15, "riverAreaKm2": 1 },
   "coarse": {
     "reposeSlope": 0.75,

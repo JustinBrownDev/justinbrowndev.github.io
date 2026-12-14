@@ -1,0 +1,61 @@
+{
+ "id": "20261213-201559-lab-canvas-2",
+ "lab": "canvas",
+ "when": "2026-12-13T20:15:59",
+ "host": "lab",
+ "commit": "b6e09ccc",
+ "branch": "island-construct",
+ "changed": [
+  "tools/island/diag/compose/align2.json"
+ ],
+ "diff": "",
+ "island_json": "c191aa3304",
+ "ecology_json": "d433128170",
+ "args": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "infiltration.clogKyr=30",
+  "flankCollapse.enabled=true",
+  "flankCollapse.riftPoreRatio=0.9",
+  "flankCollapse.everySteps=10",
+  "flankCollapse.cohesionMPa=0.75",
+  "lateral.rate=0.5",
+  "lateral.maxShare=0.5",
+  "rainWinds=[{\"share\":0.5,\"turnDegrees\":180,\"wetDays\":20}]",
+  "flankCollapse.recurrenceFootprint=true",
+  "seaLevel.record.runKyr=801"
+ ],
+ "env": {
+  "LAB_CANVAS": "S:/jweb-island/exp/prime1-d2q.npz",
+  "LAB_CELL": "240",
+  "LAB_SNAP": "100",
+  "LAB_STEPS": "300"
+ },
+ "note": "compose: c2-d2-primed-0.3",
+ "cwd": "$WORK/exp/compose/canvaslab3/c2-d2-primed-0.3",
+ "outdir": "$WORK/exp/compose/canvaslab3/c2-d2-primed-0.3",
+ "metrics": {
+  "land_km2": 4102.6752,
+  "top": 4224.0777,
+  "took_km3": 573.6144,
+  "valley_depth_p99_m": 359.116
+ },
+ "status": "ok",
+ "seconds": 2683.9,
+ "peak_mb": 589,
+ "output": "  heads: 530 a step, 13044 cells dropped, 949.94 km3 taken\ncanvas: 2662 s, 300 steps at 240 m (801 kyr) on prime1-d2q.npz, sunk 0 m\n  land 3895 -> 4103 km2, top 4181 -> 4224 m; the long model took 574 km3 (15.5% of the canvas above the sea)\n  valley depth (below the 2 km smoothing) mean 45 -> 47 m, p99 470 -> 359 m\n",
+ "pictures": [
+  "tools/island/diag/ledger/png/20261213-201559-lab-canvas-2-lab-canvas.png"
+ ]
+}

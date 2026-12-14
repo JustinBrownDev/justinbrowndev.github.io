@@ -398,6 +398,7 @@ def lab_erosion(cfg):
                     af = np.maximum(af, alt['riftShare'] * on * np.exp(-(across / cfg['construction']['core']['riftMeters']) ** 2))
         erode.LAB_ALTER = af
     erode.HEADS_LOG = [] if (cfg.get('heads') or {}).get('enabled') else None
+    erode.WALLS_LOG = [] if (cfg.get('walls') or {}).get('enabled') else None
     erode.COLLAPSE_LOG = None
     if (cfg.get('flankCollapse') or {}).get('enabled'):
         # LAB_COLLAPSE=1: flank failures inside the run by the model's own test (every flankCollapse.everySteps), under a rift
@@ -429,6 +430,8 @@ def lab_erosion(cfg):
             (f'step {c[0]}: slump, {c[2]:.0f} km2 down up to {-c[1]:.0f} m (FS {c[3]:.2f})' if c[1] < 0 else f'step {c[0]}: avalanche, {c[1]:.0f} km3 from {c[2]:.0f} km2 (FS {c[3]:.2f})') for c in erode.COLLAPSE_LOG)))
         erode.COLLAPSE_LOG = None
         erode.LAB_PORE = None
+    if erode.WALLS_LOG:
+        print(f"  walls: {np.mean([x[1] for x in erode.WALLS_LOG]):.0f} cells a step, {sum(x[2] for x in erode.WALLS_LOG) / 1e9:.2f} km3 shed")
     if erode.HEADS_LOG:
         hl = np.array([r[1:] for r in erode.HEADS_LOG], float)
         print(f'  heads: {hl[:, 0].mean():.0f} a step, {hl[:, 1].sum():.0f} cells dropped, {hl[:, 2].sum() / 1e9:.2f} km3 taken')
@@ -2400,6 +2403,7 @@ def lab_isle(cfg):
     K = np.full(shape, cfg['erosionK'])
     rain = erode.rainfall(target, np.ones(shape, bool), cell, cfg)
     erode.HEADS_LOG = [] if (cfg.get('heads') or {}).get('enabled') else None
+    erode.WALLS_LOG = [] if (cfg.get('walls') or {}).get('enabled') else None
     erode.COLLAPSE_LOG = [] if (cfg.get('flankCollapse') or {}).get('enabled') else None
     erode.FS_LOG = [] if erode.COLLAPSE_LOG is not None else None
     erode.WALLS_LOG = [] if (cfg.get('heads') or {}).get('wallMetersPerKyr') else None
@@ -2513,6 +2517,7 @@ def lab_canvas(cfg):
     if (cfg['geology'].get('alteration') or {}).get('enabled'):
         erode.LAB_ALTER = np.clip(core, 0, 1)
     erode.HEADS_LOG = [] if (cfg.get('heads') or {}).get('enabled') else None
+    erode.WALLS_LOG = [] if (cfg.get('walls') or {}).get('enabled') else None
     erode.COLLAPSE_LOG = None
     sink = float(os.environ.get('LAB_SINK', float(z['sink']) if 'sink' in z else 0.0))
     erode.LAB_SINK = sink / steps

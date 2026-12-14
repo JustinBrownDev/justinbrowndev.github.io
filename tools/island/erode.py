@@ -929,6 +929,7 @@ COLLAPSE_LOG = None   # labs: [(step, km3 or minus the drop m, km2, FS min, x km
 LAB_PORE = None    # labs without construction: where dikes are being injected now (0..1), for flankCollapse's rift pore pressure
 LAB_DIKES = None   # labs without construction: a dike-core field (0..1) for the water table, as con.core gives
 SLIDE_LOG = None   # (labs: a list to collect each step's landslides: (step, m3 of loose ground that left the slopes for the rivers, lakes and sea))
+WALLS_LOG = None   # (labs: a list to collect (step, wall cells that shed, m3))
 EVENT_LOG = None   # (labs: a list to collect each step's great storm: (step, centre (x, z) m, peak mm, slid m3))
 
 
@@ -1487,6 +1488,89 @@ def flood_factor(h, recv, dist_m, accum, P_mm, C_mm, phi, Qb_cms, stm, fc, m, ce
                 n_ += fw * (e[j] - e[j + 1]) * wk
     ref = np.maximum(mean, 1e-12) ** m
     return num[0] / ref, num[1] / ref, mean
+
+
+@njit(cache=True)
+def _walls(b, s, g, order, recv, dist_m, Q, wet, fixed, q_river, min_h, min_slope, max_run, retreat, debris_m, coarse, runout):
+    """Valley walls and heads stepping back (`walls`; see walls_step). -> (cells that shed, m of ground shed summed)."""
+    n = b.size
+    z = b + s
+    base = np.empty(n)
+    run = np.empty(n)
+    foot = np.empty(n, np.int64)
+    for t in range(order.shape[0]):                 # (the sea up: a cell's receiver comes first)
+        i = order[t]
+        r = recv[i]
+        if r < 0 or fixed[i]:
+            base[i] = z[i]; run[i] = 0.0; foot[i] = -1
+        elif Q[i] >= q_river:
+            base[i] = z[i]; run[i] = 0.0; foot[i] = i
+        else:
+            base[i] = base[r]; run[i] = run[r] + dist_m[i]; foot[i] = foot[r]
+    give = np.zeros(n)
+    give_g = np.zeros(n)
+    nc = 0
+    tot = 0.0
+    for i in range(n):
+        k = foot[i]
+        r = recv[i]
+        if k < 0 or k == i or r < 0 or fixed[i]:
+            continue
+        H = z[i] - base[i]
+        if H < min_h or run[i] > max_run or H < min_slope * run[i]:
+            continue
+        if s[k] > debris_m:
+            continue                                # (the last fall's rubble still lies at the foot: the wall is buttressed)
+        F = z[i] - z[r]
+        if F <= 0.0:
+            continue
+        d = F * min(retreat * wet[i] / dist_m[i], 1.0)
+        ds = min(s[i], d)
+        gs = g[i] * ds / s[i] if s[i] > 0 else 0.0
+        s[i] -= ds
+        g[i] -= gs
+        lr = d - ds
+        b[i] -= lr
+        give[k] += d
+        give_g[k] += gs + lr * coarse
+        nc += 1
+        tot += d
+    for k in range(n):                              # the rubble on the valley floor, along the river below the foot
+        if give[k] <= 0.0:
+            continue
+        m = 1
+        j = k
+        while m < runout and recv[j] >= 0 and not fixed[recv[j]]:
+            j = recv[j]
+            m += 1
+        j = k
+        for _ in range(m):
+            s[j] += give[k] / m
+            g[j] += give_g[k] / m
+            if recv[j] < 0:
+                break
+            j = recv[j]
+    return nc, tot
+
+
+def walls_step(b, s, g, order, recv, dist_m, Q, rain, fixed, wc, cell):
+    """Valley walls and heads stepping back, the river carrying the rubble away (`walls`; Justin 2026-12-13: valley-scale
+    collapse, 'debris taken away by rivers, for larger valleys into the peaks'). Real valley walls in wet basalt stand at
+    45-50 deg and go back parallel to themselves: soil avalanches strip the weathered skin every few centuries, the rock
+    under it rots again (Wentworth 1943, the Ko'olau), blocks fall from the headwalls (Lamb et al. 2007, Kohala); the
+    stream at the foot must carry the rubble off or it buttresses the wall. At the model's cells a 700 m wall is three
+    cells at ~30 deg, under any angle a rock face fails at (align6: rockfallMetersPerKyr x100 changed nothing), so the
+    face is read from the valley, not the cell: a cell is wall if it stands minHeightMeters above the river it drains to
+    (the first channel of riverAreaKm2 down its path, within maxRunMeters) at more than minSlope overall. It goes back
+    metersPerKyr x its rain (land mean 1) a kyr: it sheds its drop to its receiver x retreat / distance (loose first,
+    then rock, coarseShare of the rock as blocks). The rubble lies on the river's bed over runoutCells below the foot;
+    while more than debrisMeters of loose ground lies at the foot the walls above it stand (a small stream never clears
+    it and its valley stays a slot; a river does, and its valley widens and its head climbs: the feedback). Heads are
+    walls too: the ground above a river's first cell. -> (cells, m3 a cell-area shed)."""
+    kyr = wc.get('kyrPerStep', 2.67) * wc.get('everySteps', 1)
+    wet = np.clip(rain.ravel() / wc.get('rainRef', 1.0), 0.0, wc.get('wetMax', 2.0))
+    return _walls(b, s, g, order, recv, dist_m, Q, wet, fixed, wc['riverAreaKm2'] * 1e6, wc['minHeightMeters'], wc['minSlope'],
+                  wc['maxRunMeters'], wc['metersPerKyr'] * kyr, wc['debrisMeters'], wc['coarseShare'], max(1, int(round(wc['runoutMeters'] / cell))))
 
 
 def heads_step(b, s, g, order, recv, dist_m, Q, seep, fixed, hd, cell, ef, eg, qch, width):
@@ -2297,6 +2381,12 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         if ec is not None and EVENT_LOG is not None:
             EVENT_LOG.append((t, ev_c, float(ev_mm.max()), float(s_pre - s.sum()) * cell * cell))
         tm('slide')
+        wc_ = cfg.get('walls')
+        if wc_ and wc_.get('enabled') and it % wc_.get('everySteps', 1) == 0:
+            nw_, vw_ = walls_step(b.ravel(), s.ravel(), g.ravel(), order, recv, dist * cell, Q, rain, fixedf, wc_, cell)
+            if WALLS_LOG is not None:
+                WALLS_LOG.append((t, nw_, vw_ * cell * cell))
+            tm('walls')
         fines0 = s - g
         Ks = (K * (1 - (vg['washReduction'] if vg else 0.0) * cover)).ravel()
         _DBG and it < 6 and log(f'    dbg pre-incise: b {b.sum():.4g} s {s.sum():.4g} g {g.sum():.4g} plume {sea_f.sum():.4g} smax {s.max():.4g} bmin {b.min():.4g}')

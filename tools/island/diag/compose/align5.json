@@ -1,0 +1,81 @@
+{
+ "lab": "erosion",
+ "_doc": "align5 (12-13 night): align4: half the rain as storms leaves the trade side a smooth dome and no giants (top1 8%); a quarter cuts both sides with giants (23%); none leaves the lee bare. Real Kona storms give the LEE half of its own small rain, perhaps a tenth to a fifth of the island's. i1 the cone with a tenth as storms. i2 an eighth from each side (the west's own storms on the trade side). i3 the 4,400 m cone with a quarter (does the tall one get cut once it has its spring water). i4 the gentle north-like cone (24 km, 1,800 m) with a quarter.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "infiltration.clogKyr=30",
+  "lateral.rate=0.5",
+  "lateral.maxShare=0.5",
+  "rainWinds=[{\"share\":0.5,\"turnDegrees\":180,\"wetDays\":20}]",
+  "seaLevel.record.runKyr=2403"
+ ],
+ "runs": [
+  {
+   "name": "i1-storms-tenth",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500"
+   },
+   "set": [
+    "rainWinds=[{\"share\": 0.1, \"turnDegrees\": 180, \"wetDays\": 20}]"
+   ]
+  },
+  {
+   "name": "i2-storms-eighths-both",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500"
+   },
+   "set": [
+    "rainWinds=[{\"share\": 0.125, \"turnDegrees\": 180, \"wetDays\": 20}, {\"share\": 0.125, \"turnDegrees\": 0, \"wetDays\": 20}]"
+   ]
+  },
+  {
+   "name": "i3-tall-storms-quarter",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "22000",
+    "LAB_TOP": "4400"
+   },
+   "set": [
+    "rainWinds=[{\"share\": 0.25, \"turnDegrees\": 180, \"wetDays\": 20}]"
+   ]
+  },
+  {
+   "name": "i4-gentle-storms-quarter",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "24000",
+    "LAB_TOP": "1800"
+   },
+   "set": [
+    "rainWinds=[{\"share\": 0.25, \"turnDegrees\": 180, \"wetDays\": 20}]"
+   ]
+  }
+ ]
+}

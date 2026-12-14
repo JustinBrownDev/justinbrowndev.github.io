@@ -2435,6 +2435,7 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         if lt and lt.get('enabled', True):
             _lateral(b, s, g, order, recv, Q, Ks, Kb.ravel(), fixedf, cfg['channelMinAreaKm2'] * 1e6,
                      lt['refAreaKm2'] * 1e6, lt['rate'], lt['exponent'], lt['maxShare'], co['fromIncisedRock'], ef, eg)
+        tm('incise')   # (stream power and the lateral cut, apart from the falls' own work below: they were one figure under 'lips')
         if lc is not None and falls:
             krel = rock_erodibility(hs, geo).ravel()
             nc, nm = lips_step(b.ravel(), s.ravel(), g.ravel(), recv, dist * cell, Q, krel, fixedf, falls, t, lc, cell, ef, eg, lq)

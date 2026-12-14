@@ -1,0 +1,89 @@
+{
+ "lab": "erosion",
+ "_doc": "walls3 (12-13 night): walls2 m1 (the foot alone, 2 m/kyr) lifted the heads on the quarter-storms cone. Does it carry the form WITHOUT the springs (Justin: springs are not a primary cutter)? n1 m1 with heads off (walls + falls alone; controls m1, h3). n2 heads off and no walls (what the springs were worth at a quarter of storms). n3 the gentle cone (24 km, 1,800 m) with walls (control align5 i4). n4 the gentle cone, walls, heads off.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "infiltration.clogKyr=30",
+  "lateral.rate=0.5",
+  "lateral.maxShare=0.5",
+  "seaLevel.record.runKyr=2403",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]"
+ ],
+ "runs": [
+  {
+   "name": "n1-walls-no-springs",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500"
+   },
+   "set": [
+    "walls.enabled=true",
+    "walls.footMeters=40",
+    "walls.minHeightMeters=60",
+    "heads.enabled=false"
+   ]
+  },
+  {
+   "name": "n2-no-walls-no-springs",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500"
+   },
+   "set": [
+    "heads.enabled=false"
+   ]
+  },
+  {
+   "name": "n3-gentle-walls",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "24000",
+    "LAB_TOP": "1800"
+   },
+   "set": [
+    "walls.enabled=true",
+    "walls.footMeters=40",
+    "walls.minHeightMeters=60"
+   ]
+  },
+  {
+   "name": "n4-gentle-walls-no-springs",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "24000",
+    "LAB_TOP": "1800"
+   },
+   "set": [
+    "walls.enabled=true",
+    "walls.footMeters=40",
+    "walls.minHeightMeters=60",
+    "heads.enabled=false"
+   ]
+  }
+ ]
+}

@@ -2,6 +2,7 @@
 (Justin, 2026-12-12: 'a better acceptance is that we can't find easily quantifiable measures to see where the differences are'.)
 
   python diag/measure/tellapart.py NAME ...          (ours: q-NAME, PATH.npz; real names may be given too, to see one against the rest)
+  --by=x,z;x,z;...  a chain of volcanoes (summits, map km): neff / top1 / top5 / reach are each volcano's own, cut-weighted
   --class=round|bayed|all (default auto: by the island's own shore): the band of the real islands of that class only (CLASSES)
   python diag/measure/tellapart.py --band            (recompute the real band from $ISLAND_DEM and write real-band.json beside this file)
 
@@ -35,10 +36,17 @@ CLASSES = {'round': ['kauai.cop', 'tahiti.cop', 'reunion.cop', 'w_maui.cop', 'mo
 BAND = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'real-band.json')
 
 
-def battery(h, c):
+def battery(h, c, by=None):
     o = runaway.measure(h, c, full=True)
     H, land, env, d, rank = o['h'], o['land'], o['env'], o['d'], o['rank']
     m = {k: float(o[k]) for k in ('gone', 'neff', 'top1', 'top5', 'giant_share', 'giant_depth', 'reach', 'deep')}
+    if by:
+        # a chain of volcanoes (--by=x,z;x,z summits in map km): the hierarchy is each volcano's own (runaway.by_volcano),
+        # the mean over the volcanoes weighted by their cut, those under 3% of the island's cut left out
+        rows = [r for r in runaway.by_volcano(o, by) if r[1] >= 0.03]
+        w = np.array([r[0] for r in rows]); w = w / w.sum()
+        for k, j in (('neff', 3), ('top1', 4), ('top5', 6), ('reach', 7)):
+            m[k] = float((w * np.array([r[j] for r in rows])).sum())
     m['top5v'] = m['gone'] * m['top5']
     cs = coastshape.measure(h, c)
     m.update({'coast.bays': cs['bay_share'], 'coast.bayN': cs['bay_n'], 'coast.bayReach90': float(cs['reach'][1]), 'coast.shore': cs['shore'],
@@ -151,7 +159,8 @@ if __name__ == '__main__':
             report(nm + ' (against the other real islands)', R['islands'][nm], band)
             continue
         h, c = coastshape.load(nm)
-        m = battery(h, c)
+        by = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--by=')), None)
+        m = battery(h, c, [tuple(float(v) for v in p.split(',')) for p in by.split(';')] if by else None)
         cls = next((a.split('=')[1] for a in sys.argv if a.startswith('--class=')), 'auto')
         if cls == 'auto':                                    # by the shore itself: sea inside the 3 km-closed shore (round <= 2.5%, bayed >= 4.8%)
             cls = 'bayed' if m['coast.indent0'] >= 0.035 else 'round'

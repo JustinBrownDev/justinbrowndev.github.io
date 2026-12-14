@@ -24,7 +24,8 @@ Over time:  python diag/measure/runaway.py --series A.npz B.npz [C.npz]   (one w
   runaway = Neff FALLING while gone rises, with p > 0 and losers. See runawaysheet.py.
 By volcano:  python diag/measure/runaway.py --by "55,25;69,43;..." A.npz ...   (summits in map km, x,z; labs only)
   the real band is single volcanoes (Kaua'i, Tahiti, West Maui...): a chain of seven with five valleys each reads Neff 35 as a
-  whole and is not a comb. Each basin goes to the summit nearest the centre of its own cut; Neff / top1 / top3 per volcano.
+  whole and is not a comb. Each basin goes to the summit nearest the centre of its own cut; Neff / top1 / top3 per volcano,
+  and reach on the volcano's own top. (tellapart.py --by=... judges neff / top1 / top5 / reach by these.)
 """
 import os, sys
 import numpy as np
@@ -141,9 +142,15 @@ def by_volcano(o, summits):
     own = np.argmin((cx[:, None] - sx[None]) ** 2 + (cz[:, None] - sz[None]) ** 2, 1)
     vol = o['vol']; rows = []
     for k in range(len(summits)):
-        v = np.sort(vol[own == k])[::-1]
+        mine = np.nonzero(own == k)[0]
+        mine = mine[np.argsort(-vol[mine])]
+        v = vol[mine]
         t = max(v.sum(), 1e-9); s = v / t
-        rows.append((t, t / max(vol.sum(), 1e-9), int((v > 0.01 * t).sum()), 1.0 / max((s * s).sum(), 1e-9), s[:1].sum(), s[:3].sum()))
+        # the reach on the volcano's own height: the highest envelope its three largest cut into, over its own top
+        g = np.isin(bas, mine + 1)
+        t3 = np.isin(bas, mine[:3] + 1) & (d > 100.0)
+        reach = (o['env'][t3].max() / max(o['h'][g].max(), 1.0)) if t3.any() and g.any() else 0.0
+        rows.append((t, t / max(vol.sum(), 1e-9), int((v > 0.01 * t).sum()), 1.0 / max((s * s).sum(), 1e-9), s[:1].sum(), s[:3].sum(), s[:5].sum(), reach))
     return rows
 
 
@@ -168,7 +175,7 @@ if __name__ == '__main__':
             o = measure(hh, cc, full=True)
             print(line(os.path.basename(os.path.dirname(nm)), o), flush=True)
             for sm, r in zip(by, by_volcano(o, by)):
-                print(f"    ({sm[0]:.0f},{sm[1]:.0f}): cut {r[0]:6.1f} km3 = {r[1]*100:4.1f}% of the island's | {r[2]:3d} valleys over 1% | Neff {r[3]:5.1f} | top1 / 3 {r[4]*100:3.0f} / {r[5]*100:3.0f}%")
+                print(f"    ({sm[0]:.0f},{sm[1]:.0f}): cut {r[0]:6.1f} km3 = {r[1]*100:4.1f}% of the island's | {r[2]:3d} valleys over 1% | Neff {r[3]:5.1f} | top1 / 3 {r[4]*100:3.0f} / {r[5]*100:3.0f}% | reach {r[7]:.2f}")
             continue
         if ser:
             o = measure(hh, cc, full=True)

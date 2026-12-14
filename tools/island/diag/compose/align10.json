@@ -1,0 +1,72 @@
+{
+ "lab": "erosion",
+ "_doc": "align10 (12-14 01:40): align9 put the lava's infiltration capacity at 6 (razed comb), 60 (in use: q1 21.2% gone, Neff 10.3) and 600 (springs alone: rift pits, 5% gone). Between: a quarter of storms at 120, 200 and 350 mm a day, traced. Does a capacity hold both the volume (runoff) and the hierarchy (springs)?",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "infiltration.clogKyr=30",
+  "lateral.rate=0.5",
+  "lateral.maxShare=0.5",
+  "seaLevel.record.runKyr=2403"
+ ],
+ "runs": [
+  {
+   "name": "k1-quarter-cap120",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500",
+    "LAB_TRACE": "1"
+   },
+   "set": [
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "infiltration.oldMmPerDay=120"
+   ]
+  },
+  {
+   "name": "k2-quarter-cap200",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500",
+    "LAB_TRACE": "1"
+   },
+   "set": [
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "infiltration.oldMmPerDay=200"
+   ]
+  },
+  {
+   "name": "k3-quarter-cap350",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500",
+    "LAB_TRACE": "1"
+   },
+   "set": [
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "infiltration.oldMmPerDay=350"
+   ]
+  }
+ ]
+}

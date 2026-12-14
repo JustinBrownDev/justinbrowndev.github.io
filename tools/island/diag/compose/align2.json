@@ -1,0 +1,124 @@
+{
+ "lab": "erosion",
+ "_doc": "align2 (12-13 night): align1 e2 (the composed island's recipe c6 on the lab's 20 km / 2,500 m cone) dies out upslope (21% at the shore to 2% at the top at 1.6 Myr), where accept1's r8 peaks at 0.65 of the summit (12 / 27 / 33% at 1.2 / 2.4 / 3.6 Myr). What in r8 does it: the slump at the start, the faster heads (100 m/kyr, cap 300, against 30, exponent 2, cap 1000), or the 120 m cells? All at 240 m, 900 steps. f1 r8 itself (against accept1: the cell). f2 r8 without the slump. f3 c6 with r8's heads and rockfall. f4 c6 with the slump.",
+ "base": [],
+ "runs": [
+  {
+   "name": "f1-r8-240m",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "rockMinSlope=0.7",
+    "rockMaxSlope=1.2",
+    "infiltration.enabled=true",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "geology.alteration.enabled=true",
+    "flankCollapse.cohesionMPa=0.5",
+    "heads.metersPerKyr=100",
+    "heads.maxMetersPerKyr=300",
+    "rockfallMetersPerKyr=0.3"
+   ]
+  },
+  {
+   "name": "f2-r8-no-slump",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500"
+   },
+   "set": [
+    "rockMinSlope=0.7",
+    "rockMaxSlope=1.2",
+    "infiltration.enabled=true",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "geology.alteration.enabled=true",
+    "flankCollapse.cohesionMPa=0.5",
+    "heads.metersPerKyr=100",
+    "heads.maxMetersPerKyr=300",
+    "rockfallMetersPerKyr=0.3"
+   ]
+  },
+  {
+   "name": "f3-c6-r8-heads",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500"
+   },
+   "set": [
+    "rockMinSlope=0.7",
+    "rockMaxSlope=1.2",
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "infiltration.clogKyr=30",
+    "lateral.rate=0.5",
+    "lateral.maxShare=0.5",
+    "rainWinds=[{\"share\":0.5,\"turnDegrees\":180,\"wetDays\":20}]",
+    "seaLevel.record.runKyr=2403",
+    "heads.metersPerKyr=100",
+    "heads.maxMetersPerKyr=300",
+    "heads.exponent=1.0",
+    "rockfallMetersPerKyr=0.3"
+   ]
+  },
+  {
+   "name": "f4-c6-slump",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500",
+    "LAB_SLUMP": "0.9"
+   },
+   "set": [
+    "rockMinSlope=0.7",
+    "rockMaxSlope=1.2",
+    "infiltration.enabled=true",
+    "infiltration.oldMmPerDay=60",
+    "erosionK=0.24",
+    "baseflow.enabled=true",
+    "heads.enabled=true",
+    "geology.alteration.enabled=true",
+    "heads.metersPerKyr=30",
+    "heads.exponent=2",
+    "heads.maxMetersPerKyr=1000",
+    "seaLevel.record.enabled=true",
+    "infiltration.clogKyr=30",
+    "lateral.rate=0.5",
+    "lateral.maxShare=0.5",
+    "rainWinds=[{\"share\":0.5,\"turnDegrees\":180,\"wetDays\":20}]",
+    "seaLevel.record.runKyr=2403",
+    "flankCollapse.cohesionMPa=0.5"
+   ]
+  }
+ ]
+}

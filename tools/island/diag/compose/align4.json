@@ -1,0 +1,82 @@
+{
+ "lab": "erosion",
+ "_doc": "align4 (12-13 night): align2 cleared the cell, the slump and the heads rule: c6 on the cone has no spring water (heads 6.6 km3 against r8's 334-377) and its cut dies out upslope. Justin: the lost spring water was a compromise for better cutting; restore it if it did not buy that. Which setting took the water, and does giving it back restore the cut: h1 c6 without storms (trades only). h2 c6 with clogKyr back at the default 100. h3 c6 with a quarter of the rain as storms (the older base). h4 h1 + h2. Control: align1 e2.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "infiltration.clogKyr=30",
+  "lateral.rate=0.5",
+  "lateral.maxShare=0.5",
+  "rainWinds=[{\"share\":0.5,\"turnDegrees\":180,\"wetDays\":20}]",
+  "seaLevel.record.runKyr=2403"
+ ],
+ "runs": [
+  {
+   "name": "h1-no-storms",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500"
+   },
+   "set": [
+    "rainWinds=null"
+   ]
+  },
+  {
+   "name": "h2-clog-100",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500"
+   },
+   "set": [
+    "infiltration.clogKyr=100"
+   ]
+  },
+  {
+   "name": "h3-storms-quarter",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500"
+   },
+   "set": [
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]"
+   ]
+  },
+  {
+   "name": "h4-no-storms-clog-100",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500"
+   },
+   "set": [
+    "rainWinds=null",
+    "infiltration.clogKyr=100"
+   ]
+  }
+ ]
+}

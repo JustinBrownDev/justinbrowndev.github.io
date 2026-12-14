@@ -1,0 +1,75 @@
+{
+ "lab": "erosion",
+ "_doc": "align1 (12-13 night, the stock-take): is the composed island's uncut high ground the model or its conditions? The lone r8 cone (2,200 m, 6-9 deg) is cut like a real island, deepest at 0.7-0.8 of its height (cut by relative height: W Maui, Moloka'i, Kaua'i, Tahiti the same); the tongue's north (3-6 deg, 1,600 m) and south (4,400 m) die out upslope. The composed island's own erosion recipe (c6, no construction, no collapse) on four ready-made cones at 240 m, 900 steps: e1 gentle like N (24 km, 1,800 m); e2 the lab's cone (20 km, 2,500 m): does c6's recipe keep r8's profile; e3 like S (22 km, 4,400 m); e4 e3 with no inversion (is it dryness or the springs' reach).",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "infiltration.clogKyr=30",
+  "lateral.rate=0.5",
+  "lateral.maxShare=0.5",
+  "rainWinds=[{\"share\":0.5,\"turnDegrees\":180,\"wetDays\":20}]",
+  "seaLevel.record.runKyr=2403"
+ ],
+ "runs": [
+  {
+   "name": "e1-gentle-N",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "24000",
+    "LAB_TOP": "1800"
+   },
+   "set": []
+  },
+  {
+   "name": "e2-cone-2500",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500"
+   },
+   "set": []
+  },
+  {
+   "name": "e3-tall-S",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "22000",
+    "LAB_TOP": "4400"
+   },
+   "set": []
+  },
+  {
+   "name": "e4-tall-no-inversion",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "22000",
+    "LAB_TOP": "4400"
+   },
+   "set": [
+    "inversion=null"
+   ]
+  }
+ ]
+}

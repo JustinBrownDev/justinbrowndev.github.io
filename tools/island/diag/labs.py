@@ -2406,7 +2406,9 @@ def lab_isle(cfg):
     erode.WALLS_LOG = [] if (cfg.get('walls') or {}).get('enabled') else None
     erode.COLLAPSE_LOG = [] if (cfg.get('flankCollapse') or {}).get('enabled') else None
     erode.FS_LOG = [] if erode.COLLAPSE_LOG is not None else None
-    erode.WALLS_LOG = [] if (cfg.get('heads') or {}).get('wallMetersPerKyr') else None
+    walls_new = bool((cfg.get('walls') or {}).get('enabled'))   # (`walls`' own log; else the older `heads.wallMetersPerKyr`'s: one list, two shapes)
+    if not walls_new:
+        erode.WALLS_LOG = [] if (cfg.get('heads') or {}).get('wallMetersPerKyr') else None
     erode.SLIDE_LOG = []
     erode.LAB_SNAP = int(os.environ.get('LAB_SNAP', 0))
     t0 = time.time()
@@ -2421,7 +2423,9 @@ def lab_isle(cfg):
         for c_ in erode.SLIDE_LOG[::max(1, len(erode.SLIDE_LOG) // 12)]:
             print(f'    {c_[0]:5d}: {c_[2]:6d} cells, m {c_[3]:.3f}, {c_[4]:6d} past friction, {c_[5]:6d} too deep, cohesion {c_[6]:.2f} m, soil {c_[7]:.2f} m')
     erode.SLIDE_LOG = None
-    if erode.WALLS_LOG:
+    if erode.WALLS_LOG and walls_new:
+        print(f"  walls: {np.mean([x[1] for x in erode.WALLS_LOG]):.0f} cells a step, {sum(x[2] for x in erode.WALLS_LOG) / 1e9:.2f} km3 shed")
+    elif erode.WALLS_LOG:
         wl = np.array(erode.WALLS_LOG, float)
         print(f'  walls: {wl[:, 0].mean():.0f} seeping channel cells a step (max {wl[:, 0].max():.0f}), {wl[:, 1].mean():.0f} floor cells, {wl[:, 2].sum() * cell * cell / 1e9:.2f} km3 taken')
     erode.WALLS_LOG = None

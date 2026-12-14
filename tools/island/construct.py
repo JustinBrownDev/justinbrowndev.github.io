@@ -707,8 +707,13 @@ class Construction:
         if drained:
             Zc, Xc = np.mgrid[0:Hh, 0:W].astype(np.float64) * cell
             hn = b + s + add
+            cal0 = cal
             for i, dv in drained.items():
                 v = self.v[i]
+                # (`perVolcano` caldera: {radiusMeters, wallMeters, drainShare, maxDepthMeters}: this volcano's own
+                # caldera, what it names replacing construction.caldera's; true: the island's)
+                own = (v.get('own') or {}).get('caldera')
+                cal = dict(cal0, **own) if isinstance(own, dict) else cal0
                 r0 = cal['radiusMeters'] * v.get('scale', 1.0) ** (1.0 / 3.0)
                 d = np.hypot(Zc - v['z'], Xc - v['x'])
                 q = np.clip((r0 - d) / cal['wallMeters'] + 0.5, 0, 1)

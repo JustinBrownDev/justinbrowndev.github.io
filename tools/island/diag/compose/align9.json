@@ -1,0 +1,72 @@
+{
+ "lab": "erosion",
+ "_doc": "align9 (12-14 00:20): the channel work is far from linear in a side's rain (align7: trade side 209 -> 64 km3 for 0.75 -> 0.5 of the rain). Is the threshold the old lava's infiltration capacity (infiltration.oldMmPerDay 60)? Tenfold each way, traced. s1 half as storms, capacity 6. s2 half, capacity 600. s3 a quarter, capacity 600. Controls align8 q3 (half, 60) and q1 (a quarter, 60).",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "infiltration.clogKyr=30",
+  "lateral.rate=0.5",
+  "lateral.maxShare=0.5",
+  "seaLevel.record.runKyr=2403"
+ ],
+ "runs": [
+  {
+   "name": "s1-half-cap6",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500",
+    "LAB_TRACE": "1"
+   },
+   "set": [
+    "rainWinds=[{\"share\":0.5,\"turnDegrees\":180,\"wetDays\":20}]",
+    "infiltration.oldMmPerDay=6"
+   ]
+  },
+  {
+   "name": "s2-half-cap600",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500",
+    "LAB_TRACE": "1"
+   },
+   "set": [
+    "rainWinds=[{\"share\":0.5,\"turnDegrees\":180,\"wetDays\":20}]",
+    "infiltration.oldMmPerDay=600"
+   ]
+  },
+  {
+   "name": "s3-quarter-cap600",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_SNAP": "300",
+    "LAB_RIFT": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_TOP": "2500",
+    "LAB_TRACE": "1"
+   },
+   "set": [
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "infiltration.oldMmPerDay=600"
+   ]
+  }
+ ]
+}

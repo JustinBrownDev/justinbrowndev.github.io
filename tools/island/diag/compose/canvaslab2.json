@@ -1,0 +1,71 @@
+{
+ "lab": "canvas",
+ "_doc": "canvaslab2 (12-13): canvaslab1 showed the priming carries (the control's summit stays a whole dome at 800 kyr; the primed runs' valleys reach the coast). Twice the time (600 steps = 1.6 Myr), and the line by each dome's own height: b1 M (750 m), b2 Q (0.18 of each dome's own height), b3 R (0.25), b4 P (no valleys, the control).",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "infiltration.clogKyr=30",
+  "flankCollapse.enabled=true",
+  "flankCollapse.riftPoreRatio=0.9",
+  "flankCollapse.everySteps=10",
+  "flankCollapse.cohesionMPa=0.75",
+  "lateral.rate=0.5",
+  "lateral.maxShare=0.5",
+  "rainWinds=[{\"share\":0.5,\"turnDegrees\":180,\"wetDays\":20}]",
+  "flankCollapse.recurrenceFootprint=true",
+  "seaLevel.record.runKyr=1602"
+ ],
+ "runs": [
+  {
+   "name": "b1-M-750m",
+   "env": {
+    "LAB_CANVAS": "S:/jweb-island/exp/canvas13-M.npz",
+    "LAB_CELL": "240",
+    "LAB_STEPS": "600",
+    "LAB_SNAP": "150"
+   },
+   "set": []
+  },
+  {
+   "name": "b2-Q-own-0.18",
+   "env": {
+    "LAB_CANVAS": "S:/jweb-island/exp/canvas13-Q.npz",
+    "LAB_CELL": "240",
+    "LAB_STEPS": "600",
+    "LAB_SNAP": "150"
+   },
+   "set": []
+  },
+  {
+   "name": "b3-R-own-0.25",
+   "env": {
+    "LAB_CANVAS": "S:/jweb-island/exp/canvas13-R.npz",
+    "LAB_CELL": "240",
+    "LAB_STEPS": "600",
+    "LAB_SNAP": "150"
+   },
+   "set": []
+  },
+  {
+   "name": "b4-P-no-valleys",
+   "env": {
+    "LAB_CANVAS": "S:/jweb-island/exp/canvas13-P.npz",
+    "LAB_CELL": "240",
+    "LAB_STEPS": "600",
+    "LAB_SNAP": "150"
+   },
+   "set": []
+  }
+ ]
+}

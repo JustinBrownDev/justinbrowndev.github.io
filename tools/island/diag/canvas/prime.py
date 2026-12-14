@@ -45,4 +45,6 @@ out, info = cv.valleys(h, age, wander=cv.wander_field(h, age, parts, 'coast', w0
 land = h > 0
 print(f'primed {os.path.basename(os.path.dirname(src))}: {((h - out) * land).sum() * cv.C ** 2 / 1e9:.0f} km3 cut ({((h - out) * land).sum() / (h * land).sum():.1%} of the land above the sea); '
       f'deepest {np.max(h - out):.0f} m; top {h.max():.0f} -> {out.max():.0f} m')
+if line >= 9e4:
+    out = h.copy()                     # (no line the island reaches: the ground as it is, the control)
 np.savez_compressed(dst, height=out.astype(np.float32), ground=out.astype(np.float32), cell=cv.C, core=core.astype(np.float32), sink=0.0)

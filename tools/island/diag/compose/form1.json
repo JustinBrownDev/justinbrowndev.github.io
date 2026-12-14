@@ -1,0 +1,142 @@
+{
+ "lab": "isle",
+ "_doc": "form1 (office, 12-14). Base comp4 f3 (north 3.2, south 2.0, turned rifts, a quarter of storms from the east, the south's small caldera; 3,604 kyr; tellapart --by 10 of 42 outside; comp5 g1 = the same at 5,400 kyr: 20.3% gone, 10 outside; north 4.0 buys nothing). What stands in every run and both forms of the ruler: the giants' flat floors too wide (0.12 against 0.04-0.09), their upper walls too gentle (wall90 34-42 against 44-52 deg), too few bays. Tuning or model: h1 lateral.rate 0.25 (0.5 in use), h2 none; h3 the rock's stable slopes 0.9 / 1.5 (0.7 / 1.2 in use: 35 / 50 deg -> 42 / 56); h4 h1 + h3. Read giants.floor, giants.wall50 / wall90, depthWidth, slope50 / slope90, gone, failures.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "world.mapKm=[100,120]",
+  "construction.flows.minMeters=4",
+  "construction.volcano.volumeKm3=4700",
+  "construction.hotspot.endShare=0.45",
+  "seaLevel.record.runKyr=3600"
+ ],
+ "runs": [
+  {
+   "name": "h1-lateral-025",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "construction.volcano.lifeShare=0.10",
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "construction.volcano.volumeKm3=5250",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "world.summitsKm=[[55, 25, 3.2, 0.0], [69, 43, 0.8, 0.08], [35, 50, 1.1, 0.16], [41, 71, 2.0, 0.12], [19, 67, 1.1, 0.18], [35, 95, 1.1, 0.2], [55, 55, 0.9, 0.1]]",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "construction.rifts.stressDegrees=[135,170]",
+    "construction.rifts.trackWeight=0.5",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.07}, null, null, {\"eruptionKm3\": 0.12, \"yieldPa\": 2500, \"lifeShare\": 0.2, \"caldera\": true}, null, null, null]",
+    "construction.caldera.drainShare=0.01",
+    "construction.caldera.maxDepthMeters=300",
+    "lateral.rate=0.25"
+   ]
+  },
+  {
+   "name": "h2-lateral-0",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "construction.volcano.lifeShare=0.10",
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "construction.volcano.volumeKm3=5250",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "world.summitsKm=[[55, 25, 3.2, 0.0], [69, 43, 0.8, 0.08], [35, 50, 1.1, 0.16], [41, 71, 2.0, 0.12], [19, 67, 1.1, 0.18], [35, 95, 1.1, 0.2], [55, 55, 0.9, 0.1]]",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "construction.rifts.stressDegrees=[135,170]",
+    "construction.rifts.trackWeight=0.5",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.07}, null, null, {\"eruptionKm3\": 0.12, \"yieldPa\": 2500, \"lifeShare\": 0.2, \"caldera\": true}, null, null, null]",
+    "construction.caldera.drainShare=0.01",
+    "construction.caldera.maxDepthMeters=300",
+    "lateral.rate=0"
+   ]
+  },
+  {
+   "name": "h3-rock-steeper",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "construction.volcano.lifeShare=0.10",
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "construction.volcano.volumeKm3=5250",
+    "lateral.rate=0.5",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "world.summitsKm=[[55, 25, 3.2, 0.0], [69, 43, 0.8, 0.08], [35, 50, 1.1, 0.16], [41, 71, 2.0, 0.12], [19, 67, 1.1, 0.18], [35, 95, 1.1, 0.2], [55, 55, 0.9, 0.1]]",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "construction.rifts.stressDegrees=[135,170]",
+    "construction.rifts.trackWeight=0.5",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.07}, null, null, {\"eruptionKm3\": 0.12, \"yieldPa\": 2500, \"lifeShare\": 0.2, \"caldera\": true}, null, null, null]",
+    "construction.caldera.drainShare=0.01",
+    "construction.caldera.maxDepthMeters=300",
+    "rockMinSlope=0.9",
+    "rockMaxSlope=1.5"
+   ]
+  },
+  {
+   "name": "h4-lateral-025-rock-steeper",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "1350",
+    "LAB_SNAP": "225"
+   },
+   "set": [
+    "construction.volcano.lifeShare=0.10",
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "construction.volcano.volumeKm3=5250",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "world.summitsKm=[[55, 25, 3.2, 0.0], [69, 43, 0.8, 0.08], [35, 50, 1.1, 0.16], [41, 71, 2.0, 0.12], [19, 67, 1.1, 0.18], [35, 95, 1.1, 0.2], [55, 55, 0.9, 0.1]]",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "construction.rifts.stressDegrees=[135,170]",
+    "construction.rifts.trackWeight=0.5",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.07}, null, null, {\"eruptionKm3\": 0.12, \"yieldPa\": 2500, \"lifeShare\": 0.2, \"caldera\": true}, null, null, null]",
+    "construction.caldera.drainShare=0.01",
+    "construction.caldera.maxDepthMeters=300",
+    "lateral.rate=0.25",
+    "rockMinSlope=0.9",
+    "rockMaxSlope=1.5"
+   ]
+  }
+ ]
+}

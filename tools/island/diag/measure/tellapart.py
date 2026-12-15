@@ -6,7 +6,7 @@
   --class=round|bayed|all (default auto: by the island's own shore): the band of the real islands of that class only (CLASSES)
   python diag/measure/tellapart.py --band            (recompute the real band from $ISLAND_DEM and write real-band.json beside this file)
 
-120 m grid, the largest island. The band = min..max over the real mature islands (REAL below). For each measure: ours, the
+120 m grid (240 m for ours on 240 m cells: --grid), the largest island. The band = min..max over the real mature islands (REAL below). For each measure: ours, the
 band, and the miss in band widths (0 = inside; 1 = one whole band width outside). Sorted worst first. Machines without the
 real DEMs use the committed real-band.json.
 Measures (beside runaway.py's, coastshape.py's, macro.py's, giants.py's own):
@@ -152,6 +152,16 @@ def report(lbl, m, band):
 
 
 if __name__ == '__main__':
+    # like for like (res2, 2026-12-14): ours on 240 m cells is read against the real islands coarsened to 240 m (real-band-240.json);
+    # --grid=120|240 forces it (default: by the first of ours' cell; --band --grid=240 rewrites that band)
+    g = next((float(a.split('=')[1]) for a in sys.argv if a.startswith('--grid=')), None)
+    if g is None:
+        f = next((a for a in sys.argv[1:] if a.endswith('.npz')), None)
+        g = 240.0 if f and float(np.load(f)['cell']) >= 180 else 120.0
+    coastshape.G = g
+    if g != 120.0:
+        BAND = BAND.replace('real-band.json', f'real-band-{int(g)}.json')
+    print(f'(measured on a {int(g)} m grid, ours and the real islands alike)')
     R = real_band(write='--band' in sys.argv)
     for nm in [a for a in sys.argv[1:] if not a.startswith('--')]:
         if nm in R['islands']:                               # one real island against the others

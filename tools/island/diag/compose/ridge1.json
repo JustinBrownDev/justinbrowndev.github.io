@@ -1,6 +1,6 @@
 {
  "lab": "isle",
- "_doc": "The moved-lobe composition (scout r1; COMPOSE 'Decided' 12-12 night): x7 with the north at 2.6 and the south-east lobe moved to M (55, 55), a chain with E (69, 43) on the east of the neck; wind from the west. Does the chain stand as a ridge line N - M - S, does the mid-west bight (x 32-50, z 35-48) get a floor and its water, and does S's now free south-east flank (x 58-68, z 70-88) fail or get cut? g1: M born late (0.6 of the run) at 0.7 shares, E on the track. g2: E born late too. g3: g2 with M at 1.0. g4: g2 without flank collapse (the control; overrides the base).",
+ "_doc": "ridge1 (office, 12-14). Justin's sketch for a 'middle ridge' composition (two pictures: `$WORK/exp/sketch-1214-order.png`, `sketch-1214-outline.png`): the ORDER the volcanoes are born in, then the water. Order: 1 = N (55,25), W (35,50), W2 (19,67); 2 = E (69,43), M (55,55); 3 = S (41,71); 4 = L (35,95). So the west and north are the old ground, the east ridge (E-M) comes second on their flank, the tall south third, the south tip last: the age contrast the day's runs lacked (all born by a fifth of the run). Water, as intent (the model makes the shapes): the north star-shaped, deep bays either side of its summit; a long gulf from the west coast at z ~ 44 reaching the island's middle (x ~ 50), between the north and W; a notch from the east at z ~ 60-70 between the east ridge and the south; the south tip a long peninsula to z ~ 110; the east coast broad and smooth (x ~ 80). Translation: births by order (the three firsts staggered 0 / 0.02 / 0.04); E and M fluid and larger as bridge2 t3 (E 1.6, M 1.3); 5,400 kyr; rock 1.4 / 2.5; lateral 0.25. u1 births wide (2: 0.30, 3: 0.55, 4: 0.75) with 300 m of late sinking; u2 births tight (0.15, 0.30, 0.45); u3 = u1 with NO late sinking (do the late loads of E, M, S and L sink the old north and west by flexure alone?); u4 = u1 with the west and the tip larger (W2 1.1 -> 1.3, L 1.1 -> 1.5, as the outline's bulge and peninsula). Lives as k1 (island 0.0667, N 0.0467, S 0.1333). Read: each volcano's built km3, birth, sunk, top and surface age; whether a late-born volcano on old cut ground buries its valleys or leaves them (the contact); the water where the sketch has it (baysize with --at=55,25,20 and the five largest; is there a gulf near (27-50, 44)?); the old north and west against k1's and q3's; failures (late loads on old flanks); the usual lines beside q3 / r4. Nothing is placed: where the model's water differs from the sketch, say where and why.",
  "base": [
   "rockMinSlope=0.7",
   "rockMaxSlope=1.2",
@@ -20,67 +20,134 @@
   "construction.flows.yieldPa=1200",
   "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
   "world.mapKm=[100,120]",
-  "construction.volcano.volumeKm3=6500",
-  "flankCollapse.enabled=true",
-  "flankCollapse.riftPoreRatio=0.9",
-  "flankCollapse.cohesionMPa=0.5"
+  "construction.flows.minMeters=4",
+  "construction.volcano.volumeKm3=4700",
+  "construction.hotspot.endShare=0.45",
+  "seaLevel.record.runKyr=3600"
  ],
  "runs": [
   {
-   "name": "g1-M-late",
+   "name": "u1-order-wide",
    "env": {
     "LAB_CELL": "240",
-    "LAB_STEPS": "1350",
-    "LAB_SNAP": "450"
+    "LAB_STEPS": "2025",
+    "LAB_SNAP": "405"
    },
    "set": [
-    "world.summitsKm=[[55, 25, 2.6], [69, 43, 0.5], [33, 49, 0.5], [41, 71, 2.2], [19, 67, 0.5], [35, 95, 0.5], [55, 55, 0.7, 0.6]]",
-    "construction.hotspot.endShare=0.45",
-    "seaLevel.record.runKyr=3600",
-    "construction.volcano.lifeShare=0.233"
+    "construction.volcano.lifeShare=0.0667",
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "construction.rifts.stressDegrees=[135,170]",
+    "construction.rifts.trackWeight=0.5",
+    "construction.caldera.drainShare=0.01",
+    "construction.caldera.maxDepthMeters=300",
+    "seaLevel.record.runKyr=5400",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.0467}, {\"eruptionKm3\": 0.5}, null, {\"eruptionKm3\": 0.12, \"yieldPa\": 2500, \"lifeShare\": 0.1333, \"caldera\": true}, null, null, {\"eruptionKm3\": 0.5}]",
+    "world.summitsKm=[[55, 25, 3.2, 0.0], [69, 43, 1.6, 0.3], [35, 50, 1.1, 0.02], [41, 71, 2.0, 0.55], [19, 67, 1.1, 0.04], [35, 95, 1.1, 0.75], [55, 55, 1.3, 0.32]]",
+    "construction.volcano.volumeKm3=5868",
+    "construction.lateSink={\"meters\":300,\"fromShare\":0.5}"
    ]
   },
   {
-   "name": "g2-chain-late",
+   "name": "u2-order-tight",
    "env": {
     "LAB_CELL": "240",
-    "LAB_STEPS": "1350",
-    "LAB_SNAP": "450"
+    "LAB_STEPS": "2025",
+    "LAB_SNAP": "405"
    },
    "set": [
-    "world.summitsKm=[[55, 25, 2.6], [69, 43, 0.5, 0.6], [33, 49, 0.5], [41, 71, 2.2], [19, 67, 0.5], [35, 95, 0.5], [55, 55, 0.7, 0.6]]",
-    "construction.hotspot.endShare=0.45",
-    "seaLevel.record.runKyr=3600",
-    "construction.volcano.lifeShare=0.233"
+    "construction.volcano.lifeShare=0.0667",
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "construction.rifts.stressDegrees=[135,170]",
+    "construction.rifts.trackWeight=0.5",
+    "construction.caldera.drainShare=0.01",
+    "construction.caldera.maxDepthMeters=300",
+    "seaLevel.record.runKyr=5400",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.0467}, {\"eruptionKm3\": 0.5}, null, {\"eruptionKm3\": 0.12, \"yieldPa\": 2500, \"lifeShare\": 0.1333, \"caldera\": true}, null, null, {\"eruptionKm3\": 0.5}]",
+    "world.summitsKm=[[55, 25, 3.2, 0.0], [69, 43, 1.6, 0.15], [35, 50, 1.1, 0.02], [41, 71, 2.0, 0.3], [19, 67, 1.1, 0.04], [35, 95, 1.1, 0.45], [55, 55, 1.3, 0.17]]",
+    "construction.volcano.volumeKm3=5868",
+    "construction.lateSink={\"meters\":300,\"fromShare\":0.5}"
    ]
   },
   {
-   "name": "g3-chain-late-M-large",
+   "name": "u3-order-wide-no-late-sink",
    "env": {
     "LAB_CELL": "240",
-    "LAB_STEPS": "1350",
-    "LAB_SNAP": "450"
+    "LAB_STEPS": "2025",
+    "LAB_SNAP": "405"
    },
    "set": [
-    "world.summitsKm=[[55, 25, 2.6], [69, 43, 0.5, 0.6], [33, 49, 0.5], [41, 71, 2.2], [19, 67, 0.5], [35, 95, 0.5], [55, 55, 1.0, 0.6]]",
-    "construction.hotspot.endShare=0.45",
-    "seaLevel.record.runKyr=3600",
-    "construction.volcano.lifeShare=0.233"
+    "construction.volcano.lifeShare=0.0667",
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "construction.rifts.stressDegrees=[135,170]",
+    "construction.rifts.trackWeight=0.5",
+    "construction.caldera.drainShare=0.01",
+    "construction.caldera.maxDepthMeters=300",
+    "seaLevel.record.runKyr=5400",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.0467}, {\"eruptionKm3\": 0.5}, null, {\"eruptionKm3\": 0.12, \"yieldPa\": 2500, \"lifeShare\": 0.1333, \"caldera\": true}, null, null, {\"eruptionKm3\": 0.5}]",
+    "world.summitsKm=[[55, 25, 3.2, 0.0], [69, 43, 1.6, 0.3], [35, 50, 1.1, 0.02], [41, 71, 2.0, 0.55], [19, 67, 1.1, 0.04], [35, 95, 1.1, 0.75], [55, 55, 1.3, 0.32]]",
+    "construction.volcano.volumeKm3=5868",
+    "construction.lateSink={\"meters\":0,\"fromShare\":0.5}"
    ]
   },
   {
-   "name": "g4-chain-late-no-collapse",
+   "name": "u4-order-wide-larger-west-and-tip",
    "env": {
     "LAB_CELL": "240",
-    "LAB_STEPS": "1350",
-    "LAB_SNAP": "450"
+    "LAB_STEPS": "2025",
+    "LAB_SNAP": "405"
    },
    "set": [
-    "world.summitsKm=[[55, 25, 2.6], [69, 43, 0.5, 0.6], [33, 49, 0.5], [41, 71, 2.2], [19, 67, 0.5], [35, 95, 0.5], [55, 55, 0.7, 0.6]]",
-    "construction.hotspot.endShare=0.45",
-    "seaLevel.record.runKyr=3600",
-    "construction.volcano.lifeShare=0.233",
-    "flankCollapse.enabled=false"
+    "construction.volcano.lifeShare=0.0667",
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "construction.rifts.stressDegrees=[135,170]",
+    "construction.rifts.trackWeight=0.5",
+    "construction.caldera.drainShare=0.01",
+    "construction.caldera.maxDepthMeters=300",
+    "seaLevel.record.runKyr=5400",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.0467}, {\"eruptionKm3\": 0.5}, null, {\"eruptionKm3\": 0.12, \"yieldPa\": 2500, \"lifeShare\": 0.1333, \"caldera\": true}, null, null, {\"eruptionKm3\": 0.5}]",
+    "world.summitsKm=[[55, 25, 3.2, 0.0], [69, 43, 1.6, 0.3], [35, 50, 1.1, 0.02], [41, 71, 2.0, 0.55], [19, 67, 1.3, 0.04], [35, 95, 1.5, 0.75], [55, 55, 1.3, 0.32]]",
+    "construction.volcano.volumeKm3=6176",
+    "construction.lateSink={\"meters\":300,\"fromShare\":0.5}"
    ]
   }
  ]

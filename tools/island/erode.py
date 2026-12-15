@@ -328,7 +328,10 @@ def rainfall_wind(h, sea, cell, cfg):
     for _ in range(int(np.hypot(*hc.shape)) + 2):      # long enough to cross the map
         qu = nd.map_coordinates(q, up, order=1, mode='nearest')
         rain = qu * frac
-        q = np.where(sc, 1.0, qu - rain)
+        q1 = np.where(sc, 1.0, qu - rain)
+        if np.array_equal(q1, q):                      # steady to the bit: every later pass would give the same field
+            break
+        q = q1
     # drift: rain formed over a slope is still falling as the wind carries
     # it on (exponentially over rainDriftMeters), so it spills over crests
     # onto the upper lee slopes instead of stopping dead at the divide
@@ -1434,7 +1437,7 @@ def overland_share(rain, age_kyr, climate, ic, parts=None):
     return out / np.maximum(P, 1e-9)
 
 
-def flood_factor(h, recv, dist_m, accum, P_mm, C_mm, phi, Qb_cms, stm, fc, m, cell, parts=None):
+def flood_factor(h, recv, dist_m, accum, P_mm, C_mm, phi, Qb_cms, stm, fc, m, cell, parts=None, accum_many=None):
     """Floods do the cutting (`floods`): the year's water as days, not its
     mean. Each wet day's storm is one quantile of the storm law (the same
     quantile over a whole basin: a storm covers it), its excess over each
@@ -1475,6 +1478,9 @@ def flood_factor(h, recv, dist_m, accum, P_mm, C_mm, phi, Qb_cms, stm, fc, m, ce
     if sum(fws) > 1:
         fws = [f / sum(fws) for f in fws]
     num = [(1 - sum(fws)) * x for x in work(Qb)]
+    # accum_many (hydro.accumulate_spread_many): every day of every system gathered in one pass down the drainage
+    # (the same numbers as one accum() a day; the days are added up in the same order)
+    days = []
     for (Pi, wi), fw in zip(systems, fws):
         s = (Pi / wi / gamma(1 + 1 / k)).ravel()
         for j in range(len(e) - 1):
@@ -1483,9 +1489,18 @@ def flood_factor(h, recv, dist_m, accum, P_mm, C_mm, phi, Qb_cms, stm, fc, m, ce
             x = np.maximum(d - C, 0)
             if not x.any():
                 continue
+            if accum_many is not None:
+                days.append((fw * (e[j] - e[j + 1]), x / 1000 * cell * cell))
+                continue
             Qd = accum(x / 1000 * cell * cell) / 86400 + Qb
             for n_, wk in zip(num, work(Qd)):
                 n_ += fw * (e[j] - e[j + 1]) * wk
+    if days:
+        A = accum_many(np.stack([x for _, x in days], axis=1))
+        for b, (wt, _) in enumerate(days):
+            Qd = A[:, b] / 86400 + Qb
+            for n_, wk in zip(num, work(Qd)):
+                n_ += wt * wk
     ref = np.maximum(mean, 1e-12) ** m
     return num[0] / ref, num[1] / ref, mean
 
@@ -2417,7 +2432,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         if fc is not None:
             # floods do the cutting (`floods`): the days' discharges against the bed's threshold
             Qb = accum_plain((spring_vol / (365 * 86400)).ravel()) if spring_vol is not None else None
-            fr_, fls_, _ = flood_factor(h, recv, dist * cell, accum_plain, P_mm, C_mm, phi_f, Qb, stm, fc, m, cell, rain_parts)
+            fr_, fls_, _ = flood_factor(h, recv, dist * cell, accum_plain, P_mm, C_mm, phi_f, Qb, stm, fc, m, cell, rain_parts,
+                                        accum_many=None if fck is not None else (lambda wts: hydro.accumulate_spread_many(f, order, wts, cfg['flowSpreadExponent'])))
             Kb_i, Ks_i = Kb_i * np.maximum(fr_, 1e-9), Ks * np.maximum(fls_, 1e-9)   # (the kernel divides by the loose rate)
             if INFIL_LOG is not None and hasattr(INFIL_LOG, 'floods') and it % 10 == 0:
                 INFIL_LOG.floods.append((t, fr_.reshape(h.shape).astype(np.float32)))

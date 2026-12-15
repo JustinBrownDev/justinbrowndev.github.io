@@ -201,6 +201,39 @@ def resample(pts, spacing):
 
 
 @njit(cache=True)
+def accumulate_spread_many(f, order, weights, p):
+    """accumulate_spread() for several weights at once (weights[cell, j]; returns the same shape): one pass down the
+    drainage for all of them, the neighbours' shares worked out once. Each column is the same arithmetic in the same
+    order as accumulate_spread() on it alone, so the same numbers to the bit (the floods' days: 27 passes in one)."""
+    H, W = f.shape
+    ff = f.ravel()
+    A = weights.copy()
+    nb = A.shape[1]
+    w = np.zeros(8)
+    for t in range(order.shape[0] - 1, -1, -1):
+        i = order[t]
+        y, x = i // W, i % W
+        tot = 0.0
+        for k in range(8):
+            ny, nx = y + DY[k], x + DX[k]
+            w[k] = 0.0
+            if ny < 0 or nx < 0 or ny >= H or nx >= W:
+                continue
+            s = (ff[i] - ff[ny * W + nx]) / DD[k]
+            if s > 0:
+                w[k] = s ** p
+                tot += w[k]
+        if tot <= 0:
+            continue
+        for k in range(8):
+            if w[k] > 0:
+                j = (y + DY[k]) * W + x + DX[k]
+                for b in range(nb):
+                    A[j, b] += A[i, b] * w[k] / tot
+    return A
+
+
+@njit(cache=True)
 def accumulate_spread(f, order, weight, p):
     """Like accumulate(), but each cell passes its water to every lower
     neighbour, weighted by slope^p (multiple-flow-direction). Hillslope

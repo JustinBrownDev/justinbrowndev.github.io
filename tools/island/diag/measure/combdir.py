@@ -6,7 +6,12 @@ For each ground: the axis of every valley cell (the direction ALONG the valley: 
 height smoothed over one cell, where the cross-valley curvature is concave past --curv, default 2e-4 /m), folded to 0-180 deg.
 Printed: the share of valley cells whose axis lies within 11.25 deg of a grid axis (0 / 90: isotropic 25%), of a diagonal
 (45 / 135: 25%), of either (50%), and the 4-fold and 8-fold harmonics of the axis (0: none; the sign of the 4-fold says axes
-(+) or diagonals (-)). The real islands on the same grid are the control: their valleys have no reason to follow a raster."""
+(+) or diagonals (-)). The real islands on the same grid are the control: their valleys have no reason to follow a raster.
+
+THE RULER LEANS TO THE DIAGONALS (12-16): on synthetic valleys of every direction equally (straight V-notches 240-600 m wide)
+it reads axis 18-21%, diagonal 33%, 4-fold -0.13..-0.16 at --smooth=1 (axis 22-24%, diagonal 26-29%, 4-fold -0.04..-0.07 at 2),
+8-fold 0.00-0.08; Kauai reads 19% / 31% / -0.125. So 'isotropic' on this ruler is those numbers, not 25 / 25 / 0: read the
+8-fold, and the axis share against ~20% (more = the grid's rows and columns)."""
 import os, sys
 import numpy as np
 from scipy import ndimage as nd

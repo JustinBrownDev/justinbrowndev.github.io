@@ -2499,11 +2499,15 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         # dead straight along one of the grid's eight directions (combs4, 12-15); with grain the choice changes from cell to cell
         ig = cfg.get('incisionGrain')
         if ig and ig.get('sigma', 0) > 0:
+            lm_ = float(ig.get('layerMeters', 0) or 0)   # the grain is the pile's: flows a few tens of metres thick, a new draw in each
+            if lm_ > 0:
+                GRAIN['key'] = None
             if GRAIN.get('key') != (h.shape, cell, ig['sigma'], ig['meters'], ig.get('meanOne', True), str(ig.get('coarse'))):
                 q_ = max(float(ig['meters']), cell)
                 iy_, ix_ = np.mgrid[0:h.shape[0], 0:h.shape[1]]
                 GRAIN['key'] = (h.shape, cell, ig['sigma'], ig['meters'], ig.get('meanOne', True), str(ig.get('coarse')))
-                GRAIN['f'] = np.exp(ig['sigma'] * geology.hash01(((ix_ + 0.5) * cell / q_).astype(np.int64), ((iy_ + 0.5) * cell / q_).astype(np.int64), 93)).ravel()
+                lz_ = np.floor(np.asarray(b, float).reshape(h.shape) / lm_).astype(np.int64) if lm_ > 0 else 0
+                GRAIN['f'] = np.exp(ig['sigma'] * geology.hash01(((ix_ + 0.5) * cell / q_).astype(np.int64) + 7919 * lz_, ((iy_ + 0.5) * cell / q_).astype(np.int64) + 104729 * lz_, 93)).ravel()
                 if ig.get('meanOne', True):          # the same rock on average (exp(sigma n) alone is sinh(sigma) / sigma times more erodible)
                     GRAIN['f'] = GRAIN['f'] * ig['sigma'] / np.sinh(ig['sigma'])
                 igc_ = ig.get('coarse')                # flow fields and sectors: smooth patches kilometres across, harder and softer

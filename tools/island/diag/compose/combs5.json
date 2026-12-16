@@ -1,0 +1,151 @@
+{
+ "lab": "erosion",
+ "_doc": "combs5 (12-15): combs4 showed the gullies are dead-straight grid lines from birth, growing headward from the coast (the head takes the same grid neighbour every step). Test: erodibility grain, a fixed hash of position (x exp(sigma n), n in -1..1), so the fastest neighbour changes from cell to cell.",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "world.mapKm=[100,120]",
+  "construction.flows.minMeters=4",
+  "construction.volcano.volumeKm3=4700",
+  "construction.hotspot.endShare=0.45",
+  "seaLevel.record.runKyr=3600"
+ ],
+ "runs": [
+  {
+   "name": "g1-grain-05",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_TOP": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "incisionGrain={\"sigma\":0.5,\"meters\":240}"
+   ]
+  },
+  {
+   "name": "g2-grain-10",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_TOP": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "incisionGrain={\"sigma\":1.0,\"meters\":240}"
+   ]
+  },
+  {
+   "name": "g3-grain-20",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_TOP": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "incisionGrain={\"sigma\":2.0,\"meters\":240}"
+   ]
+  },
+  {
+   "name": "g4-grain-10-480m",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_TOP": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "incisionGrain={\"sigma\":1.0,\"meters\":480}"
+   ]
+  },
+  {
+   "name": "g5-grain-10-facet",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_TOP": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "incisionGrain={\"sigma\":1.0,\"meters\":240}",
+    "incisionFacet=true"
+   ]
+  }
+ ]
+}

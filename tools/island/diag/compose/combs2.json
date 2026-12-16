@@ -1,0 +1,152 @@
+{
+ "lab": "erosion",
+ "_doc": "combs2 (12-15): combs1 found no single stage (8-fold +0.20-0.29 on the cone whatever is switched off; Rho8 off slightly worse): the single-receiver river cut itself. Two candidate fixes on the same cone: incisionFacet (cut toward the true downslope direction), routeRho8Stir (a new Rho8 draw each step), both, both with 10x routing roughness. d0 = the base again (must equal combs1 c0 to the bit: the new code off).",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "world.mapKm=[100,120]",
+  "construction.flows.minMeters=4",
+  "construction.volcano.volumeKm3=4700",
+  "construction.hotspot.endShare=0.45",
+  "seaLevel.record.runKyr=3600"
+ ],
+ "runs": [
+  {
+   "name": "d0-base",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_TOP": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5"
+   ]
+  },
+  {
+   "name": "d1-facet",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_TOP": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "incisionFacet=true"
+   ]
+  },
+  {
+   "name": "d2-stir",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_TOP": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "routeRho8Stir=true"
+   ]
+  },
+  {
+   "name": "d3-facet-stir",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_TOP": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "incisionFacet=true",
+    "routeRho8Stir=true"
+   ]
+  },
+  {
+   "name": "d4-facet-stir-rough-x10",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_TOP": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "incisionFacet=true",
+    "routeRho8Stir=true",
+    "routeRough={\"meters\":20.0,\"longestMeters\":800,\"shortestMeters\":60}"
+   ]
+  }
+ ]
+}

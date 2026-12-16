@@ -97,6 +97,9 @@ _SPK_CELL = float(_os.environ.get('ERODE_SPIKES') or 0)
 _spk_last = [None]
 
 
+GRAIN = {}
+
+
 def _spikes(tag, h, t, log):
     fp = np.ones((3, 3), bool)
     fp[1, 1] = False
@@ -374,10 +377,46 @@ def _cut_n(d, F, dist, n, s0):
     return d - x
 
 
+FACET_Y = np.array([0, 0, 1, -1])
+FACET_X = np.array([1, -1, 0, 0])
+
+
+@njit(cache=True)
+def _facet(b, s, i, W, cell, hi, hr, di):
+    """The height and distance the cell `i` is cut toward under `incisionFacet` (see _incise): on the steepest of the
+    eight triangular facets round it; (hr, di), the single receiver's, where none is steeper (and at the grid's edge)."""
+    y, x = i // W, i % W
+    H = b.shape[0] // W
+    if y < 1 or x < 1 or y >= H - 1 or x >= W - 1:
+        return hr, di
+    best = (hi - hr) / di
+    for k in range(4):                                  # the four side neighbours ...
+        ay, ax = FACET_Y[k], FACET_X[k]
+        j1 = (y + ay) * W + x + ax
+        h1 = b[j1] + s[j1]
+        for sg in (-1, 1):                              # ... each with the corner neighbour on either hand
+            j2 = (y + ay + sg * ax) * W + x + ax + sg * ay if ay == 0 else (y + ay) * W + x + sg
+            h2 = b[j2] + s[j2]
+            s1, s2 = (hi - h1) / cell, (h1 - h2) / cell
+            if s1 <= 0.0 or s2 <= 0.0 or s2 >= s1:      # the line leaves through a corner or a side: the receiver's own case
+                continue
+            sl = (s1 * s1 + s2 * s2) ** 0.5
+            if sl > best:
+                t = s2 / s1                             # where the line crosses the edge, from the side neighbour (0) to the corner (1)
+                best, hr, di = sl, h1 + t * (h2 - h1), cell * (1.0 + t * t) ** 0.5
+    return hr, di
+
+
 @njit(cache=True)
 def _incise(b, s, g, order, recv, dist, Q, Ks, Kb, m, fixed, soil_thin, q_channel, q_steep, sk, ce, rock_coarse, out_f, out_g,
-            rock_implicit=False, chan=None, n_s=1.0, s0=0.1):
+            rock_implicit=False, chan=None, n_s=1.0, s0=0.1, facet_w=0, facet_c=1.0):
     """Rain-fed channel incision (stream power), implicit, lowest cell first.
+    facet_w (`incisionFacet`; the grid's width, 0: off): the cut is graded to the ground's true downslope direction,
+    not to the one neighbour of eight the water is routed to: of the eight triangles round the cell (a side neighbour
+    and the corner neighbour next to it, Tarboton 1997) the steepest gives the direction, anywhere between the two,
+    and the cell is cut toward the height where that line crosses the edge between them, over its true length. (To
+    the single receiver, every valley is a chain of steps along the grid's eight directions and the cut deepens
+    exactly that chain: the combs at 0, 45 and 90 degrees, combdir.py 12-15.)
     The loose layer goes first, then bedrock at its own, slower rate. Loose
     material is fines (s - g) and coarse blocks and gravel (g): coarse is
     harder to move (ce times the fines' rate), so the water takes the fines
@@ -404,7 +443,10 @@ def _incise(b, s, g, order, recv, dist, Q, Ks, Kb, m, fixed, soil_thin, q_channe
         hi, hr = b[i] + s[i], b[r] + s[r]
         if hi <= hr:
             continue
-        if Q[i] < q_channel and Q[i] * ((hi - hr) / dist[i]) ** sk < q_steep:
+        di = dist[i]
+        if facet_w > 0:
+            hr, di = _facet(b, s, i, facet_w, facet_c, hi, hr, di)
+        if Q[i] < q_channel and Q[i] * ((hi - hr) / di) ** sk < q_steep:
             continue
         if chan is not None:
             chan[i] = 1
@@ -412,8 +454,8 @@ def _incise(b, s, g, order, recv, dist, Q, Ks, Kb, m, fixed, soil_thin, q_channe
         soil = s[i] > soil_thin
         Kl = Ks[i] * (sf + ce * g[i]) / s[i] if s[i] > 0 else Ks[i]
         K = Kl if soil else Kb[i]
-        F = K * Q[i] ** m / dist[i]
-        e = hi - (hi + F * hr) / (1.0 + F) if n_s == 1.0 else _cut_n(hi - hr, F, dist[i], n_s, s0)
+        F = K * Q[i] ** m / di
+        e = hi - (hi + F * hr) / (1.0 + F) if n_s == 1.0 else _cut_n(hi - hr, F, di, n_s, s0)
         if soil and rock_implicit:
             es = min(e, s[i])
             eb = 0.0
@@ -422,8 +464,8 @@ def _incise(b, s, g, order, recv, dist, Q, Ks, Kb, m, fixed, soil_thin, q_channe
                 # implicit (never below the receiver, whatever Kb)
                 hb = hi - es
                 if hb > hr:
-                    Fb = Kb[i] * Q[i] ** m / dist[i] * (1.0 - es / e)
-                    eb = hb - (hb + Fb * hr) / (1.0 + Fb) if n_s == 1.0 else _cut_n(hb - hr, Fb, dist[i], n_s, s0)
+                    Fb = Kb[i] * Q[i] ** m / di * (1.0 - es / e)
+                    eb = hb - (hb + Fb * hr) / (1.0 + Fb) if n_s == 1.0 else _cut_n(hb - hr, Fb, di, n_s, s0)
         elif soil:
             es = min(e, s[i])
             # the rock under it at its own rate for what's left of the step; never below the
@@ -2271,6 +2313,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
             # the springs give back what soaked in, where the water table meets a bed (`baseflow`)
             rof = rof + (spring_vol * 1000 / stm['rainOrographicMm']).ravel()
         f, order = hydro.route(h + rough, outlet)
+        if rho is not None and cfg.get('routeRho8Stir'):   # a new draw each step (a hash of place and step): the chain of steps a valley is cut along is not the same one for ever
+            rho = rho8_field(h.shape, cell, 92 + it)
         recv, dist = hydro.receivers_rho8(f, outlet, rho) if rho is not None else hydro.receivers(f, outlet)
         # tidal creeks (`seafloor.tidalPrism`): the ebb drains the intertidal
         # flats (land below high water, joined to the sea) like rain would, in
@@ -2449,11 +2493,30 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
                                             cwd['minWidth']) / cell
             Kb_i, Ks_i = Kb_i * cwa, Ks_i * cwa
             Qd = Q / cwa                        # the kept share G cell^2 / Q, x W / cell
-        _incise(b.ravel(), s.ravel(), g.ravel(), order, recv, dist * cell, Q, Ks_i * cwf, Kb_i * cwf, m, fixedf,
+        # `incisionGrain` {sigma, meters}: the rock's erodibility varies from place to place (flows, clinker, joints): x exp(sigma * n),
+        # n a fixed hash of position (-1 .. 1) on patches `meters` across. A gully growing headward from the coast takes, of the
+        # cells above its head, the one that cuts fastest; on even rock that is the same grid neighbour every time, so it runs
+        # dead straight along one of the grid's eight directions (combs4, 12-15); with grain the choice changes from cell to cell
+        ig = cfg.get('incisionGrain')
+        if ig and ig.get('sigma', 0) > 0:
+            if GRAIN.get('key') != (h.shape, cell, ig['sigma'], ig['meters'], ig.get('meanOne', True)):
+                q_ = max(float(ig['meters']), cell)
+                iy_, ix_ = np.mgrid[0:h.shape[0], 0:h.shape[1]]
+                GRAIN['key'] = (h.shape, cell, ig['sigma'], ig['meters'], ig.get('meanOne', True))
+                GRAIN['f'] = np.exp(ig['sigma'] * geology.hash01(((ix_ + 0.5) * cell / q_).astype(np.int64), ((iy_ + 0.5) * cell / q_).astype(np.int64), 93)).ravel()
+                if ig.get('meanOne', True):          # the same rock on average (exp(sigma n) alone is sinh(sigma) / sigma times more erodible)
+                    GRAIN['f'] = GRAIN['f'] * ig['sigma'] / np.sinh(ig['sigma'])
+            Kb_i, Ks_i = Kb_i * GRAIN['f'].reshape(np.shape(Kb_i)), Ks_i * GRAIN['f'].reshape(np.shape(Ks_i))
+        # `incisionChamfer`: a path of grid steps is up to 8% longer than the line it stands for (most at 22.5 degrees off an
+        # axis, none along one), so valleys along the grid's eight directions are the steepest and win; with Borgefors'
+        # chamfer lengths (0.9619 a side step, 1.3604 a corner step) the error is +-4% and no direction is always the short one
+        dist_i = np.where(dist > 1.2, 1.3604, 0.9619) if cfg.get('incisionChamfer') else dist
+        _incise(b.ravel(), s.ravel(), g.ravel(), order, recv, dist_i * cell, Q, Ks_i * cwf, Kb_i * cwf, m, fixedf,
                 cfg['soilThinMeters'], cfg['channelMinAreaKm2'] * 1e6,
                 cfg['channelMinAreaKm2'] * 1e6 * cfg['channelHeadSlope'] ** cfg['channelSlopeExponent'] if cfg['channelHeadSlope'] > 0 else np.inf,
                 float(cfg['channelSlopeExponent']), co['erodibility'], co['fromIncisedRock'], ef, eg,
-                rock_implicit, chan_f, float(cfg.get('erosionSlopeExponent', 1.0)), float(cfg.get('erosionRefSlope', 0.1)))
+                rock_implicit, chan_f, float(cfg.get('erosionSlopeExponent', 1.0)), float(cfg.get('erosionRefSlope', 0.1)),
+                h.shape[1] if cfg.get('incisionFacet') else 0, float(cell))
         lt = cfg.get('lateral')
         if lt and lt.get('enabled', True):
             _lateral(b, s, g, order, recv, Q, Ks, Kb.ravel(), fixedf, cfg['channelMinAreaKm2'] * 1e6,
@@ -3657,11 +3720,11 @@ def construction_out(con, shape, cell):
     return {'pile': con.pile(cell), 'roof': con.roof(X, Z, cell), 'dikes': con.core(X, Z), 'volcanoes': con.v, 'flows': con.flows}
 
 
-def rho8_field(shape, cell):
+def rho8_field(shape, cell, octave=92):
     """Fixed per-cell values 0 .. 1 for Rho8 routing: a hash of the cell centre's position in metres (a
     fixed function of the world, not of the grid's indices)."""
     iy, ix = np.mgrid[0:shape[0], 0:shape[1]]
-    return (geology.hash01(((ix + 0.5) * cell).astype(np.int64), ((iy + 0.5) * cell).astype(np.int64), 92) + 1) / 2
+    return (geology.hash01(((ix + 0.5) * cell).astype(np.int64), ((iy + 0.5) * cell).astype(np.int64), octave) + 1) / 2
 
 
 def rivers(h, outlet, lakes, rain, cell, min_area, rho8=False, stub_meters=90.0):

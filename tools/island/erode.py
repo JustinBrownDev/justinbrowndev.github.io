@@ -2510,7 +2510,8 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
                 if igc_ and igc_.get('sigma', 0) > 0:
                     fc_ = np.exp(igc_['sigma'] * geology.vnoise2((ix_ + 0.5) * cell / igc_['meters'], (iy_ + 0.5) * cell / igc_['meters'], 94)).ravel()
                     GRAIN['f'] = GRAIN['f'] * fc_ / fc_.mean()
-            Kb_i, Ks_i = Kb_i * GRAIN['f'].reshape(np.shape(Kb_i)), Ks_i * GRAIN['f'].reshape(np.shape(Ks_i))
+            gs_ = float(ig.get('scale', 1.0))     # channels thread the soft cells, so the rock they meet is softer than the mean: < 1 gives that back
+            Kb_i, Ks_i = Kb_i * (GRAIN['f'] * gs_).reshape(np.shape(Kb_i)), Ks_i * (GRAIN['f'] * gs_).reshape(np.shape(Ks_i))
         # `incisionChamfer`: a path of grid steps is up to 8% longer than the line it stands for (most at 22.5 degrees off an
         # axis, none along one), so valleys along the grid's eight directions are the steepest and win; with Borgefors'
         # chamfer lengths (0.9619 a side step, 1.3604 a corner step) the error is +-4% and no direction is always the short one

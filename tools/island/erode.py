@@ -2499,13 +2499,17 @@ def _level(target, outlet, fixed, K, rain, mw, cell, cfg, steps, t0, total, stat
         # dead straight along one of the grid's eight directions (combs4, 12-15); with grain the choice changes from cell to cell
         ig = cfg.get('incisionGrain')
         if ig and ig.get('sigma', 0) > 0:
-            if GRAIN.get('key') != (h.shape, cell, ig['sigma'], ig['meters'], ig.get('meanOne', True)):
+            if GRAIN.get('key') != (h.shape, cell, ig['sigma'], ig['meters'], ig.get('meanOne', True), str(ig.get('coarse'))):
                 q_ = max(float(ig['meters']), cell)
                 iy_, ix_ = np.mgrid[0:h.shape[0], 0:h.shape[1]]
-                GRAIN['key'] = (h.shape, cell, ig['sigma'], ig['meters'], ig.get('meanOne', True))
+                GRAIN['key'] = (h.shape, cell, ig['sigma'], ig['meters'], ig.get('meanOne', True), str(ig.get('coarse')))
                 GRAIN['f'] = np.exp(ig['sigma'] * geology.hash01(((ix_ + 0.5) * cell / q_).astype(np.int64), ((iy_ + 0.5) * cell / q_).astype(np.int64), 93)).ravel()
                 if ig.get('meanOne', True):          # the same rock on average (exp(sigma n) alone is sinh(sigma) / sigma times more erodible)
                     GRAIN['f'] = GRAIN['f'] * ig['sigma'] / np.sinh(ig['sigma'])
+                igc_ = ig.get('coarse')                # flow fields and sectors: smooth patches kilometres across, harder and softer
+                if igc_ and igc_.get('sigma', 0) > 0:
+                    fc_ = np.exp(igc_['sigma'] * geology.vnoise2((ix_ + 0.5) * cell / igc_['meters'], (iy_ + 0.5) * cell / igc_['meters'], 94)).ravel()
+                    GRAIN['f'] = GRAIN['f'] * fc_ / fc_.mean()
             Kb_i, Ks_i = Kb_i * GRAIN['f'].reshape(np.shape(Kb_i)), Ks_i * GRAIN['f'].reshape(np.shape(Ks_i))
         # `incisionChamfer`: a path of grid steps is up to 8% longer than the line it stands for (most at 22.5 degrees off an
         # axis, none along one), so valleys along the grid's eight directions are the steepest and win; with Borgefors'

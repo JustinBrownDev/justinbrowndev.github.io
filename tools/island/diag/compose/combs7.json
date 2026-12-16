@@ -1,0 +1,150 @@
+{
+ "lab": "erosion",
+ "_doc": "combs7 (12-15): the grain's cost on the cone was the valleys coming out more alike (valleydepth p90/p50 2.9 -> 1.7-1.9; real 2.9-6.6). Does rock that also varies over kilometres (flow fields, sectors: smooth value noise, exp(sigma v)) give some basins a head start and bring the spread back, without bringing the grid back? Cell grain 2.0 with coarse 1.0 at 2 and 4 km, 1.5 at 3 km; 2.5 with 1.0 at 3 km; and coarse 1.5 nearly alone (cell grain 0.2). Compare combs6 n0 (base), n2 (2.0), n5 (2.5).",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "world.mapKm=[100,120]",
+  "construction.flows.minMeters=4",
+  "construction.volcano.volumeKm3=4700",
+  "construction.hotspot.endShare=0.45",
+  "seaLevel.record.runKyr=3600"
+ ],
+ "runs": [
+  {
+   "name": "m1-grain-20-coarse-10-2km",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_TOP": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "incisionGrain={\"sigma\": 2.0, \"meters\": 240, \"meanOne\": true, \"coarse\": {\"sigma\": 1.0, \"meters\": 2000}}"
+   ]
+  },
+  {
+   "name": "m2-grain-20-coarse-10-4km",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_TOP": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "incisionGrain={\"sigma\": 2.0, \"meters\": 240, \"meanOne\": true, \"coarse\": {\"sigma\": 1.0, \"meters\": 4000}}"
+   ]
+  },
+  {
+   "name": "m3-grain-20-coarse-15-3km",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_TOP": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "incisionGrain={\"sigma\": 2.0, \"meters\": 240, \"meanOne\": true, \"coarse\": {\"sigma\": 1.5, \"meters\": 3000}}"
+   ]
+  },
+  {
+   "name": "m4-grain-25-coarse-10-3km",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_TOP": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "incisionGrain={\"sigma\": 2.5, \"meters\": 240, \"meanOne\": true, \"coarse\": {\"sigma\": 1.0, \"meters\": 3000}}"
+   ]
+  },
+  {
+   "name": "m5-grain-02-coarse-15-3km",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_STEPS": "900",
+    "LAB_TOP": "3000",
+    "LAB_RADIUS": "20000",
+    "LAB_SINK": "600"
+   },
+   "set": [
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "incisionGrain={\"sigma\": 0.2, \"meters\": 240, \"meanOne\": true, \"coarse\": {\"sigma\": 1.5, \"meters\": 3000}}"
+   ]
+  }
+ ]
+}

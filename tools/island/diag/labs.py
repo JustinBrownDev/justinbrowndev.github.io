@@ -2388,6 +2388,12 @@ def lab_isle(cfg):
     steps = int(os.environ.get('LAB_STEPS', 900))
     cfg['drawing'] = None
     cfg['evolution'] = [{'meters': cell, 'steps': steps}]
+    # LAB_LEVELS='240:1050,120:300': coarse to fine as the bake does it (the state carried to the finer grid, the volcanoes'
+    # clocks running through); the last level's cell is the lab's, the steps their sum. For 'does a pick made at 240 m
+    # keep its character when the long bake refines it?' (Justin 12-16)
+    if os.environ.get('LAB_LEVELS'):
+        cfg['evolution'] = [{'meters': float(a_.split(':')[0]), 'steps': int(a_.split(':')[1])} for a_ in os.environ['LAB_LEVELS'].split(',')]
+        cell, steps = cfg['evolution'][-1]['meters'], sum(l_['steps'] for l_ in cfg['evolution'])
     if 'frames' in cfg:
         cfg['frames'] = None
     if 'farLoad' in cfg and os.environ.get('LAB_FARLOAD') != '1':

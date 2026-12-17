@@ -1,0 +1,69 @@
+{
+ "lab": "isle",
+ "_doc": "g3state (12-16; Justin: 'Let's try to run a full bake of nudge 2 g3'). g3's own 240 m run again, as two levels on the same grid (240 m x 1725, then 240 m x 300; total 2025, so the clocks are g3's), saving the run's state at step 1725 to state.pkl in the run's folder (ISLAND_STATE_SAVE; construct be41cc53). The bake will take that state up on its own grids and run the last 300 steps at 120 / 60 / 30 m. MUST be on the machine and Python that made g3. CHECK, and report: are lab-snap-0405, -0810, -1215, -1620 array-equal to nudge2 g3's (height)? If any differs: by how much (mean |dh|, max), and do the failures match g3's list (680: 152, 690: 284, ... to 1610)? The run's last 300 steps are on a re-started level, so its final ground is NOT g3's: only the snapshots and the failures up to 1725 are compared. Keep state.pkl (about 100 MB; too big for a pack: the bake will run where it is).",
+ "base": [
+  "rockMinSlope=0.7",
+  "rockMaxSlope=1.2",
+  "infiltration.enabled=true",
+  "infiltration.oldMmPerDay=60",
+  "erosionK=0.24",
+  "baseflow.enabled=true",
+  "heads.enabled=true",
+  "geology.alteration.enabled=true",
+  "heads.metersPerKyr=30",
+  "heads.exponent=2",
+  "heads.maxMetersPerKyr=1000",
+  "seaLevel.record.enabled=true",
+  "construction.volcano.shape=4",
+  "construction.postshield.startShare=0.94",
+  "construction.hotspot.fluxGrowth=1.0",
+  "construction.flows.yieldPa=1200",
+  "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+  "world.mapKm=[100,120]",
+  "construction.flows.minMeters=4",
+  "construction.volcano.volumeKm3=4700",
+  "construction.hotspot.endShare=0.45",
+  "seaLevel.record.runKyr=3600"
+ ],
+ "runs": [
+  {
+   "name": "g3-state-1725",
+   "env": {
+    "LAB_CELL": "240",
+    "LAB_LEVELS": "240:1725,240:300",
+    "LAB_SNAP": "405",
+    "ISLAND_STATE_SAVE": "state.pkl"
+   },
+   "set": [
+    "construction.volcano.lifeShare=0.0667",
+    "infiltration.clogKyr=30",
+    "flankCollapse.enabled=true",
+    "flankCollapse.riftPoreRatio=0.9",
+    "flankCollapse.everySteps=10",
+    "flankCollapse.cohesionMPa=0.75",
+    "lateral.maxShare=0.5",
+    "flankCollapse.recurrenceFootprint=true",
+    "rainWinds=[{\"share\":0.25,\"turnDegrees\":180,\"wetDays\":20}]",
+    "construction.rifts.stressDegrees=[135,170]",
+    "construction.rifts.trackWeight=0.5",
+    "construction.caldera.drainShare=0.01",
+    "construction.caldera.maxDepthMeters=300",
+    "seaLevel.record.runKyr=5400",
+    "lateral.rate=0.25",
+    "rockMinSlope=1.4",
+    "rockMaxSlope=2.5",
+    "construction.lateSink={\"meters\":300,\"fromShare\":0.5}",
+    "world.summitsKm=[[55, 25, 3.2, 0.0], [69, 43, 1.6, 0.0533], [35, 50, 1.1, 0.1067], [41, 71, 2.0, 0.08], [19, 67, 1.1, 0.12], [35, 95, 1.1, 0.1333], [55, 55, 1.3, 0.0667]]",
+    "construction.volcano.volumeKm3=5868",
+    "construction.perVolcano=[{\"eruptionKm3\": 0.5, \"lifeShare\": 0.0467}, {\"eruptionKm3\": 0.5}, null, {\"eruptionKm3\": 0.12, \"yieldPa\": 2500, \"lifeShare\": 0.1333, \"caldera\": true}, null, null, {\"eruptionKm3\": 0.5}]",
+    "world.summitsKm=[[55, 25, 3.2, 0.0], [69, 43, 1.6, 0.0533], [35, 50, 0.7, 0.1067], [41, 71, 2.0, 0.08], [19, 67, 0.7, 0.12], [35, 95, 1.1, 0.1333], [55, 55, 1.3, 0.0667]]",
+    "construction.volcano.volumeKm3=5456",
+    "world.summitsKm=[[55, 25, 3.2, 0.0], [69, 43, 1.6, 0.0533], [32, 47, 0.4, 0.1067], [41, 75, 2.0, 0.08], [19, 67, 0.7, 0.12], [35, 95, 1.1, 0.1333], [60, 55, 0.5, 0.0667]]",
+    "construction.volcano.volumeKm3=4890",
+    "incisionGrain={\"sigma\":1.5,\"meters\":240,\"meanOne\":true}",
+    "construction.volcano.volumeKm3=4988",
+    "construction.volcano.volumeKm3=5086"
+   ]
+  }
+ ]
+}

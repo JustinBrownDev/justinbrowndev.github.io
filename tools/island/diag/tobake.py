@@ -9,7 +9,11 @@ default the run's own levels followed by nothing finer (the lab's run exactly, a
 sum to the run's (the volcanoes' clocks, the sea's record and each kyrPerStep count the total): checked. Keys that
 island.json does not have are listed: the bake refuses them (`--set: no setting`), the lab may have added them.
 What the lab does not do and the bake does after the evolution: the full-resolution steps, the volume, the mesh.
---farload: leave the far load as island.json has it (the lab turns it off)."""
+--farload: leave the far load as island.json has it (the lab turns it off).
+--state=PATH: the bake takes up the pick's own coarse run from a saved state (erode.evolve ISLAND_STATE_LOAD; made by the
+lab with ISLAND_STATE_SAVE and LAB_LEVELS='240:N,240:M'): adds world.labStart, trims the map's width so the bake's
+coarse grids are the lab's (the lab's columns x 2 at the next level), and prints the variable before the command. The
+first level of --levels must be the saved one."""
 import os, sys, json
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,6 +46,22 @@ if __name__ == '__main__':
     sets['construction.enabled'] = 'true'
     if 'farload' not in opt and env.get('LAB_FARLOAD') != '1':
         sets['farLoad.enabled'] = 'false'
+    if 'state' in opt:
+        sets['world.labStart'] = 'true'
+        km = json.loads(sets.get('world.mapKm', json.dumps(json.load(open(os.path.join(os.path.dirname(HERE), 'island.json')))['world']['mapKm'])))
+        n = int(km[0] * 1000 / lv[0][0])                          # the lab's columns at its cell
+        ok = None
+        for px in range(int(round(km[0] * 4)), 0, -1):           # world_frame: 250 m pixels; the full grid 15 m; the erosion grid every 2nd
+            w30 = -(-int(round(px * 250 / 15)) // 2)
+            if -(-w30 // int(lv[0][0] / 30)) == n:
+                ok = px
+                break
+        if ok is None:
+            raise SystemExit('tobake: no map width gives the lab\'s coarse grid')
+        sets['world.mapKm'] = json.dumps([ok * 0.25, km[1]])
+        rows = int(km[1] * 1000 / lv[0][0])
+        if -(-(-(-int(round(km[1] * 4 * 250 / 15)) // 2)) // int(lv[0][0] / 30)) != rows:
+            raise SystemExit('tobake: the map\'s height does not give the lab\'s rows')
     sets['evolution'] = json.dumps([{'meters': m, 'steps': k} for m, k in lv], separators=(',', ':'))
     cfg = json.load(open(os.path.join(os.path.dirname(HERE), 'island.json')))
     missing = []
@@ -62,4 +82,4 @@ if __name__ == '__main__':
         print(f'# MISSING in island.json (the bake will refuse it; add the key there first): {k}')
     for k in odd:
         print(f'# NOT CARRIED (a lab lever with no bake setting): {k}={env[k]}')
-    print('python bake-heightmap.py' + (f" --out {q(opt['out'])}" if 'out' in opt else '') + ' \\\n  ' + ' \\\n  '.join('--set ' + q(f'{k}={v}') for k, v in sets.items()))
+    print((f"ISLAND_STATE_LOAD={q(opt['state'])} " if 'state' in opt else '') + 'python bake-heightmap.py' + (f" --out {q(opt['out'])}" if 'out' in opt else '') + ' \\\n  ' + ' \\\n  '.join('--set ' + q(f'{k}={v}') for k, v in sets.items()))

@@ -704,7 +704,7 @@ def main():
     top_w[:, newland] = top_w[:, iy[newland], ix[newland]]
     bio_a = np.where(sea, 255, np.where(newland, top_i[0], bio_a)).astype(np.int16)
     print(f'shore: sand >0.5 m on {(sand[nd.binary_dilation(sea, iterations=2) & ~sea] > 0.5).mean() * 100:.0f}% of the coast, '
-          f'{(sand > 0.5).sum() * step * step / 1e6:.1f} km2 of sand deeper than 0.5 m')
+          f'{float((sand > 0.5).sum()) * step * step / 1e6:.1f} km2 of sand deeper than 0.5 m')
     if cfg.get('dunes'):
         rain_sh = np.maximum(nd.zoom(rain, (H / he.shape[0], W / he.shape[1]), order=1)[:H, :W], 0)
         dd = shore.dunes(height, sea, sand, rain_sh, step, cfg['windFromDegrees'], cfg['dunes'], log=print)

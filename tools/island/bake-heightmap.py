@@ -575,6 +575,12 @@ def main():
     mw = erode.lowpass(mw.astype(np.float64), ecell, geo['intrusionSmoothMeters'])
     # ... and along the spine: the uplifted ridge is basement rock too
     mw = np.maximum(mw, spine_w)
+    if not cfg.get('drawing') and cfg['world'].get('labStart'):
+        # the isle lab's start (diag/labs.py lab_isle): open sea at the floor's depth everywhere, no seed dots of land, no
+        # drawn intrusion; the island is the construction's alone. For carrying a lab's pick into the bake.
+        target = np.full((Ey, Ex), -float(sfc['maxDepthMeters']))
+        rain = erode.rainfall(target, np.ones((Ey, Ex), bool), ecell, cfg)
+        mw = np.zeros((Ey, Ex))
     # Lakes don't hold the land while it evolves: valleys form through them
     # like anywhere else. Afterwards each drawn lake settles into that land.
     ev = erode.evolve(target, edge_e, edge_e, K, rain, mw, ecell, cfg)

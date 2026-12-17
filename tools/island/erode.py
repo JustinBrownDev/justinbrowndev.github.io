@@ -3682,7 +3682,28 @@ def evolve(target, outlet, fixed, K, rain, mw, cell, cfg, log=print):
                                      [s_[3] if len(s_) > 3 else None for s_ in wk] if wk else None)
         log('construction: ' + ', '.join(f"summit ({v['x'] / 1000:.1f}, {v['z'] / 1000:.1f}) km born at step {v['birth']:.0f}"
                                          for v in con.v))
-    for lv in levels:
+    # ISLAND_STATE_SAVE=path: the run's whole state as the first level leaves it (the ground's fields, the layer stack, the
+    # volcanoes with their clocks, the collapses' record), pickled. ISLAND_STATE_LOAD=path: start from one: the levels it
+    # covers are skipped (`evolution` must still list them: the clocks run on the total) and the next level takes it over as
+    # it takes any coarser level's, on whatever grid this run has. So a composed island's own coarse run can be finished
+    # finer by another run, on another grid (a lab's pick carried into the bake: the coarse stage is the pick's, bit for bit,
+    # where rerunning it on the bake's grids would give a sibling). Not carried: the waves' History and the frames.
+    import pickle as _pk
+    sv_, ld_, skip_ = _os.environ.get('ISLAND_STATE_SAVE'), _os.environ.get('ISLAND_STATE_LOAD'), 0
+    if ld_:
+        with open(ld_, 'rb') as f_:
+            z_ = _pk.load(f_)
+        if z_['total'] != total:
+            raise SystemExit(f"ISLAND_STATE_LOAD: the state is of a run of {z_['total']} steps, this one has {total}")
+        state, skip_, con = z_['state'], z_['t0'], (z_['con'] if con is not None else None)
+        _COLLAPSES.extend(z_['collapses'])
+        log(f"state: taken up at step {skip_} of {total} from {ld_} ({z_['cell']:.0f} m cells, {state[0].shape[1]} x {state[0].shape[0]})")
+    for li_, lv in enumerate(levels):
+        if t0 < skip_:
+            t0 += lv['steps']
+            if t0 > skip_:
+                raise SystemExit(f'ISLAND_STATE_LOAD: the state ends at step {skip_}, inside a level (levels end at ... {t0})')
+            continue
         f = max(1, int(round(lv['meters'] / cell)))
         c = cell * f
         if f == 1:
@@ -3705,6 +3726,10 @@ def evolve(target, outlet, fixed, K, rain, mw, cell, cfg, log=print):
                                                                              state[9], state[10], np.maximum(state[11], 0), np.maximum(state[12], 0))
         state, hard = _level(tg, out, fx, k, rn, w, c, cfg, lv['steps'], t0, total, state, log, con)
         t0 += lv['steps']
+        if sv_ and li_ == 0:
+            with open(sv_, 'wb') as f_:
+                _pk.dump({'state': state, 'con': con, 't0': t0, 'total': total, 'cell': c, 'collapses': list(_COLLAPSES)}, f_, protocol=4)
+            log(f'state: saved at step {t0} of {total} to {sv_}')
     b, s, g, w, up, sea_f, sea_g, a, sa, stk, last, carb, terr = state
     if b.shape != target.shape:  # the levels stopped short of this grid (a quick bake)
         b, s, g, w, hard, up, sea_f, sea_g, a, sa, last, carb, terr = (_resize(x, target.shape) for x in (b, s, g, w, hard, up, sea_f, sea_g, a, sa, last, carb, terr))

@@ -339,6 +339,12 @@ class Construction:
         self.flows = 0
 
     # ---- grids, carried from level to level ----
+    def __getstate__(self):
+        # (pickled with the run's state, erode.evolve ISLAND_STATE_SAVE: `_up` is a closure remade every step)
+        d = dict(self.__dict__)
+        d.pop('_up', None)
+        return d
+
     def grids(self, shape, cell, b, uplift):
         if self.shape is None:
             self.env = (b - uplift).astype(np.float64)

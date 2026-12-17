@@ -2,7 +2,7 @@
   "_drawing": "null: no drawing (the default since 2026-12-11: the island is composed, see _world). \"source/island-drawing.png\" brings the old seed back (frame, first summits, drawn biomes and lakes).",
   "drawing": null,
   "_world": "With no drawing (drawing: null) the island is composed from preconditions: a map of open sea mapKm (x east, z south) and the first summits summitsKm ([x, z] or [x, z, share] or [x, z, share, born]: its share of the lava, the mean 1; born: the share of the run at which it is born, instead of its place on the track: a late small volcano on older ground), in the order they are born (the hotspot track runs from the first to the last; a summit off that line is born when the plume passes abreast of it); everything else is the model's (construction: how much lava, when, how it is split; the sea, the climate). The drawn biomes are gone with the drawing: the biome maps carry one class until the model's own ecology writes them. Today's summits are the four the drawing seeded.",
-  "world": { "mapKm": [80, 100], "summitsKm": [[51.1, 27.5], [50.3, 41.6], [42.6, 58.7], [30.2, 67.8]], "seedClass": "forest" },
+  "world": { "mapKm": [80, 100], "summitsKm": [[51.1, 27.5], [50.3, 41.6], [42.6, 58.7], [30.2, 67.8]], "seedClass": "forest", "labStart": false, "_labStart": "true: the evolution starts as the isle lab does (open sea at the floor's depth, no seed land, no drawn intrusion): for carrying a lab's pick into the bake (with ISLAND_STATE_LOAD: erode.evolve)." },
   "tipToTipMeters": 60000,
   "seaMarginMeters": 20000,
   "palette": {

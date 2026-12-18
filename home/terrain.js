@@ -46,6 +46,32 @@ export const TERRAIN_DEFAULTS = Object.freeze({
     // (main.js) is nearly clear from above and reflects the sky at grazing angles.
     seaAbsorb: [0.35, 0.09, 0.055],
     seaScatter: 0x0b4f78,
+    // The shore's bands (manifest.sea.shore: wave exposure and distance to the sea): on rock, an intertidal band
+    // from the water to `wetMeters` [base, + per unit of exposure] dark and stained, a paler splash zone above it to
+    // `splashMeters`; on gentle ground (beaches) the same band as darker wet sand; a ragged foam line where the
+    // water meets the ground. Exposure: field_wave / 0.5 (open windward coast 1, a bay ~0.2). Only within
+    // `shoreReach` m of the sea.
+    shore: 1,
+    shoreReach: 60,
+    wetMeters: [0.6, 1.8],
+    splashMeters: [2.5, 6.0],
+    wetTint: [0.42, 0.37, 0.31],      // multiplies the rock's colour (linear): algae, barnacles, black lichen
+    wetSand: 0.72,                    // multiplies the sand's colour below the run-up
+    splashColor: [0.70, 0.69, 0.64], // salt-pale, mixed in by splashShare
+    splashShare: 0.3,
+    foam: 0.85,
+    // Contacts: where plants cover part of the ground, the cover is drawn as patches with sharp edges (a fixed
+    // noise threshold against the share they hide) instead of a smooth blend across the triangle; 0: the old blend.
+    // The patches fade back to the blend where they would be smaller than a pixel.
+    contactSharp: 0,                 // (0: off. With the paint fields the cover itself decides where plants and soil show: coverMeters)
+    contactMeters: [0.9, 3.5, 12],   // the patches' three scales (weights 0.5, 0.3, 0.2): tufts, clumps, stands
+    // The paint fields per vertex (paint.py -> manifest.paint: hardness, bed, loose depth, coarse share), for the
+    // palettes. paintView (or ?paint=N in the page's address) shows one as false colour, to check them:
+    // 0 off, 1 hardness, 2 bed (paint.y: the position in the flow stack mod 16, /16), 3 loose depth, 4 coarse share.
+    paintView: 0,
+    // With the paint fields: the plants' and the soil's colour only where the ground carries cover (loose depth over
+    // coverMeters [from, to]); bare rock shows the rock. contacts.py cuts the mesh at the contact, so this is a line.
+    coverMeters: [0.2, 0.35],
 });
 
 // Ground colour from the ecology (see createTerrain). uint hash: irregular, never periodic.
@@ -53,7 +79,8 @@ const ECO_GLSL = `
 uniform sampler2D ecoColor;
 uniform sampler2D ecoCover;
 uniform vec2 ecoScale;
-uniform float ecoOffset, ecoStrength, crownGap, carpetShade, litter;
+uniform float ecoOffset, ecoStrength, crownGap, carpetShade, litter, contactSharp;
+uniform vec3 contactMeters;
 uniform vec3 litterColor;
 uniform vec2 carpetMeters;
 uniform vec3 canopyMeters, canopyShade;
@@ -62,6 +89,12 @@ vec2 ecoHash2(ivec2 c) {
     uint n = (q.x ^ q.y) * 1597334673u;
     uvec2 r = uvec2(n, n * 3812015801u);
     return vec2(r) * (1.0 / 4294967295.0);
+}
+float contactNoise(vec2 p) {        // value noise 0..1 on a lattice turned off the axes
+    p = mat2(0.8, -0.6, 0.6, 0.8) * p;
+    vec2 c = floor(p), f = p - c; f = f * f * (3.0 - 2.0 * f);
+    float a = ecoHash2(ivec2(c)).x, b = ecoHash2(ivec2(c) + ivec2(1, 0)).x, d = ecoHash2(ivec2(c) + ivec2(0, 1)).x, e = ecoHash2(ivec2(c) + ivec2(1, 1)).x;
+    return mix(mix(a, b, f.x), mix(d, e, f.x), f.y);
 }
 float crownField(vec2 p) {          // 0 at a crown's middle .. 1 in the gaps
     vec2 c = floor(p), f = p - c;
@@ -91,7 +124,19 @@ vec3 ecoGround(vec3 base, vec2 xz, float plants, float trees) {
     col = mix(col, litterColor, litter * trees * sqrt(trees));
     float far = smoothstep(carpetMeters.x, carpetMeters.y, distance(xz, cameraPosition.xz));
     col *= 1.0 - trees * (crownGap + canopy(xz) + far * carpetShade * (1.0 - 0.5 * trees));
-    return mix(base, col, clamp(plants * ecoStrength, 0.0, 1.0));
+    float p = clamp(plants * ecoStrength, 0.0, 1.0);
+    if (contactSharp > 0.0) {
+        // patches: the share p against a fixed two-scale noise n: covered where p > n (so the covered area
+        // still averages p), with an edge a pixel or so wide; blended back to p where a patch is sub-pixel
+        float px = length(fwidth(xz));
+        float n = 0.5 * contactNoise(xz / contactMeters.x) + 0.3 * contactNoise(xz / contactMeters.y + 31.7)
+                + 0.2 * contactNoise(xz / contactMeters.z + 71.3);
+        n = clamp(0.5 + (n - 0.5) * 1.7, 0.0, 1.0);
+        float w = 0.04 + 0.5 * px / contactMeters.x;
+        float sharp = smoothstep(n - w, n + w, p);
+        p = mix(p, sharp, contactSharp * (1.0 - smoothstep(0.5 * contactMeters.x, 2.0 * contactMeters.x, px)));
+    }
+    return mix(base, col, p);
 }
 vec4 ecoCoverAt(vec2 xz) { return texture2D(ecoCover, (xz + ecoOffset) * ecoScale); }
 `;
@@ -123,6 +168,43 @@ float lakeSurfaceAt(vec2 xz) {
 // runs smoothly, three quarters of the way from a sea sample to a land one (past a true shore the ground
 // stands above 0 m anyway; short of it, the sea would leave a dry strip below its level). (Any of the four nearest was taken as sea: where ground
 // behind the shore lay below 0 m, the sea and its tint ended in 15 m steps.)
+// The shore (manifest.sea.shore: R wave exposure 0..1, G metres to the sea 0..255, per shoreMeters cell):
+// the intertidal band dark and stained on rock (darker wet sand on gentle ground), a pale splash zone above,
+// a ragged foam line at the water. y: the height (sea level 0); up: the world normal's y.
+const SHORE_GLSL = `
+uniform sampler2D shoreMap;
+uniform vec2 shoreSize;
+uniform float shoreMeters, shoreOn, shoreReach, shoreWetSand, shoreSplashShare, shoreFoam;
+uniform vec4 shoreBand;
+uniform vec3 shoreWet, shoreSplash;
+float shoreNoise(vec2 p) {
+    p = mat2(0.8, -0.6, 0.6, 0.8) * p;
+    vec2 c = floor(p), f = p - c; f = f * f * (3.0 - 2.0 * f);
+    vec4 h = fract(sin(vec4(dot(c, vec2(127.1, 311.7)), dot(c + vec2(1, 0), vec2(127.1, 311.7)),
+                         dot(c + vec2(0, 1), vec2(127.1, 311.7)), dot(c + vec2(1, 1), vec2(127.1, 311.7)))) * 43758.5453);
+    return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+vec3 shoreColor(vec3 col, vec2 xz, float y, float up) {
+    if (shoreOn < 0.5 || y > shoreBand.z + shoreBand.w * 1.5 + 2.0 || y < -4.0) return col;
+    vec4 t = texture2D(shoreMap, (xz / shoreMeters + 0.5) / shoreSize);
+    float d = t.g * 255.0;
+    float near = 1.0 - smoothstep(0.5 * shoreReach, shoreReach, d);
+    if (near <= 0.0) return col;
+    float k = clamp(t.r / 0.5, 0.15, 1.5);
+    float n1 = shoreNoise(xz / 3.0), n2 = shoreNoise(xz / 11.0 + 17.0), n3 = shoreNoise(xz / 1.3 + 5.0);
+    float top1 = shoreBand.x + shoreBand.y * k + 0.8 * (n1 - 0.5) + 0.6 * (n2 - 0.5);
+    float wet = (1.0 - smoothstep(top1 - 0.15, top1 + 0.15, y)) * near;
+    float top2 = shoreBand.z + shoreBand.w * k + 1.5 * (n2 - 0.5);
+    float splash = smoothstep(top1, top1 + 0.4, y) * (1.0 - smoothstep(top2 - 0.8, top2 + 0.8, y)) * near;
+    float steep = 1.0 - smoothstep(0.55, 0.85, up);          // rock faces (1) vs beaches (0)
+    col = mix(col, mix(col * shoreWetSand, col * shoreWet, steep), wet);
+    col = mix(col, mix(col, shoreSplash, shoreSplashShare), splash * steep);
+    float fw = 0.15 + 0.45 * k;
+    float foam = (1.0 - smoothstep(0.0, fw, abs(y - 0.1 - 0.35 * (n1 - 0.5)))) * near * smoothstep(0.3, 0.7, 0.6 * n3 + 0.4 * n2);
+    return mix(col, vec3(0.9, 0.92, 0.93), foam * shoreFoam);
+}
+`;
+
 export const SEA_MASK_GLSL = `
 uniform sampler2D seaMask;
 uniform vec2 seaMaskSize;
@@ -200,6 +282,7 @@ export function weldNormals(geos) {
 
 export async function createTerrain({ scene, collision, renderer = null, lakeSurface = null, overrides = {} }) {
     const cfg = { ...TERRAIN_DEFAULTS, ...overrides };
+    { const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('paint') : null; if (q !== null) cfg.paintView = +q; }
     const man = await (await fetch(cfg.baseUrl + 'manifest.json', { cache: 'no-cache' })).json();
     const N = man.tileCells, V = N + 3, mps = man.metersPerSample;
     const hScale = (man.maxHeight - man.minHeight) / 65535;
@@ -238,6 +321,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
             crownGap: { value: cfg.crownGap }, carpetShade: { value: cfg.carpetShade },
             litter: { value: cfg.litter }, litterColor: { value: new THREE.Color(cfg.litterColor) },
             carpetMeters: { value: new THREE.Vector2(...cfg.carpetMeters) },
+            contactSharp: { value: cfg.contactSharp }, contactMeters: { value: new THREE.Vector3(...cfg.contactMeters) },
         });
     }
     // The 3D surface's plants and light, per vertex (surface.py; attribute surf =
@@ -272,6 +356,24 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
 
     // Shading other modules add to the ground (addGroundShading): {key, uniforms, pars, lights}
     const extras = [];
+    // The shore's bands (manifest.sea.shore, SHORE_GLSL): wave exposure and distance to the sea per 30 m cell
+    const shoreUniforms = { shoreMap: { value: null }, shoreSize: { value: new THREE.Vector2(1, 1) }, shoreMeters: { value: 30 },
+        shoreOn: { value: 0 }, shoreReach: { value: cfg.shoreReach },
+        shoreBand: { value: new THREE.Vector4(...cfg.wetMeters, ...cfg.splashMeters) },
+        shoreWet: { value: new THREE.Vector3(...cfg.wetTint) }, shoreWetSand: { value: cfg.wetSand },
+        shoreSplash: { value: new THREE.Vector3(...cfg.splashColor) }, shoreSplashShare: { value: cfg.splashShare },
+        shoreFoam: { value: cfg.foam } };
+    if (man.sea?.shore && cfg.shore) {
+        const t = await new THREE.TextureLoader().loadAsync(`${cfg.baseUrl}${man.sea.shore.file}?b=${man.build}`);
+        t.colorSpace = THREE.NoColorSpace;
+        t.flipY = false;
+        t.minFilter = t.magFilter = THREE.LinearFilter;
+        t.generateMipmaps = false;
+        shoreUniforms.shoreMap.value = t;
+        shoreUniforms.shoreSize.value.set(...man.sea.shore.size);
+        shoreUniforms.shoreMeters.value = man.sea.shore.metersPerPixel;
+        shoreUniforms.shoreOn.value = 1;
+    }
     // The lakes' surface map (filled once the meshes are in; without one, no ground is under a lake)
     const lakeUniforms = { lakeMap: { value: null }, lakeSize: { value: new THREE.Vector2(1, 1) },
         lakeExtent: { value: new THREE.Vector2(1, 1) }, lakeBase: { value: -1e5 } };
@@ -304,11 +406,13 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
         seaDepthUniforms.seaDepthOn.value = 1;
     }
     material.onBeforeCompile = (sh) => {
-        const eco = !!ecoTex, surf = !!lit;
+        const eco = !!ecoTex, surf = !!lit, paint = !!man.paint;
+        sh.uniforms.paintView = { value: cfg.paintView };
+        sh.uniforms.coverMeters = { value: new THREE.Vector2(...cfg.coverMeters) };
         Object.assign(sh.uniforms, ecoUniforms);
         sh.uniforms.seaAbsorb = { value: new THREE.Vector3(...cfg.seaAbsorb) };
         sh.uniforms.seaScatter = { value: new THREE.Color(cfg.seaScatter) };
-        Object.assign(sh.uniforms, lakeUniforms, seaMaskUniforms);
+        Object.assign(sh.uniforms, lakeUniforms, seaMaskUniforms, shoreUniforms);
         for (const x of extras) {
             Object.assign(sh.uniforms, x.uniforms);
             sh.fragmentShader = sh.fragmentShader
@@ -317,11 +421,11 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
         }
         sh.vertexShader = sh.vertexShader
             .replace('#include <common>', '#include <common>\nattribute float rockFacet;\nvarying float vRockFacet;\nvarying vec2 vWorldXZ;\nvarying float vWorldY;\n' +
-                (surf ? 'attribute vec4 surf;\nvarying vec4 vSurf;\n' : ''))
+                (surf ? 'attribute vec4 surf;\nvarying vec4 vSurf;\n' : '') + (paint ? 'attribute vec4 paint;\nvarying vec4 vPaint;\n' : ''))
             .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockFacet = rockFacet;\nvWorldXZ = transformed.xz;\nvWorldY = transformed.y;\n' +
-                (surf ? 'vSurf = surf;\nvRockFacet *= 1.0 - surf.x;\n' : ''));   // plants hide the rock's faces
+                (surf ? 'vSurf = surf;\nvRockFacet *= 1.0 - surf.x;\n' : '') + (paint ? 'vPaint = paint;\n' : ''));   // plants hide the rock's faces
         sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', '#include <common>\nvarying float vRockFacet;\nvarying vec2 vWorldXZ;\nvarying float vWorldY;\nuniform vec3 seaAbsorb, seaScatter;\n' + LAKE_GLSL + SEA_MASK_GLSL +
+            .replace('#include <common>', '#include <common>\nvarying float vRockFacet;\nvarying vec2 vWorldXZ;\nvarying float vWorldY;\nuniform vec3 seaAbsorb, seaScatter;\n' + LAKE_GLSL + SEA_MASK_GLSL + SHORE_GLSL +
                 (surf ? 'varying vec4 vSurf;\nuniform float sunShadow, skyOcclusion, skyFloor;\n' : '') + (eco ? ECO_GLSL : ''))
             .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n' +
                 // under the sea or a lake: the bed seen through the water (seaAbsorb, seaScatter): down to
@@ -346,6 +450,19 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
                 '  vec3 face = fl > 1e-20 ? fn / fl : normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\n' +
                 '  if (!(length(vNormal) > 1e-3)) normal = face;\n' +
                 '  else if (vRockFacet > 0.0) normal = normalize(mix(normal, face, vRockFacet)); }');
+        // the paint fields as false colour (paintView: 1 hardness, 2 bed, 3 loose depth, 4 coarse), over everything
+        if (paint) sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying vec4 vPaint;\nuniform float paintView;\nuniform vec2 coverMeters;\n')
+            .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' +
+                'if (paintView > 0.5) { vec3 pc;\n' +
+                '  if (paintView < 1.5) pc = mix(vec3(0.85, 0.25, 0.1), vec3(0.95, 0.95, 0.8), smoothstep(0.05, 0.6, vPaint.x));\n' +
+                '  else if (paintView < 2.5) { float b = floor(vPaint.y * 255.0 / 254.0 * 16.0); pc = 0.35 + 0.6 * fract(sin(vec3(b * 12.9898, b * 78.233, b * 37.719)) * 43758.5453); }\n' +
+                '  else if (paintView < 3.5) pc = mix(vec3(0.6, 0.6, 0.6), vec3(0.1, 0.3, 0.9), smoothstep(0.0, 0.08, vPaint.z));\n' +
+                '  else pc = mix(vec3(0.6, 0.6, 0.6), vec3(0.9, 0.5, 0.1), vPaint.w);\n' +
+                '  diffuseColor.rgb = pow(pc, vec3(2.2)); }');
+        // the shore's bands, on the ground's colour once the normal is known (the world normal's y: rock face or beach)
+        sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' +
+            '{ vec3 wn = normalize((vec4(normal, 0.0) * viewMatrix).xyz); diffuseColor.rgb = shoreColor(diffuseColor.rgb, vWorldXZ, vWorldY, wn.y); }');
         // baked light: terrain shadows take the sun, what hides the sky takes the sky's light
         if (surf) sh.fragmentShader = sh.fragmentShader
             .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' +
@@ -354,7 +471,8 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
         // (each insert goes straight after the include, so the later one here runs first)
         if (eco) sh.fragmentShader = sh.fragmentShader
             .replace('#include <color_fragment>', '#include <color_fragment>\n' + (surf
-                ? 'diffuseColor.rgb = ecoGround(diffuseColor.rgb, vWorldXZ, vSurf.x, vSurf.y);'
+                ? (paint ? '{ float cov = smoothstep(coverMeters.x, coverMeters.y, vPaint.z * 25.5); diffuseColor.rgb = ecoGround(diffuseColor.rgb, vWorldXZ, vSurf.x * cov, vSurf.y * cov); }'
+                         : 'diffuseColor.rgb = ecoGround(diffuseColor.rgb, vWorldXZ, vSurf.x, vSurf.y);')
                 : '{ vec4 cv = ecoCoverAt(vWorldXZ); diffuseColor.rgb = ecoGround(diffuseColor.rgb, vWorldXZ, cv.r * (1.0 - vRockFacet), cv.g); }'));
         // the baked vertex colours are sRGB bytes (bake-volume.py); three treats vertex colours
         // as linear, which washed them out: decode them before anything is mixed in
@@ -376,13 +494,19 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
     const lakeMeshes = [];
     let triangles = 0;
     {
-        const buf = await inflate(await (await fetch(`${cfg.baseUrl}ground.bin.gz?b=${man.build}`)).arrayBuffer());
+        // one ground.bin.gz, or (manifest.groundParts, build-tiles.py: the host's file limit) consecutive parts, each a
+        // whole ISL2 file of some of the meshes in order: the meshes are numbered across the parts as in one file
+        // (surface.bin and paint.bin refer to them by that number)
+        const files = man.groundParts ?? ['ground.bin.gz'];
+        const bufs = await Promise.all(files.map(async f => inflate(await (await fetch(`${cfg.baseUrl}${f}?b=${man.build}`)).arrayBuffer())));
+        let m = 0;
+        for (const buf of bufs) {
         const dv = new DataView(buf);
         if (dv.getUint32(0, true) !== 0x324c5349) throw new Error('ground.bin: not ISL2');
         const count = dv.getUint32(4, true);
         let o = 8;
         const pad = (n) => (n + 3) & ~3;
-        for (let m = 0; m < count; m++) {
+        for (let mi = 0; mi < count; mi++, m++) {
             const kind = dv.getUint32(o, true), nv = dv.getUint32(o + 4, true), nt = dv.getUint32(o + 8, true), ib = dv.getUint32(o + 12, true);
             const org = [0, 1, 2].map(k => dv.getFloat32(o + 16 + 4 * k, true));
             const size = [0, 1, 2].map(k => dv.getFloat32(o + 28 + 4 * k, true));
@@ -413,6 +537,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
                 triangles += nt;
                 grounds.push({ mesh, index: m, key: 'ground' + m, x0: org[0], z0: org[2], x1: org[0] + size[0], z1: org[2] + size[2], bins: null });
             }
+        }
         }
         if (cfg.weldNormals) weldNormals(grounds.map(gm => gm.mesh.geometry));
     }
@@ -457,6 +582,22 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
             if (gm && gm.mesh.geometry.attributes.position.count === nv)
                 gm.mesh.geometry.setAttribute('surf', new THREE.BufferAttribute(new Uint8Array(buf, o, nv * 4), 4, true));
             else console.warn('[terrain] surface data does not match ground mesh', index);
+            o += nv * 4;
+        }
+    }
+
+    // The paint fields per vertex (build-tiles.py: paint.bin.gz, paint.py), the same layout as surface.bin.
+    if (man.paint) {
+        const buf = await inflate(await (await fetch(`${cfg.baseUrl}${man.paint.file}?b=${man.build}`)).arrayBuffer());
+        const dv = new DataView(buf), count = dv.getUint32(8, true);
+        const byIndex = new Map(grounds.map(gm => [gm.index, gm]));
+        let o = 12 + 8 * count;
+        for (let k = 0; k < count; k++) {
+            const index = dv.getUint32(12 + 8 * k, true), nv = dv.getUint32(16 + 8 * k, true);
+            const gm = byIndex.get(index);
+            if (gm && gm.mesh.geometry.attributes.position.count === nv)
+                gm.mesh.geometry.setAttribute('paint', new THREE.BufferAttribute(new Uint8Array(buf, o, nv * 4), 4, true));
+            else console.warn('[terrain] paint data does not match ground mesh', index);
             o += nv * 4;
         }
     }

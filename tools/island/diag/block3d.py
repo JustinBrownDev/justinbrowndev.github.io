@@ -104,6 +104,9 @@ def main():
     np.savez(os.path.join(a.out, 'volume.npz'), **vol)
     json.dump({'metersPerSample': a.cell}, open(os.path.join(a.out, 'island.meta.json'), 'w'))
     json.dump([], open(os.path.join(a.out, 'rivers.json'), 'w'))
+    # (the moisture map, which the ground's colour reads: so the whole of bake-volume.py runs on a block, to its mesh)
+    from PIL import Image
+    Image.fromarray(np.full((n, n), 128, np.uint8)).save(os.path.join(a.out, 'moisture.png'))
     if falls is not None:
         np.save(os.path.join(a.out, 'falls.npy'), falls)
         print(f'falls in the window: {len(falls)}, drops {falls[:, 4].round(0).tolist()}, pools {falls[:, 5].round(1).tolist()}')

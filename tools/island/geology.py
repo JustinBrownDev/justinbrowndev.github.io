@@ -181,8 +181,14 @@ def strata(b, x, z, geo, folded=None):
     return tone
 
 
-def dikes(x, z, geo):
-    """Dikes at (x, z): 0 .. 1 (inside one)."""
+def dikes(x, z, geo, footprint=0.0):
+    """Dikes at (x, z): 0 .. 1 (inside one). footprint (m): the size of what
+    one sample stands for (a grid's cell): the sheet as a sampler that wide
+    sees it, its profile spread by the footprint with the rock in it
+    conserved, so wider and weaker. A sheet narrower than the grid, sampled
+    at single points, is caught where a point happens to fall on it and
+    missed between: beads along its line (the volume's dike walls came out
+    as rows of teeth: volume.dikeFootprintVoxels, diag/dikewall.py)."""
     if geo['dikeSpacing'] <= 0:
         return 0.0 * x
     a = np.radians(geo['dikeAngle'])
@@ -193,6 +199,9 @@ def dikes(x, z, geo):
     i, d = _planes(u, geo['dikeJitter'], 46)
     open_ = _segments(v, i, geo['dikeSegmentMeters'], geo['dikeContinuity'], 47)
     wid = geo['dikeWidth'] * np.exp(geo['dikeWidthSpread'] * hash01(i, 0, 48))
+    if footprint > 0:
+        seen = np.sqrt(wid * wid + footprint * footprint)
+        return open_ * (wid / seen) * np.exp(-(d * sp / seen) ** 2)
     return open_ * np.exp(-(d * sp / wid) ** 2)
 
 

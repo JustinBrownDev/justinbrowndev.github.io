@@ -917,7 +917,7 @@ def intrusion_roof(target, mw, cfg):
     return target * cfg['upliftStart'] - cfg['geology']['intrusionRoofDepth'] - (1 - np.clip(mw * 2, 0, 1)) * 5000
 
 
-def rock_frame(X, Z, geo, pile=0.0):
+def rock_frame(X, Z, geo, pile=0.0, dike_footprint=0.0):
     """The parts of the rock that depend only on x, z (computed once per grid):
     the beds' offset (folds, each fault block's throw, and the old volcano's
     surface `pile` they lie along: bed_surface()), the vertical sheets
@@ -925,7 +925,7 @@ def rock_frame(X, Z, geo, pile=0.0):
     geology.vertical_sheets), the sheeting joints, the joint block's id."""
     fw, fs = geology.faults(X, Z, geo)
     jw, blk = geology.joints(X, Z, geo)
-    vj = geology.vertical_sheets(np.maximum(jw, fw), geology.dikes(X, Z, geo))
+    vj = geology.vertical_sheets(np.maximum(jw, fw), geology.dikes(X, Z, geo, dike_footprint))
     return (geology.fold(X, Z, geo) + fs - pile, vj) + geology.sheets_frame(X, Z, geo) + (blk,)
 
 

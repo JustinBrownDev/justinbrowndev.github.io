@@ -730,7 +730,7 @@ def rock_chunk(args):
     hi = max(_sample('height', X, Z, 1).max(), S.max()) + vol['loose']['headroomMeters'] + 3 * h
     k0 = int(math.floor(lo / h))
     ny = int(math.ceil(hi / h)) - k0 + 1
-    folded, vj, und, opn, blk = erode.rock_frame(X, Z, geo, _sample('pile', X, Z, 1))
+    folded, vj, und, opn, blk = erode.rock_frame(X, Z, geo, _sample('pile', X, Z, 1), vol.get('dikeFootprintVoxels', 0) * h)
     rch = [_sample('sap', X, Z, 1), _sample('rotted', X, Z, 1), np.full((n, n), cfg['saprolite']['strength'])]
     for k in range(STACK_K):
         if f'stk_t{k}' in G:
@@ -1156,7 +1156,8 @@ def colours(pos, nrm, out, cfg, step, prep, attr):
     bl = gcfg['bareLoose']
     rock = 1 - smooth(bl[0], bl[1], soil_v)
     P = geology.rock_params(geo)
-    folded, vj, und, _, _ = erode.rock_frame(x, z, geo, bil(np.load(os.path.join(prep, 'pile.npy'))))
+    folded, vj, und, _, _ = erode.rock_frame(x, z, geo, bil(np.load(os.path.join(prep, 'pile.npy'))),
+                                             vol.get('dikeFootprintVoxels', 0) * vol['voxelMeters'])
     dk = np.minimum(vj, 0.0)   # dikes show in the rock's colour; open joints don't
     b = y + bil(bias) - bil(up)   # (the rock at y came from y + bias: rock_offset)
     roof_v = bil(roof)

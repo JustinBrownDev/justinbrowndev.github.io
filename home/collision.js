@@ -25,11 +25,22 @@ export function createCollisionWorld({ cellSize = 4, walkableDeg = 50 } = {}) {
 
     // Register a mesh's triangles under `owner` (so they can be removed together).
     function addMesh(mesh, owner = 'static') {
-        if (owners.has(owner)) removeOwner(owner);
         mesh.updateWorldMatrix(true, false);
         const src = mesh.geometry.attributes.position;
         const index = mesh.geometry.index;
         const count = Math.floor((index ? index.count : src.count) / 3);
+        const soup = new Float32Array(count * 9), v = new THREE.Vector3();
+        for (let t = 0, w = 0; t < count; t++) for (let k = 0; k < 3; k++) {
+            v.fromBufferAttribute(src, index ? index.getX(t * 3 + k) : t * 3 + k).applyMatrix4(mesh.matrixWorld);
+            soup[w++] = v.x; soup[w++] = v.y; soup[w++] = v.z;
+        }
+        addTriangles(soup, owner);
+    }
+
+    // Register triangles (9 floats each: three points in world space) under `owner`.
+    function addTriangles(soup, owner = 'static') {
+        if (owners.has(owner)) removeOwner(owner);
+        const count = Math.floor(soup.length / 9);
         let slot = slots.indexOf(undefined);
         if (slot < 0) slot = slots.length;
         const rec = { owner, slot, pos: new Float32Array(count * 9), bnd: new Float32Array(count * 6),
@@ -40,7 +51,7 @@ export function createCollisionWorld({ cellSize = 4, walkableDeg = 50 } = {}) {
         const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
         const ab = new THREE.Vector3(), ac = new THREE.Vector3();
         for (let t = 0; t < count; t++) {
-            for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(src, index ? index.getX(t * 3 + k) : t * 3 + k).applyMatrix4(mesh.matrixWorld);
+            for (let k = 0; k < 3; k++) v[k].fromArray(soup, t * 9 + k * 3);
             if (ab.subVectors(v[1], v[0]).cross(ac.subVectors(v[2], v[0])).lengthSq() < 1e-12) continue; // degenerate
             const i = rec.n++;
             for (let k = 0; k < 3; k++) { rec.pos[i * 9 + k * 3] = v[k].x; rec.pos[i * 9 + k * 3 + 1] = v[k].y; rec.pos[i * 9 + k * 3 + 2] = v[k].z; }
@@ -250,5 +261,5 @@ export function createCollisionWorld({ cellSize = 4, walkableDeg = 50 } = {}) {
         return query(center, half, []).filter(id => boxTriangle(center, half, id)).map(id => ({ owner: recOf(id).owner, id }));
     }
 
-    return { addMesh, removeOwner, clear, resolveBox, overlapping, hasOwner: (o) => owners.has(o), get triangleCount() { return triangleCount; } };
+    return { addMesh, addTriangles, removeOwner, clear, resolveBox, overlapping, hasOwner: (o) => owners.has(o), get triangleCount() { return triangleCount; } };
 }

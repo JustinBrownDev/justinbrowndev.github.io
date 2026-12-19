@@ -16,7 +16,8 @@ const prof = join(tmpdir(), 'island-shoot-' + Date.now());
 const chromePath = process.env.CHROME || ({ win32: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }[process.platform] ?? 'google-chrome');
 const chrome = spawn(chromePath, [
-  '--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--remote-debugging-port=${port}`,
+  // (SHOOT_GPU=1: the machine's GPU instead of software rendering: much faster, not the same bits on every machine)
+  '--headless=new', ...(process.env.SHOOT_GPU ? ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), `--remote-debugging-port=${port}`,
   `--user-data-dir=${prof}`, '--window-size=1600,900', '--no-first-run', 'about:blank'], { stdio: 'ignore' });
 
 let targets;
@@ -25,11 +26,15 @@ const page = targets.find(t => t.type === 'page');
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise(r => ws.onopen = r);
 let id = 0; const pending = new Map();
-ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } };
+ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); }
+  // the page's errors and warnings, as they happen
+  if (d.method === 'Runtime.exceptionThrown') console.log('[page error]', d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text);
+  if (d.method === 'Runtime.consoleAPICalled' && (d.params.type === 'error' || d.params.type === 'warning')) console.log('[page ' + d.params.type + ']', d.params.args.map(a => a.value ?? a.description ?? '').join(' ').slice(0, 600)); };
 const send = (method, params = {}) => new Promise(r => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 const ev = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails)); return r.result.result.value; };
 
-await send('Page.navigate', { url: `http://127.0.0.1:${process.env.ISLAND_PORT || 8123}/` });
+await send('Runtime.enable');
+await send('Page.navigate', { url: `http://127.0.0.1:${process.env.ISLAND_PORT || 8123}/${process.env.SHOOT_QUERY || ''}` });   // SHOOT_QUERY: e.g. ?quality=0
 for (let i = 0; i < 600; i++) { await delay(1000); try { if (await ev('!!(window.__world && window.__world.terrain)')) break; } catch {} }
 await delay(3000);
 console.log('loaded');
@@ -42,6 +47,9 @@ for (const v of views) {
     W.player.setFlying(true); W.player.teleport(v.x, y, v.z);
     for (let i=0;i<3;i++) W.tick(0.016);
     for (let i=0;i<60;i++) { W.tick(0.016); await new Promise(r=>setTimeout(r,30)); }
+    // the ground streams in (home/ground.js) and the forest waits for its top view: until both are done
+    for (let i=0;i<600 && !((W.terrain.settled ?? true) && (W.forest.layers || !W.terrain.topMeshes));i++) { W.tick(0.016); await new Promise(r=>setTimeout(r,50)); }
+    for (let i=0;i<5;i++) { W.tick(0.016); await new Promise(r=>setTimeout(r,30)); }
     const c = W.camera; c.fov = v.fov ?? 60; c.updateProjectionMatrix();
     c.position.set(v.x, y, v.z);
     const lg = W.terrain.heightAt(v.lx, v.lz) ?? 0;

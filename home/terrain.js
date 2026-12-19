@@ -1,25 +1,34 @@
-// The baked island, drawn as it was baked: one set of meshes (the solid
-// volume's surface, simplified in the bake so every triangle counts, plus
-// lakes and rivers), loaded once. No levels of detail, no streaming of the
-// ground: the bake decides everything about its shape and colour.
+// The baked island: the solid volume's surface (the bake decides everything
+// about its shape and colour), its lakes and rivers, and what lies on it.
+// The surface is drawn in levels of detail (ground.js: the baked mesh near the
+// viewer, the same surface simplified further off, so a frame's triangles are
+// bounded), streamed as the viewer moves; this file is its shading, the water,
+// the data tiles and the questions others ask of the ground (heightAt, ...).
 //
-// Format: see tools/island/bake-volume.py (ground.bin) and build-tiles.py
-// (the data tiles: what lies on the ground, loaded near the player for
-// what grows there).
+// Formats: tools/island/build-lod.py (the ground's levels: assets/island/lod),
+// bake-volume.py (ISL2: the water's meshes) and build-tiles.py (the data
+// tiles: what lies on the ground, loaded near the player for what grows there).
 // World space: x east, z south, metres.
 import * as THREE from 'three';
+import { createGround } from './ground.js';
 
 export const TERRAIN_DEFAULTS = Object.freeze({
     baseUrl: 'assets/island/',
     maxRequests: 6,         // data-tile downloads in flight at once
     dataRadius: 1100,       // data tiles (for plants) are loaded within this many metres
-    collisionRadius: 80,    // ground meshes within this many metres of the player get collision
+    collisionRadius: 80,    // the ground within this many metres of the player is solid (collision), taken in by
+    collisionBinsPerFrame: 2,   // this many 64 m squares a frame (those underfoot at once)
+    // The ground's levels of detail (ground.js: GROUND_DEFAULTS; pixelError there is the one that sets a frame's triangles)
+    ground: {},
+    lightCanopyScales: 1,   // the light variant of the ground's shading (quality.light) keeps this many of canopyMeters' scales
+                            // (the largest first dropped) and leaves out the canopy skin's crown-sized relief
+    shadowLevels: 2,        // crown shadows (forest.js) are drawn on the ground's levels up to this one (each level reaches
+                            // twice as far; the shadows are the costliest part of the ground's shading), when quality.shadows
     waterColor: 0x3a86c8,   // rivers (lakes take the sea's surface, `lakeSurface`; the sea is a plane in main.js)
     waterOpacity: 0.85,
-    weldNormals: true,      // one normal per point shared by ground pieces (summed over all of them): no light step along their edges
     lakeMapMeters: 30,      // grid of the lake-surface map that the ground under a lake reads its depth from
-    heightCell: 16,         // grid (m) for finding the ground under a point
     srgbVertexColors: true, // decode the bake's sRGB vertex colours (false: the old washed-out look)
+    anisotropy: 4,          // of the plant images (1: cheapest; set before they load)
     plantColor: 1,          // how fully the plants' colour (from the ecology) covers the ground they hide
     // Canopy in the ground's shading, at three scales (crowns, groves, stands): one
     // jittered lump per cell of that size, lit in the middle and dark at the edges;
@@ -114,36 +123,46 @@ float contactNoise(vec2 p) {        // value noise 0..1 on a lattice turned off 
     float a = ecoHash2(ivec2(c)).x, b = ecoHash2(ivec2(c) + ivec2(1, 0)).x, d = ecoHash2(ivec2(c) + ivec2(0, 1)).x, e = ecoHash2(ivec2(c) + ivec2(1, 1)).x;
     return mix(mix(a, b, f.x), mix(d, e, f.x), f.y);
 }
-float crownField(vec2 p) {          // 0 at a crown's middle .. 1 in the gaps
+vec3 crownNear(vec2 p) {            // the nearest crown of the jittered lattice: xy from the point to its middle, z that distance squared
     vec2 c = floor(p), f = p - c;
-    float d = 9.0;
+    vec3 best = vec3(0.0, 0.0, 9.0);
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
         vec2 o = vec2(i, j);
         vec2 q = o + 0.15 + 0.7 * ecoHash2(ivec2(c + o)) - f;
-        d = min(d, dot(q, q));
+        float d = dot(q, q);
+        if (d < best.z) best = vec3(q, d);
     }
-    return smoothstep(0.05, 0.55, d);
+    return best;
 }
-float canopy(vec2 xz) {            // 0 on average; lumps at three scales
+float crownField(vec2 p) { return smoothstep(0.05, 0.55, crownNear(p).z); }   // 0 at a crown's middle .. 1 in the gaps
+float canopyValue = 0.0;           // canopy() of this pixel, worked out once (canopyAt) and used by the ground and the skin
+float canopyAt(vec2 xz) {          // 0 on average; lumps at three scales (CANOPY_SCALES: fewer on the light variant)
     float px = length(fwidth(xz)), s = 0.0;
-    for (int k = 0; k < 3; k++) {
+    for (int k = 0; k < CANOPY_SCALES; k++) {
         float m = canopyMeters[k];
         float fade = 1.0 - smoothstep(0.25 * m, 1.2 * m, px);
+#ifdef CANOPY_FAR_ONLY
+        // (with no crowns drawn over it, the pattern close up is paving: it grows in where a crown is a few pixels)
+        fade *= smoothstep(0.05 * m, 0.25 * m, px);
+#endif
         if (fade > 0.0) s += canopyShade[k] * fade * (crownField(xz / m + float(k) * 17.31) - 0.4);
     }
     return s;
 }
+float canopy(vec2 xz) { return canopyValue; }
 // plants: share of the ground they hide; trees: tree cover (from the 3D surface, or the images)
 vec3 ecoGround(vec3 base, vec2 xz, float plants, float trees) {
     // (multisampling shades edge pixels a little outside the triangle, where vertex values extrapolate
     // below 0: sqrt or pow of that is NaN, a black dot no fog hides: the dots along ridges from afar)
     plants = clamp(plants, 0.0, 1.0); trees = clamp(trees, 0.0, 1.0);
+    canopyValue = trees > 0.004 ? canopyAt(xz) : 0.0;
     vec3 col = texture2D(ecoColor, (xz + ecoOffset) * ecoScale).rgb;
     col = mix(col, litterColor, litter * trees * sqrt(trees));
     float far = smoothstep(carpetMeters.x, carpetMeters.y, distance(xz, cameraPosition.xz));
     col *= 1.0 - trees * (crownGap + canopy(xz) + far * carpetShade * (1.0 - 0.5 * trees));
     float p = clamp(plants * ecoStrength, 0.0, 1.0);
-    if (contactSharp > 0.0) {
+#ifdef CONTACT_SHARP
+    {
         // patches: the share p against a fixed two-scale noise n: covered where p > n (so the covered area
         // still averages p), with an edge a pixel or so wide; blended back to p where a patch is sub-pixel
         float px = length(fwidth(xz));
@@ -154,6 +173,7 @@ vec3 ecoGround(vec3 base, vec2 xz, float plants, float trees) {
         float sharp = smoothstep(n - w, n + w, p);
         p = mix(p, sharp, contactSharp * (1.0 - smoothstep(0.5 * contactMeters.x, 2.0 * contactMeters.x, px)));
     }
+#endif
     return mix(base, col, p);
 }
 vec4 ecoCoverAt(vec2 xz) { return texture2D(ecoCover, (xz + ecoOffset) * ecoScale); }
@@ -195,12 +215,12 @@ vec3 skinNormal(vec3 wn, vec2 xz, float h, float share) {
     float px = length(fwidth(xz));
     float fade = share * (1.0 - smoothstep(0.3 * D, 1.2 * D, px));
     if (fade <= 0.0) return wn;
-    float e = 0.3 * D;
-    vec2 q = xz / D;
-    float gx = crownField(q + vec2(0.3, 0.0)) - crownField(q - vec2(0.3, 0.0));
-    float gz = crownField(q + vec2(0.0, 0.3)) - crownField(q - vec2(0.0, 0.3));
-    // height = 1 - crownField: the domes rise to the crowns' middles
-    return normalize(wn + skinBump * fade * vec3(gx, 0.0, gz) / 0.6);
+    // height = 1 - crownField: the domes rise to the crowns' middles. The slope of that, from the nearest crown
+    // alone (one look at the lattice; it was four, for a difference across 0.6 of a crown)
+    vec3 c = crownNear(xz / D);
+    float u = clamp((c.z - 0.05) / 0.5, 0.0, 1.0);
+    vec2 g = -2.0 * c.xy * (6.0 * u * (1.0 - u) / 0.5);
+    return normalize(wn + skinBump * fade * vec3(g.x, 0.0, g.y));
 }
 `;
 
@@ -284,65 +304,6 @@ bool seaAt(vec2 xz) {
 }
 `;
 
-// Ground pieces meet along shared points (bit for bit the same position), but
-// each piece's normals were computed from its own triangles only, so along
-// every edge between pieces the light stepped (the ground lab: a seen step at
-// 16% of shared points). Here each point's normal is the area-weighted sum of
-// the faces around it in every piece that holds it. Points are matched by a
-// hash of their three float bit patterns (open addressing, typed arrays only).
-export function weldNormals(geos) {
-    let total = 0;
-    for (const g of geos) total += g.attributes.position.count;
-    let cap = 1;
-    while (cap < total * 2) cap <<= 1;
-    const table = new Int32Array(cap).fill(-1);       // slot -> global id of the first point seen there
-    const P = new Uint32Array(total * 3);               // every point's bits (to compare on a hit)
-    const acc = new Float32Array(total * 3);            // summed face normals, at each point's first copy
-    const rep = new Int32Array(total);
-    let base = 0;
-    for (const g of geos) {
-        const pos = g.attributes.position.array, n = g.attributes.position.count;
-        const bits = new Uint32Array(pos.buffer, pos.byteOffset, n * 3);
-        P.set(bits, base * 3);
-        for (let v = 0; v < n; v++) {
-            const a = bits[3 * v], b = bits[3 * v + 1], c = bits[3 * v + 2];
-            let h = (Math.imul(a, 0x9E3779B1) ^ Math.imul(b, 0x85EBCA77) ^ Math.imul(c, 0xC2B2AE3D)) >>> 0;
-            h = (h ^ (h >>> 15)) & (cap - 1);
-            for (;;) {
-                const t = table[h];
-                if (t < 0) { table[h] = base + v; rep[base + v] = base + v; break; }
-                if (P[3 * t] === a && P[3 * t + 1] === b && P[3 * t + 2] === c) { rep[base + v] = t; break; }
-                h = (h + 1) & (cap - 1);
-            }
-        }
-        const idx = g.index.array;
-        for (let i = 0; i < idx.length; i += 3) {
-            const i0 = idx[i] * 3, i1 = idx[i + 1] * 3, i2 = idx[i + 2] * 3;
-            const ux = pos[i1] - pos[i0], uy = pos[i1 + 1] - pos[i0 + 1], uz = pos[i1 + 2] - pos[i0 + 2];
-            const vx = pos[i2] - pos[i0], vy = pos[i2 + 1] - pos[i0 + 1], vz = pos[i2 + 2] - pos[i0 + 2];
-            const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;   // (twice the area, as computeVertexNormals weights)
-            let r = rep[base + idx[i]] * 3;
-            acc[r] += nx; acc[r + 1] += ny; acc[r + 2] += nz;
-            r = rep[base + idx[i + 1]] * 3;
-            acc[r] += nx; acc[r + 1] += ny; acc[r + 2] += nz;
-            r = rep[base + idx[i + 2]] * 3;
-            acc[r] += nx; acc[r + 1] += ny; acc[r + 2] += nz;
-        }
-        base += n;
-    }
-    base = 0;
-    for (const g of geos) {
-        const nrm = g.attributes.normal.array, n = g.attributes.position.count;
-        for (let v = 0; v < n; v++) {
-            const r = rep[base + v] * 3;
-            const x = acc[r], y = acc[r + 1], z = acc[r + 2], l = Math.hypot(x, y, z);
-            if (l > 0) { nrm[3 * v] = x / l; nrm[3 * v + 1] = y / l; nrm[3 * v + 2] = z / l; }
-        }
-        g.attributes.normal.needsUpdate = true;
-        base += n;
-    }
-}
-
 export async function createTerrain({ scene, collision, renderer = null, lakeSurface = null, overrides = {} }) {
     const cfg = { ...TERRAIN_DEFAULTS, ...overrides };
     { const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('paint') : null; if (q !== null) cfg.paintView = +q; }
@@ -361,7 +322,6 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
     // `crownMeters`, lit in the middle and dark in the gaps, fading to its
     // mean where a pixel is bigger than a crown.
     const ecoTex = man.ecology?.texture;
-    const material = new THREE.MeshLambertMaterial({ vertexColors: true });
     const ecoUniforms = {};
     if (ecoTex) {
         const loader = new THREE.TextureLoader();
@@ -370,7 +330,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
             t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
             t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
             t.flipY = false;   // row 0 is the north edge (z = 0), as in the tiles
-            t.anisotropy = 4;
+            t.anisotropy = cfg.anisotropy;
             return t;
         };
         Object.assign(ecoUniforms, {
@@ -472,7 +432,10 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
         seaDepthUniforms.seaDepthMeters.value = man.sea.depth.metersPerPixel;
         seaDepthUniforms.seaDepthOn.value = 1;
     }
-    material.onBeforeCompile = (sh) => {
+    // The ground's material comes in variants, so no pixel pays for what its cell cannot show: `lake` (a lake lies
+    // over the cell: the bed is seen through its water) and `near` (the shading other modules add, the crowns'
+    // shadows: only on the levels near the viewer, shadowLevels).
+    const compileGround = (variant) => (sh) => {
         const eco = !!ecoTex, surf = !!lit, paint = !!man.paint;
         sh.uniforms.paintView = { value: cfg.paintView };
         sh.uniforms.coverMeters = { value: new THREE.Vector2(...cfg.coverMeters) };
@@ -480,21 +443,27 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
         sh.uniforms.seaAbsorb = { value: new THREE.Vector3(...cfg.seaAbsorb) };
         sh.uniforms.seaScatter = { value: new THREE.Color(cfg.seaScatter) };
         Object.assign(sh.uniforms, lakeUniforms, seaMaskUniforms, shoreUniforms);
-        for (const x of extras) {
+        if (variant.near) for (const x of extras) {
             Object.assign(sh.uniforms, x.uniforms);
             sh.fragmentShader = sh.fragmentShader
                 .replace('#include <common>', '#include <common>\n' + x.pars)
                 .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + x.lights);
         }
         const skin = eco && surf;
+        const light = variant.light;   // the light variant: what the eye misses least, left out (quality.light: no GPU to spare)
+        // What a setting switches off is left out of the program, not branched round: a software renderer works
+        // every branch out for every pixel, taken or not (contactSharp 0, paintView 0, and on the light variant
+        // the shore's bands and the skin's walls).
+        sh.fragmentShader = `#define CANOPY_SCALES ${light ? cfg.lightCanopyScales : 3}\n` + (cfg.contactSharp > 0 ? '#define CONTACT_SHARP\n' : '') + (light ? '#define CANOPY_FAR_ONLY\\n' : '') + sh.fragmentShader;
         sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute float rockFacet;\nvarying float vRockFacet;\nvarying vec2 vWorldXZ;\nvarying float vWorldY;\n' +
+            .replace('#include <common>', '#include <common>\nattribute float rockFacet, skirt;\nvarying float vRockFacet;\nvarying vec2 vWorldXZ;\nvarying float vWorldY;\n' +
                 (surf ? 'attribute vec4 surf;\nvarying vec4 vSurf;\n' : '') + (paint ? 'attribute vec4 paint;\nvarying vec4 vPaint;\n' : '') +
                 (skin ? 'varying vec3 vSkin;\n' + SKIN_VERT_GLSL : ''))
-            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockFacet = rockFacet;\nvWorldXZ = transformed.xz;\nvWorldY = transformed.y;\n' +
+            // (a cell's points are steps from its corner: the model matrix makes them metres; a skirt's lower edge stays down)
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 gw = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvRockFacet = rockFacet;\nvWorldXZ = gw.xz;\nvWorldY = gw.y;\n' +
                 (surf ? 'vSurf = surf;\nvRockFacet *= 1.0 - surf.x;\n' : '') + (paint ? 'vPaint = paint;\n' : '') +   // plants hide the rock's faces
-                (skin ? (paint ? 'vSkin = canopySkin(transformed, normalize(objectNormal), surf.y * smoothstep(coverMeters.x, coverMeters.y, paint.z * 25.5));\n'
-                               : 'vSkin = canopySkin(transformed, normalize(objectNormal), surf.y);\n') + 'transformed.y += vSkin.y;\n' : ''));
+                (skin ? (paint ? 'vSkin = canopySkin(gw, normalize(objectNormal), surf.y * smoothstep(coverMeters.x, coverMeters.y, paint.z * 25.5));\n'
+                               : 'vSkin = canopySkin(gw, normalize(objectNormal), surf.y);\n') + 'if (skirt < 0.5) transformed.y += vSkin.y / modelMatrix[1][1];\n' : ''));
         sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', '#include <common>\nvarying float vRockFacet;\nvarying vec2 vWorldXZ;\nvarying float vWorldY;\nuniform vec3 seaAbsorb, seaScatter;\n' + LAKE_GLSL + SEA_MASK_GLSL + SHORE_GLSL +
                 (surf ? 'varying vec4 vSurf;\nuniform float sunShadow, skyOcclusion, skyFloor;\n' : '') + (eco ? ECO_GLSL : '') +
@@ -506,7 +475,8 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
                 // (it ran after it, at the fog: absorption acted on encoded values, ~2.2x too strong, and the
                 // scattered colour came out far darker than seaScatter, so the bed never faded to the
                 // deep water's colour and the ocean floor's edge at volume.seaFloorMeters showed as a sheet)
-                '{ float wd = max(max(seaAt(vWorldXZ) ? -vWorldY : 0.0, lakeSurfaceAt(vWorldXZ) - vWorldY), 0.0);\n' +
+                (variant.lake ? '{ float wd = max(max(vWorldY < 0.0 && seaAt(vWorldXZ) ? -vWorldY : 0.0, lakeSurfaceAt(vWorldXZ) - vWorldY), 0.0);\n'
+                              : '{ float wd = vWorldY < 0.0 && seaAt(vWorldXZ) ? -vWorldY : 0.0;\n') +
                 '  if (wd > 0.0) {\n' +
                 '    vec3 r = cameraPosition - vec3(vWorldXZ.x, vWorldY, vWorldXZ.y);\n' +
                 '    float up = r.y > 1e-3 ? wd * length(r) / r.y : length(r);\n' +
@@ -522,14 +492,14 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
                 '  vec3 face = fl > 1e-20 ? fn / fl : normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\n' +
                 '  if (!(length(vNormal) > 1e-3)) normal = face;\n' +
                 '  else if (vRockFacet > 0.0) normal = normalize(mix(normal, face, vRockFacet));\n' +
-                (skin ? '  if (vSkin.x > 0.0) { normal = normalize(mix(normal, face, 0.6 * vSkin.x));\n' +
+                (skin && !light ? '  if (vSkin.x > 0.0) { normal = normalize(mix(normal, face, 0.6 * vSkin.x));\n' +
                         '    vec3 wn = normalize((vec4(normal, 0.0) * viewMatrix).xyz);\n' +
                         '    normal = normalize((viewMatrix * vec4(skinNormal(wn, vWorldXZ, vSkin.z, vSkin.x), 0.0)).xyz); }\n' : '') +
                 '  }');
         // the paint fields as false colour (paintView: 1 hardness, 2 bed, 3 loose depth, 4 coarse), over everything
         if (paint) sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', '#include <common>\nvarying vec4 vPaint;\nuniform float paintView;\nuniform vec2 coverMeters;\n')
-            .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' +
+            .replace('#include <emissivemap_fragment>', cfg.paintView === 0 ? '#include <emissivemap_fragment>' : '#include <emissivemap_fragment>\n' +
                 'if (paintView > 0.5) { vec3 pc;\n' +
                 '  if (paintView < 1.5) pc = mix(vec3(0.85, 0.25, 0.1), vec3(0.95, 0.95, 0.8), smoothstep(0.05, 0.6, vPaint.x));\n' +
                 '  else if (paintView < 2.5) { float b = floor(vPaint.y * 255.0 / 254.0 * 16.0); pc = 0.35 + 0.6 * fract(sin(vec3(b * 12.9898, b * 78.233, b * 37.719)) * 43758.5453); }\n' +
@@ -537,7 +507,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
                 '  else pc = mix(vec3(0.6, 0.6, 0.6), vec3(0.9, 0.5, 0.1), vPaint.w);\n' +
                 '  diffuseColor.rgb = pow(pc, vec3(2.2)); }');
         // the shore's bands, on the ground's colour once the normal is known (the world normal's y: rock face or beach)
-        sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' +
+        if (!light && shoreUniforms.shoreOn.value) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' +
             '{ vec3 wn = normalize((vec4(normal, 0.0) * viewMatrix).xyz); diffuseColor.rgb = shoreColor(diffuseColor.rgb, vWorldXZ, vWorldY, wn.y); }');
         // baked light: terrain shadows take the sun, what hides the sky takes the sky's light
         if (surf) sh.fragmentShader = sh.fragmentShader
@@ -552,7 +522,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
                 ? (paint ? `{ float cov = smoothstep(coverMeters.x, coverMeters.y, vPaint.z * 25.5); diffuseColor.rgb = ecoGround(diffuseColor.rgb, vWorldXZ, ${sk('vSurf.x * cov')}, vSurf.y * cov); }`
                          : `diffuseColor.rgb = ecoGround(diffuseColor.rgb, vWorldXZ, ${sk('vSurf.x')}, vSurf.y);`) +
                   (skin ? '\ndiffuseColor.rgb = skinColor(diffuseColor.rgb, vWorldXZ, max(vSkin.x, smoothstep(0.3, 2.5, vSkin.y)) * step(0.001, vSkin.z));' : '') +
-                  (skin ? '\n{ vec3 fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); float up = abs((vec4(fn, 0.0) * viewMatrix).y);\n' +
+                  (skin && !light ? '\n{ vec3 fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); float up = abs((vec4(fn, 0.0) * viewMatrix).y);\n' +
                           '  diffuseColor.rgb *= 1.0 - skinWall * smoothstep(0.35, 0.85, 1.0 - up) * clamp(1.0 - vSkin.y / max(vSkin.z, 0.1), 0.0, 1.0) * step(0.001, vSkin.z); }' : '')
                 : '{ vec4 cv = ecoCoverAt(vWorldXZ); diffuseColor.rgb = ecoGround(diffuseColor.rgb, vWorldXZ, cv.r * (1.0 - vRockFacet), cv.g); }'));
         // the baked vertex colours are sRGB bytes (bake-volume.py); three treats vertex colours
@@ -560,6 +530,23 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
         if (cfg.srgbVertexColors) sh.fragmentShader = sh.fragmentShader
             .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = pow(max(diffuseColor.rgb, 0.0), vec3(2.2));');   // (max: see ecoGround)
     };
+    const groundMaterials = new Map();
+    const quality = { shadows: true, light: false };
+    let nearReady = false;   // the near variants are compiled (off the frame: addGroundShading) before any cell wears them
+    function groundMaterial(lake, near, light = false) {
+        const id = (lake ? 1 : 0) + (near ? 2 : 0) + (light ? 4 : 0);
+        let m = groundMaterials.get(id);
+        if (!m) {
+            m = new THREE.MeshLambertMaterial({ vertexColors: true });
+            m.onBeforeCompile = compileGround({ lake, near, light });
+            const key = `ground:${id}:` + (near ? extras.map(e => e.key).join(',') : '');
+            m.customProgramCacheKey = () => key;
+            groundMaterials.set(id, m);
+        }
+        return m;
+    }
+    const materialFor = (node) => quality.light ? groundMaterial(node.lake, false, true)
+        : groundMaterial(node.lake, quality.shadows && nearReady && node.L <= cfg.shadowLevels);
     const waterMaterial = new THREE.MeshLambertMaterial({ color: cfg.waterColor, transparent: true, opacity: cfg.waterOpacity });
     const group = new THREE.Group();
     scene.add(group);
@@ -570,57 +557,48 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
         return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     }
 
-    // --- The meshes ---
-    const grounds = [];  // {mesh, x0, z0, x1, z1, bins}
-    const lakeMeshes = [];
-    let triangles = 0;
+    // --- The ground (levels of detail, streamed: ground.js) and the water's meshes ---
+    const lod = await (await fetch(`${cfg.baseUrl}lod/index.json?b=${man.build}`, { cache: 'no-cache' })).json();
+    const ground = createGround({ baseUrl: cfg.baseUrl, index: lod, group, materialFor, renderer, overrides: cfg.ground });
+    const lakeMeshes = [], waterMeshes = [];
     {
-        // one ground.bin.gz, or (manifest.groundParts, build-tiles.py: the host's file limit) consecutive parts, each a
-        // whole ISL2 file of some of the meshes in order: the meshes are numbered across the parts as in one file
-        // (surface.bin and paint.bin refer to them by that number)
-        const files = man.groundParts ?? ['ground.bin.gz'];
-        const bufs = await Promise.all(files.map(async f => inflate(await (await fetch(`${cfg.baseUrl}${f}?b=${man.build}`)).arrayBuffer())));
-        let m = 0;
-        for (const buf of bufs) {
+        const buf = await inflate(await (await fetch(`${cfg.baseUrl}lod/${lod.water}?b=${man.build}`)).arrayBuffer());
         const dv = new DataView(buf);
-        if (dv.getUint32(0, true) !== 0x324c5349) throw new Error('ground.bin: not ISL2');
+        if (dv.getUint32(0, true) !== 0x324c5349) throw new Error('water.bin: not ISL2');
         const count = dv.getUint32(4, true);
         let o = 8;
         const pad = (n) => (n + 3) & ~3;
-        for (let mi = 0; mi < count; mi++, m++) {
+        for (let mi = 0; mi < count; mi++) {
             const kind = dv.getUint32(o, true), nv = dv.getUint32(o + 4, true), nt = dv.getUint32(o + 8, true), ib = dv.getUint32(o + 12, true);
             const org = [0, 1, 2].map(k => dv.getFloat32(o + 16 + 4 * k, true));
             const size = [0, 1, 2].map(k => dv.getFloat32(o + 28 + 4 * k, true));
             o += 40;
             const q = new Uint16Array(buf, o, nv * 3); o += pad(nv * 6);
             const pos = new Float32Array(nv * 3);
-            // org + q * step (step = size / 65535, exact for the bake's power-of-two grid: seams match bit for bit)
             const step = size.map(s => s / 65535);
             for (let i = 0; i < nv * 3; i++) pos[i] = org[i % 3] + q[i] * step[i % 3];
             const g = new THREE.BufferGeometry();
             g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-            if (kind === 0) {
-                g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(buf.slice(o, o + nv * 3)), 3, true)); o += pad(nv * 3);
-                g.setAttribute('rockFacet', new THREE.BufferAttribute(new Uint8Array(buf.slice(o, o + nv)), 1, true)); o += pad(nv);
-            }
             const idx = ib === 2 ? new Uint16Array(buf.slice(o, o + nt * 6)) : new Uint32Array(buf.slice(o, o + nt * 12));
             o += pad(nt * 3 * ib);
             g.setIndex(new THREE.BufferAttribute(idx, 1));
             g.computeVertexNormals();
             g.computeBoundingSphere();
             // lakes (kind 1) are drawn as the sea is, see-through over their bed; rivers (2) as ribbons
-            const mesh = new THREE.Mesh(g, kind === 0 ? material : (kind === 1 && lakeSurface) ? lakeSurface : waterMaterial);
+            const mesh = new THREE.Mesh(g, (kind === 1 && lakeSurface) ? lakeSurface : waterMaterial);
             if (kind === 1) lakeMeshes.push(mesh);
             mesh.matrixAutoUpdate = false;
-            mesh.userData.water = kind !== 0;
+            mesh.userData.water = true;
             group.add(mesh);
-            if (kind === 0) {
-                triangles += nt;
-                grounds.push({ mesh, index: m, key: 'ground' + m, x0: org[0], z0: org[2], x1: org[0] + size[0], z1: org[2] + size[2], bins: null });
-            }
+            waterMeshes.push(mesh);
         }
-        }
-        if (cfg.weldNormals) weldNormals(grounds.map(gm => gm.mesh.geometry));
+    }
+    await ground.ready;   // the coarsest level: the whole island
+    // every variant of the ground's material compiled now, in the background: a change of quality mid-flight costs no frame
+    if (renderer) {
+        const any = group.children.find(m => !m.userData.water), probe = new THREE.Group();
+        if (any) for (const light of [false, true]) for (const lake of [false, true]) probe.add(new THREE.Mesh(any.geometry, groundMaterial(lake, false, light)));
+        renderer.compileAsync(probe, new THREE.PerspectiveCamera(), scene).catch(() => {});
     }
     // The lakes' surface, seen from straight above, into a map the ground reads its water depth from
     // (the sea's is just its height below 0 m). Stored as the height above the lowest ground plus 1 m,
@@ -651,91 +629,21 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
         Object.assign(lakeUniforms, { lakeMap: { value: target.texture }, lakeSize: { value: new THREE.Vector2(W, H) },
             lakeExtent: { value: extent }, lakeBase: { value: base } });
     }
-    // The 3D surface's plants and light per vertex (build-tiles.py: surface.bin.gz).
-    if (lit) {
-        const buf = await inflate(await (await fetch(`${cfg.baseUrl}${lit.surface}?b=${man.build}`)).arrayBuffer());
-        const dv = new DataView(buf), count = dv.getUint32(8, true);
-        const byIndex = new Map(grounds.map(gm => [gm.index, gm]));
-        let o = 12 + 8 * count;
-        for (let k = 0; k < count; k++) {
-            const index = dv.getUint32(12 + 8 * k, true), nv = dv.getUint32(16 + 8 * k, true);
-            const gm = byIndex.get(index);
-            if (gm && gm.mesh.geometry.attributes.position.count === nv)
-                gm.mesh.geometry.setAttribute('surf', new THREE.BufferAttribute(new Uint8Array(buf, o, nv * 4), 4, true));
-            else console.warn('[terrain] surface data does not match ground mesh', index);
-            o += nv * 4;
-        }
-    }
-
-    // The paint fields per vertex (build-tiles.py: paint.bin.gz, paint.py), the same layout as surface.bin.
-    if (man.paint) {
-        const buf = await inflate(await (await fetch(`${cfg.baseUrl}${man.paint.file}?b=${man.build}`)).arrayBuffer());
-        const dv = new DataView(buf), count = dv.getUint32(8, true);
-        const byIndex = new Map(grounds.map(gm => [gm.index, gm]));
-        let o = 12 + 8 * count;
-        for (let k = 0; k < count; k++) {
-            const index = dv.getUint32(12 + 8 * k, true), nv = dv.getUint32(16 + 8 * k, true);
-            const gm = byIndex.get(index);
-            if (gm && gm.mesh.geometry.attributes.position.count === nv)
-                gm.mesh.geometry.setAttribute('paint', new THREE.BufferAttribute(new Uint8Array(buf, o, nv * 4), 4, true));
-            else console.warn('[terrain] paint data does not match ground mesh', index);
-            o += nv * 4;
-        }
-    }
-
-    // The highest ground under (x, z) (the top of any overhang), or null.
-    function binsOf(gm) {
-        if (gm.bins) return gm.bins;
-        const c = cfg.heightCell, pos = gm.mesh.geometry.attributes.position.array, idx = gm.mesh.geometry.index.array;
-        const nx = Math.max(1, Math.ceil((gm.x1 - gm.x0) / c)), nz = Math.max(1, Math.ceil((gm.z1 - gm.z0) / c));
-        const lists = Array.from({ length: nx * nz }, () => []);
-        for (let t = 0; t < idx.length; t += 3) {
-            let a = Infinity, b = -Infinity, e = Infinity, f = -Infinity;
-            for (let k = 0; k < 3; k++) {
-                const v = idx[t + k] * 3;
-                a = Math.min(a, pos[v]); b = Math.max(b, pos[v]); e = Math.min(e, pos[v + 2]); f = Math.max(f, pos[v + 2]);
-            }
-            const i0 = Math.max(0, Math.floor((a - gm.x0) / c)), i1 = Math.min(nx - 1, Math.floor((b - gm.x0) / c));
-            const j0 = Math.max(0, Math.floor((e - gm.z0) / c)), j1 = Math.min(nz - 1, Math.floor((f - gm.z0) / c));
-            for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) lists[j * nx + i].push(t);
-        }
-        return (gm.bins = { nx, nz, lists });
-    }
+    // The highest ground under (x, z) (the top of any overhang), or null: from the finest level loaded there
+    // (the baked mesh near the viewer; further off a simplified level, within its tolerance).
     function heightAt(x, z) {
-        const s = topAt(x, z);
+        const s = ground.topAt(x, z);
         return s ? s.y : null;
     }
     // The top surface at (x, z) with its baked plants and light (null if none):
     // {y, plants, trees, sky, sun} (0..1; without baked light: plants/trees null, sky/sun 1).
     function surfaceAt(x, z) {
-        const s = topAt(x, z);
+        const s = ground.topAt(x, z);
         if (!s) return null;
-        const at = s.gm.mesh.geometry.attributes.surf;
-        if (!at) return { y: s.y, plants: null, trees: null, sky: 1, sun: 1 };
-        const v = at.array, w = [s.u, s.v, 1 - s.u - s.v], k = [s.a, s.b, s.e];
+        if (!lit) return { y: s.y, plants: null, trees: null, sky: 1, sun: 1 };
+        const v = s.node.raw.surf, w = [s.u, s.v, 1 - s.u - s.v], k = [s.a, s.b, s.e];
         const get = (c) => (w[0] * v[k[0] * 4 + c] + w[1] * v[k[1] * 4 + c] + w[2] * v[k[2] * 4 + c]) / 255;
         return { y: s.y, plants: get(0), trees: get(1), sky: get(2), sun: get(3) };
-    }
-    function topAt(x, z) {
-        let best = null;
-        for (const gm of grounds) {
-            if (x < gm.x0 || x > gm.x1 || z < gm.z0 || z > gm.z1) continue;
-            const { nx, nz, lists } = binsOf(gm), c = cfg.heightCell;
-            const i = Math.min(nx - 1, Math.floor((x - gm.x0) / c)), j = Math.min(nz - 1, Math.floor((z - gm.z0) / c));
-            const pos = gm.mesh.geometry.attributes.position.array, idx = gm.mesh.geometry.index.array;
-            for (const t of lists[j * nx + i]) {
-                const a = idx[t] * 3, b = idx[t + 1] * 3, e = idx[t + 2] * 3;
-                const ax = pos[a], az = pos[a + 2], bx = pos[b], bz = pos[b + 2], ex = pos[e], ez = pos[e + 2];
-                const d = (bz - ez) * (ax - ex) + (ex - bx) * (az - ez);
-                if (d === 0) continue;
-                const u = ((bz - ez) * (x - ex) + (ex - bx) * (z - ez)) / d;
-                const v = ((ez - az) * (x - ex) + (ax - ex) * (z - ez)) / d;
-                if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
-                const y = u * pos[a + 1] + v * pos[b + 1] + (1 - u - v) * pos[e + 1];
-                if (best === null || y > best.y) best = { y, gm, u, v, a: a / 3, b: b / 3, e: e / 3 };
-            }
-        }
-        return best;
     }
 
     // --- Rivers (for "how far is open water", for plants) ---
@@ -853,41 +761,77 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
         };
     }
 
-    // --- Collision: the ground meshes near the player ---
-    const collOwners = new Set();
-    function update(x, y, z) {
-        loadNear(x, z);
-        const R = cfg.collisionRadius;
-        for (const gm of grounds) {
-            const d = Math.hypot(Math.max(gm.x0 - x, 0, x - gm.x1), Math.max(gm.z0 - z, 0, z - gm.z1));
-            const near = d <= R;
-            if (near && !collOwners.has(gm.key)) { collision.addMesh(gm.mesh, gm.key); collOwners.add(gm.key); }
-            else if (!near && collOwners.has(gm.key)) { collision.removeOwner(gm.key); collOwners.delete(gm.key); }
+    // --- Collision: the baked ground near the player, a 64 m square at a time ---
+    const collOwners = new Set(), near = [];
+    function updateCollision(x, z) {
+        ground.binsNear(x, z, cfg.collisionRadius + 40, near);
+        near.sort((a, b) => a.d - b.d);
+        const keep = new Set();
+        let added = 0;
+        for (const b of near) {
+            keep.add(b.key);
+            if (collOwners.has(b.key) || b.d > cfg.collisionRadius) continue;
+            if (added >= cfg.collisionBinsPerFrame && b.d > 8) continue;   // (what is underfoot never waits)
+            const f = new Float32Array(b.count * 9);
+            b.fill(f);
+            collision.addTriangles(f, b.key);
+            collOwners.add(b.key);
+            added++;
         }
+        for (const k of collOwners) if (!keep.has(k)) { collision.removeOwner(k); collOwners.delete(k); }
+    }
+    // The ground around (x, z) is there to stand on (the baked level is loaded and solid): until then a walker waits.
+    const solidAt = (x, z) => ground.solidAt(x - 8, z - 8) && ground.solidAt(x + 8, z - 8) && ground.solidAt(x - 8, z + 8) && ground.solidAt(x + 8, z + 8);
+
+    // camera: the viewer (its place and field of view set the ground's levels); without one, the player's eye
+    const eye = new THREE.Vector3(), bufferSize = new THREE.Vector2();
+    let clock = 0;
+    function update(x, y, z, dt = 0, camera = null) {
+        clock += dt;
+        loadNear(x, z);
+        if (camera) eye.copy(camera.position); else eye.set(x, y + 1.7, z);
+        const h = renderer ? renderer.getDrawingBufferSize(bufferSize).y : 1080;
+        ground.update(eye, (camera ? camera.fov : 70) * Math.PI / 180 / h, clock);
+        updateCollision(x, z);
     }
 
-    // Resolves once what lies on the ground under (x, z) has loaded.
-    function prime(x, z) {
-        return new Promise(resolve => {
-            const step = () => { update(x, 0, z); if (groundAt(x, z)) resolve(); else setTimeout(step, 30); };
+    // Resolves once the baked ground and what lies on it have loaded under (x, z).
+    async function prime(x, z) {
+        await ground.prime(x, z);
+        await new Promise(resolve => {
+            const step = () => { update(x, heightAt(x, z) ?? 0, z); if (groundAt(x, z)) resolve(); else setTimeout(step, 30); };
             step();
         });
     }
 
     return {
-        manifest: man, config: cfg, update, prime, heightAt, surfaceAt, groundAt, ecoAt,
-        meshes: group.children,
+        manifest: man, config: cfg, update, prime, heightAt, surfaceAt, groundAt, ecoAt, solidAt,
+        ground,                     // the levels of detail (ground.js): stats, settings
+        meshes: group.children,     // what is loaded now (userData.water: lakes and rivers)
+        // the whole island as meshes of one level (lod.json topLevel) and the water: for forest.js's top view
+        async topMeshes() { return [...await ground.whole(lod.topLevel), ...waterMeshes]; },
+        quality,                    // {shadows}: what the ground's shading may spend (main.js sets it to the machine)
         uniforms: ecoUniforms,      // the ground's plant and skin uniforms, for tuning from the console (e.g. skinMeters)
         seaMask: seaMaskUniforms,   // uniforms for SEA_MASK_GLSL (the sea's surface draws only where seaAt())
         seaDepth: seaDepthUniforms, // the sea floor's depth past the meshed ground (main.js: the deep water)
-        // add shading to the ground: {key, uniforms, pars (fragment declarations), lights (code after the
-        // lights, with reflectedLight, vWorldXZ and vWorldY in scope)}; e.g. forest.js's crown shadows
-        addGroundShading(x) {
+        // add shading to the ground near the viewer (the levels up to shadowLevels): {key, uniforms, pars (fragment
+        // declarations), lights (code after the lights, with reflectedLight, vWorldXZ and vWorldY in scope)};
+        // e.g. forest.js's crown shadows
+        // The variants are compiled before use, without holding a frame (the browser compiles in the background).
+        async addGroundShading(x) {
             extras.push(x);
-            material.customProgramCacheKey = () => 'ground:' + extras.map(e => e.key).join(',');
-            material.needsUpdate = true;
-        },   // the baked meshes (userData.water: lakes and rivers), e.g. for forest.js's top view
+            nearReady = false;
+            groundMaterials.delete(2); groundMaterials.delete(3);
+            const any = group.children.find(m => !m.userData.water);
+            if (renderer && any) {
+                const probe = new THREE.Group();
+                for (const lake of [false, true]) probe.add(new THREE.Mesh(any.geometry, groundMaterial(lake, true)));
+                await renderer.compileAsync(probe, new THREE.PerspectiveCamera(), scene);
+            }
+            nearReady = true;
+        },
+        get settled() { return ground.settled && inFlight === 0; },
         get ecoReady() { return !!ecoPixels; },
-        get stats() { return { meshes: grounds.length, triangles, dataTiles: tiles.size, collision: collOwners.size, inFlight }; },
+        get stats() { return { ...ground.stats, bakedTriangles: lod.levels[0].triangles, dataTiles: tiles.size, collision: collOwners.size, inFlight }; },
     };
 }

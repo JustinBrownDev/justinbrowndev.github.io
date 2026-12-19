@@ -1,8 +1,10 @@
 // jweb.dev homepage: the island. Architecture: see home/README.md.
 //
 // Keys: click = capture mouse · WASD = walk · Shift = sprint · Space = jump
-//       F = fly (Space up, Shift down, P fast on/off) · T = back to spawn
+//       F = fly (Space up, Shift down, P fast on/off) · T = back to spawn · X = pixel size (1, 2, 3, 4)
+// Address: ?pixel=N draws the picture in pixels N screen pixels wide (kept sharp-edged: a look, and N x N fewer pixels to shade) · ?quality=0..4 fixes what is drawn (home/budget.js; default: what the machine holds) · ?stats shows the frame's numbers
 import * as THREE from 'three';
+import { createBudget } from './budget.js';
 import { createPlayer } from './player.js';
 import { createCollisionWorld } from './collision.js';
 import { createTerrain, SEA_MASK_GLSL } from './terrain.js';
@@ -13,7 +15,17 @@ const SKY = 0xbfd3e0;
 const SEA = 0x1f6fa8;
 const SEA_SIZE = 200000;  // the sea follows the player, so it never ends
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
+// Without a GPU (the browser's software renderer) every pixel is the processor's work: no multisampling there.
+const softwareRenderer = (() => {
+    try {
+        const gl = document.createElement('canvas').getContext('webgl2');
+        const info = gl.getExtension('WEBGL_debug_renderer_info');
+        const name = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        return /swiftshader|llvmpipe|software|basic render/i.test(name);
+    } catch { return false; }
+})();
+const renderer = new THREE.WebGLRenderer({ antialias: !softwareRenderer, logarithmicDepthBuffer: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 document.body.appendChild(renderer.domElement);
@@ -136,10 +148,13 @@ scene.add(deep);
 const collision = createCollisionWorld();
 const player = createPlayer(camera, renderer.domElement, collision);
 // lakes: the sea's surface over their bed (everywhere on their mesh: no sea mask)
-const terrain = await createTerrain({ scene, collision, renderer, lakeSurface: sea.material.clone() });
+const terrain = await createTerrain({ scene, collision, renderer, lakeSurface: sea.material.clone(),
+    overrides: softwareRenderer ? { anisotropy: 1 } : {} });
 for (const k of ['seaMask', 'seaMaskSize', 'seaMaskMeters', 'seaMaskOn']) sea.material.uniforms[k].value = terrain.seaMask[k].value;
 const vegetation = createVegetation({ scene, terrain });
-const forest = createForest({ scene, renderer, terrain });
+// the forest draws itself once the island's top view exists (forest.js); until then there is the ground and its canopy skin
+let forest = { update() {}, stats: {} };
+createForest({ scene, renderer, terrain }).then(f => { forest = f; window.__world.forest = f; applyQuality(); });
 deep.material.uniforms.seaAbsorb.value.set(...terrain.config.seaAbsorb);   // the same water as over the meshed bed
 deep.material.uniforms.seaScatter.value.set(terrain.config.seaScatter);
 for (const k of ['seaDepth', 'seaDepthSize', 'seaDepthMeters', 'seaDepthOn']) deep.material.uniforms[k].value = terrain.seaDepth[k].value;
@@ -163,21 +178,49 @@ function toSpawn() {
 toSpawn(); // provisional, until full-detail ground has streamed in under the spawn
 terrain.prime(spawnX, spawnZ).then(() => { toSpawn(); ready = true; });
 
+// What is drawn beyond the base, by what the machine holds (budget.js): applied to whatever exists so far.
+// Pixel size (X, ?pixel=N): the picture drawn in square pixels this many screen pixels wide, shown sharp-edged.
+// A look of its own (it suits the far ground and the haze), and the cheapest thing there is: N x N fewer pixels shaded.
+let pixelSize = Math.max(1, Math.min(8, Math.round(+(new URLSearchParams(location.search).get('pixel') ?? (() => { try { return localStorage.getItem('island.pixel'); } catch { return null; } })() ?? 1)) || 1));
+let quality = null, pictureScale = 1, pixelRatio = 0;
+function applyQuality(lv = quality, renderScale = pictureScale) {
+    if (!lv) return;
+    quality = lv;
+    pictureScale = renderScale;
+    // (with a pixel size the picture is exactly 1 / N of the screen's, whatever the level's own scale)
+    const pr = pixelSize > 1 ? 1 / pixelSize : Math.min(window.devicePixelRatio, lv.maxPixelRatio) * renderScale;
+    if (pr !== pixelRatio) renderer.setPixelRatio(pixelRatio = pr);
+    renderer.domElement.style.imageRendering = pixelSize > 1 ? 'pixelated' : '';
+    terrain.ground.config.pixelError = lv.pixelError;
+    terrain.quality.shadows = lv.shadows;
+    terrain.quality.light = !!lv.light;
+    terrain.uniforms.skinMeters?.value.set(...lv.skinMeters);
+    if (forest.layers) {
+        forest.layers.crowns.forEach((m, k) => { m.visible = k < lv.crowns; });
+        for (const m of forest.layers.trees) m.visible = lv.trees;
+        for (const m of forest.layers.shrubs) m.visible = lv.shrubs;
+        forest.setQuality(lv);
+    }
+}
+const budget = createBudget({ apply: applyQuality, softwareRenderer });
+
 // One frame of simulation + streaming (also driven directly by tests).
 function tick(dt) {
-    if (ready) player.update(dt);
+    // (a walker waits for the baked ground to load under them; flying needs none)
+    if (ready && (player.flying || terrain.solidAt(player.feet.x, player.feet.z))) player.update(dt);
     const f = player.feet;
-    terrain.update(f.x, f.y, f.z, dt);
+    terrain.update(f.x, f.y, f.z, dt, camera);
     vegetation.update(f.x, f.z);
     sea.position.set(f.x, 0, f.z);
     deep.position.set(f.x, -31, f.z);
 }
 
-window.__world = { player, camera, renderer, scene, collision, terrain, vegetation, forest, tick };
+window.__world = { player, camera, renderer, scene, collision, terrain, vegetation, forest, tick, budget };
 
 document.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     if (e.code === 'KeyT' && ready) toSpawn();
+    if (e.code === 'KeyX') { pixelSize = pixelSize % 4 + 1; try { localStorage.setItem('island.pixel', pixelSize); } catch { /* fine */ } applyQuality(); }
 });
 
 window.addEventListener('resize', () => {
@@ -186,8 +229,26 @@ window.addEventListener('resize', () => {
     renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+// ?stats: the frame's numbers in a corner (what is drawn, how long frames take, the level held)
+const statsBox = new URLSearchParams(location.search).has('stats') ? document.body.appendChild(Object.assign(document.createElement('pre'), {
+    style: 'position:fixed;left:8px;top:8px;margin:0;padding:6px 8px;font:12px/1.35 monospace;color:#fff;background:rgba(0,0,0,.55);pointer-events:none;white-space:pre' })) : null;
+const recent = [];
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
-    tick(Math.min(clock.getDelta(), 0.1));
+    const dt = clock.getDelta();
+    budget.frame(dt * 1000);
+    tick(Math.min(dt, 0.1));
     renderer.render(scene, camera);
+    if (statsBox) {
+        recent.push(dt * 1000);
+        if (recent.length >= 30) {
+            const s = [...recent].sort((a, b) => a - b), g = terrain.stats, r = renderer.info.render;
+            statsBox.textContent = `${(1000 / s[15]).toFixed(0)} fps  (frame ${s[15].toFixed(1)} ms, worst ${s[29].toFixed(1)})\n` +
+                `${(r.triangles / 1e3).toFixed(0)} k triangles, ${r.calls} calls\n` +
+                `ground ${(g.triangles / 1e3).toFixed(0)} k in ${g.cells} cells  [${g.byLevel.map(n => (n / 1e3).toFixed(0)).join(' ')}]\n` +
+                `quality ${budget.level} ${budget.name}${budget.fixed ? ' (fixed)' : ''}, picture x${pixelRatio.toFixed(2)}\n` +
+                `${g.loadedMB} MB ground loaded${g.inFlight ? ', loading' : ''}`;
+            recent.length = 0;
+        }
+    }
 });

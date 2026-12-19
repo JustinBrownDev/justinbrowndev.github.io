@@ -192,3 +192,36 @@ python tools/island/bake-heightmap.py && python tools/island/bake-volume.py && p
 
 click = capture mouse · WASD = walk · Shift = sprint · Space = jump ·
 F = fly (Space up, Shift down, P = fast flight on/off) · T = back to spawn
+
+
+## The browser's base layer and its budget (2026-12-18)
+
+The page is drawn in layers of cost. The **base** is always on and bounded; everything else is
+added only while frames are to spare (`home/budget.js`).
+
+- **Ground in levels of detail** (`home/ground.js`, built by `tools/island/build-lod.py` from the
+  packaged ground, settings `tools/island/lod.json`, output `assets/island/lod/`). Level 0 is the
+  baked mesh unchanged; levels 1-3 are it simplified again with the bake's own simplifier
+  (1, 2, 4 m); levels 4-6 (8, 16, 32 m) start from the ground seen from straight above, because
+  the baked mesh has ~126 km of open seams (spliced caves and contacts) whose points the
+  simplifier must hold: it cannot go below ~0.45 M triangles. Each level is cut on planes into
+  square cells (1024 m x 2^level) with skirts. A frame draws, per cell, the coarsest level whose
+  tolerance is under `pixelError` pixels, and never more than `maxTriangles` (300 k) of ground.
+  Only what is near is downloaded at full detail (first picture ~3 s; it was the whole 210 MB).
+  `ground.bin.gz` parts, `surface.bin.gz`, `paint.bin.gz` are now the builder's input only: the
+  page no longer reads them. Run `python build-lod.py` after `build-tiles.py`.
+- **No frame waits**: files unpack off the main thread, a cell's arrays are views on the file,
+  buffers reach the GPU a little per frame before first use, programs compile in the background,
+  collision takes the ground in 64 m squares (the 600 ms hitch on entering a 4 km piece is gone).
+- **Quality levels** (`budget.js`, `?quality=0..4`, `?stats`): base (ground + canopy skin from
+  120 m, light shading) -> full picture -> crowns (2 rings) -> trees and shrubs -> crown shadows.
+  The governor steps down on slow frames and tries up again after a quiet while.
+- **Pixel size** (key X, `?pixel=N`): the picture in N x N screen pixels, sharp-edged.
+- **Measuring**: `node tools/island/diag/perf.mjs [--soft] [--query "?quality=0"] [--still]`
+  (frame time per view, per part, turning, flying; `--soft` is software rendering).
+
+Limits to know: the forest's top view is drawn from level 2 (tree cover there is a mean over
+wider triangles: a few crowns stray onto bare ground beside woods); far levels carry colour per
+point, so fine rock banding beyond ~3 km is softer than the full mesh showed; the canopy skin's
+stand-edge walls are only as fine as the far level's triangles; under software rendering the
+base is ~15 fps at 960 x 540 near the ground (shading, not triangles): pixel size is the lever.

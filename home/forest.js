@@ -30,6 +30,7 @@ import * as THREE from 'three';
 
 export const FOREST_DEFAULTS = Object.freeze({
     topMeters: 20,          // resolution of the top view (ground height, tree cover, light)
+    topMeshesPerFrame: 6,   // the top view is drawn this many of the ground's cells a frame
     spacing: 8,             // ring 0: one candidate crown per this many metres (a closed laurel canopy's crowns)
     cells: 160,             // each ring is cells x cells candidate spots around the viewer
     rings: 4,               // each ring doubles the spacing of the one inside it (4: ~5 km; past that the canopy skin, terrain.js)
@@ -116,11 +117,12 @@ attribute vec4 surf;
 varying float vY;
 varying vec4 vSurf;
 void main() {
-    vY = position.y;
+    vec3 p = (modelMatrix * vec4(position, 1.0)).xyz;   // (the ground's cells keep their points as steps from their corner)
+    vY = p.y;
     vSurf = surf;
     // x, z straight to the target; higher ground nearer (it wins the depth test)
-    gl_Position = vec4(position.x / extent.x * 2.0 - 1.0, position.z / extent.y * 2.0 - 1.0,
-                       1.0 - 2.0 * (position.y - heightRange.x) / (heightRange.y - heightRange.x), 1.0);
+    gl_Position = vec4(p.x / extent.x * 2.0 - 1.0, p.z / extent.y * 2.0 - 1.0,
+                       1.0 - 2.0 * (p.y - heightRange.x) / (heightRange.y - heightRange.x), 1.0);
 }`;
 const TOP_HEIGHT_FRAG = `
 varying float vY;
@@ -134,7 +136,9 @@ void main() {
     gl_FragColor = water > 0.5 ? vec4(0.0, 1.0, 1.0, 0.0) : (hasSurf > 0.5 ? vec4(vSurf.y, vSurf.z, vSurf.w, 1.0) : vec4(-1.0, 1.0, 1.0, 1.0));
 }`;
 
-function renderTopView(renderer, meshes, man, cfg) {
+// meshes: the whole island at one level of detail (terrain.topMeshes()) and the water. Drawn a few meshes a
+// frame (topMeshesPerFrame), so the frame it happens in is no longer than the others.
+async function renderTopView(renderer, meshes, man, cfg) {
     const ext = [man.samples[0] * man.metersPerSample, man.samples[1] * man.metersPerSample];
     const W = Math.ceil(ext[0] / cfg.topMeters), H = Math.ceil(ext[1] / cfg.topMeters);
     const extent = new THREE.Vector2(W * cfg.topMeters, H * cfg.topMeters);
@@ -142,7 +146,7 @@ function renderTopView(renderer, meshes, man, cfg) {
     const opts = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, generateMipmaps: false };
     const tH = new THREE.WebGLRenderTarget(W, H, { ...opts, type: THREE.FloatType, format: THREE.RedFormat });
     const tL = new THREE.WebGLRenderTarget(W, H, { ...opts, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-    const hasSurf = meshes.some(m => !m.userData.water && m.geometry.attributes.surf);
+    const hasSurf = !!man.lighting && meshes.some(m => !m.userData.water && m.geometry.attributes.surf);
     const mat = (frag, water) => new THREE.ShaderMaterial({
         vertexShader: TOP_VERT, fragmentShader: frag, side: THREE.DoubleSide,
         uniforms: { extent: { value: extent }, heightRange: { value: heightRange },
@@ -150,33 +154,41 @@ function renderTopView(renderer, meshes, man, cfg) {
     });
     const scene = new THREE.Scene(), cam = new THREE.Camera();
     const mats = [mat(TOP_HEIGHT_FRAG, false), mat(TOP_HEIGHT_FRAG, true), mat(TOP_LIGHT_FRAG, false), mat(TOP_LIGHT_FRAG, true)];
-    const proxies = meshes.map(m => {
-        const p = new THREE.Mesh(m.geometry, mats[0]);
-        p.frustumCulled = false;
-        p.userData.water = m.userData.water;
-        scene.add(p);
-        return p;
-    });
-    const prevTarget = renderer.getRenderTarget(), prevColor = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha();
-    renderer.setClearColor(0x000000, 0);
-    for (const [target, base] of [[tH, 0], [tL, 2]]) {
-        for (const p of proxies) p.material = mats[base + (p.userData.water ? 1 : 0)];
-        renderer.setRenderTarget(target);
-        renderer.clear();
-        renderer.render(scene, cam);
-    }
-    // rivers narrower than a texel: their water meshes once more as lines, so every texel a ribbon crosses is wet
     const wire = mat(TOP_LIGHT_FRAG, true);
     wire.wireframe = true;
-    for (const p of proxies) { p.visible = !!p.userData.water; p.material = wire; }
-    const autoClear = renderer.autoClear;
-    renderer.autoClear = false;   // onto the filled pass (and its depth)
-    renderer.setRenderTarget(tL);
-    renderer.render(scene, cam);
-    renderer.autoClear = autoClear;
+    const proxy = new THREE.Mesh(meshes[0].geometry, mats[0]);
+    proxy.frustumCulled = false;
+    proxy.matrixAutoUpdate = false;
+    proxy.matrixWorldAutoUpdate = false;
+    scene.add(proxy);
+    const color = new THREE.Color();
+    // one batch of (mesh, material) draws onto a target, the renderer's state put back after
+    const draw = (target, list, clear) => {
+        const prevTarget = renderer.getRenderTarget(), prevAlpha = renderer.getClearAlpha(), autoClear = renderer.autoClear;
+        renderer.getClearColor(color);
+        renderer.setClearColor(0x000000, 0);
+        renderer.setRenderTarget(target);
+        renderer.autoClear = false;
+        if (clear) renderer.clear();
+        for (const [m, material] of list) {
+            proxy.geometry = m.geometry; proxy.material = material; proxy.matrixWorld.copy(m.matrixWorld);
+            renderer.render(scene, cam);
+        }
+        renderer.autoClear = autoClear;
+        renderer.setRenderTarget(prevTarget);
+        renderer.setClearColor(color, prevAlpha);
+    };
+    draw(tH, [], true); draw(tL, [], true);
+    const nextFrame = () => new Promise(r => setTimeout(r, 0));
+    for (let i = 0; i < meshes.length; i += cfg.topMeshesPerFrame) {
+        const batch = meshes.slice(i, i + cfg.topMeshesPerFrame);
+        draw(tH, batch.map(m => [m, mats[m.userData.water ? 1 : 0]]), false);
+        draw(tL, batch.map(m => [m, mats[2 + (m.userData.water ? 1 : 0)]]), false);
+        await nextFrame();
+    }
+    // rivers narrower than a texel: their water meshes once more as lines, so every texel a ribbon crosses is wet
+    draw(tL, meshes.filter(m => m.userData.water).map(m => [m, wire]), false);
     wire.dispose();
-    renderer.setRenderTarget(prevTarget);
-    renderer.setClearColor(prevColor, prevAlpha);
     mats.forEach(m => m.dispose());
     return { height: tH.texture, light: tL.texture, size: new THREE.Vector2(W, H), extent, hasSurf };
 }
@@ -716,14 +728,15 @@ if (vKind > 2.5) {
 diffuseColor.a = cover;
 `;
 
-export function createForest({ scene, renderer, terrain, overrides = {} }) {
+// (resolves once the top view is drawn: the whole island at terrain.topMeshes()'s level has to load first)
+export async function createForest({ scene, renderer, terrain, overrides = {} }) {
     const cfg = { ...FOREST_DEFAULTS, ...overrides };
     const man = terrain.manifest, eco = man.ecology, tex = eco?.texture;
     if (!tex || !tex.trees) {
         console.warn('[forest] no tree image in the data (run tools/island/build-tiles.py after bake-ecology.py)');
         return { update() {}, get stats() { return {}; } };
     }
-    const top = renderTopView(renderer, terrain.meshes, man, cfg);
+    const top = await renderTopView(renderer, await terrain.topMeshes(), man, cfg);
     const loader = new THREE.TextureLoader();
     const load = (n) => {
         const t = loader.load(`${terrain.config.baseUrl}${n}?b=${man.build}`);
@@ -772,8 +785,8 @@ export function createForest({ scene, renderer, terrain, overrides = {} }) {
         tuftShade: { value: cfg.tuftShade }, tuftRelief: { value: cfg.tuftRelief }, underShade: { value: cfg.underShade },
         translucency: { value: cfg.translucency }, sunDir: { value: sunDir }, sunTint: { value: new THREE.Color(0xfff0da) },
     };
-    const group = new THREE.Group();
-    scene.add(group);
+    const group = new THREE.Group();   // (joins the scene once its programs are compiled: below)
+    const layers = { crowns: [], trees: [], shrubs: [] };   // the meshes by kind (main.js shows what the machine affords)
     const rings = [];
     const plantStats = {};
     const size = new THREE.Vector2();
@@ -818,6 +831,7 @@ export function createForest({ scene, renderer, terrain, overrides = {} }) {
             shared.pxPerRad.value = size.y / (camera.fov * Math.PI / 180);
         };
         group.add(mesh);
+        layers.crowns.push(mesh);
         rings.push({ spacing: s, outer, params: ringParams, fade: ringFade });
     }
 
@@ -885,6 +899,7 @@ export function createForest({ scene, renderer, terrain, overrides = {} }) {
             shared.pxPerRad.value = size.y / (camera.fov * Math.PI / 180);
         };
         group.add(mesh);
+        layers[key].push(mesh);
         plantStats[key + (far ? 'Far' : '')] = { instances: M * M, triangles: M * M * index.length / 3, vertices: M * M * index.length };
     };
     addPlants({ key: 'trees', spacing: cfg.spacing, near: cfg.nearMeters, mains: cfg.mains, subs: cfg.subs, tuftsPerTip: cfg.tuftsPerTip,
@@ -920,9 +935,18 @@ export function createForest({ scene, renderer, terrain, overrides = {} }) {
         });
     }
 
+    // the programs compiled in the background before the first frame that draws them (no frame waits on a compile)
+    await renderer.compileAsync(group, new THREE.PerspectiveCamera(), scene);
+    scene.add(group);
+
     return {
         update() {},   // everything happens on the GPU, per frame (onBeforeRender)
-        top,
+        top, group, layers,
+        // what the machine affords (main.js, budget.js): without the close-up trees the cards stand in up to the viewer;
+        // the last ring shown fades out where the canopy skin takes over (terrain.js skinMeters)
+        setQuality(lv) {
+            shared.nearCut.value.set(...(lv.trees ? cfg.nearMeters : [0, 0]));
+        },
         uniforms: shared,   // for tuning from the console (e.g. __world.forest.uniforms.lodMode.value = 0)
         get stats() { return { rings: rings.length, instances: rings.length * N * N, maxTriangles: rings.length * N * N * 2, plants: plantStats }; },
     };

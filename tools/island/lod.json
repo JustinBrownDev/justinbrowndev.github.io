@@ -1,0 +1,20 @@
+{
+  "_": "The ground in levels of detail (build-lod.py -> assets/island/lod; drawn by home/ground.js). Level 0 is the baked mesh as it is; each level above is the one below simplified again (volume.decimate, the bake's own) to toleranceMeters (rms distance), no edge above the sea longer than maxEdgeMeters. Every level is cut into square cells (cellMeters x 2^level) on planes, so cells of different levels meet along straight vertical joins; skirts hang from the joins (skirtMeters[0] + skirtMeters[1] x tolerance) to cover what the two levels' shapes differ by. Cells are filed in blocks of blockCells x blockCells. shoreHoldMeters x tolerance: along the shore (where the ground crosses 0 m) one point per square of that size is held, so a gentle coast keeps its waterline. The baked mesh has open edges where caves and contacts were spliced in, which the simplifier must hold, so levels marked source heightfield start again from the baked ground seen from straight above, sampled every heightfieldMeters (see build-lod.py). topLevel: the level the forest's top view is drawn from (loaded whole; 3 put crowns on bare slopes: the tree cover of a coarse level is the mean over wide triangles).",
+  "cellMeters": 1024,
+  "blockCells": 4,
+  "binsPerCell": 16,
+  "levels": [
+    { "toleranceMeters": 0 },
+    { "toleranceMeters": 1, "maxEdgeMeters": 120 },
+    { "toleranceMeters": 2, "maxEdgeMeters": 240 },
+    { "toleranceMeters": 4, "maxEdgeMeters": 480 },
+    { "toleranceMeters": 8, "maxEdgeMeters": 960, "source": "heightfield" },
+    { "toleranceMeters": 16, "maxEdgeMeters": 1920, "source": "heightfield" },
+    { "toleranceMeters": 32, "maxEdgeMeters": 3840, "source": "heightfield" }
+  ],
+  "heightfieldMeters": 16,
+  "iterations": 100,
+  "shoreHoldMeters": 64,
+  "skirtMeters": [0.5, 3],
+  "topLevel": 2
+}

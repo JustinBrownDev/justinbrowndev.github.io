@@ -294,11 +294,19 @@ About 1 to 2 ms is the ground's new shader, the rest the blend (more trees in th
 every level it may be at before the next placing; the share itself is about 0.5 ms). Timings wander by 1 ms.
 
 **What is wrong or not done:**
-- **The leaves' steps** are what is left of the pops (the olive and "broom" views: large near crowns). A tree
-  between 4,800 and 1,500 triangles dissolves from one set of leaf pieces into another, unlike set. Next: pads are
-  cut from one hierarchy at every budget (they nearly are: the pad of most leaf area is split first), so a finer
-  level's pad can carry its parent's numbers and close onto it as the step nears; then the two levels are the
-  same picture at the step.
+- **The leaves' steps: closing a piece onto its parent was tried and taken out.** The pads are one cut at every
+  budget now (`flora.js` `toward`: built toward a coarser budget, each pad carries the pad it is part of there;
+  checked on laurel, olive, pine, grass and spurge down the whole ladder: every pad has one, and their leaf areas
+  sum to it, but for one of the pine's steps). In the island a finer level's pieces were then moved onto their
+  parents as the step neared, on top of the shares of the pixels. By the measure every view got worse (pops per
+  mille: spurge 0.3 > 2.2, cistus 0.3 > 1.4, laurel 0.5 > 1.6, olive 6.9 > 9.9): the pieces slide for the whole of
+  the band, which is more change a step than a dissolve between two still trees. The drawing code is back as it
+  was; the generator keeps `toward` (plants are built exactly as before without it: 136 builds compared). It would
+  be the way to blend with no second drawing, if that is ever wanted for speed.
+- **What is left of the pops is large near crowns** (the olive and "broom" views): a tree 300 pixels tall and more
+  dissolves between 4,800 and 1,500 triangles, two unlike sets of large leaf pieces. (The sweep's low end overstates
+  it: at k 0.4 a tree steps at 2.5 times its usual size in the picture.) What would help is the near ladder itself:
+  a level between, or the step to pieces further off.
 - **The close tree** (48,000) still appears and goes at once (its choice is by rank, not by size in the picture; the
   sweep does not see it).
 - **Seen along the ground, far grass goes dark** (the top of the grass view): hidden share near 1, and the plants'

@@ -35,5 +35,7 @@ onmessage = (e) => {
         }
     }
     const A = F.pieceAttributes(t);
-    postMessage({ id, positions: P, normals, colors, ...A, crown: t.crown, height: t.height, top: e.data.byTop ? topOf(kind, seed, opts) : t.top, triangles: n / 3 }, [P.buffer, normals.buffer, colors.buffer, A.aPc.buffer, A.aPs.buffer, A.aPt.buffer, A.aPn.buffer]);
+    // (opts.toward: the pad each piece closes onto at that coarser budget, aQ; its colour as the leaves' own is)
+    if (A.aQ) for (let v = 0; v < n; v++) for (let k = 0; k < 3; k++) A.aQ[v * 20 + 16 + k] = lin(A.aQ[v * 20 + 16 + k]) / base[k];
+    postMessage({ id, positions: P, normals, colors, ...A, crown: t.crown, height: t.height, top: e.data.byTop ? topOf(kind, seed, opts) : t.top, triangles: n / 3 }, [P.buffer, normals.buffer, colors.buffer, A.aPc.buffer, A.aPs.buffer, A.aPt.buffer, A.aPn.buffer, ...(A.aQ ? [A.aQ.buffer] : [])]);
 };

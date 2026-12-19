@@ -193,7 +193,7 @@ function thin(pts, lv, curved) {   // the points of an axis a level keeps
 
 // ---------- the mesh ----------
 function mesh() {
-    const m = { pos: [], col: [], leaf: [], card: [], wood: 0, leaves: 0, leafTris: 0, axes: [0, 0, 0, 0, 0, 0] };
+    const m = { pos: [], col: [], leaf: [], card: [], pads: [], wood: 0, leaves: 0, leafTris: 0, axes: [0, 0, 0, 0, 0, 0] };
     const none = [0, 0, 0, 0];
     m.tri = (a, b, c, color, isLeaf, ca = none, cb = none, cc = none) => {
         m.pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
@@ -236,6 +236,13 @@ function tube(m, pts, color, lv = LEVELS.literal, roll = 0) {
         }
         prev = ring;
     }
+}
+// a stem with no room for a tube: a tapering blade from its foot to its tip, as wide as the stem shows on average;
+// two of them crossed (seen from any side), or one (turned by the stem's own number)
+function blade(m, ax, color, crossed) {
+    const p0 = ax.pts[0].p, tip = ax.pts[ax.pts.length - 1].p, d = norm(sub(tip, p0)), roll = Math.abs(p0[0] * 73.1 + p0[2] * 41.3 + ax.bark * 17) % 3.1416;
+    let s = cross(d, [Math.cos(roll), 0, Math.sin(roll)]); s = len(s) < 0.05 ? perp(d) : norm(s);
+    for (const side of crossed ? [s, cross(d, s)] : [s]) { const w = mul(side, 1.1 * ax.r); m.tri(sub(p0, w), add(p0, w), tip, color, 0); }
 }
 // where an axis is at arc length s: its point, its direction, its radius
 function along(pts, s) {
@@ -486,6 +493,78 @@ function spread(C) {
     if (!(A[o[0]][o[0]] > 1e-10)) { e1 = [0, 1, 0]; e2 = [1, 0, 0]; }
     return [e1, e2, Math.max(A[o[0]][o[0]], 0), Math.max(A[o[1]][o[1]], 0)];
 }
+// A piece: what stands for a cloud of leaves (a shoot's, a bough's, a limb's, a crown's) once there is no room for
+// its blades. The cloud is an ellipsoid (its middle c, its spread: the covariance of where its leaf area is, plus the
+// reach of a leaf); from any side it shows as an ellipse, and of that ellipse the leaves cover a share (Beer-Lambert:
+// leaves facing every way, half their area in the way). The piece is a kite (two triangles) of that covered area on
+// the ellipse's axes, so a crown of pieces covers as much of the picture as its leaves do, from every side. Drawn
+// here as seen along the cloud's thinnest way (the plane its leaves spread in most); a shader that knows the eye
+// turns it to the eye (PIECE_GLSL, from the same numbers: pieceAttributes()).
+function piece(m, c, cov, area, color, facing = [0, 0, 0]) {
+    const [e1, e2, v1, v2] = spread(cov), E = 4 * Math.PI * Math.sqrt(Math.max(v1 * v2, 1e-12)), k = Math.sqrt(0.5 * Math.PI * (1 - Math.exp(-0.5 * area / E)));
+    const a = mul(e1, 2 * k * Math.sqrt(v1)), b = mul(e2, 2 * k * Math.sqrt(v2));
+    m.tri(sub(c, a), add(c, a), add(c, b), color, 1); m.tri(sub(c, a), sub(c, b), add(c, a), color, 1); m.leaves++;
+    m.pads.push(m.pos.length / 3 - 6, c[0], c[1], c[2], cov[0], cov[1], cov[2], cov[3], cov[4], cov[5], area, facing[0], facing[1], facing[2]);
+}
+const covOf = (M, r0) => { const c = mul(M.s, 1 / M.n); return [c, [M.c[0] / M.n - c[0] * c[0] + r0, M.c[1] / M.n - c[1] * c[1] + r0, M.c[2] / M.n - c[2] * c[2] + r0, M.c[3] / M.n - c[0] * c[1], M.c[4] / M.n - c[0] * c[2], M.c[5] / M.n - c[1] * c[2]]]; };
+// per point, for a shader that turns the pieces to the eye: aPc (the piece's middle; which corner: 0, 1 the long
+// axis' ends, 2, 3 the short one's; -1: not a piece's point), aPs (the spread's xx, yy, zz; the leaf area), aPt (xy, xz, yz),
+// aPn (the mean of its leaves' facings, each a unit vector, the leaves seen from outside counting most: short where
+// they face every way, near 1 long where they face one way)
+export function pieceAttributes(t) {
+    const n = t.positions.length / 3, aPc = new Float32Array(n * 4), aPs = new Float32Array(n * 4), aPt = new Float32Array(n * 3), aPn = new Float32Array(n * 3), P = t.pads, corner = [0, 1, 2, 0, 3, 1];
+    for (let i = 0; i < n; i++) aPc[i * 4 + 3] = -1;
+    for (let k = 0; k < P.length; k += 14) for (let e = 0; e < 6; e++) {
+        const v = P[k] + e;
+        aPc.set([P[k + 1], P[k + 2], P[k + 3], corner[e]], v * 4); aPs.set([P[k + 4], P[k + 5], P[k + 6], P[k + 10]], v * 4); aPt.set([P[k + 7], P[k + 8], P[k + 9]], v * 3); aPn.set([P[k + 11], P[k + 12], P[k + 13]], v * 3);
+    }
+    return { aPc, aPs, aPt, aPn };
+}
+export const PIECE_GLSL = `
+// a piece's point as the eye sees it (flora.js piece()): pc, ps, pt: pieceAttributes(); eye: in the tree's own space
+vec3 pieceAt(vec4 pc, vec4 ps, vec3 pt, vec3 eye) {
+    vec3 f = normalize(eye - pc.xyz);
+    vec3 r = normalize(abs(f.y) > 0.999 ? vec3(1.0, 0.0, 0.0) : cross(vec3(0.0, 1.0, 0.0), f)), u = cross(f, r);
+    vec3 Sr = vec3(ps.x * r.x + pt.x * r.y + pt.y * r.z, pt.x * r.x + ps.y * r.y + pt.z * r.z, pt.y * r.x + pt.z * r.y + ps.z * r.z);
+    vec3 Su = vec3(ps.x * u.x + pt.x * u.y + pt.y * u.z, pt.x * u.x + ps.y * u.y + pt.z * u.z, pt.y * u.x + pt.z * u.y + ps.z * u.z);
+    float a = dot(r, Sr), b = dot(r, Su), d = dot(u, Su);   // the spread as the eye sees it: its long and short axes
+    float th = 0.5 * atan(2.0 * b, a - d), cs = cos(th), sn = sin(th);
+    float l1 = max(a * cs * cs + 2.0 * b * cs * sn + d * sn * sn, 1e-8), l2 = max(a * sn * sn - 2.0 * b * cs * sn + d * cs * cs, 1e-8);
+    float k = 2.0 * sqrt(1.5708 * (1.0 - exp(-0.5 * ps.w / (12.566 * sqrt(l1 * l2)))));
+    vec3 major = (r * cs + u * sn) * k * sqrt(l1), minor = (u * cs - r * sn) * k * sqrt(l2);
+    return pc.xyz + (pc.w < 0.5 ? -major : pc.w < 1.5 ? major : pc.w < 2.5 ? minor : -minor);
+}
+// where the leaves the eye sees of a piece are: the side of its cloud toward the eye (for the light that reaches them)
+vec3 pieceFront(vec4 pc, vec4 ps, vec3 pt, vec3 eye) {
+    vec3 f = normalize(eye - pc.xyz);
+    vec3 Sf = vec3(ps.x * f.x + pt.x * f.y + pt.y * f.z, pt.x * f.x + ps.y * f.y + pt.z * f.z, pt.y * f.x + pt.z * f.y + ps.z * f.z);
+    return pc.xyz + f * sqrt(max(dot(f, Sf), 0.0));
+}
+// The light on a piece, as a share of full sun (x) and of open sky and ground (y: 1 the sky, 0 the ground): its
+// leaves' mean facing pn (turned to the eye, as a blade's is) as far as they face one way (pn's length), and for the
+// rest leaves facing every way the eye can see: sun (1 + eye.sun) / 4, sky from a little above level.
+vec2 pieceLight(vec3 pn, vec3 f, vec3 s) {
+    float one = min(length(pn), 1.0);
+    vec3 n = pn / max(length(pn), 1e-5);
+    if (dot(n, f) < 0.0) n = -n;
+    return mix(vec2(0.25 * (1.0 + dot(f, s)), 0.5 + 0.25 * f.y), vec2(max(dot(n, s), 0.0), 0.5 + 0.5 * n.y), one);
+}
+`;
+// The sun in the crown. The crown's own shade (crownLight) is the sky's light, the same under any sun; the sun's is by
+// its direction: a point of the crown is lit through the leaves between it and the sun. The crown is taken as an
+// ellipsoid evenly full of its leaves (build().crown: its middle's height, its radius, its half height, and how fast
+// light dies in it: half its leaf area over its volume, per metre), so the side toward the sun is lit and the far
+// side and the inside are not, whatever the sun's direction and however the tree is drawn (blade, pad or one piece).
+// In a stand the neighbours stand in the way too: `stand` = (the canopy's top above the tree's foot, the same dying of
+// light per metre for the stand as a whole; 0: a tree alone), a slab of leaves from the point up to the canopy's top.
+export const SUN_GLSL = `
+float crownSun(vec3 p, vec3 s, vec4 crown, vec2 stand) {   // p, s (to the sun, unit): in the tree's own space
+    vec3 rad = vec3(crown.y, crown.z, crown.y), q = (p - vec3(0.0, crown.x, 0.0)) / rad, d = s / rad;
+    float qq = min(dot(q, q), 1.0), qd = dot(q, d), dd = dot(d, d);
+    float through = (-qd + sqrt(max(qd * qd - dd * (qq - 1.0), 0.0))) / dd;
+    return exp(-crown.w * through - stand.y * max(stand.x - p.y, 0.0) / max(s.y, 0.15));
+}
+`;
 // what a level draws of the tree that grew
 const tubeTris = (pts, lv) => (pts.length - 1) * 2 * (pts[0].r < lv.ribbon ? 1 : pts[0].r < lv.sides[0] ? 3 : pts[0].r < lv.sides[1] ? 4 : pts[0].r < lv.sides[2] ? 6 : 9);
 function draw(m, S, st, crowd) {
@@ -499,36 +578,62 @@ function draw(m, S, st, crowd) {
         if (ax.starved && ax.leafSeed !== null) st.starved++;
         ax.inLeaf = ax.leafSeed !== null && !ax.dead && !ax.starved;
     }
+    {   // the crown as an ellipsoid (SUN_GLSL)
+        let a = 0, y = 0, yy = 0, rr = 0;
+        for (const ax of st.axes) if (ax.inLeaf) for (const p of ax.at) { a += ax.area / 3; y += ax.area / 3 * p[1]; yy += ax.area / 3 * p[1] * p[1]; rr += ax.area / 3 * (p[0] * p[0] + p[2] * p[2]); }
+        if (a > 0) { const cy = y / a, ry = Math.max(2.24 * Math.sqrt(Math.max(yy / a - cy * cy, 0)), 0.3), r = Math.max(2.24 * Math.sqrt(rr / a / 2), 0.3); st.crown = [cy, r, ry, 0.5 * a / (4.19 * r * r * ry)]; }
+    }
     // (a dead limb keeps its own wood and its main forks; the twigs are gone)
     // (a shoot wholly clothed in needles that are drawn as its outline needs no wood drawn under them)
     // (twig: one twig that is drawn as a ribbon for this many, by the twig's own number)
     const wooden = (ax, lv, twig = 1) => !ax.hidden && !(ax.dead > 2 || ((ax.dead || ax.starved) && ax.leafy)) && !(ax.leafy && st.mode !== 'spray' && ((lv.brush && needles) || ax.r < (lv.drop || 0)))
-        && !(twig > 1 && ax.order >= 1 && ax.pts[0].r < lv.ribbon && (ax.bark - 0.9) * 5 * twig >= 1);
+        && !(twig > 1 && ax.order >= 1 && ax.pts[0].r < lv.ribbon && (ax.prop ? (ax.bark - 0.85) * 4 : (ax.bark - 0.9) * 5) * twig >= 1);
     const stemLv = (lv) => ({ ...lv, ribbon: 0 });   // (a stem is never a ribbon)
+    const tone = (sun) => CROWN_SHADE + (1 - CROWN_SHADE) * Math.pow(sun, 0.75);
     let lv = st.lv;
     if (lv.tris && st.mode !== 'spray') {
         // A level with a budget (tris): the same rules, made coarser by as much as this tree needs to come in under
         // it. A larger tree of a kind has the more leaf and wood (far more: every order of axis is longer and bears
         // more), and is drawn with larger blades and more of its twigs as ribbons, not with more triangles.
         // Leaves, where there is not room for two blades a shoot: pads. A pad stands for all the leaves of a shoot, or
-        // of a bough and everything it bears, or of a whole limb: a leaf-shaped piece laid where those leaves are (their
-        // middle, the way they spread, as long as they reach), its area theirs (no wider than they spread), its tone
-        // their light. Which axes are summed up whole is by their leaf area: the ones with most are split into their
-        // branches' pads first, as far as the budget goes. The wood inside a pad is not drawn.
+        // of a bough and everything it bears, or of a whole limb, or of a stem and its whole crown: one piece (piece())
+        // where those leaves are, as far as they spread, covering what they cover, its tone their light. Which axes are
+        // summed up whole is by their leaf area: the ones with most are split into their branches' pads first, as far
+        // as the budget goes. The wood inside a pad is not drawn.
+        // the mean facing of a shoot's leaves: each leaf's face is turned as far up as its own direction lets it
+        // (leavesAlong()); the mean round the shoot, at its end
+        const facing = (ax) => {
+            const q = ax.pts[ax.pts.length - 1], p = ax.pts[ax.pts.length - 2], d0 = norm(sub(q.p, p.p)), u = perp(d0), v = cross(d0, u), a = L.angle * DEG, f = [0, 0, 0];
+            for (let k = 0; k < 8; k++) {
+                const az = k * Math.PI / 4, d = norm(add(norm(add(mul(d0, Math.cos(a)), mul(add(mul(u, Math.cos(az)), mul(v, Math.sin(az))), Math.sin(a)))), [0, -L.droop, 0]));
+                const n = sub(UP, mul(d, d[1])), l = len(n);
+                if (l > 0.05) for (let e = 0; e < 3; e++) f[e] += n[e] / l / 8;
+            }
+            return f;
+        };
         const leafyAxes = st.axes.filter((ax) => ax.inLeaf), brushed = needles && lv.brush;
         const leafRoom = lv.tris * (1 - lv.woodShare);
         let padTris = 0;
         if (leafRoom < (brushed ? 2.2 : 1.2) * leafyAxes.length) {   // (less than about a blade a shoot)
-            const zero = () => ({ a: 0, la: 0, n: 0, s: [0, 0, 0], c: [0, 0, 0, 0, 0, 0] });
+            const zero = () => ({ a: 0, la: 0, w: 0, t: 0, f: [0, 0, 0], n: 0, s: [0, 0, 0], c: [0, 0, 0, 0, 0, 0] });
             const put = (M, p, w) => { M.n += w; M.s[0] += w * p[0]; M.s[1] += w * p[1]; M.s[2] += w * p[2]; M.c[0] += w * p[0] * p[0]; M.c[1] += w * p[1] * p[1]; M.c[2] += w * p[2] * p[2]; M.c[3] += w * p[0] * p[1]; M.c[4] += w * p[0] * p[2]; M.c[5] += w * p[1] * p[2]; };
-            const join = (M, K) => { M.a += K.a; M.la += K.la; M.n += K.n; for (let e = 0; e < 3; e++) M.s[e] += K.s[e]; for (let e = 0; e < 6; e++) M.c[e] += K.c[e]; };
-            for (const ax of st.axes) { ax.own = zero(); ax.sub = zero(); if (ax.inLeaf) { ax.own.a = ax.area; ax.own.la = ax.area * ax.sun; for (const p of ax.at) put(ax.own, p, ax.area / 3); join(ax.sub, ax.own); } }
+            const join = (M, K) => { M.a += K.a; M.la += K.la; M.w += K.w; M.t += K.t; for (let e = 0; e < 3; e++) M.f[e] += K.f[e]; M.n += K.n; for (let e = 0; e < 3; e++) M.s[e] += K.s[e]; for (let e = 0; e < 6; e++) M.c[e] += K.c[e]; };
+            for (const ax of st.axes) { ax.own = zero(); ax.sub = zero(); if (ax.inLeaf) { ax.own.a = ax.area; ax.own.la = ax.area * ax.sun; ax.own.w = ax.area * ax.light; ax.own.t = ax.area * ax.light * tone(ax.sun); ax.own.f = mul(facing(ax), ax.own.w); for (const p of ax.at) put(ax.own, p, ax.area / 3); join(ax.sub, ax.own); } }
             for (let i = st.axes.length - 1; i >= 0; i--) for (const k of st.axes[i].kids) join(st.axes[i].sub, k.sub);   // (a branch is grown after its parent: backwards, the branches are summed first)
-            // Start from one pad a stem; the pad of most leaf area is split into its branches' pads (and one for its own
+        // Start from one pad a stem; the pad of most leaf area is split into its branches' pads (and one for its own
             // end's leaves), again and again while the budget holds. Where the branches are more than what is left of
             // it, they are taken in runs along their parent (a stem's limbs: tiers of the crown), a pad a run.
             const most = Math.max(1, Math.floor(leafRoom / 2));
-            const pads = st.axes.filter((ax) => ax.order === 0 && ax.sub.a > 0).map((ax) => ({ ax, M: ax.sub, whole: [ax] }));
+            let pads = st.axes.filter((ax) => ax.order === 0 && ax.sub.a > 0).map((ax) => ({ ax, M: ax.sub, whole: [ax] }));
+            if (pads.length > most) {   // (more stems than pads: the stems in runs, a pad a run)
+                const runs = [];
+                for (let g = 0; g < most; g++) {
+                    const run = pads.slice(Math.round(g * pads.length / most), Math.round((g + 1) * pads.length / most)), M = zero();
+                    for (const k of run) join(M, k.M);
+                    runs.push({ ax: run[0].ax, M, whole: run.map((k) => k.ax) });
+                }
+                pads = runs;
+            }
             for (;;) {
                 let best = -1;
                 for (let i = 0; i < pads.length; i++) if (pads[i].whole && pads[i].whole.length === 1 && pads[i].whole[0] === pads[i].ax && pads[i].ax.kids.some((k) => k.sub.a > 0) && (best < 0 || pads[i].M.a > pads[best].M.a)) best = i;
@@ -552,7 +657,7 @@ function draw(m, S, st, crowd) {
             }
             st.pads = pads;
             const hideUnder = (ax) => { for (const k of ax.kids) { k.hidden = true; hideUnder(k); } };
-            for (const pad of pads) for (const k of pad.whole || []) { if (k !== pad.ax) k.hidden = true; hideUnder(k); }
+            for (const pad of pads) for (const k of pad.whole || []) { if (k !== pad.ax && k.order > 0) k.hidden = true; hideUnder(k); }
             padTris = st.pads.length * 2;
         }
         // Wood: what the leaves leave (at least the wood's share). Limbs stay tubes while tubes fit in half of it (else
@@ -563,6 +668,16 @@ function draw(m, S, st, crowd) {
         let [tubes, ribbons] = woodOf(lv);
         for (let f = 1.25; tubes > 0.5 * share && f < 300; f *= 1.25) { lv = { ...st.lv, ribbon: st.lv.ribbon * f, drop: st.lv.drop * Math.sqrt(f), sides: st.lv.sides.map((v) => v * Math.sqrt(f)), seg: Math.round(st.lv.seg * Math.max(1, Math.sqrt(f) / 1.5)) }; [tubes, ribbons] = woodOf(lv); }
         st.twig = Math.max(1, ribbons / Math.max(share - tubes, 0.2 * share));
+        // Under 100 triangles the wood is counted out exactly: the stems as tapering blades (two crossed while that
+        // takes no more than six tenths of the wood's triangles, else one; the thickest first), then what is left on
+        // the limbs that still show, the largest first, each one flat piece.
+        if (st.pads && lv.tris < 100) {
+            let room = Math.max(Math.round(share), 0);
+            const stems = st.axes.filter((ax) => ax.order === 0 && wooden(ax, lv)).sort((a, b) => b.r - a.r);
+            st.stemAs = stems.length * 2 <= 0.6 * room ? 2 : 1;
+            for (const ax of stems) if (room >= st.stemAs) { ax.keep = true; room -= st.stemAs; }
+            for (const ax of st.axes.filter((ax) => ax.order >= 1 && wooden(ax, st.lv)).sort((a, b) => b.r * b.len - a.r * a.len)) if (room >= 2) { ax.keep = true; room -= 2; }
+        }
         const wood = tubes + ribbons / st.twig;
         if (!st.pads) {
         const base = brushed ? lv.bristle : L.shape === 'blade' ? Math.max(1, lv.blade * 0.0036 / (L.len * L.wid)) : L.shape === 'bundle' ? lv.bundle : lv.needle;
@@ -581,9 +696,11 @@ function draw(m, S, st, crowd) {
         }
     }
     st.used = lv;
-    const tone = (sun) => CROWN_SHADE + (1 - CROWN_SHADE) * Math.pow(sun, 0.75);
     for (const ax of st.axes) {
-        if (wooden(ax, lv, st.twig)) {
+        if (st.stemAs) {
+            if (ax.keep && ax.order === 0) blade(m, ax, jitter(st.bark, ax.bark * 0.8), st.stemAs === 2);
+            else if (ax.keep) tube(m, [ax.pts[0], ax.pts[ax.pts.length - 1]], ax.dead ? jitter(dead, ax.bark) : jitter(st.bark, ax.bark * 0.8), { ...lv, ribbon: Infinity }, Math.abs(ax.pts[0].p[0] * 73.1 + ax.pts[0].p[1] * 19.7) % 6.2832);
+        } else if (wooden(ax, lv, st.twig)) {
             const l = ax.order === 0 ? stemLv(lv) : lv, pts = thin(ax.pts, l, ax.curved);
             // (the stems and limbs: the light at each point: the bark under the crown is in its shade)
             if (ax.order <= 1 && !ax.dead && !ax.prop) for (let i = 0; i < pts.length; i++) pts[i] = { ...pts[i], tone: 0.55 + 0.45 * Math.min(lightAt(pts[i].p) / (SUN * st.open), 1) };
@@ -592,15 +709,13 @@ function draw(m, S, st, crowd) {
         }
         if (ax.inLeaf && !st.pads) leavesAlong(m, ax, L, jitter(st.leaf, tone(ax.sun)), st);
     }
+    const r0 = Math.pow(Math.max(0.5 * L.len * Math.sin(L.angle * DEG), 0.03), 2);   // (a leaf's own reach, in every direction)
     for (const { ax, M } of st.pads || []) {
-        // the pad lies in the plane its leaves spread in most: long the way they spread furthest (pointing away from
-        // where its axis begins), wide the way they spread next
-        const c = mul(M.s, 1 / M.n), [e1, e2, v1, v2] = spread([M.c[0] / M.n - c[0] * c[0], M.c[1] / M.n - c[1] * c[1], M.c[2] / M.n - c[2] * c[2], M.c[3] / M.n - c[0] * c[1], M.c[4] / M.n - c[0] * c[2], M.c[5] / M.n - c[1] * c[2]]);
-        const d = dot(e1, sub(c, ax.pts[0].p)) < 0 ? mul(e1, -1) : e1, reach = L.len * Math.sin(L.angle * DEG);
-        const long = 3.4 * Math.sqrt(v1) + L.len, wide = Math.min(M.a / long, 1.7 * Math.sqrt(v2) + reach);   // (a spread's full extent is about 3.5 of its deviation)
-        const B = sub(c, mul(d, long / 2)), T = add(c, mul(d, long / 2)), at = add(B, mul(d, 0.45 * long));
-        const col = jitter(st.leaf, tone(M.la / M.a) * (0.85 + 1.5 * (ax.bark - 0.9)));
-        m.tri(B, T, sub(at, mul(e2, wide)), col, 1); m.tri(B, add(at, mul(e2, wide)), T, col, 1); m.leaves++;
+        const [c, cov] = covOf(M, r0);
+        // its colour: its leaves' as they are seen from outside: each shoot's by how open it is to the sky (the leaves
+        // deep in the cloud are behind the others), with the share of this year's lighter leaves the blades have
+        const k = M.t / Math.max(M.w, 1e-9) * (0.85 + 1.5 * (ax.bark - 0.9)), f = st.traits.flush;
+        piece(m, c, cov, M.a, [st.leaf[0] * k * (1 + 0.3 * ((1 + 0.3 * f) * (1 + 0.25 * f) - 1)), st.leaf[1] * k * (1 + 0.09 * f), st.leaf[2] * k * (1 + 0.3 * ((1 + 0.3 * f) * (1 - 0.2 * f) - 1))], mul(M.f, 1 / Math.max(M.w, 1e-9)));
     }
 }
 
@@ -635,8 +750,15 @@ function palm(m, S, rnd, st) {
     // A budget (tris): the leaflet pairs are thinned (one for up to 6); under that a frond is two strips, its two
     // rows of leaflets (a shallow V), then one flat strip, of fewer pieces; then one frond is drawn for several. The
     // column gets a share of the budget in pieces and sides; the old leaf bases go with the leaflets.
-    let lv = st.lv, strip = 0, frondOne = 1, basesOn = true;
-    if (lv.tris) {
+    // Under 60 triangles the column is a blade (two crossed, then one); and where there is not room for a strip for
+    // every eighth frond, the crown is pieces (piece()): the fronds in as many sectors round the column as there is room for.
+    let lv = st.lv, strip = 0, frondOne = 1, basesOn = true, colAs = 0, sectors = null;
+    if (lv.tris && lv.tris < 60) {
+        colAs = lv.tris >= 8 ? 2 : 1; basesOn = false;
+        const room = lv.tris - colAs;
+        if (room < 24) { sectors = Array.from({ length: Math.max(1, Math.floor(room / 2)) }, () => ({ a: 0, n: 0, s: [0, 0, 0], c: [0, 0, 0, 0, 0, 0] })); strip = 11; frondOne = Infinity; }
+        else { strip = 11; frondOne = S.fronds * 2 / room; }
+    } else if (lv.tris) {
         const F = S.fronds, col = Math.max(12, 0.12 * lv.tris), sides = col >= 500 ? 9 : col >= 200 ? 6 : col >= 60 ? 4 : 3;
         lv = { ...lv, sides: sides === 9 ? [0, 0, 0] : sides === 6 ? [0, 0, 9] : sides === 4 ? [0, 9, 9] : [9, 9, 9], seg: Math.max(1, Math.ceil(n / Math.max(1, Math.floor(col / (2 * sides))))) };
         const room = lv.tris - col;
@@ -649,7 +771,9 @@ function palm(m, S, rnd, st) {
             if (!strip) { strip = 11; frondOne = F * 2 / Math.max(room, 2); }
         }
     } else lv = { ...lv, seg: Math.min(lv.seg, 3) };
-    tube(m, thin(pts, { ribbon: 0, seg: lv.seg }), st.bark, { ...lv, ribbon: 0 }); m.axes[0]++;
+    if (colAs) blade(m, { pts, bark: 1, r: 1.6 * S.radius }, jitter(st.bark, 0.8), colAs === 2);
+    else tube(m, thin(pts, { ribbon: 0, seg: lv.seg }), st.bark, { ...lv, ribbon: 0 });
+    m.axes[0]++;
     const top = mul(lean, S.trunk);
     let phi = rnd() * 6.283;
     for (let i = 0; i < S.bases; i++) {   // cut leaf bases: the "pineapple" below the crown
@@ -673,6 +797,10 @@ function palm(m, S, rnd, st) {
         }
         if (!strip) { const keep = []; for (let k = 0; k <= lv.frondSegs; k++) keep.push(R[Math.round(k * segs / lv.frondSegs)]); tube(m, keep, jitter(st.leaf, 0.7), lv, phi); } m.axes[1]++;
         const color = jitter(st.leaf, (0.8 + 0.3 * rnd()) * (1 - 0.25 * Math.max(0, age - 0.8) / 0.2));
+        if (sectors) {   // (a frond's leaf area: its leaflets', laid along it)
+            const M = sectors[Math.floor((phi / (2 * Math.PI) % 1) * sectors.length) % sectors.length], area = S.pairs * 2 * S.leaflet[0] * 0.8 * S.leaflet[1] / 2 * (L / S.frondLen);
+            for (const k of [3, 6, 9, 12, 14]) { const p = R[k].p, w = area / 5; M.a += w; M.n += w; for (let e = 0; e < 3; e++) M.s[e] += w * p[e]; M.c[0] += w * p[0] * p[0]; M.c[1] += w * p[1] * p[1]; M.c[2] += w * p[2] * p[2]; M.c[3] += w * p[0] * p[1]; M.c[4] += w * p[0] * p[2]; M.c[5] += w * p[1] * p[2]; }
+        }
         const drawn = rnd() * frondOne < 1;   // (one frond for several: by the frond's own number)
         if (strip && drawn) {
             // the frond as strips: at each piece's end the rachis and the leaflets' tips either side (as far out and up as they stand)
@@ -706,7 +834,9 @@ function palm(m, S, rnd, st) {
         }
         st.tips.push(R[segs].p);
     }
+    for (const M of sectors || []) if (M.a > 0) { const [c, cov] = covOf(M, 0.05); piece(m, c, cov, M.a, jitter(st.leaf, 0.8), [0, 0.5, 0]); }
     st.top = S.trunk + S.frondLen * 0.9;
+    { const r = 0.75 * S.frondLen, ry = 0.5 * S.frondLen; st.crown = [S.trunk + 0.1 * S.frondLen, r, ry, 0.5 * S.fronds * S.pairs * S.leaflet[0] * S.leaflet[1] * 0.8 / (4.19 * r * r * ry)]; }
 }
 
 // A tree's own size and how it grew. size: its age and vigour (1: the species' full size). crowd: 0 grown in the
@@ -758,7 +888,7 @@ export function build(kind, seed = 42, opts = {}) {
     }
     // The crown's own shade is the light worked out in the crown (crownLight), a property of the tree, the same
     // under any sun. The palm has no shoots to work it out for: its leaflets are darkened by how far in they are.
-    if (S.palm) {
+    if (S.palm && !m.pads.length) {
         const P = m.pos, C = m.col, n = P.length / 9, c = [0, 0, 0]; let k = 0;
         for (let t = 0; t < n; t++) if (m.leaf[t * 3]) { c[0] += P[t * 9]; c[1] += P[t * 9 + 1]; c[2] += P[t * 9 + 2]; k++; }
         if (k) {
@@ -777,7 +907,7 @@ export function build(kind, seed = 42, opts = {}) {
     // a leafy shoot's end on the tree's +x side at mid height: where to stand to look at the leaves
     let focus = st.tips[0], best = -1e9;
     for (const t of st.tips) { const v = t[0] - 0.5 * Math.abs(t[1] - 0.55 * st.top) - 0.3 * Math.abs(t[2]); if (v > best) { best = v; focus = t; } }
-    return { kind, name: S.name, positions: new Float32Array(m.pos), colors: new Float32Array(m.col), leaf: new Float32Array(m.leaf), card: new Float32Array(m.card), height: st.top, focus, close: S.close,
+    return { kind, name: S.name, positions: new Float32Array(m.pos), colors: new Float32Array(m.col), pads: m.pads, crown: st.crown || [0.6 * st.top, 0.3 * st.top, 0.3 * st.top, 0], leaf: new Float32Array(m.leaf), card: new Float32Array(m.card), height: st.top, focus, close: S.close, radius: S.radius,
         traits: tr, stats: { leaves: m.leaves, leafTriangles: m.leafTris, woodTriangles: m.wood, axes: m.axes.slice(), starved: st.starved, coarser: st.coarser || 1, pads: st.pads ? st.pads.length : 0, ribbon: st.used ? st.used.ribbon : 0, twig: st.twig || 1, lights: st.axes.filter((a) => a.leafSeed !== null).map((a) => a.light) } };
 }
 // A stand: n x n trees of a kind (or kinds, turn about by their own numbers) about `spacing` m apart, each off its
@@ -790,4 +920,4 @@ export function stand(kinds, n, spacing, seed = 1, under = null) {
         x: (i - (n - 1) / 2 + 0.7 * (rnd() - 0.5)) * spacing, z: (j - (n - 1) / 2 + 0.7 * (rnd() - 0.5)) * spacing, size: 0.8 + 0.35 * rnd(), yaw: rnd() * 2 * Math.PI });
     return out;
 }
-export default { SPECIES, KINDS, LEVELS, VARY, traits, build, stand, sprayUniforms, LEAF_SPRAY_GLSL };
+export default { SPECIES, KINDS, LEVELS, VARY, traits, build, stand, pieceAttributes, PIECE_GLSL, SUN_GLSL, sprayUniforms, LEAF_SPRAY_GLSL };

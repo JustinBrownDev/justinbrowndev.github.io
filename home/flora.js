@@ -20,6 +20,17 @@
 //   palm         Phoenix canariensis      unbranched column, a spiral of pinnate fronds, leaflets in pairs
 //   willow       Salix canariensis        a few stems, long whippy shoots, alternate lance leaves
 //   mangrove     Rhizophora mangle        stem held up on arching prop roots, opposite leathery leaves at twig ends
+// The bake's shrub and ground types, by the same construction (FLORA.md "Shrubs and the ground layer"):
+//   spurge       Euphorbia balsamifera    thick stems forking at their ends, a rosette of leaves at each tip
+//   saltscrub    Schizogyne sericea       many stems from the base, narrow silky leaves
+//   cistus       Cistus monspeliensis     branches and leaves in opposite pairs
+//   broom        Spartocytisus supranubius  a hemisphere of green rods (the shoots are the leaves)
+//   grass        Hyparrhenia hirta        a tussock of tillers, long arching blades
+//   herb         Ranunculus cortusifolius a rosette of round leaves on long stalks
+//   fern         Woodwardia radicans      a rosette of arching fronds, pinnae in pairs
+//   reed         Arundo donax             a clump of canes, leaves in two ranks
+//   moss         Polytrichum juniperinum  a cushion of leafy shoots
+//   lichen       Stereocaulon vulcani     a tuft of forking stalks crusted with granules
 
 const DEG = Math.PI / 180, UP = [0, 1, 0];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -131,8 +142,115 @@ export const SPECIES = {
         leaves: { span: 0.16, every: 0.016, per: 2, turn: 90, angle: 50, droop: 0.05, shape: 'blade', len: 0.115, wid: 0.052, wideAt: 0.5, fold: 0.08 },
         close: 1.0,
     },
+    // ---------- shrubs (layer: 'shrub') ----------
+    // More of the same construction, with what these plants add to it:
+    //   end (an order): the axis ends in a fork: its branches all leave from its tip (and it bears no leaves itself)
+    //   base, dome: the stems rise from a patch of ground this many metres in radius (a clump, a tussock, a cushion),
+    //         leaning the further out the nearer its edge; shorter toward the edge by this share (a cushion's dome)
+    //   foot: the stem's foot as a share of its radius (trees flare into their roots: 1.7; a cane does not: 1)
+    //   fine: the smallest things the generator keeps (a twig 3 mm thick, a branch 6 cm long, a leafless 2 cm at a
+    //         shoot's base, a light cell of 8 cm, a level's thicknesses), times this: 1 for a tree
+    //   one order only: the leaves are on the stems themselves (a cane, a tiller, a moss shoot)
+    //   leaves.shape 'strap': a long narrow blade that arches over along its length (droop: how far), in pieces;
+    //         'round': a blade as wide as long; 'bundle' with n: needles a sheath (1: a single rod)
+    spurge: {   // tabaiba: a dome of thick grey stems that fork again and again, a rosette of leaves at each tip only
+        name: 'Euphorbia balsamifera', layer: 'shrub', fine: 0.5, shadeLimit: 0.05, vary: { stems: [3, 6], lean: [0.8, 1.2] }, height: 0.36, radius: 0.034, stems: 4, lean: [18, 58], stemLen: [0.75, 1], foot: 1.25, bark: '8f887a', leaf: '8c9a6c',
+        orders: [
+            { seg: 0.1, tip: 0.8, up: 0.5, wander: 0.12 },
+            { end: true, per: 3, turn: 137.5, angle: [36, 36], ratio: 0.8, thick: 0.82, seg: 0.08, tip: 0.85, up: 0.6, wander: 0.15 },
+            { end: true, per: 2, turn: 137.5, angle: [34, 34], ratio: 0.8, thick: 0.82, seg: 0.07, tip: 0.85, up: 0.6, wander: 0.15 },
+            { end: true, per: 3, turn: 137.5, angle: [34, 34], ratio: 0.8, thick: 0.82, seg: 0.06, tip: 0.85, up: 0.6, wander: 0.15 },
+            { end: true, per: 2, turn: 137.5, angle: [32, 32], ratio: 0.8, thick: 0.82, seg: 0.05, tip: 0.85, up: 0.6, wander: 0.15 },
+            { end: true, per: 2, turn: 137.5, angle: [30, 30], ratio: 0.8, thick: 0.85, seg: 0.04, tip: 0.85, up: 0.6, wander: 0.15 },
+        ],
+        // glaucous, spoon-shaped, 2-3 cm, a close spiral of a dozen at the very tip
+        leaves: { span: 0.03, every: 0.0015, per: 1, turn: 137.5, angle: 62, droop: 0.05, shape: 'blade', len: 0.03, wid: 0.008, wideAt: 0.68, fold: 0.06 },
+        close: 0.25,
+    },
+    saltscrub: {   // salado: a low dense silver bush of the spray zone, many stems from the base, narrow silky leaves
+        name: 'Schizogyne sericea', layer: 'shrub', fine: 0.4, shadeLimit: 0.08, vary: { stems: [5, 11] }, height: 0.9, radius: 0.014, stems: 8, lean: [8, 50], stemLen: [0.6, 1], foot: 1.3, bark: '7a6f5e', leaf: '9ca37c',
+        orders: [
+            { seg: 0.08, tip: 0.2, up: 0.15, wander: 0.25 },
+            { from: 0.2, to: 0.97, every: 0.075, per: 1, turn: 137.5, angle: [48, 30], ratio: 0.5, env: 'dome', thick: 0.6, seg: 0.05, tip: 0.3, up: 0.3, wander: 0.35 },
+            { from: 0.2, to: 0.97, every: 0.045, per: 1, turn: 137.5, angle: [42, 32], ratio: 0.45, env: 'flat', thick: 0.6, seg: 0.03, tip: 0.5, up: 0.3, wander: 0.4 },
+        ],
+        // alternate, linear, 3-5 cm x 2-3 mm, silky, crowded up the shoots
+        leaves: { span: 0.16, every: 0.0045, per: 1, turn: 137.5, angle: 48, droop: 0.05, shape: 'blade', len: 0.04, wid: 0.003, wideAt: 0.5, fold: 0.05 },
+        close: 0.3,
+    },
+    cistus: {   // rockrose: erect, branches and leaves both in opposite pairs, each pair across the last; narrow dark wrinkled leaves
+        name: 'Cistus monspeliensis', layer: 'shrub', fine: 0.4, shadeLimit: 0.1, vary: { stems: [2, 6] }, height: 0.8, radius: 0.012, stems: 4, lean: [6, 32], stemLen: [0.7, 1], foot: 1.3, bark: '5c4a3c', leaf: '6e7a48',
+        orders: [
+            { seg: 0.1, tip: 0.2, up: 0.1, wander: 0.2 },
+            { from: 0.25, to: 0.95, every: 0.11, per: 2, turn: 90, angle: [50, 35], ratio: 0.5, env: 'dome', thick: 0.55, seg: 0.06, tip: 0.3, up: 0.25, wander: 0.3 },
+            { from: 0.25, to: 0.95, every: 0.07, per: 2, turn: 90, angle: [45, 35], ratio: 0.45, env: 'flat', thick: 0.6, seg: 0.04, tip: 0.5, up: 0.25, wander: 0.35 },
+        ],
+        // opposite, stalkless, linear-lanceolate, 4-8 cm x 5-8 mm, the edges rolled under
+        leaves: { span: 0.2, every: 0.019, per: 2, turn: 90, angle: 55, droop: 0.12, shape: 'blade', len: 0.055, wid: 0.0075, wideAt: 0.4, fold: 0.22 },
+        close: 0.3,
+    },
+    broom: {   // the summit's white broom: a hemisphere of stiff grey-green rods; its leaves fall early: the shoots are the leaves
+        name: 'Spartocytisus supranubius', layer: 'shrub', fine: 0.5, shadeLimit: 0.06, vary: { stems: [8, 15] }, height: 1.3, radius: 0.022, stems: 11, lean: [6, 60], stemLen: [0.7, 1], foot: 1.3, bark: '7d7662', leaf: '9a9868',
+        orders: [
+            { seg: 0.15, tip: 0.2, up: 0.12, wander: 0.12 },
+            { from: 0.2, to: 0.97, every: 0.1, per: 1, turn: 137.5, angle: [34, 20], ratio: 0.5, env: 'cone', thick: 0.6, seg: 0.1, tip: 0.3, up: 0.25, wander: 0.15 },
+            { from: 0.2, to: 0.97, every: 0.06, per: 1, turn: 137.5, angle: [26, 18], ratio: 0.5, env: 'flat', thick: 0.6, seg: 0.07, tip: 0.5, up: 0.25, wander: 0.15 },
+        ],
+        // this year's shoots: straight ribbed rods 15-30 cm, steeply up the twigs
+        leaves: { span: 0.3, every: 0.014, per: 1, turn: 137.5, angle: 17, droop: 0, shape: 'bundle', n: 1, len: 0.2, wid: 0.0045 },
+        close: 0.5,
+    },
+    // ---------- the ground layer (layer: 'ground') ----------
+    grass: {   // a tussock of thatching grass: tillers packed on a small base, each a few long blades that arch out and over
+        name: 'Hyparrhenia hirta', layer: 'ground', fine: 0.12, shadeLimit: 0.02, vary: { stems: [28, 70], lean: [0.7, 1.3] }, height: 0.09, radius: 0.0016, stems: 46, base: 0.07, lean: [2, 34], stemLen: [0.6, 1], foot: 1, bark: 'a89a66', leaf: 'b9b070',
+        orders: [{ seg: 0.03, tip: 0.7, up: 0.2, wander: 0.1 }],
+        // two-ranked, 30-60 cm x 3-4 mm, sheathing the tiller
+        leaves: { span: 0.08, every: 0.021, per: 1, turn: 180, angle: 16, droop: 0.34, shape: 'strap', len: 0.5, wid: 0.0042 },
+        close: 0.3,
+    },
+    herb: {   // the laurel forest's buttercup: a rosette of round leaves, each on its own long stalk from the crown of the root
+        name: 'Ranunculus cortusifolius', layer: 'ground', fine: 0.15, shadeLimit: 0.02, vary: { stems: [6, 14] }, height: 0.34, radius: 0.0028, stems: 9, base: 0.025, lean: [22, 68], stemLen: [0.5, 1], foot: 1, bark: '6f8a45', leaf: '7a9a4a',
+        orders: [{ seg: 0.05, tip: 0.75, up: -0.9, wander: 0.15 }],
+        // one blade a stalk: round to kidney-shaped, 10-20 cm across, held out level
+        leaves: { span: 0.008, every: 0.02, per: 1, turn: 0, angle: 12, droop: 0.25, shape: 'round', len: 0.15, wid: 0.165, wideAt: 0.5, fold: 0.08 },
+        close: 0.35,
+    },
+    fern: {   // the chain fern: a rosette of arching fronds, each a stalk and a rachis with pinnae in pairs (the palm's make, with no column)
+        name: 'Woodwardia radicans', layer: 'ground', height: 1.2, radius: 0.03, bark: '5a4a30', leaf: '4f7a32', palm: true, rosette: true,
+        trunk: 0.06, fronds: 9, frondLen: 1.5, turn: 137.5, erect: 14, hang: 70, rachis: 0.007,
+        pairs: 17, leaflet: [0.25, 0.055], spines: 0, stipe: 0.28, pinna: [0.28, 0.95, 0.06, 0.08], pinnaDroop: 0.1, bases: 0,
+        close: 0.6,
+    },
+    reed: {   // giant cane: a clump of unbranched canes from the rhizome, long leaves in two ranks up each, arching over
+        name: 'Arundo donax', layer: 'ground', fine: 0.5, shadeLimit: 0.03, vary: { stems: [8, 24], lean: [0.5, 1.5] }, height: 3.8, radius: 0.011, stems: 14, base: 0.4, lean: [0, 13], stemLen: [0.55, 1], foot: 1, bark: 'a8a070', leaf: '8a9a52',
+        orders: [{ seg: 0.3, tip: 0.35, up: -0.004, wander: 0.025 }],
+        // alternate in two ranks, 30-60 cm x 3-6 cm, clasping the cane
+        leaves: { span: 2.6, every: 0.15, per: 1, turn: 180, angle: 38, droop: 0.28, shape: 'strap', len: 0.5, wid: 0.042 },
+        close: 0.9,
+    },
+    moss: {   // a haircap cushion: hundreds of upright shoots side by side, each a stem clothed in narrow leaves
+        name: 'Polytrichum juniperinum', layer: 'ground', fine: 0.03, shadeLimit: 0.004, height: 0.04, radius: 0.0004, stems: 320, base: 0.11, dome: 0.55, lean: [0, 38], stemLen: [0.75, 1], foot: 1, bark: '6a5a34', leaf: '4a6a30',
+        orders: [{ seg: 0.012, tip: 0.8, up: 0.5, wander: 0.2 }],
+        leaves: { span: 0.06, every: 0.0016, per: 3, turn: 50, angle: 55, droop: 0, shape: 'needle', len: 0.0065, wid: 0.0009 },
+        close: 0.08,
+    },
+    lichen: {   // the lava lichen, first on a new flow: a tuft of small grey stalks, forking, crusted with granules
+        name: 'Stereocaulon vulcani', layer: 'ground', fine: 0.03, shadeLimit: 0.004, vary: { stems: [14, 40] }, height: 0.035, radius: 0.0008, stems: 26, base: 0.03, dome: 0.4, lean: [0, 40], stemLen: [0.6, 1], foot: 1, bark: 'aaa898', leaf: 'b6b4a2',
+        orders: [
+            { seg: 0.006, tip: 0.7, up: 0.3, wander: 0.5 },
+            { from: 0.3, to: 0.95, every: 0.006, per: 1, turn: 137.5, angle: [55, 40], ratio: 0.45, env: 'flat', thick: 0.75, seg: 0.004, tip: 0.7, up: 0.3, wander: 0.6 },
+            { from: 0.3, to: 0.95, every: 0.004, per: 1, turn: 137.5, angle: [55, 40], ratio: 0.5, env: 'flat', thick: 0.8, seg: 0.003, tip: 0.8, up: 0.2, wander: 0.6 },
+        ],
+        // the granules (phyllocladia): blunt scales under a millimetre, all over the stalks
+        leaves: { span: 0.04, every: 0.0011, per: 2, turn: 100, angle: 80, droop: 0, shape: 'blade', len: 0.0016, wid: 0.0013, wideAt: 0.5, fold: 0 },
+        close: 0.06,
+    },
 };
 export const KINDS = Object.keys(SPECIES);
+export const TREES = KINDS.filter((k) => !SPECIES[k].layer);   // (the tree layer's; the others carry `layer`)
+const flatLeaf = (L) => L.shape === 'blade' || L.shape === 'strap' || L.shape === 'round';
+const leafArea = (L) => L.shape === 'blade' ? L.len * L.wid / 2 : L.shape === 'strap' ? 0.75 * L.len * L.wid : L.shape === 'round' ? 0.7 * L.len * L.wid : L.shape === 'bundle' ? (L.n || 3) * L.len * L.wid / 2 : 0;
+const leafFrom = (L, total) => Math.max(total - L.span, L.clear);   // where along an axis its leaves begin (L.clear: habit())
 // ---------- one tree among its kind ----------
 // No two trees of a species are alike: each has its own draw, by its seed, from the ranges below (a species may
 // set its own: `vary`, with shadeLimit: the share of open-sky light under which its shoots keep no leaves).
@@ -317,12 +435,29 @@ function leaf(m, B, d, side, nrm, L, rnd, color, k, emit, lv, one) {
     if (L.shape === 'needle' && lv.brush) { const w = mul(side, L.wid * 1.5); m.tri(sub(B, w), add(B, w), add(B, mul(d, 2.2 * l)), c, 1); return; }
     if (L.shape === 'needle') { const w = mul(side, L.wid * k / 2); m.tri(sub(B, w), add(B, w), add(B, mul(d, l)), c, 1); return; }
     if (L.shape === 'bundle') {
-        if (k > 1) { const w = mul(side, L.wid * 3 * k / 2); m.tri(sub(B, w), add(B, w), add(add(B, mul(d, l)), [0, -L.droop * 0.25 * l, 0]), c, 1); return; }
-        for (let q = 0; q < 3; q++) {   // three needles from one sheath, a few degrees apart
-            const a = q / 3 * 2 * Math.PI, dk = norm(add(d, add(mul(side, 0.1 * Math.cos(a)), mul(nrm, 0.1 * Math.sin(a)))));
+        const nb = L.n || 3;
+        if (k > 1) { const w = mul(side, L.wid * nb * k / 2); m.tri(sub(B, w), add(B, w), add(add(B, mul(d, l)), [0, -L.droop * 0.25 * l, 0]), c, 1); return; }
+        for (let q = 0; q < nb; q++) {   // the needles of one sheath (three), a few degrees apart
+            const a = q / nb * 2 * Math.PI, dk = norm(add(d, add(mul(side, 0.1 * Math.cos(a)), mul(nrm, 0.1 * Math.sin(a)))));
             const w = mul(side, L.wid / 2), tip = add(add(B, mul(dk, l)), [0, -L.droop * 0.25 * l, 0]);
             m.tri(sub(B, w), add(B, w), tip, c, 1);
         }
+        return;
+    }
+    if (L.shape === 'strap') {
+        // a strap: it leaves the stem upward and bends over under its own weight, further and further along its
+        // length (four stretches), tapering to its point. Drawn through all of them (7 triangles), every other one
+        // (3), or as one triangle from its base to where its point is: the same leaf, the same point.
+        const sc = Math.sqrt(k), w0 = L.wid * (0.85 + 0.3 * wr) / 2 * sc, P = [B]; l *= sc;
+        for (let i = 0, dd = d; i < 4; i++) { P.push(add(P[i], mul(dd, l / 4))); dd = norm(add(dd, [0, -L.droop * (i + 1), 0])); }
+        const at = one ? [0, 4] : lv.leafTris === 2 ? [0, 2, 4] : [0, 1, 2, 3, 4];
+        let prev = null;
+        for (const i of at.slice(0, -1)) {
+            const w = mul(side, w0 * (one ? 1.2 : i === 0 ? 0.75 : 1 - 0.12 * i)), cur = [sub(P[i], w), add(P[i], w)];
+            if (prev) { m.tri(prev[0], prev[1], cur[1], c, 1); m.tri(prev[0], cur[1], cur[0], c, 1); }
+            prev = cur;
+        }
+        m.tri(prev[0], prev[1], P[4], c, 1);
         return;
     }
     // a blade: base, widest at wideAt, tip; folded a little along the midrib (two halves, four triangles)
@@ -331,13 +466,19 @@ function leaf(m, B, d, side, nrm, L, rnd, color, k, emit, lv, one) {
     const lf = sub(at, mul(side, w)), rt = add(at, mul(side, w)), tip = add(add(B, mul(d, l)), mul(nrm, -L.droop * 0.3 * l));
     if (one) { const a = add(B, mul(d, 0.1 * l)), s = mul(side, w / 0.9); m.tri(sub(a, s), add(a, s), tip, c, 1); return; }
     if (lv.leafTris === 2) { m.tri(B, tip, lf, c, 1); m.tri(B, rt, tip, c, 1); return; }
+    if (L.shape === 'round') {   // a round blade: its outline in seven points, from the stalk round and back (five triangles), dished a little
+        const mid = add(B, mul(d, 0.5 * l)), rim = [];
+        for (let j = 1; j <= 6; j++) { const a = Math.PI + j * 2 * Math.PI / 7; rim.push(add(add(mid, add(mul(d, 0.5 * l * Math.cos(a)), mul(side, w * Math.sin(a)))), mul(nrm, L.fold * w * (1 - Math.abs(Math.sin(a)))))); }
+        for (let j = 0; j < 5; j++) m.tri(B, rim[j], rim[j + 1], c, 1);
+        return;
+    }
     const mid = sub(at, mul(nrm, L.fold * w * 2));
     m.tri(B, mid, lf, c, 1); m.tri(B, rt, mid, c, 1); m.tri(lf, mid, tip, c, 1); m.tri(mid, rt, tip, c, 1);
 }
 // needles too small to draw: the shoot they clothe, as their outline
 // roll: one strip only, turned about the shoot by this much (null: two, crossed)
 function brush(m, pts, total, L, color, rnd, roll = null) {
-    const s0 = Math.max(total - L.span, 0.02), a = along(pts, s0), b = along(pts, total), c = jitter(color, 0.82 + 0.36 * rnd());
+    const s0 = leafFrom(L, total), a = along(pts, s0), b = along(pts, total), c = jitter(color, 0.82 + 0.36 * rnd());
     const hw = L.len * Math.sin(L.angle * DEG);
     let s = cross(a.d, UP); s = len(s) < 0.05 ? perp(a.d) : norm(s);
     for (const side of roll === null ? [s, cross(a.d, s)] : [add(mul(s, Math.cos(roll)), mul(cross(a.d, s), Math.sin(roll)))]) {
@@ -357,9 +498,9 @@ function leavesAlong(m, ax, L, color, st) {
     // of its kind, a larger for fewer: a drawn blade carries the same leaf area whatever the species)
     // (and a shade leaf stands for more than a sun leaf: lv.shade)
     const coarse = (1 + ((lv.shade || 1) - 1) * (1 - ax.sun)) * (st.coarser || 1);
-    const k = Math.max(1, coarse * (bristle ? lv.bristle : L.shape === 'blade' ? (lv.blade > 1 ? Math.max(1, lv.blade * 0.0036 / (L.len * L.wid)) : 1) : L.shape === 'bundle' ? lv.bundle : lv.needle));
-    const one = !!lv.one && L.shape === 'blade' && (L.len / L.wid >= lv.one || ax.sun < 0.35);
-    const s0 = Math.max(total - L.span, 0.02), flush = st.traits.flush, young = jitter(color, 1 + 0.3 * flush); young[0] *= 1 + 0.25 * flush; young[2] *= 1 - 0.2 * flush;
+    const k = Math.max(1, coarse * (bristle ? lv.bristle : flatLeaf(L) ? (lv.blade > 1 ? Math.max(1, lv.blade * 0.0036 / (L.len * L.wid)) : 1) : L.shape === 'bundle' ? lv.bundle : lv.needle));
+    const one = !!lv.one && flatLeaf(L) && ((L.shape !== 'strap' && L.len / L.wid >= lv.one) || ax.sun < 0.35);   // (a strap is long by nature: its bend is kept while it is in the light)
+    const s0 = leafFrom(L, total), flush = st.traits.flush, young = jitter(color, 1 + 0.3 * flush); young[0] *= 1 + 0.25 * flush; young[2] *= 1 - 0.2 * flush;
     let phi = rnd() * 2 * Math.PI;
     for (let s = s0; s < total; s += L.every) {
         const q = along(pts, s), u = perp(q.d), v = cross(q.d, u);
@@ -369,7 +510,7 @@ function leavesAlong(m, ax, L, color, st) {
             const az = phi + j * 2 * Math.PI / L.per, a = L.angle * DEG * (0.85 + 0.3 * rnd());
             const radial = add(mul(u, Math.cos(az)), mul(v, Math.sin(az)));
             let d = norm(add(mul(q.d, Math.cos(a)), mul(radial, Math.sin(a))));
-            d = norm(add(d, [0, -L.droop, 0]));
+            if (L.shape !== 'strap') d = norm(add(d, [0, -L.droop, 0]));   // (a strap bends along its length: leaf())
             let side = cross(d, UP);
             side = len(side) < 0.05 ? cross(d, radial) : side;
             side = norm(side);
@@ -387,7 +528,7 @@ function leavesAlong(m, ax, L, color, st) {
 // same leaves in the same places, counted once. card = (metres along the shoot from where leaves begin, metres
 // across, the shoot's number, +-its leafy length: + the lying ribbon, - the standing one).
 function spray(m, pts, total, L, rnd, color) {
-    const s0 = Math.max(total - L.span, 0.02), span = total - s0, a = L.angle * DEG;
+    const s0 = leafFrom(L, total), span = total - s0, a = L.angle * DEG;
     const reach = L.len * 1.2 * Math.cos(a * 0.85), W = L.len * 1.2 * Math.sin(Math.min(a * 1.15, Math.PI / 2)) + L.wid;
     const seed = Math.floor(rnd() * 1e6), n = 3, P = [];
     for (let i = 0; i <= n; i++) { const q = along(pts, s0 + span * i / n); P.push({ p: q.p, d: q.d, u: span * i / n }); }
@@ -451,13 +592,14 @@ bool sprayLeaf(vec4 card, out float tone) {
 function shoot(m, S, o, rnd, st) {
     const A = S.orders[o.order], n = Math.max(2, Math.round(o.len / A.seg)), step = o.len / n;
     let d = o.d, p = o.p;
-    const pts = [{ p, r: o.r * (o.order === 0 ? 1.7 : 1), s: 0 }];
+    const small = S.fine || 1, foot = o.order === 0 ? S.foot ?? 1.7 : 1;
+    const pts = [{ p, r: o.r * foot, s: 0 }];
     for (let i = 1; i <= n; i++) {
         const t = i / n;
         d = norm(add(d, add([0, A.up * step, 0], mul([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], 2 * A.wander * step))));
         p = add(p, mul(d, step));
-        const flare = o.order === 0 ? 1 + 0.7 * Math.exp(-t * o.len / 0.35) : 1;   // the stem's foot spreads into the roots
-        pts.push({ p, r: Math.max(o.r * (1 - (1 - A.tip) * Math.pow(t, 0.85)) * flare, 0.0025), s: t * o.len });
+        const flare = foot > 1 ? 1 + 0.7 * Math.exp(-t * o.len / (0.35 * small)) : 1;   // the stem's foot spreads into the roots
+        pts.push({ p, r: Math.max(o.r * (1 - (1 - A.tip) * Math.pow(t, 0.85)) * flare, 0.0025 * small), s: t * o.len });
     }
     const ax = { pts, order: o.order, len: o.len, r: o.r, bark: 0.9 + 0.2 * rnd(), curved: Math.abs(A.up) > 0.15, dead: o.dead || 0, leafSeed: null, light: 1, sun: 1, kids: [] };
     st.axes.push(ax);
@@ -465,10 +607,12 @@ function shoot(m, S, o, rnd, st) {
     m.axes[o.order]++;
     if (o.order === 0) st.top = Math.max(st.top, p[1]);
     const C = S.orders[o.order + 1];
+    let forked = false;
     if (C) {
         let phi = rnd() * 2 * Math.PI;
-        for (let s = C.from * o.len + C.every * rnd(); s < C.to * o.len; s += C.every * (0.7 + 0.6 * rnd())) {
-            const q = along(pts, s), t = (s / o.len - C.from) / (C.to - C.from), u = perp(q.d), v = cross(q.d, u);
+        // (C.end: one node, at the axis' tip: a fork)
+        for (let s = C.end ? 0.985 * o.len : C.from * o.len + C.every * rnd(); s < (C.end ? o.len : C.to * o.len); s += C.end ? o.len : C.every * (0.7 + 0.6 * rnd())) {
+            const q = along(pts, s), t = C.end ? 1 : (s / o.len - C.from) / (C.to - C.from), u = perp(q.d), v = cross(q.d, u);
             phi += C.turn * DEG * (0.9 + 0.2 * rnd());
             const env = C.env === 'round' ? Math.sin(Math.PI * (0.25 + 0.7 * t)) : C.env === 'cone' ? 1 - 0.8 * t : C.env === 'dome' ? 0.55 + 0.45 * Math.sin(Math.PI * Math.min(t * 1.25, 1)) : 1;
             for (let j = 0; j < C.per; j++) {
@@ -481,13 +625,15 @@ function shoot(m, S, o, rnd, st) {
                 let dead = ax.dead ? ax.dead + 1 : 0;
                 if (o.order === 0) L *= 1 + st.traits.side * (radial[0] * st.sideDir[0] + radial[2] * st.sideDir[1]);
                 if (o.order <= 1 && !dead && st.rndLife() < st.traits.dead * 2 * (1 - t)) dead = 1;
-                if (L < 0.06 * (S.leaves.span > 0.2 ? 1 : 0.3)) continue;
+                if (L < 0.06 * small * (S.leaves.span > 0.2 * small ? 1 : 0.3)) continue;
+                forked = !!C.end;
                 shoot(m, S, { p: q.p, d: norm(add(mul(q.d, Math.cos(a)), mul(radial, Math.sin(a)))), len: L,
-                    r: Math.max(q.r * C.thick * Math.sqrt(env), 0.003), order: o.order + 1, dead, parent: ax }, rnd, st);
+                    r: Math.max(q.r * C.thick * Math.sqrt(env), 0.003 * small), order: o.order + 1, dead, parent: ax }, rnd, st);
             }
         }
     }
-    if (o.order >= 1) { ax.leafSeed = Math.floor(rnd() * 4294967296); st.tips.push(pts[pts.length - 1].p); }
+    // (its leaves: on every axis but a stem; on the stem too where the plant is nothing but stems; none where it ends in a fork)
+    if ((o.order >= 1 || S.orders.length === 1) && !forked) { ax.leafSeed = Math.floor(rnd() * 4294967296); st.tips.push(pts[pts.length - 1].p); }
     return pts;
 }
 
@@ -504,17 +650,17 @@ const SKY = (() => {   // the zenith, six rays at 50 degrees up, six at 15: [dir
     return out;
 })();
 function crownLight(st, S, crowd) {
-    const L = S.leaves, one = L.shape === 'blade' ? L.len * L.wid / 2 : L.shape === 'bundle' ? 3 * L.len * L.wid / 2 : 0;
+    const L = S.leaves, one = leafArea(L);
     const leafy = st.axes.filter((a) => a.leafSeed !== null && !a.dead), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
     for (const a of leafy) {
-        const s0 = Math.max(a.len - L.span, 0.02), span = a.len - s0;
+        const s0 = leafFrom(L, a.len), span = a.len - s0;
         // (needles too small to count one by one: the area of the shoot's outline, as the coarser levels draw it)
         a.area = L.shape === 'needle' ? span * 2 * L.len * Math.sin(L.angle * DEG) : Math.ceil(span / L.every) * L.per * one;
         a.at = [along(a.pts, s0).p, along(a.pts, s0 + span / 2).p, a.pts[a.pts.length - 1].p];
         for (const p of a.at) for (let e = 0; e < 3; e++) { lo[e] = Math.min(lo[e], p[e]); hi[e] = Math.max(hi[e], p[e]); }
     }
     if (!leafy.length) return () => 1;
-    const c = Math.max((Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) + 0.01) / 36, 0.08);
+    const c = Math.max((Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) + 0.01 * (S.fine || 1)) / 36, 0.08 * (S.fine || 1));
     const N = [0, 1, 2].map((e) => Math.ceil((hi[e] - lo[e]) / c) + 1), grid = new Float32Array(N[0] * N[1] * N[2]);
     const cell = (p) => { const i = Math.floor((p[0] - lo[0]) / c), j = Math.floor((p[1] - lo[1]) / c), k = Math.floor((p[2] - lo[2]) / c); return i < 0 || j < 0 || k < 0 || i >= N[0] || j >= N[1] || k >= N[2] ? -1 : (j * N[2] + k) * N[0] + i; };
     for (const a of leafy) for (const p of a.at) grid[cell(p)] += a.area / 3 / (c * c * c);
@@ -622,7 +768,7 @@ const tubeTris = (pts, lv) => (pts.length - 1) * 2 * (pts[0].r < lv.ribbon ? 1 :
 function draw(m, S, st, crowd) {
     const lightAt = crownLight(st, S, crowd), L = S.leaves, dead = hex('8d8778'), needles = L.shape === 'needle';
     for (const ax of st.axes) {
-        ax.leafy = !ax.prop && ax.order >= 1 && ax.len <= L.span + 0.03;
+        ax.leafy = !ax.prop && (ax.order >= 1 || S.orders.length === 1) && ax.len <= L.span + 0.03 * (S.fine || 1);
         ax.light = lightAt(ax.at ? ax.at[1] : ax.pts[(ax.pts.length - 1) >> 1].p);
         ax.sun = Math.min(ax.light / (SUN * st.open), 1);
         // in less light than its kind can live on, a shoot keeps no leaves; a twig that is nothing but its leaves is shed
@@ -736,26 +882,31 @@ function draw(m, S, st, crowd) {
         // takes no more than six tenths of the wood's triangles, else one; the thickest first); then a stem's bend,
         // where it is wider than the stem itself (one more of its points: the same path as its tube's); then what is
         // left on the limbs that still show, the largest first, each one flat piece.
-        if (st.pads && lv.tris < 200) {
+        // The same where the stems alone, as the least of tubes, are more than the wood's share at any budget (a
+        // tussock's tillers, a clump's canes, a cushion's shoots: plants that are all stems).
+        let counted = -1;
+        if ((st.pads && lv.tris < 200) || tubes > share) {
             let room = Math.max(Math.round(share), 0);
+            counted = room;
             const stems = st.axes.filter((ax) => ax.order === 0 && wooden(ax, lv)).sort((a, b) => b.r - a.r);
             st.stemAs = stems.length * 2 <= 0.6 * room ? 2 : 1;
             for (const ax of stems) if (room >= st.stemAs) { ax.keep = 1; room -= st.stemAs; }
             for (const ax of stems) if (ax.keep && room >= 2 * st.stemAs && ax.pts.length > 2 && weigh(ax.pts)[0].off > 2 * meanRadius(ax.pts)) { ax.keep = 2; room -= 2 * st.stemAs; }
             for (const ax of st.axes.filter((ax) => ax.order >= 1 && wooden(ax, st.lv)).sort((a, b) => showing(b) - showing(a))) if (room >= 2) { ax.keep = 1; room -= 2; }
+            counted -= room;
         }
-        const wood = tubes + Math.min(ribbons, ribbonRoom);   // (ribbonRoom: as it was before the ribbons were straightened; the tubes are the same)
+        const wood = counted >= 0 ? counted : tubes + Math.min(ribbons, ribbonRoom);   // (ribbonRoom: as it was before the ribbons were straightened; the tubes are the same)
         if (!st.pads) {
-        const base = brushed ? lv.bristle : L.shape === 'blade' ? Math.max(1, lv.blade * 0.0036 / (L.len * L.wid)) : L.shape === 'bundle' ? lv.bundle : lv.needle;
+        const base = brushed ? lv.bristle : flatLeaf(L) ? Math.max(1, lv.blade * 0.0036 / (L.len * L.wid)) : L.shape === 'bundle' ? lv.bundle : lv.needle;
         // Leaves: what the wood leaves of the budget, all of it: a small tree, or one of few leaves, is drawn with
         // finer blades than the level's (down to every leaf its own), a large one with coarser.
         let fixed = 0; const leafy = [];
         for (const ax of leafyAxes) {
             if (brushed) fixed += 4;
-            leafy.push([Math.ceil((ax.len - Math.max(ax.len - L.span, 0.02)) / L.every) * L.per, base * (1 + (lv.shade - 1) * (1 - ax.sun)), L.shape === 'blade' && !(L.len / L.wid >= lv.one || ax.sun < 0.35) ? 2 : 1]);
+            leafy.push([Math.ceil((ax.len - leafFrom(L, ax.len)) / L.every) * L.per, base * (1 + (lv.shade - 1) * (1 - ax.sun)), !flatLeaf(L) || (L.shape !== 'strap' && L.len / L.wid >= lv.one) || ax.sun < 0.35 ? 1 : L.shape === 'strap' ? 3 : 2]);
         }
         if (fixed > 0.7 * (lv.tris - wood)) { st.brushOne = true; fixed /= 2; }   // (a needle shoot's outline as one strip, not two crossed)
-        const room = Math.max(lv.tris - wood - fixed, 0.1 * lv.tris), need = (c) => { let n = 0; for (const [count, k, tris] of leafy) n += count / Math.max(1, k * c) * (L.shape === 'bundle' && k * c <= 1 ? 3 : tris); return n; };
+        const room = Math.max(lv.tris - wood - fixed, 0.1 * lv.tris), need = (c) => { let n = 0; for (const [count, k, tris] of leafy) n += count / Math.max(1, k * c) * (L.shape === 'bundle' && k * c <= 1 ? L.n || 3 : tris); return n; };
         let lo = 1 / (base * lv.shade), hi = 64;
         if (need(lo) <= room) hi = lo; else for (let i = 0; i < 24; i++) { const mid = Math.sqrt(lo * hi); if (need(mid) > room) lo = mid; else hi = mid; }
         st.coarser = hi;
@@ -777,7 +928,7 @@ function draw(m, S, st, crowd) {
         }
         if (ax.inLeaf && !st.pads) leavesAlong(m, ax, L, jitter(st.leaf, tone(ax.sun)), st);
     }
-    const r0 = Math.pow(Math.max(0.5 * L.len * Math.sin(L.angle * DEG), 0.03), 2);   // (a leaf's own reach, in every direction)
+    const r0 = Math.pow(Math.max(0.5 * L.len * Math.sin(L.angle * DEG), 0.03 * (S.fine || 1)), 2);   // (a leaf's own reach, in every direction)
     for (const { ax, M } of st.pads || []) {
         m.cur = st.axes.indexOf(ax);
         const [c, cov] = covOf(M, r0);
@@ -821,14 +972,16 @@ function palm(m, S, rnd, st) {
     // column gets a share of the budget in pieces and sides; the old leaf bases go with the leaflets.
     // Under 60 triangles the column is a blade (two crossed, then one); and where there is not room for a strip for
     // every eighth frond, the crown is pieces (piece()): the fronds in as many sectors round the column as there is room for.
+    // (stipe: the bare stalk's share of a frond; pinna: how a leaflet leaves the rachis: forward, sideways, upward, and how much more upward by its own number)
+    const stipe = S.stipe ?? 0.06, PN = S.pinna || [0.62, 0.78, 0.32, 0.2];
     let lv = st.lv, strip = 0, frondOne = 1, basesOn = true, colAs = 0, sectors = null;
     if (lv.tris && lv.tris < 60) {
-        colAs = lv.tris >= 8 ? 2 : 1; basesOn = false;
+        colAs = S.rosette ? 0 : lv.tris >= 8 ? 2 : 1; basesOn = false;
         const room = lv.tris - colAs;
         if (room < 24) { sectors = Array.from({ length: Math.max(1, Math.floor(room / 2)) }, () => ({ a: 0, n: 0, s: [0, 0, 0], c: [0, 0, 0, 0, 0, 0] })); strip = 11; frondOne = Infinity; }
         else { strip = 11; frondOne = S.fronds * 2 / room; }
     } else if (lv.tris) {
-        const F = S.fronds, col = Math.max(12, 0.12 * lv.tris), sides = col >= 500 ? 9 : col >= 200 ? 6 : col >= 60 ? 4 : 3;
+        const F = S.fronds, col = S.rosette ? 0 : Math.max(12, 0.12 * lv.tris), sides = col >= 500 ? 9 : col >= 200 ? 6 : col >= 60 ? 4 : 3;
         lv = { ...lv, sides: sides === 9 ? [0, 0, 0] : sides === 6 ? [0, 0, 9] : sides === 4 ? [0, 9, 9] : [9, 9, 9], seg: Math.max(1, Math.ceil(n / Math.max(1, Math.floor(col / (2 * sides))))) };
         const room = lv.tris - col;
         let stride = 0;
@@ -841,7 +994,8 @@ function palm(m, S, rnd, st) {
         }
     } else lv = { ...lv, seg: Math.min(lv.seg, 3) };
     m.cur = 0;
-    if (colAs) stemStrip(m, [pts[0], pts[n]], meanRadius(pts), 1, jitter(st.bark, 0.8), colAs === 2);
+    if (S.rosette) ;   // (a fern: the fronds rise from the ground)
+    else if (colAs) stemStrip(m, [pts[0], pts[n]], meanRadius(pts), 1, jitter(st.bark, 0.8), colAs === 2);
     else tube(m, thin(pts, { ribbon: 0, seg: lv.seg }), st.bark, { ...lv, ribbon: 0 });
     m.axes[0]++; m.cur = -1;
     const top = mul(lean, S.trunk);
@@ -861,7 +1015,7 @@ function palm(m, S, rnd, st) {
         const out = [Math.cos(phi), 0, Math.sin(phi)], L = S.frondLen * (0.82 + 0.3 * rnd()) * (0.75 + 0.25 * Math.sin(Math.PI * Math.min(age * 1.6 + 0.2, 1)));
         let d = norm(add(mul(lean, Math.cos(el)), mul(out, Math.sin(el)))), p = add(top, mul(out, S.radius * 0.5 * age)), R = [], segs = 14;
         for (let k = 0; k <= segs; k++) {
-            R.push({ p, r: 0.045 * (1 - 0.85 * k / segs), s: k / segs * L, d });
+            R.push({ p, r: (S.rachis || 0.045) * (1 - 0.85 * k / segs), s: k / segs * L, d });
             d = norm(add(d, [0, -0.055 * (0.4 + age) * (k / segs + 0.3), 0]));   // the rachis arches under its own weight
             p = add(p, mul(d, L / segs));
         }
@@ -876,10 +1030,10 @@ function palm(m, S, rnd, st) {
             // the frond as strips: at each piece's end the rachis and the leaflets' tips either side (as far out and up as they stand)
             const halves = Math.floor(strip / 10), pieces = strip % 10, wideBy = Math.sqrt(frondOne), dark = jitter(color, 0.85); let prev = null;
             for (let k = 0; k <= pieces; k++) {
-                const t = 0.06 + 0.94 * k / pieces, q = along(R, t * L);
+                const t = stipe + (1 - stipe) * k / pieces, q = along(R, t * L);
                 let side = cross(q.d, UP); side = norm(len(side) < 0.05 ? cross(q.d, out) : side);
                 const upv = cross(side, q.d), ll = k === pieces ? 0.02 : S.leaflet[0] * (t < S.spines ? 0.35 : 0.55 + 0.45 * Math.sin(Math.PI * Math.min((t - S.spines) / (1 - S.spines) * 0.9 + 0.1, 1))) * wideBy;
-                const rise = add(mul(upv, halves === 2 ? 0.42 * ll : 0), [0, -0.15 * ll, 0]);
+                const rise = add(mul(upv, halves === 2 ? 0.42 * ll * PN[2] / 0.32 : 0), [0, -0.15 * ll, 0]);
                 const cur = [add(add(q.p, mul(side, -0.78 * ll)), rise), q.p, add(add(q.p, mul(side, 0.78 * ll)), rise)];
                 if (prev) {
                     if (halves === 2) { m.tri(prev[0], prev[1], cur[1], color, 1); m.tri(prev[0], cur[1], cur[0], color, 1); m.tri(prev[1], prev[2], cur[2], dark, 1); m.tri(prev[1], cur[2], cur[1], dark, 1); }
@@ -890,15 +1044,15 @@ function palm(m, S, rnd, st) {
             m.leaves++;
         }
         for (let k = 0; k < S.pairs; k++) {
-            const t = 0.06 + 0.94 * (k + 0.5) / S.pairs, q = along(R, t * L);
+            const t = stipe + (1 - stipe) * (k + 0.5) / S.pairs, q = along(R, t * L);
             let side = cross(q.d, UP); side = norm(len(side) < 0.05 ? cross(q.d, out) : side);
             const upv = cross(side, q.d), spine = t < S.spines;
             const ll = spine ? 0.14 : S.leaflet[0] * (0.55 + 0.45 * Math.sin(Math.PI * Math.min((t - S.spines) / (1 - S.spines) * 0.9 + 0.1, 1))) * (0.85 + 0.3 * rnd());
             if (strip || k % lv.pairStride) { rnd(); rnd(); continue; }   // (its numbers are used up either way)
             for (const sg of [-1, 1]) {
                 // a leaflet leaves the rachis forward and a little upward (the frond is a shallow V), and droops at its end
-                const ld = norm(add(add(mul(q.d, 0.62), mul(side, sg * 0.78)), mul(upv, 0.32 + 0.2 * rnd())));
-                const w = mul(q.d, (spine ? 0.006 : S.leaflet[1]) * lv.pairStride / 2), tip = add(add(q.p, mul(ld, ll)), [0, spine ? 0 : -0.22 * ll, 0]);
+                const ld = norm(add(add(mul(q.d, PN[0]), mul(side, sg * PN[1])), mul(upv, PN[2] + PN[3] * rnd())));
+                const w = mul(q.d, (spine ? 0.006 : S.leaflet[1]) * lv.pairStride / 2), tip = add(add(q.p, mul(ld, ll)), [0, spine ? 0 : -(S.pinnaDroop ?? 0.22) * ll, 0]);
                 m.tri(sub(q.p, w), add(q.p, w), tip, color, 1); m.leaves++;
             }
         }
@@ -917,36 +1071,44 @@ function habit(S, crowd, size, own, tr) {
     if (S.palm) return { ...S, radius: S.radius * (0.5 + 0.5 * tr.girth), trunk: S.trunk * size * own * (1 + 0.3 * crowd), frondLen: S.frondLen * Math.sqrt(size) * (0.6 + 0.4 * tr.reach), hang: S.hang + 2 * tr.angle,
         fronds: Math.round(S.fronds * tr.dense * tr.dense) };
     const orders = S.orders.map((o) => ({ ...o }));
+    const small = S.fine || 1, leaves = { ...S.leaves, span: S.leaves.span * tr.leafy, clear: 0.02 * small }, few = (S.stems || 1) / tr.stems;
+    // (a plant that is nothing but stems, or whose limbs are forks, has no crown on a stem to raise or thin)
+    if (!orders[1] || orders[1].end) return { ...S, orders, leaves, height: S.height * size * own * (1 + 0.3 * crowd), radius: S.radius * size * own * tr.girth * Math.sqrt(few), base: S.base && S.base * size * own,
+        stems: Math.max(1, Math.round(tr.stems * (1 - 0.6 * crowd))), lean: S.lean.map((a) => a * tr.lean * (1 - 0.7 * crowd)) };
     orders[1].ratio *= tr.reach; orders[1].angle = orders[1].angle.map((a) => a + tr.angle);
     orders[1].from = Math.min(Math.max(orders[1].from + tr.clear, 0.12), 0.7);
     for (let k = 2; k < orders.length; k++) orders[k].every /= tr.dense;
     // (fewer stems than its kind's usual: each the thicker and with the more limbs: about as much leaf in all)
-    const few = (S.stems || 1) / tr.stems;
     orders[1].every /= few;
     const from = orders[1].from + (Math.max(0.5, orders[1].from + 0.1) - orders[1].from) * crowd;   // (the crown: the stem's upper half)
     orders[1].every *= (orders[1].to - from) / (orders[1].to - orders[1].from);   // (as many limbs, on the stem's upper part)
     orders[1].from = from;
     orders[1].ratio *= 1 - 0.2 * crowd;
     orders[1].angle = orders[1].angle.map((a) => a - 12 * crowd);
-    return { ...S, orders, leaves: { ...S.leaves, span: S.leaves.span * tr.leafy }, height: S.height * size * own * (1 + 0.3 * crowd), radius: S.radius * size * own * tr.girth * Math.sqrt(few) * (1 + 0.1 * crowd),
+    return { ...S, orders, leaves, height: S.height * size * own * (1 + 0.3 * crowd), radius: S.radius * size * own * tr.girth * Math.sqrt(few) * (1 + 0.1 * crowd), base: S.base && S.base * size * own,
         stems: Math.max(1, Math.round(tr.stems * (1 - 0.6 * crowd))), lean: S.lean.map((a) => a * tr.lean * (1 - 0.7 * crowd)) };   // (in a stand the stems go straight up for the light)
 }
+// (a level's thicknesses are a tree's: a fine plant's are as much finer as it is)
+const fineLevel = (lv, f) => f === 1 ? lv : { ...lv, sides: lv.sides.map((v) => v * f), ribbon: lv.ribbon * f, drop: (lv.drop || 0) * f };
 export function build(kind, seed = 42, opts = {}) {
     const rnd0 = counter(seed * 7919 + KINDS.indexOf(kind) * 104729 + 1);
     const tr = { ...traits(kind, seed), ...(opts.traits || {}) }, crowd = opts.crowd || 0;   // (opts.traits: any of them set by hand)
     const S = habit(SPECIES[kind], crowd, opts.size || 1, 0.85 + 0.3 * rnd0(), tr), rnd = rnd0, m = mesh();
     const leafCol = hex(S.leaf); leafCol[0] *= tr.tone * (1 + 0.11 * tr.hue); leafCol[1] *= tr.tone; leafCol[2] *= tr.tone * (1 - 0.25 * tr.hue);
-    const st = { bark: hex(S.bark), leaf: leafCol, tips: [], top: 0, mode: opts.leaves || 'literal', lv: opts.tris ? { ...LEVELS[opts.level || 'close'], tris: opts.tris } : LEVELS[opts.level || 'literal'],   // (opts.tris: the level's budget set by hand)
+    const st = { bark: hex(S.bark), leaf: leafCol, tips: [], top: 0, mode: opts.leaves || 'literal', lv: fineLevel(opts.tris ? { ...LEVELS[opts.level || 'close'], tris: opts.tris } : LEVELS[opts.level || 'literal'], S.fine || 1),   // (opts.tris: the level's budget set by hand)
         axes: [], traits: tr, sideDir: [Math.cos(tr.sideAz), Math.sin(tr.sideAz)], rndLife: counter(seed * 92821 + 3), starved: 0 };
     if (S.palm) palm(m, S, rnd, st);
     else {
         let phi = rnd() * 6.283;
         for (let k = 0; k < S.stems; k++) {
-            phi += 2 * Math.PI / S.stems * (0.8 + 0.4 * rnd());
-            const lean = (S.lean[0] + (S.lean[1] - S.lean[0]) * (S.stems > 1 ? rnd() : 0.5)) * DEG;
+            // (base: the stems over a patch of ground, evenly (each a golden angle on from the last, further out), leaning
+            // the more the nearer the edge, and shorter there by `dome`)
+            const out = S.base ? Math.sqrt((k + 0.5) / S.stems) : 0;
+            phi += S.base ? 2.39996 + 0.5 * (rnd() - 0.5) : 2 * Math.PI / S.stems * (0.8 + 0.4 * rnd());
+            const lean = (S.lean[0] + (S.lean[1] - S.lean[0]) * (S.base ? Math.min(out * (0.7 + 0.6 * rnd()), 1) : S.stems > 1 ? rnd() : 0.5)) * DEG;
             const d = [Math.sin(lean) * Math.cos(phi), Math.cos(lean), Math.sin(lean) * Math.sin(phi)];
-            const L = S.height * (k === 0 ? 1 : S.stemLen[0] + (S.stemLen[1] - S.stemLen[0]) * rnd());
-            const base = S.stems > 1 ? [Math.cos(phi) * S.radius * 1.2, 0, Math.sin(phi) * S.radius * 1.2] : [0, 0, 0];
+            const L = S.height * (k === 0 ? 1 : S.stemLen[0] + (S.stemLen[1] - S.stemLen[0]) * rnd()) * (1 - (S.dome || 0) * out * out);
+            const base = S.base ? [Math.cos(phi) * S.base * out, 0, Math.sin(phi) * S.base * out] : S.stems > 1 ? [Math.cos(phi) * S.radius * 1.2, 0, Math.sin(phi) * S.radius * 1.2] : [0, 0, 0];
             if (S.props) props(m, S, rnd, st, d);
             shoot(m, S, { p: base, d, len: L, r: S.radius * (k === 0 ? 1 : 0.6 + 0.3 * rnd()) * (S.props ? 0.8 : 1), order: 0 }, rnd, st);
         }
@@ -977,7 +1139,8 @@ export function build(kind, seed = 42, opts = {}) {
     // a leafy shoot's end on the tree's +x side at mid height: where to stand to look at the leaves
     let focus = st.tips[0], best = -1e9;
     for (const t of st.tips) { const v = t[0] - 0.5 * Math.abs(t[1] - 0.55 * st.top) - 0.3 * Math.abs(t[2]); if (v > best) { best = v; focus = t; } }
-    return { kind, name: S.name, positions: new Float32Array(m.pos), colors: new Float32Array(m.col), pads: m.pads, crown: st.crown || [0.6 * st.top, 0.3 * st.top, 0.3 * st.top, 0], leaf: new Float32Array(m.leaf), card: new Float32Array(m.card), axisOf: new Int32Array(m.own), axes: st.axes.map((a) => [a.order, a.r, a.len, a.prop ? 1 : 0]), height: st.top, focus, close: S.close, radius: S.radius,
+    let top = 0; for (let i = 1; i < m.pos.length; i += 3) if (m.pos[i] > top) top = m.pos[i];   // (as drawn: the leaves may stand over the stems)
+    return { kind, name: S.name, layer: S.layer || 'tree', top, positions: new Float32Array(m.pos), colors: new Float32Array(m.col), pads: m.pads, crown: st.crown || [0.6 * st.top, 0.3 * st.top, 0.3 * st.top, 0], leaf: new Float32Array(m.leaf), card: new Float32Array(m.card), axisOf: new Int32Array(m.own), axes: st.axes.map((a) => [a.order, a.r, a.len, a.prop ? 1 : 0]), height: st.top, focus, close: S.close, radius: S.radius,
         traits: tr, stats: { leaves: m.leaves, leafTriangles: m.leafTris, woodTriangles: m.wood, axes: m.axes.slice(), starved: st.starved, coarser: st.coarser || 1, pads: st.pads ? st.pads.length : 0, ribbon: st.used ? st.used.ribbon : 0, twig: st.twig || 1, lights: st.axes.filter((a) => a.leafSeed !== null).map((a) => a.light) } };
 }
 // A stand: n x n trees of a kind (or kinds, turn about by their own numbers) about `spacing` m apart, each off its
@@ -990,4 +1153,4 @@ export function stand(kinds, n, spacing, seed = 1, under = null) {
         x: (i - (n - 1) / 2 + 0.7 * (rnd() - 0.5)) * spacing, z: (j - (n - 1) / 2 + 0.7 * (rnd() - 0.5)) * spacing, size: 0.8 + 0.35 * rnd(), yaw: rnd() * 2 * Math.PI });
     return out;
 }
-export default { SPECIES, KINDS, LEVELS, VARY, traits, build, stand, pieceAttributes, PIECE_GLSL, SUN_GLSL, sprayUniforms, LEAF_SPRAY_GLSL };
+export default { SPECIES, KINDS, TREES, LEVELS, VARY, traits, build, stand, pieceAttributes, PIECE_GLSL, SUN_GLSL, sprayUniforms, LEAF_SPRAY_GLSL };

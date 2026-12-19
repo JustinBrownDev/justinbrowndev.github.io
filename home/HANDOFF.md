@@ -1,5 +1,7 @@
 # Island handoff: state of things and how to keep going
 
+> **Flora, shrubs and ground plants (2026-12-19, later still):** `flora.js` now builds the bake's four shrub types and six ground types too (sandbox only: `suite.html?layer=shrub|ground`); `home/FLORA.md` "Shrubs and the ground layer" has the table and what is not done. Next: draw them in the island, then back to popping (the leaves' steps).
+
 > **Flora, popping (2026-12-19, later):** a tree is now the same tree at every level (stems keep path and thickness, limbs go largest last, the close tree is the spot's own individual): `home/FLORA.md` "One tree down the ladder"; measure with `tools/island/diag/flora-steps.mjs`. Next there: the leaves' steps and a blend between levels. Not pushed.
 
 > **Flora (2026-12-19):** the page draws the tree suite's trees at every distance to about 5 km (`home/flora.js` through `home/stand.js` and `home/woods.js`), then the canopy skin; on the live site. State, measures and what is next: `home/FLORA.md`, first section.

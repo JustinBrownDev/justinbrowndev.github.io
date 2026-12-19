@@ -1,7 +1,7 @@
 # Flora: the tree suite
 
 State on 2026-12-19 (fourth pass the same day: a tree is the same tree at every level, "One tree down the ladder";
-not pushed. Third pass: the ladder down to a tree of a few pixels, in the island; pushed to the live site). Trees are built the way the plants are built (`home/flora.js`), then reduced step by step through
+then generators for the shrubs and the ground layer, "Shrubs and the ground layer"; not pushed. Third pass: the ladder down to a tree of a few pixels, in the island; pushed to the live site). Trees are built the way the plants are built (`home/flora.js`), then reduced step by step through
 the generator. The island's page draws them at every distance out to about 5 km; past that the ground's canopy
 skin is the layer. The sandbox is `/suite.html`; the measure of the ladder is `/ladder.html`.
 
@@ -77,7 +77,7 @@ woodland, leaves in front of the player's face, groves at the far distance, no s
 - `home/flora.js`: the generator. `SPECIES` (the numbers), `VARY` and `traits(kind, seed)` (one tree among its
   kind), `LEVELS` (the reductions), `build(kind, seed, opts)`, `stand(kinds, n, spacing, seed, under)`. No
   dependencies; runs in the browser and in Node.
-- `suite.html`: the sandbox. `?kind=pine`, `&level=t2|close`, `&crowd=1`, `&size=0.8`, `&seed=43`,
+- `suite.html`: the sandbox. `?layer=shrub|ground` (default: the trees), `?kind=pine`, `&level=t2|close`, `&crowd=1`, `&size=0.8`, `&seed=43`,
   `&view=leaf|crown`; `&row=6`: six individuals of the kind (seeds seed..seed+5); `&tris=60000`: a budget by
   hand; a stand: `?plot=laurel&n=5&spacing=5.5&crowd=1&level=t3&under=heath&view=above|inside`; `&bench=40`
   times frames; `&aa=0` no antialiasing (as the island draws with no graphics card); `&mat=lambert|basic`.
@@ -99,6 +99,55 @@ woodland, leaves in front of the player's face, groves at the far distance, no s
 | mangrove | *Rhizophora mangle* | a stem on 12 arching, forking prop roots, aerial roots from the limbs; elliptic blades 11.5 x 5 cm, opposite, at the shoot ends only |
 
 The thermophile is a wild olive by choice; the dragon tree is the other candidate for that zone.
+
+## Shrubs and the ground layer (2026-12-19, fourth session)
+
+Justin asked for generators for the scrub and the other foliage types before going on with popping. The bake's
+ecology has ten types besides the trees; each now has a species in `flora.js`, built by the same construction
+(`SPECIES[kind].layer`: `shrub` or `ground`; `TREES` lists the tree layer's). `suite.html?layer=shrub`,
+`?layer=ground`, or `?kind=moss`. The seven trees are built exactly as before (the same numbers, point for point).
+
+| Kind | Species | Construction | Literal, seed 42 |
+|---|---|---|---|
+| spurge | *Euphorbia balsamifera* (tabaiba) | 4 thick stems that fork at their ends five times over (3, 2, 3, 2, 2), a rosette of spoon leaves 3 cm at each tip only | 1.3 m, 35k triangles |
+| saltscrub | *Schizogyne sericea* (salado) | 8 stems from the base, two orders of twig; linear silky leaves 4 cm x 3 mm, alternate | 1.0 m, 53k |
+| cistus | *Cistus monspeliensis* | 4 stems; branches and leaves both in opposite pairs, each pair across the last; leaves 5.5 cm x 7.5 mm | 0.85 m, 16k |
+| broom | *Spartocytisus supranubius* (Teide white broom) | 11 stems, steep forks; leafless: the year's green rods, 20 cm, are its leaves | 2.1 m, 23k |
+| grass | *Hyparrhenia hirta* | a tussock: 46 tillers on 7 cm of ground, 3 or 4 blades each, 50 cm x 4 mm, in two ranks, arching over | 0.46 m, 1.9k |
+| herb | *Ranunculus cortusifolius* | a rosette: 9 stalks from the root's crown, a round blade 15 cm on each | 0.40 m, 0.4k |
+| fern | *Woodwardia radicans* | a rosette of 9 arching fronds 1.5 m, a bare stalk then 17 pairs of pinnae (the palm's make with no column) | 1.5 m, 1.1k |
+| reed | *Arundo donax* | a clump of 14 unbranched canes, leaves 50 x 4 cm in two ranks up the upper two thirds | 3.7 m, 2.8k |
+| moss | *Polytrichum juniperinum* | a cushion 22 cm across: 320 upright shoots, shorter toward the edge, needle leaves 6.5 mm in threes | 5 cm, 23k |
+| lichen | *Stereocaulon vulcani* (the lava lichen) | a tuft of 26 stalks forking twice, crusted with granules of 1.6 mm | 5 cm, 10k |
+
+What the generator gained for them (each a species' number, documented above the shrubs in `SPECIES`):
+- `end` on an order: the axis ends in a fork (its branches leave from its tip; it bears no leaves itself).
+- `base`, `dome`: stems over a patch of ground, a golden angle apart, leaning out toward the edge, shorter there.
+- A plant of one order bears its leaves on its stems (cane, tiller, moss shoot).
+- Leaf shapes: `strap` (bends over along its length: 7, 3 or 1 triangles through the same points), `round`
+  (5 triangles), and a `bundle` of `n` needles (1: a rod).
+- `fine`: the generator's smallest sizes (a 3 mm twig, a 6 cm branch, an 8 cm light cell, a level's
+  thicknesses) times this, so a 5 cm lichen is built by the rules of a 15 m tree.
+- `foot`: no root flare on a cane. The palm's make takes `rosette`, `stipe`, `pinna`, `rachis` for the fern.
+- Stems are counted out as strips wherever they cannot all be tubes (plants that are all stems), at any budget.
+
+The budget rule carries all ten down the same ladder (48,000 to 3; a plant with fewer triangles than a budget
+is drawn in full: the grass is 819 at most at the close level, the herb 130). Six seeds a kind: spurge
+1.3-2.1 m, salt scrub 0.85-1.3, cistus 0.85-1.1, broom 1.4-2.1, grass 0.43-0.49, reed 3.4-4.5.
+
+**Not done, wrong, or guessed:**
+- **Not in the island.** The page still draws shrubs as `forest.js`'s large triangles and the ground layer
+  as colour only. Next: shrubs through the woods' machinery (their own sheet: the shrub layer's spots), then
+  ground plants near the viewer.
+- **Species are my picks** for the bake's type names (Canary, as the trees; the lava lichen is Hawaiian). The
+  herb and the grass especially stand for many plants.
+- **No flowers or seed heads**: the grass has no culms, the reed no plume, the cistus and buttercup no
+  flowers, the spurge no cyathia. The fern's pinnae are plain triangles (the real ones are lobed).
+- **Numbers are from descriptions, not measured plants**; nothing here was held against photographs yet.
+- **The spurge is thin-leaved** (in life the rosettes read as a grey-green dome in the wet season, bare in the
+  dry); the broom is more upright than the real hemisphere; the herb's blades come out dark.
+- `flora-steps.mjs` runs on them but its pixel sizes are the trees'; the fern steps coarsely (846, 180, 18).
+- `height` is the stems' top; `top` (as drawn) is the plant's, which the island must scale by.
 
 ## A tree's own size and habit
 

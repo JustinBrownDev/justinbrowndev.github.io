@@ -61,7 +61,7 @@ function makeMaterial(kind) {
 // ?kind=laurel&row=6 : six trees of the kind, seeds seed..seed+5 (one species, its individuals)
 // ?kind=laurel&ladder=48000,4800,1500,480 : one tree (the seed's) at each of those triangle budgets, side by side
 const ladder = (q.get('ladder') || '').split(',').filter(Boolean).map(Number);
-const row = ladder.length || +(q.get('row') || 0), kinds = only ? (row ? Array(row).fill(only) : [only]) : F.KINDS, trees = [];
+const row = ladder.length || +(q.get('row') || 0), kinds = only ? (row ? Array(row).fill(only) : [only]) : F.KINDS.filter((k) => (F.SPECIES[k].layer || 'tree') === (q.get('layer') || 'tree')), trees = [];   // ?layer=shrub|ground : that layer's plants (default: the trees)
 // ?plot=laurel[,heath]&n=5&spacing=6&crowd=1&level=t3&view=above|inside : a stand of them (home/flora.js stand())
 const plot = q.get('plot'), crowd = +(q.get('crowd') || 0);
 if (plot) {
@@ -89,13 +89,15 @@ for (const kind of plot ? [] : kinds) {
     let w = 0; for (let i = 0; i < t.positions.length; i += 3) w = Math.max(w, Math.abs(t.positions[i]), Math.abs(t.positions[i + 2]));
     if (row) w = Math.min(w, 0.42 * t.height);
     x += w; const mesh = new THREE.Mesh(g, makeMaterial(kind)); mesh.position.x = x; scene.add(mesh);
-    trees.push({ t, x, w }); x += w + 1.5;
+    trees.push({ t, x, w }); x += w + Math.min(1.5, 0.6 * w + 0.02) + (t.layer !== 'tree' && t.top > 0.25 ? 0.9 : 0);
     // a figure 1.8 m tall beside each tree
-    const fig = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.8, 0.25), new THREE.MeshLambertMaterial({ color: 0xb8442e })); fig.position.set(trees.at(-1).x + Math.min(w * 0.5, 2.2), 0.9, w * 0.5 + 0.8); scene.add(fig);
+    const fig = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.8, 0.25), new THREE.MeshLambertMaterial({ color: 0xb8442e })); fig.position.set(trees.at(-1).x + Math.min(w * 0.5, 2.2), 0.9, w * 0.5 + 0.8);
+    if (t.layer !== 'tree') fig.position.set(trees.at(-1).x + w + 0.3, 0.9, -0.3);   // (a low plant: the figure beside and behind it, not before it)
+    if (t.top > 0.25) scene.add(fig);   // (beside a moss cushion it would only be a wall)
     const s = t.stats, tag = document.createElement('div'); tag.className = 'tag';
     const tr = t.traits;
     tag.innerHTML = ladder.length ? `<b>${rung.toLocaleString()}</b>${(s.leafTriangles + s.woodTriangles).toLocaleString()} triangles<br>${s.woodTriangles.toLocaleString()} wood<br>${s.pads ? s.pads.toLocaleString() + ' pads' : s.leaves.toLocaleString() + ' blades'}` : row ? `<b>seed ${+(q.get('seed') || 42) + nth - 1}</b>${t.height.toFixed(1)} m &middot; ${tr.stems} stem${tr.stems > 1 ? 's' : ''}<br>reach ${tr.reach.toFixed(2)} &middot; dead ${(100 * tr.dead).toFixed(0)}%<br>${(s.leafTriangles + s.woodTriangles).toLocaleString()} triangles`
-        : `<b>${kind}</b><i>${t.name}</i><br>${t.height.toFixed(1)} m &middot; ${s.leaves.toLocaleString()} leaves<br>${s.axes.slice(0, 4).join(' / ')} axes by order<br>${(s.leafTriangles + s.woodTriangles).toLocaleString()} triangles`;
+        : `<b>${kind}</b><i>${t.name}</i><br>${t.top < 1 ? (t.top * 100).toFixed(0) + ' cm' : Math.max(t.height, t.top).toFixed(1) + ' m'} &middot; ${s.leaves.toLocaleString()} leaves<br>${s.axes.slice(0, 4).join(' / ')} axes by order<br>${(s.leafTriangles + s.woodTriangles).toLocaleString()} triangles`;
     document.body.appendChild(tag); trees.at(-1).tag = tag;
 }
 const ground = new THREE.Mesh(new THREE.CircleGeometry(400, 48), new THREE.MeshLambertMaterial({ color: 0x77705a })); ground.rotation.x = -Math.PI / 2; scene.add(ground);
@@ -109,7 +111,7 @@ if (plot) {
     const T = trees[0], f = T.t.focus, d = T.t.close * (view === 'crown' ? 6 : 1);
     target.set(T.x + f[0] - 0.25 * d, f[1] - 0.05 * d, f[2]); sph.r = d; sph.th = 0.5; sph.ph = 1.3;
 } else {
-    const tall = Math.max(...trees.map((o) => o.t.height));
+    const tall = Math.max(...trees.map((o) => Math.max(o.t.height, o.t.top)));
     target.set(x / 2, tall * 0.46, 0);
     sph.r = Math.max(x / 2 / Math.tan(17.5 * Math.PI / 180) / camera.aspect, tall * 0.56 / Math.tan(17.5 * Math.PI / 180)) * 1.22; sph.th = 0; sph.ph = 1.5;
 }

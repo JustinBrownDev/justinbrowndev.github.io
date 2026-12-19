@@ -183,12 +183,11 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
         uniform float px[8];
         uniform vec2 endMeters, bands;
         uniform vec3 sunDir, sunCol, skyCol, groundCol;
-        varying vec3 vLit;
-        varying vec3 vShare;   // the plant is drawn on the pixels whose number is from x up to y; z: its own number
+        varying vec4 vLit;   // a: the plant's share of the pixels: 1 all; under 1: those whose number is under it; negative: those whose number is not under -it (the other share)
         ${HASH_GLSL} ${F.PIECE_GLSL} ${F.SUN_GLSL} ${PLANT_END_GLSL}
         void main() {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // (nowhere, until the tree turns out to be this level's)
-            vLit = vec3(0.0); vShare = vec3(0.0, 1.0, 0.0);
+            vLit = vec4(0.0, 0.0, 0.0, 1.0);
 #ifdef EXACT
             vec2 cell = cellAt;   // (a level is one draw: the spots listed for it this frame)
 #else
@@ -213,7 +212,6 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
             else if (L == lv - 1 && tall < px[L] * (1.0 + bands.x)) from = clamp((tall / px[L] - 1.0) / bands.x, 0.0, 1.0);
             else return;
             if (to <= from) return;
-            vShare = vec3(from, to, h);
             int kind = int(B.y * 255.0 + 0.5);
             if (kind >= int(nKinds)) return;
             int row = kind * int(seeds) + int(floor(wRand(cell, salt + 41.0) * seeds)) % int(seeds);
@@ -240,7 +238,8 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
             vec2 pl;
             if (isPiece) pl = pieceLight(t3.xyz, normalize(eyeL - t0.xyz), sunL);
             else { vec3 n = t1.xyz; if (dot(n, eyeL - p) < 0.0) n = -n; pl = vec2(max(dot(n, sunL), 0.0), 0.5 * n.y + 0.5); }
-            vLit = (t4.a > 0.5 ? tint * t4.rgb : t4.rgb) * (mix(groundCol, skyCol, pl.y) * max(B.z, skyFloor) + sunCol * sun * pl.x * B.w) * 0.31831;
+            vLit.a = from > 0.0 ? -from : to;
+            vLit.rgb = (t4.a > 0.5 ? tint * t4.rgb : t4.rgb) * (mix(groundCol, skyCol, pl.y) * max(B.z, skyFloor) + sunCol * sun * pl.x * B.w) * 0.31831;
             vec4 mvPosition = viewMatrix * vec4(world, 1.0);
             gl_Position = projectionMatrix * mvPosition;
             #include <logdepthbuf_vertex>
@@ -250,13 +249,12 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
         #include <common>
         #include <fog_pars_fragment>
         #include <logdepthbuf_pars_fragment>
-        varying vec3 vLit;
-        varying vec3 vShare;
+        varying vec4 vLit;
         ${SHARE_GLSL}
         void main() {
-            if (vShare.y - vShare.x < 1.0) { float n = pixelShare(gl_FragCoord.xy, vShare.z); if (n < vShare.x || n >= vShare.y) discard; }
+            if (vLit.a < 1.0) { float n = pixelShare(gl_FragCoord.xy, 0.0); if (vLit.a < 0.0 ? n < -vLit.a : n >= vLit.a) discard; }
             #include <logdepthbuf_fragment>
-            gl_FragColor = vec4(vLit, 1.0);
+            gl_FragColor = vec4(vLit.rgb, 1.0);
             #include <colorspace_fragment>
             #include <fog_fragment>
         }`;

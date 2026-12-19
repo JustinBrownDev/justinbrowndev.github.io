@@ -45,7 +45,7 @@ export const TERRAIN_DEFAULTS = Object.freeze({
     // scale up carries the texture further out (forest texture to the horizon).
     canopyMeters: [8, 45, 220],
     canopyShade: [0.55, 0.35, 0.25],
-    canopyLook: [0.22, 0.12, 0.2, 0.12],   // the far canopy's blocks (canopyTone): lobe size in crowns, a crown's level, lobe contrast, tone interval
+    canopyLook: [0.22, 0.12, 0.2, 0.12],   // the far canopy's blocks (canopyTone): lobe size in crowns, a crown's level, a lobe's level, tone step
     canopyCalm: [300, 2500, 0.3],          // ... its spread falls from the first distance (m) to the second, to this share
     canopySeam: [0.05, 0.75],              // ... the seams between crowns: width in crowns, darkness
     shadeMeters: [420, 620], // ... out to here (no shadows past the single trees)
@@ -135,8 +135,10 @@ float groundPx = 0.0;   // metres of ground across a pixel here (set first thing
 // same from every pixel of the block and from frame to frame: the block's place on a grid of the block's size in
 // metres) in place of the crowns' lattice (27 cells looked at): a block is leaf where the number is under the cover.
 float blockRand = -1.0;   // < 0: not in blocks
-// Continuous world-space brightness on the canopy skin. Density selection
-// still uses the discrete cover pyramid, independently of this light field.
+// The canopy's texture from afar, in the same blocks (blockTone, in steps of blockShade): crowns as a pattern of
+// pixels. The ground is cells a crown wide (blockCrown m; a block's width where that is wider), each with a crown
+// somewhere in it: blocks on the crown's sunward side are a step lighter, on its far side a step darker, between
+// crowns two steps darker (the gaps: shade), and every crown a level of its own. A few fixed tones, no gradients.
 float blockTone = 0.0;
 uniform vec2 blockSun;
 vec2 ecoHash2(ivec2 c);
@@ -164,8 +166,8 @@ void blockAt(vec2 xz) {
     blockCover = zoneCover(xz, m);
     // (the tone at the block's narrow size: at a low angle crowns still show across the view, as in photographs of canopy
     // from a tower or a ridge; averaged over the pixel's long footprint the canopy would go flat)
-    float mt = clamp(groundPxMin * pixelN, 0.001, 2048.0);
-    blockTone = (canopyTone(xz, mt, 1.0 - clamp(groundPxMin / max(groundPxMax, 1e-4), 0.0, 1.0), 1.0 / gl_FragCoord.w) - 1.0) / max(0.6 * blockShade, 1e-5);   // (low view: a pixel's footprint long and narrow)   // (canopyAt gives blockShade x this; the skin's colour x (1 + 0.6 x that) = the tone)
+    float mt = m;
+    blockTone = (canopyTone(xz, mt > 0.0 ? mt : m, 1.0 - clamp(groundPxMin / max(groundPxMax, 1e-4), 0.0, 1.0), 1.0 / gl_FragCoord.w) - 1.0) / (0.6 * blockShade);   // (low view: a pixel's footprint long and narrow)   // (canopyAt gives blockShade x this; the skin's colour x (1 + 0.6 x that) = the tone)
 }
 vec2 ecoHash2(ivec2 c) {
     uvec2 q = uvec2(c) * uvec2(1597334673u, 3812015801u);

@@ -1,55 +1,60 @@
 # Flora: the tree suite
 
-State on 2026-12-19 (second pass the same day: individuals, crown light, the close tree). This is the starting point of the foliage work: trees built the way the plants are built,
-then reduced step by step, to end at one pixel = one grove. The island's page does not use these trees yet; they
-live in a sandbox (`/suite.html`). The older forest (`forest.js`, `stand.js`, `treegen.js`) is still what the
-island draws.
+State on 2026-12-19 (third pass the same day: the ladder down to a tree of a few pixels, in the island; pushed to
+the live site). Trees are built the way the plants are built (`home/flora.js`), then reduced step by step through
+the generator. The island's page draws them at every distance out to about 5 km; past that the ground's canopy
+skin is the layer. The sandbox is `/suite.html`; the measure of the ladder is `/ladder.html`.
 
-## Where it stands and what is next (written 2026-12-19, end of the session)
+## Where it stands and what is next (written 2026-12-19, end of the third session)
 
-**What runs.** The local site's page draws the suite's trees by default where there is a graphics card
-(`?flora=0`: the old generator's trees; with no card they are off unless `?flora=1`):
+**What runs.** Where there is a graphics card the page draws the suite's trees by default (`?flora=0`: the old
+forest whole; with no card they are off unless `?flora=1`). A tree's level is by its height in the picture
+(pixels, on a 1080-line picture at the most; each tree steps a little sooner or later by its own number):
 
-| Where | What | Triangles a tree |
-|---|---|---|
-| the 2 nearest spots within 40 m | that spot's own tree, grown for it (`close`) | 48,000 |
-| to 30-45 m | one of 4 grown trees a kind, scaled to the spot's height | 4,800 |
-| to 90-130 m | the same, its own 4 | 1,500 |
-| to 240-320 m | | 480 |
-| to 540-620 m | | 150 |
-| beyond, and closed forest from 300-420 m | the old forest's layers (canopy units, crown rings, skin) | |
+| A tree's height in the picture | What | Triangles | Drawn by |
+|---|---|---|---|
+| the 2 nearest spots within 40 m | that spot's own tree, grown for it | 48,000 | `stand.js` (close) |
+| over 300 px | one of 4 grown trees a kind, scaled to the spot's height | 4,800 | `stand.js` |
+| 300 to 110 px | the same four individuals, trimmed | 1,500 | `stand.js` |
+| 110 to 60 | | 480 | `woods.js` |
+| 60 to 25 | | 150 | `woods.js` |
+| 25 to 12 | | 48 | `woods.js` |
+| 12 to 6 | | 12 | `woods.js` |
+| under 6, to 4.3-5 km or 1.2 px | one piece and a stem | 3 | `woods.js` |
+| beyond | the ground's canopy skin (`terrain.js`) | | |
 
-The 112 trees of the bands (7 kinds x 4 bands x 4 seeds) are grown by a worker after the page starts, nearest
-band first: the wood fills in over the first 10 to 20 seconds. `?floraTris=4800,1500,480,150` sets the budgets
-(fewer numbers: fewer bands, from the far end), `?close=N`, `?closeTris=N`, `?only=close` (of the forest, only
-the new trees).
+With the woods on, the old forest's crown rings, canopy units and block trees are off (its crown shadows on the
+ground stay). Settings: `?floraPx=300,110,60,25,12,6` (the steps), `?floraDetail=0.7` (as if the picture were
+coarser: every tree steps sooner), `?woods=0` (no trees past `stand.js`'s), `?close=N`, `?closeTris=N`,
+`?only=close`. The trees are grown by workers after the page starts (the near levels first): the wood fills in
+over the first tens of seconds. How pieces, the sheet and the woods work, and the ladder's measures: "To a tree
+of a few pixels" below.
 
-**Measured, GTX 1060, 960 x 540, viewer on the ground** (`close-bench.mjs`, once the trees are grown): new
-7.1-9.2 ms a frame with 1.9 to 3.4 million triangles drawn; old 5.9-8.4 ms with 0.9 million. Turning: 8-10 ms,
-worst frame 11-19 ms (old 10-16). Not measured: with no card (it will not hold: millions of triangles at about
-0.085 ms a thousand), on a weaker card, flying, and the 10-20 s while the trees grow.
+**Measured, GTX 1060, viewer on the ground and 120 m over a laurel forest, quality 4** (`close-bench.mjs`, once
+the trees are grown): 960 x 540: 11-15 ms a frame; 1920 x 1080: 18-21 ms (without the woods 10-13; the old
+forest 10-19). 12-16 million triangles are sent a frame. Not measured: with no card (it will not hold), a weaker
+card, the lower quality levels, flying fast (the sheet is drawn again every 256 m), the seconds while trees grow.
 
-**What is wrong in the island, in the order I would take it:**
-1. *The budgets by distance are a first guess, not measured.* 3 million triangles is ten times the ground's
-   300k. Next: for each band, the budget at which a tree at that band's distance cannot be told from the 48,000
-   one at the picture's size (the ladder's question, asked at the right size), then the count of trees that
-   leaves.
-2. *Popping* between bands and at the close trees: left alone until the levels are settled (Justin, 2026-12-19).
-3. *The far layers are still the old forest's* (units, rings, skin, the crowns' shadows on the ground): the
-   150-triangle tree hands over to them at 540-620 m, and in closed forest at 300-420 m. Their colour and
-   outline do not match the new trees. They are also what costs a second a frame with no card.
-4. *A band's tree is a palette tree scaled to the spot's height*, so its leaves scale too, and all are grown
-   half-crowded (`crowd` 0.5) whatever the cover; only the close two are the spot's own.
-5. *Light*: no sun through the leaves, no shadow of one tree on another; the shade under a wood is the bake's
-   light at the spot only. Trees under closed canopy look as lit as the ones at its edge.
-6. *The page's budget levels (`budget.js`) do not know these trees*: nothing steps them down on a slow machine.
-7. The pads' faults (flat, darker and more solid than blades) show in the 1,500 band at 45-130 m.
+**What is wrong, in the order I would take it:**
+1. *Speed.* Most triangles sent are trees a chunk holds that are not at that chunk's level, thrown out at the
+   point. Next: order a chunk's cells so a level draws only its own (a count per chunk and level from the
+   sheet), or smaller chunks at the near levels; then `budget.js` turning `floraDetail` by the machine.
+2. *The hand-over to the skin* at 4.3-5 km is not matched in colour or cover, and not looked at closely.
+3. *Sparse far slopes speckle*: trees of 2-5 pixels, dark on light ground. A tree that small wants its colour
+   nearer the ground's mix (or the skin sooner where cover is thin).
+4. *Only the laurel's ladder is measured* (within 0.89-1.18 of the truth's brightness at every budget, three
+   suns; back-lit 7-18% bright). The other kinds, a high sun, and single trees after the last change are not.
+5. *Popping* between levels: left alone until the levels are settled (Justin, 2026-12-19).
+6. *Shrubs* are not drawn past `stand.js`'s reach; *a level's tree is a palette tree scaled to the spot's
+   height* (its leaves scale too), all grown half-crowded whatever the cover.
+7. `suite.html` draws pieces unturned (it has no piece shader); there is no path with no graphics card.
 
 **In the generator**, see "What is wrong" at the end; the pine's see-through crown and the alike-looking pines
 and palms are the plainest.
 
-**Commits** (jweb-pub `main`, local, not pushed): 23a1cc91 individuals, crown light, the close tree; e92c5564
-close trees in the island; 6be6eee7 the ladder; and this one, the ladder in the island's stand.
+**Commits** (jweb-pub `main`, pushed 2026-12-19): d3537af1 pieces and the ladder's measure; 9cd9f054 the woods
+in the island; before them 23a1cc91, e92c5564, 6be6eee7, 2ebd0271 (individuals, close trees, the ladder, the
+stand's bands).
 
 ## The idea
 

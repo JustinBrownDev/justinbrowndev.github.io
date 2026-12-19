@@ -1,6 +1,6 @@
 # Island handoff: state of things and how to keep going
 
-> **Flora (2026-12-19):** the page now draws the tree suite's trees near the viewer (`home/flora.js` through `home/stand.js`). State, measures and what is next: `home/FLORA.md`, first section.
+> **Flora (2026-12-19):** the page draws the tree suite's trees at every distance to about 5 km (`home/flora.js` through `home/stand.js` and `home/woods.js`), then the canopy skin; on the live site. State, measures and what is next: `home/FLORA.md`, first section.
 
 > **2026-12-19, browser foliage:** the foliage work restarted from literal trees. Read `home/FLORA.md` first
 > (the tree suite: `home/flora.js`, the sandbox `/suite.html`, measures, what is wrong, what comes next). The

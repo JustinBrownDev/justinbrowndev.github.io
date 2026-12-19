@@ -154,7 +154,8 @@ for (const k of ['seaMask', 'seaMaskSize', 'seaMaskMeters', 'seaMaskOn']) sea.ma
 const vegetation = createVegetation({ scene, terrain });
 // the forest draws itself once the island's top view exists (forest.js); until then there is the ground and its canopy skin
 let forest = { update() {}, stats: {} };
-createForest({ scene, renderer, terrain, overrides: { angular: !new URLSearchParams(location.search).has('round'), onlyType: new URLSearchParams(location.search).get('tree') } }).then(f => { forest = f; window.__world.forest = f; applyQuality(); });
+createForest({ scene, renderer, terrain, overrides: { angular: !new URLSearchParams(location.search).has('round'), onlyType: new URLSearchParams(location.search).get('tree'),
+    ...(new URLSearchParams(location.search).has('fringe') ? { fringe: new URLSearchParams(location.search).get('fringe') === '0' ? null : new URLSearchParams(location.search).get('fringe').split(',').map(Number) } : {}) } }).then(f => { forest = f; window.__world.forest = f; applyQuality(); });
 deep.material.uniforms.seaAbsorb.value.set(...terrain.config.seaAbsorb);   // the same water as over the meshed bed
 deep.material.uniforms.seaScatter.value.set(terrain.config.seaScatter);
 for (const k of ['seaDepth', 'seaDepthSize', 'seaDepthMeters', 'seaDepthOn']) deep.material.uniforms[k].value = terrain.seaDepth[k].value;

@@ -31,7 +31,7 @@ export const TERRAIN_DEFAULTS = Object.freeze({
     srgbVertexColors: true, // decode the bake's sRGB vertex colours (false: the old washed-out look)
     foliagePixelMeters: [200, 1500, 12000],   // leaves (crowns, close trees, the wooded ground) drawn in blocks 2, 4, 8 pixels wide past
                             // these distances (forest.js PIXEL_GLSL); [1e9, 1e9, 1e9]: off. Address: ?leafAt=200,1500,12000, ?leaf=0
-    blockFoliagePixels: 4,  // where the leaves' blocks are this wide or wider the wooded ground is its density alone: each block
+    blockFoliagePixels: 2,  // where the leaves' blocks are this wide or wider the wooded ground is its density alone: each block
                             // leaf or the ground behind, by the cover (no crowns worked out: a block is a crown wide). 99: never
     blockShade: 0.5,        // how much the blocks of leaf differ in brightness
     anisotropy: 4,          // of the plant images (1: cheapest; set before they load)

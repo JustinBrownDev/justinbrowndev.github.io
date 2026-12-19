@@ -705,6 +705,10 @@ vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
     vec3 toCam = cameraPosition - center;
     float dist = max(length(toCam), 1e-3);
     vec3 F = toCam / dist;
+    // on a ridgeline (the ground a little way behind lower than the sight line over the unit's top: sky or far country
+    // behind it) the unit is drawn in single pixels, not blocks: the outline against the sky is the finest thing in view
+    float D0 = max(dv, 1.0), topY = c.base + H * unitShape.z, back = farTrees.y * U;
+    bool ridge = topHeight(c.xz + (c.xz - cameraPosition.xz) / D0 * back) + H < cameraPosition.y + (topY - cameraPosition.y) * (D0 + back) / D0 - farTrees.z * H;
     vec3 A, B, C, N;
     float shade = 1.0;
     if (k < 3.5) {
@@ -746,7 +750,7 @@ vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
     // wide, then 4, then 8: a block is leaf if its middle is in the triangle. The triangle is drawn a block's half
     // larger all round (about its middle), so the blocks on its edge are whole.
     float depthV = max(-(viewMatrix * vec4(center, 1.0)).z, 1.0);
-    vPix = depthV < pixelAt.x ? 1.0 : depthV < pixelAt.y ? 2.0 : depthV < pixelAt.z ? 4.0 : 8.0;
+    vPix = ridge || depthV < pixelAt.x ? 1.0 : depthV < pixelAt.y ? 2.0 : depthV < pixelAt.z ? 4.0 : 8.0;
     if (vPix > 1.5) {
         float inPx = area2 / max(vLen.x + vLen.y + vLen.z, 1e-4) * pxPerRad / depthV;   // the circle inside it, pixels
         float sc = min(1.0 + 0.75 * vPix / max(inPx, 0.25), 4.0);
@@ -779,6 +783,7 @@ export const CANOPY_TONE_GLSL = `
 uniform float blockCrown;
 uniform vec4 canopyLook;    // lobe size (crowns), a crown's level, a lobe's level (spreads), tone step
 uniform vec2 canopySeam;    // seam width (crowns), darkness
+uniform vec3 canopyCalm;    // the spread falls from the first distance to the second, to this share of itself
 vec2 canopyVor(vec2 p, int salt) {   // x: the nearest point's own number 0..1; y: how far inside its border (0: on it)
     vec2 c = floor(p);
     float f1 = 9.0, f2 = 9.0, own = 0.0;
@@ -795,11 +800,12 @@ vec2 canopyVor(vec2 p, int salt) {   // x: the nearest point's own number 0..1; 
 // of a sunlit crown) it is two to three times that at every block size (0.30 s^-0.42 to one crown, s^-0.8 past it), and
 // lopsided: most blocks a little under the mean, a sixth of them sunlit at 1.5 to 2.5 times it: the tone is the
 // exponential of the sum, which gives that shape.
-float canopyTone(vec2 xz, float m, float low) {
+float canopyTone(vec2 xz, float m, float low, float dist) {
     float s = m / blockCrown;
+    float calm = mix(1.0, canopyCalm.z, smoothstep(canopyCalm.x, canopyCalm.y, dist));   // (far off the air evens the canopy out)
     vec2 x = (floor(xz / m) + 0.5) * m / blockCrown;
     vec2 cr = canopyVor(x, 11), lb = canopyVor(x / canopyLook.x, 23);
-    float A = mix(0.13, 0.30, low);
+    float A = mix(0.13, 0.30, low) * calm;
     float sig = s <= 1.0 ? min(A * pow(s, -mix(0.37, 0.42, low)), mix(0.56, 0.9, low)) : A * pow(s, -mix(1.6, 0.8, low));
     float k = A / 0.13;
     float wc = canopyLook.y * k * min(1.0, pow(s, -mix(1.5, 0.8, low))), wl = canopyLook.z * k * min(1.0, canopyLook.x / s);
@@ -808,7 +814,7 @@ float canopyTone(vec2 xz, float m, float low) {
     float g = 3.46 * (wc * (cr.x - 0.5) + wl * (lb.x - 0.5) + fine * (leaf - 0.5));
     float sl = sqrt(log(1.0 + sig * sig));
     float v = exp(g * sl / max(sig, 1e-4) - 0.5 * sl * sl);
-    float dark = canopySeam.y * (1.0 - 0.5 * low);
+    float dark = canopySeam.y * (1.0 - 0.5 * low) * calm;
     float seam = clamp(1.0 - cr.y / (canopySeam.x + 0.6 * s), 0.0, 1.0) * clamp(1.0 - s / 0.5, 0.0, 1.0);
     float lseam = clamp(1.0 - lb.y / ((0.6 * canopySeam.x + 0.6 * s) / canopyLook.x), 0.0, 1.0) * clamp(1.0 - s / 0.15, 0.0, 1.0);
     v *= (1.0 - dark * seam) * (1.0 - 0.5 * dark * lseam);
@@ -832,7 +838,7 @@ const UNIT_TONE = `
     vec2 po = (floor(gl_FragCoord.xy / vPix) + 0.5) * vPix - gl_FragCoord.xy;
     vec3 wp = vWp + dFdx(vWp) * po.x + dFdy(vWp) * po.y;
     float m = exp2(floor(log2(clamp(vPix / (gl_FragCoord.w * pxPerRad), 0.05, 2048.0))));
-    diffuseColor.rgb *= canopyTone(wp.xz, m, 1.0 - abs(vF.y));
+    diffuseColor.rgb *= canopyTone(wp.xz, m, 1.0 - abs(vF.y), 1.0 / gl_FragCoord.w);
 }
 `;
 
@@ -859,7 +865,7 @@ vec4 blockClip = vec4(0.0, 0.0, 2.0, 1.0);   // (nowhere)
     float sight = cameraPosition.y + (topY - cameraPosition.y) * (D0 + back) / D0;
     bool edge = topHeight(c.xz + (c.xz - cameraPosition.xz) / D0 * back) + c.height < sight - farTrees.z * c.height;
     if (c.grow > 0.0 && cc.w > 1.0 && position.y < 1.5 && (c.cover < farTrees.x || edge)) {
-        float n = cc.w < pixelAt.y ? 2.0 : cc.w < pixelAt.z ? 4.0 : 8.0;
+        float n = edge ? 1.0 : cc.w < pixelAt.y ? 2.0 : cc.w < pixelAt.z ? 4.0 : 8.0;   // (on a ridgeline: single pixels)
         vec2 want = vec2(c.wide, 2.0 * c.halfD) * pxPerRad / cc.w;
         vec2 sz = max(floor(want / n + 0.5), vec2(1.0)) * n;
         // (a tree smaller than a block is not every time a whole block: as often as its share of one, so open
@@ -1317,7 +1323,7 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
         fringe: { value: new THREE.Vector2(...(cfg.fringe || [0, 1])) }, fringePx: { value: new THREE.Vector2(...cfg.fringePx) }, fringeShare: { value: cfg.fringeShare },
         viewPx: { value: new THREE.Vector2(1, 1) }, farTrees: { value: new THREE.Vector3(...cfg.farTrees) }, lowerMeters: { value: new THREE.Vector2(...cfg.lowerMeters) },
         unitMeters: { value: new THREE.Vector4(...(cfg.units?.meters ?? [0, 0, 0, 0])) }, unitShape: { value: new THREE.Vector4(cfg.units?.cover ?? 2, cfg.units?.edge ?? 1, cfg.units?.peak ?? 1, cfg.units?.drop ?? 0.3) },
-        typeShape: { value: typeShape }, blockCrown: terrain.uniforms.blockCrown, canopyLook: terrain.uniforms.canopyLook, canopySeam: terrain.uniforms.canopySeam, typeMate: { value: typeMate }, kindColor: { value: kindColor }, kindMix: { value: new THREE.Vector2(...cfg.kindMix) }, forceType: { value: eco.types.findIndex(t => t.name === cfg.onlyType) }, skyFloor: { value: terrain.config.skyFloor ?? 0 },
+        typeShape: { value: typeShape }, blockCrown: terrain.uniforms.blockCrown, canopyLook: terrain.uniforms.canopyLook, canopySeam: terrain.uniforms.canopySeam, canopyCalm: terrain.uniforms.canopyCalm, typeMate: { value: typeMate }, kindColor: { value: kindColor }, kindMix: { value: new THREE.Vector2(...cfg.kindMix) }, forceType: { value: eco.types.findIndex(t => t.name === cfg.onlyType) }, skyFloor: { value: terrain.config.skyFloor ?? 0 },
         nearCut: { value: new THREE.Vector2(...cfg.nearMeters) },
         mains: { value: cfg.mains }, subs: { value: cfg.subs }, clump: { value: cfg.clump },
         forkHeight: { value: new THREE.Vector2(...cfg.forkHeight) },

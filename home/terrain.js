@@ -45,6 +45,7 @@ export const TERRAIN_DEFAULTS = Object.freeze({
     canopyMeters: [8, 45, 220],
     canopyShade: [0.55, 0.35, 0.25],
     canopyLook: [0.22, 0.12, 0.2, 0.12],   // the far canopy's blocks (canopyTone): lobe size in crowns, a crown's level, a lobe's level, tone step
+    canopyCalm: [300, 2500, 0.3],          // ... its spread falls from the first distance (m) to the second, to this share
     canopySeam: [0.05, 0.75],              // ... the seams between crowns: width in crowns, darkness
     shadeMeters: [420, 620], // ... out to here (no shadows past the single trees)
     crownGap: 0.5,          // overall darkening of tree cover (the forest floor in shadow between crowns), times tree cover
@@ -165,7 +166,7 @@ void blockAt(vec2 xz) {
     // (the tone at the block's narrow size: at a low angle crowns still show across the view, as in photographs of canopy
     // from a tower or a ridge; averaged over the pixel's long footprint the canopy would go flat)
     float mt = m;
-    blockTone = (canopyTone(xz, mt > 0.0 ? mt : m, 1.0 - clamp(groundPxMin / max(groundPxMax, 1e-4), 0.0, 1.0)) - 1.0) / (0.6 * blockShade);   // (low view: a pixel's footprint long and narrow)   // (canopyAt gives blockShade x this; the skin's colour x (1 + 0.6 x that) = the tone)
+    blockTone = (canopyTone(xz, mt > 0.0 ? mt : m, 1.0 - clamp(groundPxMin / max(groundPxMax, 1e-4), 0.0, 1.0), 1.0 / gl_FragCoord.w) - 1.0) / (0.6 * blockShade);   // (low view: a pixel's footprint long and narrow)   // (canopyAt gives blockShade x this; the skin's colour x (1 + 0.6 x that) = the tone)
 }
 vec2 ecoHash2(ivec2 c) {
     uvec2 q = uvec2(c) * uvec2(1597334673u, 3812015801u);
@@ -410,7 +411,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
             ecoStrength: { value: cfg.plantColor },
             canopyMeters: { value: new THREE.Vector3(...cfg.canopyMeters) },
             canopyShade: { value: new THREE.Vector3(...cfg.canopyShade) },
-            crownGap: { value: cfg.crownGap }, canopyLook: { value: new THREE.Vector4(...cfg.canopyLook) }, canopySeam: { value: new THREE.Vector2(...cfg.canopySeam) }, shadeMeters: { value: new THREE.Vector2(...cfg.shadeMeters) }, carpetShade: { value: cfg.carpetShade },
+            crownGap: { value: cfg.crownGap }, canopyLook: { value: new THREE.Vector4(...cfg.canopyLook) }, canopySeam: { value: new THREE.Vector2(...cfg.canopySeam) }, canopyCalm: { value: new THREE.Vector3(...cfg.canopyCalm) }, shadeMeters: { value: new THREE.Vector2(...cfg.shadeMeters) }, carpetShade: { value: cfg.carpetShade },
             litter: { value: cfg.litter }, litterColor: { value: new THREE.Color(cfg.litterColor) },
             carpetMeters: { value: new THREE.Vector2(...cfg.carpetMeters) },
             contactSharp: { value: cfg.contactSharp }, contactMeters: { value: new THREE.Vector3(...cfg.contactMeters) },

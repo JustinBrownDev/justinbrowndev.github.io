@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import T from './treegen.js';
 import F from './flora.js';
+import { SHARE_GLSL } from './woods.js';
 const { PIECE_GLSL, SUN_GLSL } = F;
 
 export const STAND_DEFAULTS = Object.freeze({
@@ -297,9 +298,10 @@ void main() {
         g.mesh = mesh; g.triangles = data.triangles;
     };
     const lit = cfg.close || STAND_DEFAULTS.close;   // (the scene's lights)
+    const band = flora ? flora.band ?? 0 : 0, perRadU = { value: 1000 };   // (band: woods.js's, which forest.js hands on)
     const closeMaterial = close || flora ? new THREE.ShaderMaterial({
         side: THREE.DoubleSide, fog: true,
-        uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tint: { value: new THREE.Vector3(1, 1, 1) }, light: { value: new THREE.Vector3(1, 1, 0) }, crown: { value: new THREE.Vector4(1, 1, 1, 0) }, treeTop: { value: 1 }, standShade: { value: cfg.standShade }, skyFloor: { value: 0 },
+        uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tint: { value: new THREE.Vector3(1, 1, 1) }, light: { value: new THREE.Vector3(1, 1, 0) }, crown: { value: new THREE.Vector4(1, 1, 1, 0) }, treeTop: { value: 1 }, standShade: { value: cfg.standShade }, skyFloor: { value: 0 }, stepPx: { value: new THREE.Vector2(0, 1e9) }, band: { value: 0 }, pxPerRad: { value: 1000 },
             sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(lit.sun[0]).multiplyScalar(lit.sun[1]) },
             skyCol: { value: new THREE.Color(lit.sky[0]).multiplyScalar(lit.sky[1]) }, groundCol: { value: new THREE.Color(lit.ground).multiplyScalar(lit.sky[1]) } }]),
         // The forest's rule of colour and light, at the points: the bake's colour of the kind at the spot times the
@@ -314,17 +316,31 @@ void main() {
             attribute vec3 aPt, aPn;
             uniform vec3 tint, sunDir, sunCol, skyCol, groundCol, light;
             uniform vec4 crown;
-            uniform float skyFloor, treeTop, standShade;
+            uniform float skyFloor, treeTop, standShade, band, pxPerRad;
+            uniform vec2 stepPx;   // this level's trees: from this height in pixels up to that
             varying vec3 vLit;
+            varying vec3 vShare;   // drawn on the pixels whose number is from x up to y; z: the tree's own number (woods.js)
             #ifdef USE_INSTANCING
             attribute vec3 aTint, aLight;
+            attribute vec2 aOwn;   // the spot's tree's height (m) and its own number
             #endif
             ${PIECE_GLSL} ${SUN_GLSL}
             void main() {
                 // (a tree of its own: its spot's colour and light are the mesh's; one of many: each tree's own)
                 #ifdef USE_INSTANCING
                 mat4 toWorld = modelMatrix * instanceMatrix; vec3 tintHere = aTint, lightHere = aLight;
+                // its level, by its height in the picture at its own point in the step (the same lines as woods.js: each
+                // frame, so between two levels it is both, each on its share of the pixels; refresh() puts a tree in
+                // every level it may be at before the next refresh)
+                vShare = vec3(0.0, 1.0, aOwn.y);
+                if (band > 0.0) {
+                    float tall = aOwn.x * pxPerRad / max(distance(toWorld[3].xz, cameraPosition.xz), 1.0) * (0.8 + 0.4 * aOwn.y);
+                    if (tall < stepPx.x || tall >= stepPx.y * (1.0 + band)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vLit = vec3(0.0); return; }
+                    if (tall >= stepPx.y) vShare.x = clamp((tall / stepPx.y - 1.0) / band, 0.0, 1.0);
+                    else vShare.y = clamp((tall / stepPx.x - 1.0) / band, 0.0, 1.0);
+                }
                 #else
+                vShare = vec3(0.0, 1.0, 0.0);
                 mat4 toWorld = modelMatrix; vec3 tintHere = tint, lightHere = light;
                 #endif
                 // the eye and the sun in the tree's own space; a piece is turned to the eye (flora.js)
@@ -350,7 +366,10 @@ void main() {
             #include <fog_pars_fragment>
             #include <logdepthbuf_pars_fragment>
             varying vec3 vLit;
+            varying vec3 vShare;
+            ${SHARE_GLSL}
             void main() {
+                if (vShare.y - vShare.x < 1.0) { float n = pixelShare(gl_FragCoord.xy, vShare.z); if (n < vShare.x || n >= vShare.y) discard; }
                 #include <logdepthbuf_fragment>
                 gl_FragColor = vec4(vLit, 1.0);
                 #include <colorspace_fragment>
@@ -378,10 +397,13 @@ void main() {
         const grower = new Worker(new URL('./flora-worker.js', import.meta.url), { type: 'module' });
         grower.onerror = (e) => console.warn('[stand] the trees\' worker failed:', e.message);
         grower.onmessage = (e) => {
-            const { v } = floraWork[e.data.id], geo = treeGeometry(e.data);
+            const { v, L } = floraWork[e.data.id], geo = treeGeometry(e.data);
             v.tint = new THREE.InstancedBufferAttribute(new Float32Array(v.per * 3), 3); v.light = new THREE.InstancedBufferAttribute(new Float32Array(v.per * 3), 3);
-            geo.setAttribute('aTint', v.tint); geo.setAttribute('aLight', v.light);
+            v.own = new THREE.InstancedBufferAttribute(new Float32Array(v.per * 2), 2);
+            geo.setAttribute('aTint', v.tint); geo.setAttribute('aLight', v.light); geo.setAttribute('aOwn', v.own);
             v.mesh.geometry = geo; v.mesh.material = treeMaterial(e.data); v.mesh.visible = true;
+            // (the level's own steps; the last level's trees go on as woods.js's first, which draws the other share)
+            v.mesh.material.uniforms.stepPx.value.set(flora.px[L], L > 0 ? flora.px[L - 1] : 1e9); v.mesh.material.uniforms.band.value = band; v.mesh.material.uniforms.pxPerRad = perRadU;
             v.height = e.data.height; v.triangles = e.data.triangles; v.ready = true;
             group.add(v.mesh);
             lastI = null;   // (place it: the next update refreshes)
@@ -447,6 +469,8 @@ void main() {
     function refresh(ci, cj, camera) {
         renderer.getDrawingBufferSize(bufSize);
         const perRad = Math.min(bufSize.y / (camera.fov * Math.PI / 180), flora?.perRadMax ?? 1e9) * (flora?.detail ?? 1);
+        perRadU.value = perRad;
+        const reach = band > 0 ? 1.5 * (flora.every ?? s) : 0;   // (the viewer goes up to a cell's diagonal before the next refresh)
         passUniforms.cellOrigin.value.set(ci, cj);
         const keep = renderer.getRenderTarget();
         for (let k = 0; k < 3; k++) {
@@ -473,11 +497,15 @@ void main() {
             const h = fRand(cellI, cellJ, salt + 7), dist = Math.hypot(x - camera.position.x, z - camera.position.z);
             // (in closed forest the canopy units take over early: forest.js units)
             if (closed && !flora && C[o + 3] >= closed.cover && dist >= closed.meters[0] + (closed.meters[1] - closed.meters[0]) * h) continue;
-            let L = 0;
+            let L = 0, L1 = 0;
             if (flora) {   // (by its height in the picture, at its own point in the step: woods.js, the same lines)
-                const tall = A[o + 3] * perRad / Math.max(dist, 1) * (0.8 + 0.4 * h);
-                while (L < flora.px.length && tall < flora.px[L]) L++;
+                // (every level it may be at until the next refresh, the viewer up to `reach` nearer or further: the level's
+                // shader draws it or not, and on which share of the pixels, each frame)
+                const t = A[o + 3] * perRad * (0.8 + 0.4 * h), most = t / Math.max(dist - reach, 1), least = t / (dist + reach);
+                while (L < flora.px.length && most < flora.px[L]) L++;
                 if (L >= flora.tris.length) continue;   // (woods.js's)
+                L1 = L;
+                while (L1 + 1 < flora.tris.length && least < flora.px[L1] * (1 + band)) L1++;
             } else {
                 while (L < nearMeters.length && dist >= nearMeters[L][0] + (nearMeters[L][1] - nearMeters[L][0]) * h) L++;
                 if (L >= nearMeters.length) continue;
@@ -488,7 +516,8 @@ void main() {
                     tint: [Math.pow(C[o], 2.2) * jit, Math.pow(C[o + 1], 2.2) * jit, Math.pow(C[o + 2], 2.2) * jit], light: [B[o + 2], B[o + 3]] });
                 if (closeNow.has(key)) continue;   // (this spot's tree is drawn in full)
             }
-            const list = flora ? byLevel[L].filter((u) => u.ready) : byLevel[L];
+            for (let l = L; l <= (flora ? L1 : L); l++) {
+            const list = flora ? byLevel[l].filter((u) => u.ready) : byLevel[l];
             if (!list.length) continue;   // (its trees are not grown yet)
             const v = list[Math.floor(fRand(cellI, cellJ, salt + 41) * list.length) % list.length];
             const n = v.mesh.count;
@@ -499,19 +528,20 @@ void main() {
             v.mesh.setMatrixAt(n, mat);
             const jit = 1 + 0.25 * (fRand(cellI, cellJ, salt + 5) - 0.5);
             v.tint.setXYZ(n, Math.pow(C[o], 2.2) * jit, Math.pow(C[o + 1], 2.2) * jit, Math.pow(C[o + 2], 2.2) * jit);
-            if (flora) v.light.setXYZ(n, B[o + 2], B[o + 3], C[o + 3]); else v.light.setXY(n, B[o + 2], B[o + 3]);
+            if (flora) { v.light.setXYZ(n, B[o + 2], B[o + 3], C[o + 3]); v.own.setXY(n, A[o + 3], h); } else v.light.setXY(n, B[o + 2], B[o + 3]);
             v.mesh.count = n + 1;
             trees++; triangles += v.triangles;
+            }
         }
         for (const v of all) if (v.tint) {
-            v.mesh.instanceMatrix.needsUpdate = true; v.tint.needsUpdate = true; v.light.needsUpdate = true;
+            v.mesh.instanceMatrix.needsUpdate = true; v.tint.needsUpdate = true; v.light.needsUpdate = true; if (v.own) v.own.needsUpdate = true;
         }
     }
     return {
         // (before the frame is drawn: the crowns' picture is its own small drawing)
         update(camera) {
             // a refresh when the viewer has moved a quarter of the handover band (trees switch level at their own distance)
-            const step = flora ? s : Math.max(s, (nearMeters[0][1] - nearMeters[0][0]) / 4);
+            const step = flora ? flora.every ?? s : Math.max(s, (nearMeters[0][1] - nearMeters[0][0]) / 4);
             const qi = Math.floor(camera.position.x / step), qj = Math.floor(camera.position.z / step);
             const turn = close ? pickClose(camera) : false;
             if (qi === lastI && qj === lastJ && !turn) return;

@@ -165,7 +165,7 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
     const common = {
         sheetA: { value: sheet.textures[0] }, sheetB: { value: sheet.textures[1] }, sheetC: { value: sheet.textures[2] }, sheetOrigin: { value: sheetOrigin },
         sheetCells: { value: M }, salt: { value: ring.salt }, seeds: { value: cfg.seeds }, nKinds: { value: nKinds }, pxPerRad: { value: 1000 },
-        px: { value: px.concat(Array(8).fill(0)).slice(0, 8) }, nPx: { value: px.length }, endMeters: { value: new THREE.Vector2(...cfg.endMeters) }, minPx: { value: cfg.minPx }, bands: { value: new THREE.Vector2(cfg.band, cfg.endBand) }, firstLevel: { value: first },   // (firstLevel: the finer levels are another's to draw: stand.js)
+        px: { value: px.concat(Array(8).fill(0)).slice(0, 8) }, nPx: { value: px.length }, endMeters: { value: new THREE.Vector2(...cfg.endMeters) }, minPx: { value: cfg.minPx }, bands: { value: new THREE.Vector2(cfg.band, cfg.endBand) }, firstLevel: { value: first },   // (the finer levels are stand.js's, which draws the other share of a tree between its last level and the first here)
         sunDir: { value: sunDir }, sunCol: { value: new THREE.Color(lights.sun[0]).multiplyScalar(lights.sun[1]) }, skyCol: { value: new THREE.Color(lights.sky[0]).multiplyScalar(lights.sky[1]) },
         groundCol: { value: new THREE.Color(lights.ground).multiplyScalar(lights.sky[1]) }, skyFloor: shared.skyFloor, standShade: { value: cfg.standShade },
     };
@@ -210,7 +210,7 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
             int lv = int(level);
             float from = 0.0, to = 1.0;
             if (L == lv) to = lv < int(nPx) ? clamp((tall / px[lv] - 1.0) / bands.x, 0.0, 1.0) : plantOn(tall, dist, h, endMeters, minPx, bands);
-            else if (L == lv - 1 && L >= int(firstLevel) && tall < px[L] * (1.0 + bands.x)) from = clamp((tall / px[L] - 1.0) / bands.x, 0.0, 1.0);
+            else if (L == lv - 1 && tall < px[L] * (1.0 + bands.x)) from = clamp((tall / px[L] - 1.0) / bands.x, 0.0, 1.0);
             else return;
             if (to <= from) return;
             vShare = vec3(from, to, h);

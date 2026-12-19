@@ -1582,6 +1582,8 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
     }
 
     // level 1, nearest the viewer: the generator's trees (stand.js), where ring 0 says trees stand
+    // (the near levels blend as the woods' do: stand.js reads the band from its flora settings)
+    if (cfg.stand && cfg.stand !== true && cfg.stand.flora && cfg.stand.flora.woods) cfg.stand.flora.band = cfg.band ?? WOODS_DEFAULTS.band;
     const stand = cfg.angular && cfg.stand ? createStand({
         renderer, shared, crownCommon: CROWN_COMMON, ring: { spacing: rings[0].spacing, salt: rings[0].params.y }, sunDir,
         kinds: eco.types.map(t => t.layer === 'tree' ? t.name : null), nearMeters: cfg.standMeters, group,

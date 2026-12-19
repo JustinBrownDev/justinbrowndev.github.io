@@ -132,9 +132,11 @@ export const KINDS = Object.keys(SPECIES);
 
 // ---------- the mesh ----------
 function mesh() {
-    const m = { pos: [], col: [], leaf: [], wood: 0, leaves: 0, leafTris: 0, axes: [0, 0, 0, 0, 0] };
-    m.tri = (a, b, c, color, isLeaf) => {
+    const m = { pos: [], col: [], leaf: [], card: [], wood: 0, leaves: 0, leafTris: 0, axes: [0, 0, 0, 0, 0] };
+    const none = [0, 0, 0, 0];
+    m.tri = (a, b, c, color, isLeaf, ca = none, cb = none, cc = none) => {
         m.pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+        m.card.push(ca[0], ca[1], ca[2], ca[3], cb[0], cb[1], cb[2], cb[3], cc[0], cc[1], cc[2], cc[3]);
         for (let i = 0; i < 3; i++) { m.col.push(color[0], color[1], color[2]); m.leaf.push(isLeaf); }
         if (isLeaf) m.leafTris++; else m.wood++;
     };
@@ -189,7 +191,9 @@ function leaf(m, B, d, side, nrm, L, rnd, color) {
     m.leaves++;
 }
 // the leaves of an axis: on its last `span` metres, node after node, in the species' arrangement
-function leavesAlong(m, pts, total, L, rnd, color, st) {
+function leavesAlong(m, pts, total, L, rndAxis, color, st) {
+    const rnd = counter(Math.floor(rndAxis() * 4294967296));   // (the leaves' own numbers: the wood is the same however the leaves are drawn)
+    if (st.mode === 'spray') { spray(m, pts, total, L, rnd, color); st.tips.push(pts[pts.length - 1].p); return; }
     let phi = rnd() * 2 * Math.PI;
     for (let s = Math.max(total - L.span, 0.02); s < total; s += L.every) {
         const q = along(pts, s), u = perp(q.d), v = cross(q.d, u);
@@ -207,6 +211,74 @@ function leavesAlong(m, pts, total, L, rnd, color, st) {
     }
     st.tips.push(pts[pts.length - 1].p);
 }
+
+// Step 1 down from the literal tree: the leaves of a shoot without a triangle for each leaf. The wood stays as it
+// is; each leafy shoot's end gets two ribbons along it, at right angles (one lying, one standing), and the leaves
+// are drawn ON them by the fragment shader (LEAF_SPRAY_GLSL) from the same numbers the literal leaves are built
+// from: node after node at the species' spacing, each node turned on by the species' angle, the leaf's own outline.
+// Each leaf is drawn on the ribbon nearer its own direction, narrowed by how far it stands out of that ribbon: the
+// same leaves in the same places, counted once. card = (metres along the shoot from where leaves begin, metres
+// across, the shoot's number, +-its leafy length: + the lying ribbon, - the standing one).
+function spray(m, pts, total, L, rnd, color) {
+    const s0 = Math.max(total - L.span, 0.02), span = total - s0, a = L.angle * DEG;
+    const reach = L.len * 1.2 * Math.cos(a * 0.85), W = L.len * 1.2 * Math.sin(Math.min(a * 1.15, Math.PI / 2)) + L.wid;
+    const seed = Math.floor(rnd() * 1e6), n = 3, P = [];
+    for (let i = 0; i <= n; i++) { const q = along(pts, s0 + span * i / n); P.push({ p: q.p, d: q.d, u: span * i / n }); }
+    P.push({ p: add(P[n].p, mul(P[n].d, reach)), d: P[n].d, u: span + reach });
+    let side = cross(P[0].d, UP); side = len(side) < 0.05 ? perp(P[0].d) : norm(side);
+    for (let plane = 0; plane < 2; plane++) {
+        let prev = null;
+        for (const q of P) {
+            let s = norm(sub(side, mul(q.d, dot(side, q.d))));
+            if (plane) s = cross(q.d, s);
+            const w = plane ? -span : span, cur = [sub(q.p, mul(s, W)), add(q.p, mul(s, W)), [q.u, -W, seed, w], [q.u, W, seed, w]];
+            if (prev) { m.tri(prev[0], prev[1], cur[1], color, 1, prev[2], prev[3], cur[3]); m.tri(prev[0], cur[1], cur[0], color, 1, prev[2], cur[3], cur[2]); }
+            prev = cur;
+        }
+    }
+    m.leaves += Math.ceil(span / L.every) * L.per * (L.shape === 'bundle' ? 3 : 1);
+}
+// the numbers the shader needs of a species' leaves, and the shader
+export function sprayUniforms(kind) {
+    const L = SPECIES[kind].leaves;
+    if (!L) return { leafA: [1, 1, 0, 0], leafB: [0, 1, 1, 1] };
+    return { leafA: [L.every, L.angle * DEG, L.len, L.wid], leafB: [L.shape === 'blade' ? L.wideAt : 0, L.per, L.turn * DEG, L.shape === 'bundle' ? 3 : 1] };
+}
+export const LEAF_SPRAY_GLSL = `
+uniform vec4 leafA;   // metres between nodes, the leaf's angle off the shoot, its length, its width
+uniform vec4 leafB;   // where a blade is widest (0: a needle), leaves a node, the turn from node to node, needles a bundle
+float sprayHash(uint a, uint b) { uint h = a * 1597334673u ^ b * 3812015801u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; return float(h) * (1.0 / 4294967295.0); }
+// is this point of a ribbon on a leaf? (card: see spray() in flora.js) tone: that leaf's own level
+bool sprayLeaf(vec4 card, out float tone) {
+    float every = leafA.x, span = abs(card.w), plane = card.w < 0.0 ? 1.0 : 0.0;
+    uint seed = uint(card.z + 0.5);   // (the shoot's number comes through the triangle as a float: round it)
+    float phi0 = 6.2832 * sprayHash(seed, 7u);
+    int k1 = int(floor(card.x / every)), back = int(ceil(leafA.z * 1.2 * cos(leafA.y * 0.85) / every)) + 1;
+    int per = int(leafB.y), nb = int(leafB.w);
+    for (int i = 0; i < back; i++) {
+        int k = k1 - i;
+        if (k < 0) break;
+        if (float(k) * every > span) continue;
+        for (int j = 0; j < per; j++) {
+            float c = cos(phi0 + float(k) * leafB.z + float(j) * 6.2832 / float(per) - plane * 1.5708);
+            if (abs(c) < 0.70711) continue;   // (the other ribbon's leaf)
+            float l = leafA.z * (0.8 + 0.4 * sprayHash(seed + uint(j), uint(k)));
+            for (int b = 0; b < nb; b++) {
+                float a = leafA.y + (float(b) - 0.5 * float(nb - 1)) * 0.1;
+                vec2 dir = vec2(cos(a), sin(a) * c);
+                float lp = l * length(dir);
+                dir = normalize(dir);
+                vec2 q = vec2(card.x - float(k) * every, card.y);
+                float t = dot(q, dir) / lp;
+                if (t <= 0.0 || t >= 1.0) continue;
+                float w = leafB.x > 0.0 ? (t < leafB.x ? t / leafB.x : (1.0 - t) / (1.0 - leafB.x)) : 1.0 - t;
+                if (abs(q.x * dir.y - q.y * dir.x) < 0.5 * leafA.w * w) { tone = 0.82 + 0.36 * sprayHash(seed + uint(j) + 31u, uint(k)); return true; }
+            }
+        }
+    }
+    return false;
+}
+`;
 
 // an axis and everything it bears
 function shoot(m, S, o, rnd, st) {
@@ -313,9 +385,9 @@ function palm(m, S, rnd, st) {
     st.top = S.trunk + S.frondLen * 0.9;
 }
 
-export function build(kind, seed = 42) {
+export function build(kind, seed = 42, opts = {}) {
     const S = SPECIES[kind], rnd = counter(seed * 7919 + KINDS.indexOf(kind) * 104729 + 1), m = mesh();
-    const st = { bark: hex(S.bark), leaf: hex(S.leaf), tips: [], top: 0 };
+    const st = { bark: hex(S.bark), leaf: hex(S.leaf), tips: [], top: 0, mode: opts.leaves || 'literal' };
     if (S.palm) palm(m, S, rnd, st);
     else {
         let phi = rnd() * 6.283;
@@ -336,7 +408,7 @@ export function build(kind, seed = 42) {
     // a leafy shoot's end on the tree's +x side at mid height: where to stand to look at the leaves
     let focus = st.tips[0], best = -1e9;
     for (const t of st.tips) { const v = t[0] - 0.5 * Math.abs(t[1] - 0.55 * st.top) - 0.3 * Math.abs(t[2]); if (v > best) { best = v; focus = t; } }
-    return { kind, name: S.name, positions: new Float32Array(m.pos), colors: new Float32Array(m.col), leaf: new Float32Array(m.leaf), height: st.top, focus, close: S.close,
+    return { kind, name: S.name, positions: new Float32Array(m.pos), colors: new Float32Array(m.col), leaf: new Float32Array(m.leaf), card: new Float32Array(m.card), height: st.top, focus, close: S.close,
         stats: { leaves: m.leaves, leafTriangles: m.leafTris, woodTriangles: m.wood, axes: m.axes.slice() } };
 }
-export default { SPECIES, KINDS, build };
+export default { SPECIES, KINDS, build, sprayUniforms, LEAF_SPRAY_GLSL };

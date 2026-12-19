@@ -26,17 +26,31 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color(0xc4d6e2);
 scene.add(new THREE.HemisphereLight(0xdfeaf2, 0x4a4234, 1.25));
 const sun = new THREE.DirectionalLight(0xfff2dc, 2.2); sun.position.set(-0.58, 0.57, 0.58); scene.add(sun);
 const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.02, 800);
-const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true });
+const mode = q.get('leaves') || 'literal';   // literal: a triangle or four per leaf; spray: leaves drawn on ribbons by the shader
+function makeMaterial(kind) {
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true });
+    if (mode !== 'spray') return material;
+    const u = F.sprayUniforms(kind);
+    material.onBeforeCompile = (sh) => {
+        sh.uniforms.leafA = { value: new THREE.Vector4(...u.leafA) }; sh.uniforms.leafB = { value: new THREE.Vector4(...u.leafB) };
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aCard;\nvarying vec4 vCard;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCard = aCard;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vCard;\n' + F.LEAF_SPRAY_GLSL)
+            .replace('#include <color_fragment>', '#include <color_fragment>\nif (vCard.w != 0.0) { float tone; if (!sprayLeaf(vCard, tone)) discard; diffuseColor.rgb *= tone; }');
+    };
+    material.customProgramCacheKey = () => 'suite-spray';
+    return material;
+}
 const kinds = only ? [only] : F.KINDS, trees = [];
 let x = 0;
 const lin = (v) => Math.pow(v, 2.2);
 for (const kind of kinds) {
-    const t = F.build(kind, +(q.get('seed') || 42));
+    const t = F.build(kind, +(q.get('seed') || 42), { leaves: mode });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(t.positions, 3));
     g.setAttribute('color', new THREE.BufferAttribute(t.colors.map(lin), 3));
+    g.setAttribute('aCard', new THREE.BufferAttribute(t.card, 4));
     let w = 0; for (let i = 0; i < t.positions.length; i += 3) w = Math.max(w, Math.abs(t.positions[i]), Math.abs(t.positions[i + 2]));
-    x += w; const mesh = new THREE.Mesh(g, material); mesh.position.x = x; scene.add(mesh);
+    x += w; const mesh = new THREE.Mesh(g, makeMaterial(kind)); mesh.position.x = x; scene.add(mesh);
     trees.push({ t, x, w }); x += w + 1.5;
     // a figure 1.8 m tall beside each tree
     const fig = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.8, 0.25), new THREE.MeshLambertMaterial({ color: 0xb8442e })); fig.position.set(trees.at(-1).x + Math.min(w * 0.5, 2.2), 0.9, w * 0.5 + 0.8); scene.add(fig);
@@ -72,9 +86,19 @@ function frame() {
     place(); renderer.render(scene, camera);
     for (const o of trees) { v.set(o.x, -0.2, 0).project(camera); o.tag.style.left = (v.x * 0.5 + 0.5) * innerWidth + 'px'; o.tag.style.top = Math.min((-v.y * 0.5 + 0.5) * innerHeight, innerHeight - 92) + 'px'; o.tag.style.display = view === 'side' && v.z < 1 ? '' : 'none'; }
     window.__ready = true;
-    requestAnimationFrame(frame);
+    if (!bench) requestAnimationFrame(frame);
 }
+// ?bench=N: the time to draw a frame, each frame finished before the next (a pixel read back), over N frames
+const bench = +(q.get('bench') || 0);
 frame();
+if (bench) setTimeout(() => {
+    const gl = renderer.getContext(), px = new Uint8Array(4), times = [];
+    const one = () => { const t0 = performance.now(); renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t0; };
+    for (let i = 0; i < 5; i++) one();
+    for (let i = 0; i < bench; i++) times.push(one());
+    times.sort((a, b) => a - b);
+    window.__bench = { median: times[times.length >> 1], best: times[0], triangles: renderer.info.render.triangles, renderer: gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL || gl.RENDERER) };
+}, 300);
 </script>
 </body>
 </html>

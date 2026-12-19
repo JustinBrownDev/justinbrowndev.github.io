@@ -32,5 +32,7 @@ for (const q of queries) {
     console.log(`${b.kind} ${b.n > 1 ? `stand ${b.n} x ${b.n}` : `seed ${b.seed}`}, ${b.height.toFixed(1)} m, ${q}   (off by, 0..255; brightness as a share of the truth's)`);
     console.log('   px      m ' + b.budgets.map((t) => String(t).padStart(10)).join(''));
     b.sizes.forEach((p, r) => console.log(String(p).padStart(5) + String(b.meters[r]).padStart(7) + ' ' + b.rms[r].map((v, k) => `${v.toFixed(0)} ${b.light[r][k].toFixed(2)}`.padStart(10)).join('')));
+    // (COVER=1: the share of the picture the tree hides and its mean light where it shows, each over the truth's)
+    if (process.env.COVER && b.cover) { console.log('   cover, tone'); b.sizes.forEach((p, r) => console.log(String(p).padStart(5) + String(b.meters[r]).padStart(7) + ' ' + b.cover[r].map((v, k) => `${v.toFixed(2)} ${b.tone[r][k].toFixed(2)}`.padStart(10)).join(''))); }
 }
 ws.close(); chrome.kill();

@@ -37,13 +37,13 @@ const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuff
 renderer.setPixelRatio(1);
 const lin = (v) => Math.pow(v, 2.2);
 const sunDir = new THREE.Vector3(Math.sin(sunAz) * Math.cos(sunEl), Math.sin(sunEl), Math.cos(sunAz) * Math.cos(sunEl));
-const uniforms = { sunDir: { value: sunDir }, sunLocal: { value: new THREE.Vector3() }, eyeLocal: { value: new THREE.Vector3() }, crown: { value: new THREE.Vector4() }, stand: { value: new THREE.Vector2() },
+const uniforms = { sunDir: { value: sunDir }, sunLocal: { value: new THREE.Vector3() }, eyeLocal: { value: new THREE.Vector3() }, crown: { value: new THREE.Vector4() }, stand: { value: new THREE.Vector2() }, mask: { value: 0 },
     sunCol: { value: new THREE.Color(0xfff0da).multiplyScalar(1.7) }, skyCol: { value: new THREE.Color(0xdde8ff).multiplyScalar(1.4) }, groundCol: { value: new THREE.Color(0x5a5444).multiplyScalar(1.4) } };
 const material = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms,
     // The island's light on these trees, worked out at the points (stand.js): sky and ground on the triangle's facing,
     // the sun on it times what comes through the crown (SUN_GLSL). A piece is turned to the eye and lit as its leaves
     // are (pieceLight), by the sun that reaches the side of it the eye sees (pieceFront).
-    vertexShader: `attribute vec3 color; attribute vec4 aPc, aPs; attribute vec3 aPt, aPn; uniform vec3 sunDir, sunLocal, eyeLocal, sunCol, skyCol, groundCol; uniform vec4 crown; uniform vec2 stand; varying vec3 vLit;
+    vertexShader: `attribute vec3 color; attribute vec4 aPc, aPs; attribute vec3 aPt, aPn; uniform vec3 sunDir, sunLocal, eyeLocal, sunCol, skyCol, groundCol; uniform vec4 crown; uniform vec2 stand; uniform float mask; varying vec3 vLit;
         ${F.PIECE_GLSL} ${F.SUN_GLSL}
         void main() {
             bool flat_ = aPc.w < -0.5 || ${q.get('face') === '0' ? 'true' : 'false'};
@@ -54,6 +54,7 @@ const material = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms,
             vec2 pl = pieceLight(aPn, normalize(eyeLocal - aPc.xyz), sunLocal);
             vLit = color * (flat_ ? mix(groundCol, skyCol, 0.5 * n.y + 0.5) + sunCol * sun * max(dot(n, sunDir), 0.0)
                 : mix(groundCol, skyCol, pl.y) + sunCol * sun * pl.x) * 0.31831;
+            if (mask > 0.5) vLit = vec3(1.0);
             gl_Position = projectionMatrix * viewMatrix * world;
         }`,
     fragmentShader: `varying vec3 vLit; void main() { gl_FragColor = vec4(vLit, 1.0);
@@ -86,7 +87,9 @@ const camera = new THREE.PerspectiveCamera(10, 1, 0.1, 100000);
 const targets = new Map();
 // the frame: one tree whole, or the middle of the stand's canopy; p: a tree's height in pixels
 const frame = (p) => N > 1 ? [Math.round(1.5 * p) + 2, Math.round(1.5 * p) + 2, 0.72 * H] : [Math.ceil(2 * R / H * p * 1.04) + 4, Math.ceil(p * 1.14) + 4, 0.53 * H];
-function shot(col, p, k = 1) {   // drawn k times larger and averaged down to the size
+// (on: the same on black, 'lit' as it is lit or 'mask' all white: -> the picture's mean light, for cover and the leaves' own brightness)
+const black = new THREE.Color(0, 0, 0);
+function shot(col, p, k = 1, on = null) {   // drawn k times larger and averaged down to the size
     const [w0, h0, mid] = frame(p), w = w0 * k, h = h0 * k, key = w + 'x' + h;
     if (!targets.has(key)) targets.set(key, new THREE.WebGLRenderTarget(w, h, { samples: 4, colorSpace: THREE.SRGBColorSpace }));
     const d = H * PX_PER_RAD / p;
@@ -96,11 +99,14 @@ function shot(col, p, k = 1) {   // drawn k times larger and averaged down to th
     camera.updateProjectionMatrix(); camera.updateMatrixWorld();
     scene.add(col.g);
     const t = targets.get(key);
+    const bgWas = scene.background; if (on) { scene.background = black; uniforms.mask.value = on === 'mask' ? 1 : 0; }
     renderer.setRenderTarget(t); renderer.render(scene, camera);
+    scene.background = bgWas; uniforms.mask.value = 0;
     const big = new Uint8Array(w * h * 4);
     renderer.readRenderTargetPixels(t, 0, 0, w, h, big);
     renderer.setRenderTarget(null);
     scene.remove(col.g);
+    if (on) { let s = 0; for (let i = 0; i < big.length; i += 4) s += Math.pow(big[i] / 255, 2.2) + Math.pow(big[i + 1] / 255, 2.2) + Math.pow(big[i + 2] / 255, 2.2); return s / (w * h * 3); }
     if (k === 1) return { w, h, px: big };
     const px = new Uint8Array(w0 * h0 * 4), toLin = Float32Array.from({ length: 256 }, (_, v) => Math.pow(v / 255, 2.2));
     for (let y = 0; y < h0; y++) for (let x = 0; x < w0; x++) for (let e = 0; e < 3; e++) {
@@ -138,17 +144,19 @@ ctx.font = '12px system-ui';
 ctx.fillText('rows: a tree\'s height in the picture, and how far off that is in the island at 1080 pixels; columns: triangles a tree', sheet.width / 2, 32);
 ctx.font = 'bold 13px system-ui';
 cols.forEach((c, k) => ctx.fillText(k === 0 ? 'the truth' : `${c.tris.toLocaleString()}`, left + k * (cellW + pad) + cellW / 2, 50));
-const out = { kind, seed, n: N, height: H, budgets: cols.slice(1).map((c) => c.tris), sizes, meters: sizes.map((p) => Math.round(H * PX_PER_RAD / p)), rms: [], light: [] };
+const out = { kind, seed, n: N, height: H, budgets: cols.slice(1).map((c) => c.tris), sizes, meters: sizes.map((p) => Math.round(H * PX_PER_RAD / p)), rms: [], light: [], cover: [], tone: [] };
 const tmp = document.createElement('canvas');
 sizes.forEach((p, r) => {
     const y0 = head + r * (cellH + label + pad);
     ctx.fillStyle = '#e8ece6'; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'left';
     ctx.fillText(`${p} px`, 6, y0 + cellH / 2); ctx.font = '12px system-ui'; ctx.fillText(`${out.meters[r].toLocaleString()} m`, 6, y0 + cellH / 2 + 16);
     const blk = Math.max(1, Math.round(p / 8)), truth = shot(ref, p, Math.max(2, Math.min(32, Math.round(320 / p))));
-    const rowR = [], rowL = [];
+    const rowR = [], rowL = [], rowC = [], rowT = [];
+    // (cover: the share of the picture the tree hides, over the truth's; tone: its mean light where it shows, over the truth's)
+    const kT = Math.max(2, Math.min(32, Math.round(320 / p))), maskT = shot(ref, p, kT, 'mask'), litT = shot(ref, p, kT, 'lit');
     cols.forEach((c, k) => {
         const s = k === 0 ? truth : shot(c, p), m = compare(truth, s, blk);
-        if (k) { rowR.push(+m.rms.toFixed(1)); rowL.push(+m.light.toFixed(2)); }
+        if (k) { rowR.push(+m.rms.toFixed(1)); rowL.push(+m.light.toFixed(2)); const mk = shot(c, p, 1, 'mask'), lt = shot(c, p, 1, 'lit'); rowC.push(+(mk / maskT).toFixed(2)); rowT.push(+((lt / mk) / (litT / maskT)).toFixed(2)); }
         tmp.width = s.w; tmp.height = s.h;
         const img = tmp.getContext('2d').createImageData(s.w, s.h);
         for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) { const i = ((s.h - 1 - y) * s.w + x) * 4, o = (y * s.w + x) * 4; img.data[o] = s.px[i]; img.data[o + 1] = s.px[i + 1]; img.data[o + 2] = s.px[i + 2]; img.data[o + 3] = 255; }
@@ -162,7 +170,7 @@ sizes.forEach((p, r) => {
         ctx.fillText(`off by ${m.rms.toFixed(0)}`, x0 + cellW / 2, y0 + cellH + 13);
         ctx.fillText(`brightness ${m.light.toFixed(2)}`, x0 + cellW / 2, y0 + cellH + 27);
     });
-    out.rms.push(rowR); out.light.push(rowL);
+    out.rms.push(rowR); out.light.push(rowL); out.cover.push(rowC); out.tone.push(rowT);
 });
 window.__match = out;
 </script>

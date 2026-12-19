@@ -37,6 +37,13 @@ export const TERRAIN_DEFAULTS = Object.freeze({
     riverScatter: 0x1a5258,
     riverBed: 0x6b6450,
     riverSky: 0xbfd3e6,
+    // The falls (the bake's, found on the drawn ground: riverdrape.py falls): each a ribbon of white water down its
+    // path, turned to face the eye, as wide as the stream (never under fallMinPixels on screen: thinner, it fades
+    // instead). Its streaks fall as water does (a streak keeps the time since it left the lip).
+    fallColor: 0xe9f1f3,
+    fallOpacity: 0.9,
+    fallMinPixels: 1.2,
+    fallSpread: 0.035,      // the water spreads as it falls: wider by this much of the metres fallen (spray)
     riverDepth: 1.5,        // the depth taken where the water's file carries none (a file from before riverdrape.py's beds)
     // Far off, the ground is drawn simplified (ground.js: a level's tolerance is at most pixelError pixels on screen) and
     // would stand over a river lying a metre or two above its bed: a river's water is drawn higher by this many times
@@ -826,6 +833,63 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
                 #include <fog_fragment>
             }`,
     });
+    const fallMaterial = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
+        uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+            fallColor: { value: new THREE.Color(cfg.fallColor) }, fallLook: { value: new THREE.Vector4(cfg.fallOpacity, cfg.fallMinPixels, cfg.fallSpread, 0) },
+            radPerPixel: { value: 0.001 }, fallTime: { value: 0 }, farLift: { value: new THREE.Vector4(0, cfg.riverFarLift, 1, 32) } }]),
+        vertexShader: `
+            #include <common>
+            #include <fog_pars_vertex>
+            #include <logdepthbuf_pars_vertex>
+            uniform vec4 farLift, fallLook;
+            uniform float radPerPixel;
+            attribute vec3 along3;      // the path's direction here
+            attribute vec4 fall;        // side (-1, 1), the stream's width (m), metres down the path, the fall's own number
+            varying vec3 vFall;         // across (-1..1), metres down the path, the fall's number
+            varying float vShare;       // the share of the ribbon's width that is water (a ribbon held at fallMinPixels)
+            void main() {
+                vec3 p = (modelMatrix * vec4(position, 1.0)).xyz;
+                vec3 toEye = cameraPosition - p;
+                float dist = length(toEye);
+                vec3 v = toEye / max(dist, 1e-3);
+                vec3 across = cross(along3, v);
+                across = length(across) > 1e-3 ? normalize(across) : vec3(1.0, 0.0, 0.0);
+                float w = 0.5 * (fall.y + fallLook.z * fall.z), least = 0.5 * fallLook.y * dist * radPerPixel;
+                vShare = min(w / max(least, 1e-4), 1.0);
+                // toward the eye: off the rock it falls down, and past what the simplified ground may stand out by far off
+                float e = dist * farLift.x;
+                p += across * fall.x * max(w, least) + v * (0.6 + farLift.y * smoothstep(0.5 * farLift.z, farLift.z, e) * min(e, farLift.w));
+                vFall = vec3(fall.x, fall.z, fall.w);
+                vec4 mvPosition = viewMatrix * vec4(p, 1.0);
+                gl_Position = projectionMatrix * mvPosition;
+                #include <logdepthbuf_vertex>
+                #include <fog_vertex>
+            }`,
+        fragmentShader: `
+            #include <common>
+            #include <fog_pars_fragment>
+            #include <logdepthbuf_pars_fragment>
+            uniform vec3 fallColor;
+            uniform vec4 fallLook;
+            uniform float fallTime;
+            varying vec3 vFall;
+            varying float vShare;
+            float fh(vec2 p) { p = fract(p * vec2(0.1031, 0.1030) + 0.13); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+            float fn(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f);
+                return mix(mix(fh(i), fh(i + vec2(1.0, 0.0)), f.x), mix(fh(i + vec2(0.0, 1.0)), fh(i + vec2(1.0, 1.0)), f.x), f.y); }
+            void main() {
+                #include <logdepthbuf_fragment>
+                // a streak keeps the time since it left the lip: falling s metres takes sqrt(2 s / g)
+                float since = sqrt(2.0 * max(vFall.y, 0.0) / 9.8) - fallTime;
+                float streak = fn(vec2(vFall.x * 2.3 + vFall.z * 7.31, since * 5.0)) * 0.65 + fn(vec2(vFall.x * 6.1 + vFall.z * 3.17, since * 11.0)) * 0.35;
+                float edge = 1.0 - smoothstep(0.35, 1.0, abs(vFall.x));
+                float a = fallLook.x * vShare * edge * smoothstep(0.3, 0.72, streak + 0.3 * edge) * smoothstep(0.0, 1.5, vFall.y);
+                gl_FragColor = vec4(fallColor * (0.82 + 0.18 * streak), a);
+                #include <colorspace_fragment>
+                #include <fog_fragment>
+            }`,
+    });
     const group = new THREE.Group();
     scene.add(group);
 
@@ -839,6 +903,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
     const lod = await (await fetch(`${cfg.baseUrl}lod/index.json?b=${man.build}`, { cache: 'no-cache' })).json();
     const ground = createGround({ baseUrl: cfg.baseUrl, index: lod, group, materialFor, renderer, overrides: cfg.ground });
     const lakeMeshes = [], waterMeshes = [];
+    let fallPoints = null;
     {
         const buf = await inflate(await (await fetch(`${cfg.baseUrl}lod/${lod.water}?b=${man.build}`)).arrayBuffer());
         const dv = new DataView(buf);
@@ -859,6 +924,33 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
             g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
             const idx = ib === 2 ? new Uint16Array(buf.slice(o, o + nt * 6)) : new Uint32Array(buf.slice(o, o + nt * 12));
             o += pad(nt * 3 * ib);
+            // kinds 4 and 5: the falls (riverdrape.py falls): every fall's path, point by point, then with each point its
+            // width, its metres down the path and its fall's number. A ribbon of two points a path point, turned to the eye
+            // by the shader.
+            if (kind === 4) { fallPoints = pos; continue; }
+            if (kind === 5) {
+                if (!fallPoints || fallPoints.length !== nv * 3) continue;
+                const P = fallPoints, num = (i) => Math.round(pos[i * 3 + 2]);
+                const vp = new Float32Array(nv * 6), va = new Float32Array(nv * 6), vf = new Float32Array(nv * 8), ix = [];
+                for (let i = 0; i < nv; i++) {
+                    const a = i > 0 && num(i - 1) === num(i) ? i - 1 : i, b = i + 1 < nv && num(i + 1) === num(i) ? i + 1 : i;
+                    let tx = P[b * 3] - P[a * 3], ty = P[b * 3 + 1] - P[a * 3 + 1], tz = P[b * 3 + 2] - P[a * 3 + 2];
+                    const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+                    for (let s = 0; s < 2; s++) {
+                        const k = i * 2 + s;
+                        vp.set([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], k * 3); va.set([tx, ty, tz], k * 3);
+                        vf.set([s ? 1 : -1, pos[i * 3], pos[i * 3 + 1], num(i)], k * 4);
+                    }
+                    if (b !== i) ix.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+                }
+                const fg = new THREE.BufferGeometry();
+                fg.setAttribute('position', new THREE.BufferAttribute(vp, 3)); fg.setAttribute('along3', new THREE.BufferAttribute(va, 3));
+                fg.setAttribute('fall', new THREE.BufferAttribute(vf, 4)); fg.setIndex(ix);
+                const fm = new THREE.Mesh(fg, fallMaterial);
+                fm.frustumCulled = false; fm.matrixAutoUpdate = false; fm.renderOrder = 2; fm.userData.falls = true;
+                scene.add(fm);
+                continue;
+            }
             // kind 3: the ground under each point of the river before it (riverdrape.py): that river's depth
             if (kind === 3) {
                 const river = waterMeshes[waterMeshes.length - 1], rp = river && river.geometry.attributes.position;
@@ -1085,6 +1177,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
         const h = renderer ? renderer.getDrawingBufferSize(bufferSize).y : 1080;
         const radPerPixel = (camera ? camera.fov : 70) * Math.PI / 180 / h;
         ground.update(eye, radPerPixel, clock);
+        fallMaterial.uniforms.farLift.value.copy(riverFarLift.value); fallMaterial.uniforms.radPerPixel.value = radPerPixel; fallMaterial.uniforms.fallTime.value = clock;
         riverFarLift.value.set(ground.config.pixelError * ground.stats.strain * radPerPixel, cfg.riverFarLift, ground.levels[1]?.tol ?? 1, ground.levels[ground.levels.length - 1].tol);
         updateCollision(x, z);
     }

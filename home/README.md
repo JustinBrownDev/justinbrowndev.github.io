@@ -262,6 +262,22 @@ A river is a ribbon of water along its course (`rivers.json`: x, z, surface, hal
   the packaged ground that one of the bake's lakes touches is a lake at its spill level (18 lakes
   -> 23 basins, 269 ha). A river's ribbon has no depth inside a lake (it is the lake's water).
 
+- **Lakes far off were dry beds** (a bug older than this work): the ground's far and light variants
+  were compiled before the lake map was drawn and never got it, so past ~2.6 km, and at the light
+  quality, a lake's bed had no water over it. The map's values are now set in place (`terrain.js`).
+- **River edges with no bank** (31 km: a low side, a flat) thin out to nothing instead of ending
+  in a hard line.
+- **Falls.** The bake's 518 falls (`assets/island-hydro/falls2.json`, from the office: lip and
+  foot on the 30 m grid) are found on the packaged ground by `riverdrape.falls`: the steepest
+  stretch of the notch near the lip-to-foot line. 381 are drawn (66 share a face with a larger
+  one; 71 have no face on this ground that drops 0.4 of the model's drop), drops p50 48 m.
+  `water.bin` kinds 4 and 5 carry the paths; `terrain.js` draws each as a ribbon of white water
+  facing the eye, as wide as the lips model's stream (1 m for most: 0.4 km2 of drainage), never
+  under 1.2 pixels (it fades instead), its streaks falling as water does. Limits: the found
+  stretch is often longer than the model's drop (the whole cliff, p50 1.08 x, p90 2.8 x); no
+  stream is drawn above or below a fall unless a river is there (25 of 518 are on a river); no
+  pool, no spray cloud, no sound; falls are not marked wet in the forest's top view.
+
 Hydrology of full-g3, from the office (2026-12-19; data on branch `island-hydro-data`,
 `assets/island-hydro/`: `falls.json`, `watertable.png`, `seeps.png`): the rivers are surface
 runoff over a deep water table, not fed by it. Depth to the table over land p50 346 m; it seeps
@@ -272,7 +288,7 @@ the ground are rock of the volume standing where the 2D model cut the channel (t
 points looked at are in the densest dikes), nothing to do with the water table. 518 falls are in
 the bake (`falls.npy`: drops p50 40 m, max 352 m), none drawn yet.
 
-Not done: falls and white water; from under the surface the water is only its underside; the
+Not done: white water on steep river reaches; from under the surface the water is only its underside; the
 river's colour is drawn by one opacity over an assumed bed colour (`riverBed`), not the bed's own;
-30 km of edge have no bank within 25 m (a hard edge there); lakes far off are not lifted over the simplified ground as rivers are; the ribbon
+the ribbon
 is 140 k triangles (was 70 k), not measured on the base (no graphics card) level.

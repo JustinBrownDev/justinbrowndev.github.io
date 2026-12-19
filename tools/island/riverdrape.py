@@ -38,6 +38,8 @@ import groundfile  # noqa: E402
 import numba as nb  # noqa: E402
 from scipy import ndimage as nd  # noqa: E402
 
+FALL_DEFAULTS = {'sideMeters': 15, 'backMeters': 30, 'aheadMeters': 30, 'aheadPerDrop': 0.6, 'minSlope': 0.7, 'minShare': 0.4, 'minMeters': 8.0, 'stepMeters': 2.0,
+                 'runoffMetersPerYear': 2.5, 'widthPerSqrtCms': 4.0, 'minWidth': 1.0, 'smoothMeters': 3.0, 'shareMeters': 12.0}
 LAKE_DEFAULTS = {'gridMeters': 2.0, 'padMeters': 304.0, 'cellMeters': 16.0, 'touchMeters': 16.0, 'minDepthMeters': 0.3, 'minHa': 0.2}
 DEFAULTS = {'liftMeters': 0.3, 'maxRaiseMeters': 4.0, 'gridMeters': 1.0, 'across': 0.8, 'samples': 17, 'bankMeters': 25.0, 'edgeMeters': 1.5, 'depthMaxMeters': 20.0, 'depthPerWidth': 0.04}
 
@@ -244,6 +246,83 @@ def drape(pos, tris, rivers, cfg=None, log=print, lks=()):
     return out, rows
 
 
+def falls(pos, tris, F, cfg=None, log=print):
+    """The bake's falls (falls.npy of the lips model, as assets/island-hydro/falls2.json rows: lip x, lip z, foot x,
+    foot z, 2D y at the lip, at the foot, drop, pool, drainage km2, age) found on the packaged ground. The lip and
+    foot are corners of the 30 m grid the falls were worked on; the ground the page draws has the face somewhere
+    near. Along the line from behind the lip to past the foot, the lowest ground within sideMeters of the line at
+    each metre (the notch the stream runs in; it moves sideways at most a metre a metre) is the stream's path, and
+    the fall is its steepest stretch: the run that drops the most over minSlope (rise over run). A fall whose
+    stretch drops less than minShare of the model's drop, or less than minMeters, is not on this ground (`lost`).
+    -> (points (n, 3), per point [width m, metres down the path from the lip, the fall's number], report rows).
+    Width: the lips model's own (widthPerSqrtCms x sqrt(mean flow), the flow from runoffMetersPerYear over the
+    drainage), at least minWidth."""
+    cfg = {**FALL_DEFAULTS, **(cfg or {})}
+    tx, tz = pos[tris, 0], pos[tris, 2]
+    tx0, tx1, tz0, tz1 = tx.min(1), tx.max(1), tz.min(1), tz.max(1)
+    del tx, tz
+    side, back, h = int(cfg['sideMeters']), int(cfg['backMeters']), 1.0
+    P, A, rows = [], [], []
+    F = np.asarray(F, np.float64)
+    rows = [None] * len(F)
+    for k in np.argsort(-F[:, 8], kind='stable'):      # the larger streams first: where two of the bake's falls find one face, it is the larger's
+        f = F[k]
+        lx, lz, fx, fz, drop, area = f[0], f[1], f[2], f[3], f[6], f[8]
+        u = np.array([fx - lx, fz - lz]); L = np.hypot(*u); u /= L
+        n = np.array([-u[1], u[0]])
+        ahead = int(L + cfg['aheadMeters'] + cfg['aheadPerDrop'] * drop)
+        pad = max(back, ahead) + side + 4
+        x0, z0 = lx - pad, lz - pad
+        nn = int(2 * pad / h) + 1
+        m = (tx1 >= x0) & (tx0 <= x0 + nn * h) & (tz1 >= z0) & (tz0 <= z0 + nn * h)
+        G = raster_top(pos, tris[m], x0, z0, h, nn, nn).astype(np.float64)
+        G[~np.isfinite(G)] = 1e6
+        st = np.arange(-back, ahead + 1)
+        off = np.arange(-side, side + 1)
+        X = lx + st[:, None] * u[0] + off[None, :] * n[0]; Z = lz + st[:, None] * u[1] + off[None, :] * n[1]
+        Y = G[np.clip(np.round((Z - z0) / h).astype(int), 0, nn - 1), np.clip(np.round((X - x0) / h).astype(int), 0, nn - 1)]
+        # the notch: start at the lowest across the line at the lip, then at each metre the lowest of the three nearest
+        o = np.empty(len(st), int)
+        o[back] = int(np.argmin(Y[back]))
+        for i in range(back + 1, len(st)):
+            a = max(o[i - 1] - 1, 0); o[i] = a + int(np.argmin(Y[i, a:o[i - 1] + 2]))
+        for i in range(back - 1, -1, -1):
+            a = max(o[i + 1] - 1, 0); o[i] = a + int(np.argmin(Y[i, a:o[i + 1] + 2]))
+        y = Y[np.arange(len(st)), o]
+        # the path drawn: the notch's sideways steps of a metre smoothed (water does not zigzag by the grid)
+        os_ = nd.gaussian_filter1d(o.astype(np.float64) - side, cfg['smoothMeters'], mode='nearest')
+        px, pz = lx + st * u[0] + os_ * n[0], lz + st * u[1] + os_ * n[1]
+        run = np.hypot(np.diff(px), np.diff(pz))
+        gain = (y[:-1] - y[1:]) - cfg['minSlope'] * run      # the steepest stretch: the run of the most drop over minSlope
+        best, cur, a, bs, be = 0.0, 0.0, 0, 0, 0
+        for i, gi in enumerate(gain):
+            if cur <= 0:
+                cur, a = 0.0, i
+            cur += gi
+            if cur > best:
+                best, bs, be = cur, a, i + 1
+        found = float(y[bs] - y[be]) if be > bs else 0.0
+        ok = found >= max(cfg['minShare'] * drop, cfg['minMeters']) and y[bs] < 1e5 and y[be] > 0.0
+        pts = np.c_[px[bs:be + 1], y[bs:be + 1], pz[bs:be + 1]]
+        shared = False
+        if ok and P:
+            near = np.linalg.norm(pts[:, None, :] - np.vstack(P)[None, :, :], axis=2).min(1) < cfg['shareMeters']
+            shared = near.mean() > 0.3
+        rows[k] = {'fall': int(k), 'x': round(lx), 'z': round(lz), 'drop': round(drop, 1), 'found': round(found, 1), 'run': int(be - bs), 'drawn': bool(ok and not shared), 'shared': bool(shared)}
+        if not ok or shared:
+            continue
+        q = 0.0 if area <= 0 else cfg['runoffMetersPerYear'] * area * 1e6 / 3.156e7
+        width = max(cfg['minWidth'], cfg['widthPerSqrtCms'] * np.sqrt(q))
+        keep = np.r_[0, 1 + np.nonzero(np.diff(np.floor(np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1)) / cfg['stepMeters'])) > 0)[0] + 0, len(pts) - 1]
+        pts = pts[np.unique(np.clip(keep, 0, len(pts) - 1))]
+        along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
+        P.append(pts); A.append(np.c_[np.full(len(pts), width), along, np.full(len(pts), float(len(P) - 1))])
+    d = [r for r in rows if r['drawn']]
+    log(f"falls: {len(rows)} in the bake, {sum(1 for r in rows if r['shared'])} on a face a larger one has, {len(d)} found on the drawn ground (the steepest stretch drops at least {cfg['minShare']} of the model's drop); "
+        f"found / model drop p10 p50 p90: {np.percentile([r['found'] / r['drop'] for r in rows], [10, 50, 90]).round(2).tolist()}; drawn drops p50 {np.median([r['found'] for r in d]):.0f} m, max {max(r['found'] for r in d):.0f} m")
+    return (np.vstack(P), np.vstack(A), rows) if P else (np.zeros((0, 3)), np.zeros((0, 3)), rows)
+
+
 def pad4(b):
     return b + b'\0' * (-len(b) % 4)
 
@@ -269,9 +348,19 @@ def water_meshes(g, assets, cfg=None, log=print):
     lks, lrows = lakes(pos, g['tris'], g['water'], cfg.pop('lakes', None), log)
     ribbons, rows = drape(pos, g['tris'], rivers, cfg, log, lks)
     rows = {'lakes': lrows, 'rivers': rows}
+    extra = []
+    fpath = os.path.join(assets, '..', 'island-hydro', 'falls2.json')
+    if os.path.exists(fpath):
+        # the falls: kind 4, the points of every fall's path (no triangles: the page builds the ribbons); kind 5, with each
+        # point its width (x), its metres down the path (y) and its fall's number (z)
+        fp, fa, rows['falls'] = falls(pos, g['tris'], json.load(open(fpath)), cfg.pop('falls', None), log)
+        if len(fp):
+            extra = [(4, fp, np.zeros((0, 3), np.int32)), (5, fa, np.zeros((0, 3), np.int32))]
+    else:
+        cfg.pop('falls', None)
     # a river is two meshes: its ribbon (kind 2), then the ground under each of its points (kind 3, no triangles)
     none = np.zeros((0, 3), np.int32)
-    return [(1, L['pos'], L['tris']) for L in lks] + [m for p, t, b in ribbons for m in ((2, p, t), (3, b, none))], rows
+    return [(1, L['pos'], L['tris']) for L in lks] + [m for p, t, b in ribbons for m in ((2, p, t), (3, b, none))] + extra, rows
 
 
 def main():

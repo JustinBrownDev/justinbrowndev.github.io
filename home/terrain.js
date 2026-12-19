@@ -29,6 +29,10 @@ export const TERRAIN_DEFAULTS = Object.freeze({
                             // twice as far; the shadows are the costliest part of the ground's shading), when quality.shadows
     waterColor: 0x3a86c8,   // rivers (lakes take the sea's surface, `lakeSurface`; the sea is a plane in main.js)
     waterOpacity: 0.85,
+    // Far off, the ground is drawn simplified (ground.js: a level's tolerance is at most pixelError pixels on screen) and
+    // would stand over a river lying a metre or two above its bed: a river's water is drawn higher by this many times
+    // the tolerance the ground may have at its distance (nothing where the baked ground is drawn; 0: off)
+    riverFarLift: 1.5,
     lakeMapMeters: 30,      // grid of the lake-surface map that the ground under a lake reads its depth from
     srgbVertexColors: true, // decode the bake's sRGB vertex colours (false: the old washed-out look)
     foliagePixelMeters: [200, 1e9, 1e9],   // (2 pixels everywhere past the first distance: the 4 and 8 pixel steps are off; were 1500, 12000)
@@ -766,6 +770,14 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
     const materialFor = (node) => quality.light ? groundMaterial(node.lake, false, true)
         : groundMaterial(node.lake, quality.shadows && nearReady && node.L <= cfg.shadowLevels);
     const waterMaterial = new THREE.MeshLambertMaterial({ color: cfg.waterColor, transparent: true, opacity: cfg.waterOpacity });
+    // farLift: the ground's tolerance per metre of distance (set every frame: update()), cfg.riverFarLift, the first simplified level's tolerance, the last's
+    const riverFarLift = { value: new THREE.Vector4(0, cfg.riverFarLift, 1, 32) };
+    waterMaterial.onBeforeCompile = (shader) => {
+        shader.uniforms.farLift = riverFarLift;
+        shader.vertexShader = 'uniform vec4 farLift;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+            { float e = distance((modelMatrix * vec4(transformed, 1.0)).xyz, cameraPosition) * farLift.x;
+              transformed.y += farLift.y * smoothstep(0.5 * farLift.z, farLift.z, e) * min(e, farLift.w); }`);
+    };
     const group = new THREE.Group();
     scene.add(group);
 
@@ -1009,7 +1021,9 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
         loadNear(x, z);
         if (camera) eye.copy(camera.position); else eye.set(x, y + 1.7, z);
         const h = renderer ? renderer.getDrawingBufferSize(bufferSize).y : 1080;
-        ground.update(eye, (camera ? camera.fov : 70) * Math.PI / 180 / h, clock);
+        const radPerPixel = (camera ? camera.fov : 70) * Math.PI / 180 / h;
+        ground.update(eye, radPerPixel, clock);
+        riverFarLift.value.set(ground.config.pixelError * ground.stats.strain * radPerPixel, cfg.riverFarLift, ground.levels[1]?.tol ?? 1, ground.levels[ground.levels.length - 1].tol);
         updateCollision(x, z);
     }
 

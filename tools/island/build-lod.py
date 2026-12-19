@@ -443,17 +443,11 @@ def main():
                                 'triangles': total, 'bytes': nbytes, 'cells': cells})
         print(f'level {L}: tolerance {tol} m, cells of {cell} m: {len(cells)} cells in {len(blocks)} files, '
               f'{total / 1e6:.3f} M triangles (+{(total_all - total) / 1e3:.0f} k skirt), {nbytes / 1e6:.1f} MB  ({time.time() - tl:.0f} s)', flush=True)
-    # the water's meshes, as packaged
-    blobs = []
-    for kind, p, t in g['water']:
-        org = p.min(0).astype(np.float32)
-        size = np.maximum(p.max(0) - org, 1e-3).astype(np.float32)
-        q = np.rint((p - org) / (size.astype(np.float64) / 65535)).astype('<u2')
-        ib = 2 if len(p) <= 65536 else 4
-        blobs.append(struct.pack('<4I', kind, len(p), len(t), ib) + org.tobytes() + size.tobytes() + pad4(q.tobytes())
-                     + pad4(t.astype('<u2' if ib == 2 else '<u4').tobytes()))
+    # the water's meshes: the lakes as packaged, the rivers laid on the packaged ground (riverdrape.py)
+    import riverdrape
+    meshes, _ = riverdrape.water_meshes(g, assets, cfg.get('rivers'))
     with open(os.path.join(out, 'water.bin.gz'), 'wb') as fh:
-        fh.write(gzip.compress(struct.pack('<II', 0x324c5349, len(blobs)) + b''.join(blobs), 6, mtime=0))
+        fh.write(riverdrape.pack_water(meshes))
     index['water'] = 'water.bin.gz'
     with open(os.path.join(out, 'index.json'), 'w') as fh:
         json.dump(index, fh, separators=(',', ':'))

@@ -225,3 +225,25 @@ wider triangles: a few crowns stray onto bare ground beside woods); far levels c
 point, so fine rock banding beyond ~3 km is softer than the full mesh showed; the canopy skin's
 stand-edge walls are only as fine as the far level's triangles; under software rendering the
 base is ~15 fps at 960 x 540 near the ground (shading, not triangles): pixel size is the lever.
+
+## Rivers in the page (2026-12-19)
+
+A river is a ribbon of water along its course (`rivers.json`: x, z, surface, half width), in
+`lod/water.bin.gz`, drawn by `terrain.js`. Two things were wrong and are mended:
+
+- **The water lay under the ground in places.** The bake lays the ribbon on the 2D height map's
+  carved channel; the page draws the volume's mesh, which stood above the water across the whole
+  channel on 80 of full-g3's 530 km (mostly at steep steps; measure: `diag/rivercheck.py`).
+  `tools/island/riverdrape.py` (run by `build-lod.py`; alone it writes `water.bin.gz` again) lays
+  the water on the packaged ground: the course's surface, or 0.3 m over the lowest ground across
+  the channel where that is higher, and never lower than the water downstream (it stands behind a
+  sill). The ribbon is flat across: banks and bars show through it. Where the bed is more than
+  4 m over the course's surface (20 km: the two bakes disagree by more than a sill) the water is
+  left under the ground and counted. Settings: `lod.json` `rivers`. **This is a mend in the
+  packaging; the cause is the bake's** (the volume's ground and the 2D channel should agree).
+- **Far off the ground swallowed it.** Simplified ground (tolerance up to `pixelError` pixels)
+  stood over water lying 1-3 m above its bed. The ribbon is drawn higher by 1.5 times the
+  tolerance the ground may have at its distance (`terrain.js` `riverFarLift`; nothing near).
+
+Not done: the water is one flat colour with a hard edge (no bed seen through it, no bank, no
+falls); trees stand in it; under the surface nothing is drawn; lakes were not looked at.

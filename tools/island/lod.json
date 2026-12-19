@@ -16,5 +16,6 @@
   "iterations": 100,
   "shoreHoldMeters": 64,
   "skirtMeters": [0.5, 3],
-  "topLevel": 2
+  "topLevel": 2,
+  "rivers": { "_": "The rivers' water laid on the packaged ground (riverdrape.py): liftMeters over the lowest ground across the middle `across` of the channel; a bed more than maxRaiseMeters over the course's surface is left under the ground and counted.", "liftMeters": 0.3, "maxRaiseMeters": 4, "gridMeters": 1, "across": 0.8, "samples": 17, "bankMeters": 25 }
 }

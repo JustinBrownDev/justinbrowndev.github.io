@@ -57,7 +57,7 @@ export const FOREST_DEFAULTS = Object.freeze({
     kindMix: [40, 0.2],     // kinds mix: each tree takes its kind from up to this many m away; this share of trees is a companion kind (types: mates)
     shadowMeters: [420, 620], // crowns' shadows on the ground end here (where single trees end: past it the shapes carry the colour)
     stand: true,            // level 1: the generator's trees nearest the viewer (stand.js; an object: its settings; false: none)
-    standMeters: [90, 130], // ... out to here, each tree handing over at its own distance between
+    standMeters: [[90, 130], [240, 320]], // level 1 (stand, ~50 triangles) out to the first, level 2 (slope, ~20) to the second: each tree hands over at its own distance in the band
     lowerMeters: [220, 420],  // a tree's lower triangles (trunk, skirt, lower tiers) are dropped past here, each tree at its own distance between
     farTrees: [0.5, 2.5, 0.12],   // the far rings' standing pixel-trees are drawn where the tree cover is under [0], or on an edge:
                             // the ground [1] ring cells behind the tree lies under the sight line over its top by [2] of its height
@@ -1340,7 +1340,7 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
         // what the machine affords (main.js, budget.js): without the close-up trees the cards stand in up to the viewer;
         // the last ring shown fades out where the canopy skin takes over (terrain.js skinMeters)
         setQuality(lv) {
-            shared.nearCut.value.set(...(cfg.angular ? (stand ? cfg.standMeters : [0, 0]) : lv.trees ? cfg.nearMeters : [0, 0]));
+            shared.nearCut.value.set(...(cfg.angular ? (stand ? cfg.standMeters[cfg.standMeters.length - 1] : [0, 0]) : lv.trees ? cfg.nearMeters : [0, 0]));
             if (cfg.angular) for (const m of layers.trees) m.visible = false;   // (the triangle crowns are the trees at every range)
         },
         uniforms: shared,   // for tuning from the console (e.g. __world.forest.uniforms.lodMode.value = 0)

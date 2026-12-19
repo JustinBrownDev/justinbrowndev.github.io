@@ -533,6 +533,7 @@ uniform vec3 pixelAt;
 varying float vPix;
 varying vec3 vBary, vAlt, vLen;
 varying vec3 vFringe;
+varying vec3 vWp;
 ` + CROWN_COMMON + `
 float unitCoverAt(vec2 p) {
     return useTopTrees > 0.5 ? texture2D(topL, p / topExtent).r : texture2D(fCover, (p + 0.5 * fEcoMeters) / (fEcoSize * fEcoMeters)).g;
@@ -753,6 +754,7 @@ vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
         vBary = vec3(1.0 / 3.0) + sc * (vBary - 1.0 / 3.0);
     }
     transformed = grow > 0.0 ? P : vec3(0.0);
+    vWp = P;
     // the fringe (ANG_FRINGE): how deep the leaves cut, none where a leaf is under fringePx
     // (never deeper than a share of the triangle's own narrowest width: a frond or a small tree keeps its body)
     float cut = min(fringe.x, fringeShare * min(vAlt.x, min(vAlt.y, vAlt.z)));
@@ -762,6 +764,65 @@ vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
     vF = F;
     vTint = pow(c.tint.rgb, vec3(2.2)) * (1.0 + shadeJitter * (seed - 0.5)) * shade * (1.0 + tuftShade * (r3 - 0.5));
     vLight = c.light.gb;
+}
+`;
+
+// (terrain.js uses it for the far canopy's blocks, the canopy units here for their triangles: one tone for both)
+export const CANOPY_TONE_GLSL = `
+// The far canopy in one function: the tone (x the canopy's colour) of a block of pixels, from its size on the ground
+// and where it is. Fitted to a photograph of laurel canopy from above (Garajonay, La Gomera) cut into blocks
+// (tools: S:/island-lod/study; LABS): the spread of block brightness about the mean falls with block size s (in
+// crowns) as 0.13 s^-0.37 up to one crown and 0.13 s^-1.6 past it; a fifth of small blocks are dark seams between
+// crowns, none once a block is half a crown. Built of what makes that: each crown its own level (nearest point of
+// a jittered lattice), each lobe of a crown its own, dark seams where crowns and lobes meet, and block-by-block
+// leaves for the rest of the measured spread; each part fades as blocks grow past it. In steps (canopyLook.w).
+uniform float blockCrown;
+uniform vec4 canopyLook;    // lobe size (crowns), a crown's level, a lobe's level (spreads), tone step
+uniform vec2 canopySeam;    // seam width (crowns), darkness
+vec2 canopyVor(vec2 p, int salt) {   // x: the nearest point's own number 0..1; y: how far inside its border (0: on it)
+    vec2 c = floor(p);
+    float f1 = 9.0, f2 = 9.0, own = 0.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        ivec2 q = ivec2(c) + ivec2(i, j);
+        vec2 h = ecoHash2(q + ivec2(salt, 7 * salt));
+        float d = distance(p, vec2(q) + 0.15 + 0.7 * h);
+        if (d < f1) { f2 = f1; f1 = d; own = fract(h.x * 17.31 + h.y * 5.71); } else f2 = min(f2, d);
+    }
+    return vec2(own, f2 - f1);
+}
+float canopyTone(vec2 xz, float m) {
+    float s = m / blockCrown;
+    vec2 x = (floor(xz / m) + 0.5) * m / blockCrown;
+    vec2 cr = canopyVor(x, 11), lb = canopyVor(x / canopyLook.x, 23);
+    float sig = s <= 1.0 ? min(0.13 * pow(s, -0.37), 0.56) : 0.13 * pow(s, -1.6);
+    float wc = canopyLook.y * min(1.0, pow(s, -1.5)), wl = canopyLook.z * min(1.0, canopyLook.x / s);
+    float fine = sqrt(max(sig * sig - wc * wc - wl * wl, 0.0));
+    float leaf = ecoHash2(ivec2(floor(xz / m)) + ivec2(3 * int(m) + 5, 91)).x;
+    float v = 1.0 + 3.46 * (wc * (cr.x - 0.5) + wl * (lb.x - 0.5) + fine * (leaf - 0.5));
+    float seam = clamp(1.0 - cr.y / (canopySeam.x + 0.6 * s), 0.0, 1.0) * clamp(1.0 - s / 0.5, 0.0, 1.0);
+    float lseam = clamp(1.0 - lb.y / ((0.6 * canopySeam.x + 0.6 * s) / canopyLook.x), 0.0, 1.0) * clamp(1.0 - s / 0.15, 0.0, 1.0);
+    v *= (1.0 - canopySeam.y * seam) * (1.0 - 0.5 * canopySeam.y * lseam);
+    return max(floor(v / canopyLook.w + 0.5) * canopyLook.w, 0.05);
+}
+`;
+
+// The units' triangles take the far canopy's tone (CANOPY_TONE_GLSL), block by block as the canopy behind them does:
+// the unit gives the outline, the tone the crowns, lobes and seams on it.
+const UNIT_TONE_PARS = `
+uniform float pxPerRad;
+vec2 ecoHash2(ivec2 c) {
+    uvec2 q = uvec2(c) * uvec2(1597334673u, 3812015801u);
+    uint n = (q.x ^ q.y) * 1597334673u;
+    uvec2 r = uvec2(n, n * 3812015801u);
+    return vec2(r) * (1.0 / 4294967295.0);
+}
+` + CANOPY_TONE_GLSL;
+const UNIT_TONE = `
+{
+    vec2 po = (floor(gl_FragCoord.xy / vPix) + 0.5) * vPix - gl_FragCoord.xy;
+    vec3 wp = vWp + dFdx(vWp) * po.x + dFdy(vWp) * po.y;
+    float m = exp2(ceil(log2(clamp(vPix / (gl_FragCoord.w * pxPerRad), 0.05, 2048.0))));
+    diffuseColor.rgb *= canopyTone(wp.xz, m);
 }
 `;
 
@@ -816,6 +877,7 @@ varying vec2 vLight;
 varying float vKind, vPix;
 varying vec3 vBary, vAlt, vLen;
 varying vec3 vFringe;
+varying vec3 vWp;
 `;
 const ANG_PIXELS = `
 if (vPix > 1.5) {
@@ -1245,7 +1307,7 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
         fringe: { value: new THREE.Vector2(...(cfg.fringe || [0, 1])) }, fringePx: { value: new THREE.Vector2(...cfg.fringePx) }, fringeShare: { value: cfg.fringeShare },
         viewPx: { value: new THREE.Vector2(1, 1) }, farTrees: { value: new THREE.Vector3(...cfg.farTrees) }, lowerMeters: { value: new THREE.Vector2(...cfg.lowerMeters) },
         unitMeters: { value: new THREE.Vector4(...(cfg.units?.meters ?? [0, 0, 0, 0])) }, unitShape: { value: new THREE.Vector4(cfg.units?.cover ?? 2, cfg.units?.edge ?? 1, cfg.units?.peak ?? 1, cfg.units?.drop ?? 0.3) },
-        typeShape: { value: typeShape }, typeMate: { value: typeMate }, kindColor: { value: kindColor }, kindMix: { value: new THREE.Vector2(...cfg.kindMix) }, forceType: { value: eco.types.findIndex(t => t.name === cfg.onlyType) }, skyFloor: { value: terrain.config.skyFloor ?? 0 },
+        typeShape: { value: typeShape }, blockCrown: terrain.uniforms.blockCrown, canopyLook: terrain.uniforms.canopyLook, canopySeam: terrain.uniforms.canopySeam, typeMate: { value: typeMate }, kindColor: { value: kindColor }, kindMix: { value: new THREE.Vector2(...cfg.kindMix) }, forceType: { value: eco.types.findIndex(t => t.name === cfg.onlyType) }, skyFloor: { value: terrain.config.skyFloor ?? 0 },
         nearCut: { value: new THREE.Vector2(...cfg.nearMeters) },
         mains: { value: cfg.mains }, subs: { value: cfg.subs }, clump: { value: cfg.clump },
         forkHeight: { value: new THREE.Vector2(...cfg.forkHeight) },
@@ -1287,8 +1349,8 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
                 .replace('#include <begin_vertex>', blocks ? BLOCK_BEGIN_VERTEX : units ? UNIT_BEGIN_VERTEX : ANG_BEGIN_VERTEX);
             if (blocks) sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position = blockClip;');
             sh.fragmentShader = sh.fragmentShader
-                .replace('#include <common>', '#include <common>\n' + ANG_FRAG_PARS)
-                .replace('#include <color_fragment>', '#include <color_fragment>\n' + (blocks ? '' : ANG_PIXELS + (cfg.fringe ? ANG_FRINGE : '')) + 'diffuseColor.rgb = vKind > 0.5 ? trunkColor : vTint;')
+                .replace('#include <common>', '#include <common>\n' + ANG_FRAG_PARS + (units ? UNIT_TONE_PARS : ''))
+                .replace('#include <color_fragment>', '#include <color_fragment>\n' + (blocks ? '' : ANG_PIXELS + (cfg.fringe ? ANG_FRINGE : '')) + 'diffuseColor.rgb = vKind > 0.5 ? trunkColor : vTint;' + (units ? UNIT_TONE : ''))
                 .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(vNw, 0.0)).xyz);')
                 .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' +
                     'reflectedLight.directDiffuse *= vLight.y * (1.0 + hotspot * pow(max(0.0, dot(vF, sunDir)), 6.0));\n' +

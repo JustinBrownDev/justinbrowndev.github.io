@@ -11,7 +11,7 @@
 // World space: x east, z south, metres.
 import * as THREE from 'three';
 import { createGround } from './ground.js';
-import { PIXEL_GLSL } from './forest.js';
+import { PIXEL_GLSL, CANOPY_TONE_GLSL } from './forest.js';
 
 export const TERRAIN_DEFAULTS = Object.freeze({
     baseUrl: 'assets/island/',
@@ -29,7 +29,8 @@ export const TERRAIN_DEFAULTS = Object.freeze({
     waterOpacity: 0.85,
     lakeMapMeters: 30,      // grid of the lake-surface map that the ground under a lake reads its depth from
     srgbVertexColors: true, // decode the bake's sRGB vertex colours (false: the old washed-out look)
-    foliagePixelMeters: [200, 1500, 12000],   // leaves (crowns, close trees, the wooded ground) drawn in blocks 2, 4, 8 pixels wide past
+    foliagePixelMeters: [200, 1e9, 1e9],   // (2 pixels everywhere past the first distance: the 4 and 8 pixel steps are off; were 1500, 12000)
+    foliagePixelMeters_: [200, 1500, 12000],   // leaves (crowns, close trees, the wooded ground) drawn in blocks 2, 4, 8 pixels wide past
                             // these distances (forest.js PIXEL_GLSL); [1e9, 1e9, 1e9]: off. Address: ?leafAt=200,1500,12000, ?leaf=0
     blockFoliagePixels: 2,  // where the leaves' blocks are this wide or wider the wooded ground is its density alone: each block
                             // leaf or the ground behind, by the cover (no crowns worked out: a block is a crown wide). 99: never
@@ -43,6 +44,8 @@ export const TERRAIN_DEFAULTS = Object.freeze({
     // scale up carries the texture further out (forest texture to the horizon).
     canopyMeters: [8, 45, 220],
     canopyShade: [0.55, 0.35, 0.25],
+    canopyLook: [0.22, 0.12, 0.2, 0.12],   // the far canopy's blocks (canopyTone): lobe size in crowns, a crown's level, a lobe's level, tone step
+    canopySeam: [0.05, 0.75],              // ... the seams between crowns: width in crowns, darkness
     shadeMeters: [420, 620], // ... out to here (no shadows past the single trees)
     crownGap: 0.5,          // overall darkening of tree cover (the forest floor in shadow between crowns), times tree cover
     // Under trees the floor is their fallen leaves and needles more than grass: the ground's colour goes
@@ -122,6 +125,7 @@ uniform vec3 contactMeters;
 uniform vec3 litterColor;
 uniform vec2 carpetMeters;
 uniform vec3 canopyMeters, canopyShade;
+float groundPxMin = 0.0;   // ... and across its narrow way (ground seen at a low angle: a pixel is long along the view, not wide)
 float groundPx = 0.0;   // metres of ground across a pixel here (set first thing: the block-snapped place has no slope of its own)
 // Where the leaves are in blocks of 4 pixels or more (BLOCK_FOLIAGE; forest.js PIXEL_GLSL), a block is as wide as a
 // crown or wider: the forest there is its density and height alone. One number per block of ground (blockRand, the
@@ -134,7 +138,6 @@ float blockRand = -1.0;   // < 0: not in blocks
 // crowns two steps darker (the gaps: shade), and every crown a level of its own. A few fixed tones, no gradients.
 float blockTone = 0.0;
 uniform vec2 blockSun;
-uniform float blockCrown;
 vec2 ecoHash2(ivec2 c);
 vec3 crownNear(vec2 p);
 // Foliage density by area. The cover picture (eco-cover: R plants, G trees) is kept as a pyramid: each level the
@@ -146,6 +149,7 @@ vec4 zoneCover(vec2 xz, float size) {
     vec2 mid = (floor(xz / size) + 0.5) * size;
     return textureLod(ecoCover, (mid + ecoOffset) * ecoScale, log2(max(size / cell, 1.0)));
 }
+` + CANOPY_TONE_GLSL + `
 vec4 blockCover = vec4(0.0);
 void blockAt(vec2 xz) {
     blockRand = -1.0; blockTone = 0.0;
@@ -155,14 +159,10 @@ void blockAt(vec2 xz) {
     if (!(m > 0.0)) m = 2048.0;
     blockRand = ecoHash2(ivec2(floor(xz / m)) + ivec2(int(m))).x;
     blockCover = zoneCover(xz, m);
-    float D = max(blockCrown, m);
-    // the nearest crown of a jittered lattice (not the cell's own: cells show as a grid)
-    vec3 cr = crownNear(xz / D + float(int(D)) * 0.37);
-    vec2 f = -cr.xy;                                          // from the crown's middle, in crowns
-    float own = ecoHash2(ivec2(floor(xz / D + f * -1.0 + 0.5)) + ivec2(11, int(D))).y;   // the crown's own level
-    float lit = 2.2 * dot(f, blockSun) + 1.1 * (own - 0.5);
-    blockTone = lit > 0.3 ? 1.0 : lit < -0.3 ? -1.0 : 0.0;
-    if (D > m * 1.5 && cr.z > 0.2) blockTone = -2.0;          // (a gap only where a crown is several blocks)
+    // (the tone at the block's narrow size: at a low angle crowns still show across the view, as in photographs of canopy
+    // from a tower or a ridge; averaged over the pixel's long footprint the canopy would go flat)
+    float mt = exp2(ceil(log2(clamp(groundPxMin * pixelN, 1e-3, 2048.0))));
+    blockTone = (canopyTone(xz, mt > 0.0 ? mt : m) - 1.0) / (0.6 * blockShade);   // (canopyAt gives blockShade x this; the skin's colour x (1 + 0.6 x that) = the tone)
 }
 vec2 ecoHash2(ivec2 c) {
     uvec2 q = uvec2(c) * uvec2(1597334673u, 3812015801u);
@@ -407,7 +407,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
             ecoStrength: { value: cfg.plantColor },
             canopyMeters: { value: new THREE.Vector3(...cfg.canopyMeters) },
             canopyShade: { value: new THREE.Vector3(...cfg.canopyShade) },
-            crownGap: { value: cfg.crownGap }, shadeMeters: { value: new THREE.Vector2(...cfg.shadeMeters) }, carpetShade: { value: cfg.carpetShade },
+            crownGap: { value: cfg.crownGap }, canopyLook: { value: new THREE.Vector4(...cfg.canopyLook) }, canopySeam: { value: new THREE.Vector2(...cfg.canopySeam) }, shadeMeters: { value: new THREE.Vector2(...cfg.shadeMeters) }, carpetShade: { value: cfg.carpetShade },
             litter: { value: cfg.litter }, litterColor: { value: new THREE.Color(cfg.litterColor) },
             carpetMeters: { value: new THREE.Vector2(...cfg.carpetMeters) },
             contactSharp: { value: cfg.contactSharp }, contactMeters: { value: new THREE.Vector3(...cfg.contactMeters) },
@@ -588,7 +588,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
             .replace('#include <color_fragment>', '#include <color_fragment>\n' + (surf
                 // (the skin fills the view's share with plants; the shade between crowns stays the tree cover's)
                 // (where trees stand the ground is foliage, and goes in pixels with it: pixelOffset)
-                ? '{ vec2 po = vSurf.y > 0.02 ? pixelOffset() : vec2(0.0);\n  groundPx = length(fwidth(vWorldXZ));\n  pXZ = dFdx(vWorldXZ) * po.x + dFdy(vWorldXZ) * po.y;\n' +
+                ? '{ vec2 po = vSurf.y > 0.02 ? pixelOffset() : vec2(0.0);\n  groundPx = length(fwidth(vWorldXZ)); groundPxMin = min(length(dFdx(vWorldXZ)), length(dFdy(vWorldXZ)));\n  pXZ = dFdx(vWorldXZ) * po.x + dFdy(vWorldXZ) * po.y;\n' +
                   // (on ground seen nearly edge-on a pixel is hundreds of metres: the block's middle would land on another hill,
                   // or in the sea, and values carried that far run out of range (a share of 5 mixes to colours that do not
                   // exist: the cyan and black specks). The move is held to what a block spans on ground tilted 10 to 1.)

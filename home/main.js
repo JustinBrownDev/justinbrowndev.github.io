@@ -171,6 +171,8 @@ createForest({ scene, renderer, terrain, overrides: { stand: {
     // ?layers=0: no shrubs or ground plants drawn (the ground carries their colour) · ?layers=shrub or ground: that layer alone
     // ?band=0.3: how far over a step a plant is drawn as both levels (woods.js band; 0.001: no blending, as before)
     ...(closeQ.has('band') ? { band: +closeQ.get('band') } : {}),
+    // ?fit=0: the plants' pieces as worked out, not fitted to hide what the plant's leaves do in full (flora.js reference())
+    ...(closeQ.get('fit') === '0' ? { fit: false } : {}),
     ...(closeQ.get('layers') === '0' ? { layers: null } : closeQ.has('layers') ? { layers: Object.fromEntries(Object.entries(FOREST_DEFAULTS.layers).filter(([k]) => k === closeQ.get('layers'))) } : {}),
     angular: !new URLSearchParams(location.search).has('round'), onlyType: new URLSearchParams(location.search).get('tree'),
     ...(new URLSearchParams(location.search).has('fringe') ? { fringe: new URLSearchParams(location.search).get('fringe') === '0' ? null : new URLSearchParams(location.search).get('fringe').split(',').map(Number) } : {}) } }).then(f => { forest = f; window.__world.forest = f; applyQuality(); });

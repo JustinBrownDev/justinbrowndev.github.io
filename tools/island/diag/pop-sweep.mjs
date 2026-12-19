@@ -74,13 +74,14 @@ for (const q of queries) {
             // the picture in blocks of 8 x 8 pixels (a plant drawn on a share of its pixels shows there as that share)
             const BW = w >> 3, BH = h >> 3, blocks = (src) => { const t = new Float32Array(BW * BH * 3); for (let y = 0; y < BH * 8; y++) for (let x = 0; x < BW * 8; x++) { const o = (y * w + x) * 4, q = ((y >> 3) * BW + (x >> 3)) * 3; t[q] += src[o]; t[q + 1] += src[o + 1]; t[q + 2] += src[o + 2]; } return t; };
             const blockDiff = (p, q) => { let pops = 0; const d = new Float32Array(BW * BH); for (let i = 0; i < BW * BH; i++) { d[i] = Math.max(Math.abs(p[i * 3] - q[i * 3]), Math.abs(p[i * 3 + 1] - q[i * 3 + 1]), Math.abs(p[i * 3 + 2] - q[i * 3 + 2])) / 64; if (d[i] > 12) pops++; } d.sort(); return [pops / d.length, d[Math.floor(d.length * 0.999)]]; };
-            const at = (k) => { W.forest.setDetail(k); frame(); frame(); };
+            // (a close tree comes and goes over a time of its own, stand.js close.fade: waited out, so a step shows the levels alone)
+            const at = async (k) => { W.forest.setDetail(k); frame(); for (let i = 0; i < 100; i++) { const c = W.forest.stand.stats.close; if (c.trees >= c.wanted && !c.fading) break; await sleep(40); frame(); } frame(); };
             const shots = {};
-            at(1); read(b); read(a); const nul = diff(null)[0]; shots.mid = shot();
+            await at(1); read(b); read(a); const nul = diff(null)[0]; shots.mid = shot();
             const heat = new Float32Array(n), steps = [], lo = [], hi = [];
-            let k = ${k0}; at(k); read(a); shots.lo = shot(); let ba = blocks(a), bb; const first = tiles(); let tmin = Float64Array.from(first), tmax = Float64Array.from(first), tsum = Float64Array.from(first), nk = 1, last = first;
+            let k = ${k0}; await at(k); read(a); shots.lo = shot(); let ba = blocks(a), bb; const first = tiles(); let tmin = Float64Array.from(first), tmax = Float64Array.from(first), tsum = Float64Array.from(first), nk = 1, last = first;
             for (k *= ${kf}; k <= ${k1} * 1.0001; k *= ${kf}) {
-                [a, b] = [b, a]; at(k); read(a);
+                [a, b] = [b, a]; await at(k); read(a);
                 const [m, hd] = diff(heat); bb = ba; ba = blocks(a); steps.push([+k.toFixed(3), m, hd, ...blockDiff(ba, bb)]);
                 last = tiles(); for (let i = 0; i < last.length; i++) { tmin[i] = Math.min(tmin[i], last[i]); tmax[i] = Math.max(tmax[i], last[i]); tsum[i] += last[i]; } nk++;
             }

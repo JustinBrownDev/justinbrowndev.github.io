@@ -77,7 +77,7 @@ function meshOf(t, o) {
     return m;
 }
 const spots = N > 1 ? F.stand([kind], N, spacing, seed) : [{ kind, seed, x: 0, z: 0, size: 1, yaw: 0 }];
-const grow = (b) => { const g = new THREE.Group(); let tris = 0, H = 0, R = 0, k = 0; for (const o of spots) { const t = F.build(o.kind, o.seed, { level: 'close', tris: b, crowd, size: o.size }); tris += t.positions.length / 9; H += t.height / spots.length; k += t.crown[3] / spots.length; for (let i = 0; i < t.positions.length; i += 3) R = Math.max(R, Math.hypot(t.positions[i], t.positions[i + 2])); g.add(meshOf(t, o)); } return { b, g, tris: Math.round(tris / spots.length), H, R, k }; };
+const grow = (b) => { const g = new THREE.Group(); let tris = 0, H = 0, R = 0, k = 0; for (const o of spots) { const t = F.build(o.kind, o.seed, { level: 'close', tris: b, crowd, size: o.size, ...(q.get('fit') !== '0' && b < 40000 ? { fit: F.reference(o.kind, o.seed, { crowd, size: o.size }) } : {}) }); tris += t.positions.length / 9; H += t.height / spots.length; k += t.crown[3] / spots.length; for (let i = 0; i < t.positions.length; i += 3) R = Math.max(R, Math.hypot(t.positions[i], t.positions[i + 2])); g.add(meshOf(t, o)); } return { b, g, tris: Math.round(tris / spots.length), H, R, k }; };
 const ref = grow(budgets[0]), H = ref.H, R = ref.R;
 // (in a stand the neighbours shade a tree's sides: the canopy as a slab of leaves down from its top)
 if (N > 1) uniforms.stand.value.set(0.97 * H, 0.6 * ref.k);
@@ -87,7 +87,7 @@ const camera = new THREE.PerspectiveCamera(10, 1, 0.1, 100000);
 const targets = new Map();
 // the frame: one tree whole, or the middle of the stand's canopy; p: a tree's height in pixels
 const frame = (p) => N > 1 ? [Math.round(1.5 * p) + 2, Math.round(1.5 * p) + 2, 0.72 * H] : [Math.ceil(2 * R / H * p * 1.04) + 4, Math.ceil(p * 1.14) + 4, 0.53 * H];
-// (on: the same on black, 'lit' as it is lit or 'mask' all white: -> the picture's mean light, for cover and the leaves' own brightness)
+// (on 'mask': the tree all white on black -> the picture's mean light, the share of it the tree hides)
 const black = new THREE.Color(0, 0, 0);
 function shot(col, p, k = 1, on = null) {   // drawn k times larger and averaged down to the size
     const [w0, h0, mid] = frame(p), w = w0 * k, h = h0 * k, key = w + 'x' + h;
@@ -144,19 +144,19 @@ ctx.font = '12px system-ui';
 ctx.fillText('rows: a tree\'s height in the picture, and how far off that is in the island at 1080 pixels; columns: triangles a tree', sheet.width / 2, 32);
 ctx.font = 'bold 13px system-ui';
 cols.forEach((c, k) => ctx.fillText(k === 0 ? 'the truth' : `${c.tris.toLocaleString()}`, left + k * (cellW + pad) + cellW / 2, 50));
-const out = { kind, seed, n: N, height: H, budgets: cols.slice(1).map((c) => c.tris), sizes, meters: sizes.map((p) => Math.round(H * PX_PER_RAD / p)), rms: [], light: [], cover: [], tone: [] };
+const out = { kind, seed, n: N, height: H, budgets: cols.slice(1).map((c) => c.tris), sizes, meters: sizes.map((p) => Math.round(H * PX_PER_RAD / p)), rms: [], light: [], cover: [] };
 const tmp = document.createElement('canvas');
 sizes.forEach((p, r) => {
     const y0 = head + r * (cellH + label + pad);
     ctx.fillStyle = '#e8ece6'; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'left';
     ctx.fillText(`${p} px`, 6, y0 + cellH / 2); ctx.font = '12px system-ui'; ctx.fillText(`${out.meters[r].toLocaleString()} m`, 6, y0 + cellH / 2 + 16);
     const blk = Math.max(1, Math.round(p / 8)), truth = shot(ref, p, Math.max(2, Math.min(32, Math.round(320 / p))));
-    const rowR = [], rowL = [], rowC = [], rowT = [];
-    // (cover: the share of the picture the tree hides, over the truth's; tone: its mean light where it shows, over the truth's)
-    const kT = Math.max(2, Math.min(32, Math.round(320 / p))), maskT = shot(ref, p, kT, 'mask'), litT = shot(ref, p, kT, 'lit');
+    const rowR = [], rowL = [], rowC = [];
+    // (cover: the share of the picture the tree hides, over the truth's)
+    const maskT = shot(ref, p, Math.max(2, Math.min(32, Math.round(320 / p))), 'mask');
     cols.forEach((c, k) => {
         const s = k === 0 ? truth : shot(c, p), m = compare(truth, s, blk);
-        if (k) { rowR.push(+m.rms.toFixed(1)); rowL.push(+m.light.toFixed(2)); const mk = shot(c, p, 1, 'mask'), lt = shot(c, p, 1, 'lit'); rowC.push(+(mk / maskT).toFixed(2)); rowT.push(+((lt / mk) / (litT / maskT)).toFixed(2)); }
+        if (k) { rowR.push(+m.rms.toFixed(1)); rowL.push(+m.light.toFixed(2)); rowC.push(+(shot(c, p, 1, 'mask') / maskT).toFixed(2)); }
         tmp.width = s.w; tmp.height = s.h;
         const img = tmp.getContext('2d').createImageData(s.w, s.h);
         for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) { const i = ((s.h - 1 - y) * s.w + x) * 4, o = (y * s.w + x) * 4; img.data[o] = s.px[i]; img.data[o + 1] = s.px[i + 1]; img.data[o + 2] = s.px[i + 2]; img.data[o + 3] = 255; }
@@ -170,7 +170,7 @@ sizes.forEach((p, r) => {
         ctx.fillText(`off by ${m.rms.toFixed(0)}`, x0 + cellW / 2, y0 + cellH + 13);
         ctx.fillText(`brightness ${m.light.toFixed(2)}`, x0 + cellW / 2, y0 + cellH + 27);
     });
-    out.rms.push(rowR); out.light.push(rowL); out.cover.push(rowC); out.tone.push(rowT);
+    out.rms.push(rowR); out.light.push(rowL); out.cover.push(rowC);
 });
 window.__match = out;
 </script>

@@ -9,8 +9,17 @@ const lin = (v) => Math.pow(v, 2.2);
 // a plant's top (its leaves may stand over its stems), the same whatever the budget it is drawn at: the 1,500's
 const tops = new Map();
 const topOf = (kind, seed, opts) => { const key = kind + ' ' + seed + ' ' + (opts.crowd || 0); if (!tops.has(key)) tops.set(key, F.build(kind, seed, { ...opts, tris: 1500 }).top); return tops.get(key); };
+// The full tree a coarser build's pieces are fitted to (flora.js reference(): they hide what its leaves do), kept a
+// kind, seed and standing. opts.fit false: none (the pieces as worked out).
+const refs = new Map();
+const fitOf = (kind, seed, opts) => {
+    if (opts.fit === false || (opts.tris || 1e9) >= 40000) return {};
+    const key = kind + ' ' + seed + ' ' + (opts.crowd || 0) + ' ' + (opts.size || 1);
+    if (!refs.has(key)) refs.set(key, F.reference(kind, seed, { crowd: opts.crowd, size: opts.size }));
+    return refs.get(key) ? { fit: refs.get(key) } : { fit: undefined };
+};
 onmessage = (e) => {
-    const { id, kind, seed, opts } = e.data;
+    const { id, kind, seed } = e.data, opts = { ...e.data.opts, ...fitOf(kind, seed, { ...e.data.opts, ...(e.data.whole ? { tris: 3 } : {}) }) };
     if (e.data.whole) {
         // the whole plant as one piece (the budget rule's last step: one piece and a stem), for the ground's colour where the
         // plants are no longer drawn (terrain.js plantLook): its piece's numbers, its colour as a share of the species', its crown, its top

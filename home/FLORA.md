@@ -614,6 +614,62 @@ not at its level (thrown out at the point): that is where the time is.
 on light ground). The hand-over to the skin at 5 km is not matched in colour or checked. Shrubs past the stand
 are not drawn. Only the laurel's ladder is measured; `suite.html` draws pieces unturned. No software-renderer path.
 
+## Near trees: the close fade, 16 in full, the pieces fitted to the leaves (2026-12-19, seventh pass)
+
+Three changes to the trees nearest the eye, each measured.
+
+**A close tree fades in and out.** The full tree (48,000 triangles) used to replace its stand tree in one frame. Now it
+comes over 0.6 s (`stand.js` `close.fade`) on a growing share of the pixels, and the spot's stand tree keeps the rest
+(the same pixel pattern as the levels' blend: one whole tree at any moment). The share is a time, not a distance: a
+tree is grown when it is asked for, so it arrives when it is ready. `tools/island/diag/pop-sweep.mjs` now waits for
+fades to end before it reads a step (`stand.stats.close.fading`); before that its figures moved between runs.
+
+**The 16 nearest trees are full trees** where there is a graphics card (`main.js`; was 2; `?close=N`). A crown that
+fills the picture was too coarse at the stand's 4,800 triangles: it read as loose kites. Cost on the GTX 1060 at
+1600 by 900, two runs each: 2 trees 21.2 / 25.4 to 26.0 ms (laurel / olive view), 16 trees 21.6 to 21.7 / 26.2 to
+26.3, 32 trees 23.7 / 26.4. Popping over a sweep of 0.7 to 1.4 (per mille of blocks, mean / worst step):
+
+| view | 2 full trees | 16 full trees |
+|---|---|---|
+| olive | 4.61 / 13.8 | 0.71 / 1.8 |
+| laurel | 1.20 / 5.7 | 0.40 / 1.4 |
+| broom | 2.95 / 5.5 | 2.85 / 5.5 (its near plants are shrubs: no full form in the page yet) |
+
+**The pieces are fitted to the leaves** (`flora.js` `reference()`, `build(..., { fit })`; `?fit=0` off). A piece's
+size is worked out as if its leaves faced every way. A kind's own leaves do not, and leaves drawn larger than life (a
+heath's shoots) hide more than their area says. Measured on the ladder (`flora-ladder.mjs` with `COVER=1`: the share
+of the picture a tree hides, over the full tree's): a laurel's pieces hid 1.13 times what its leaves hide, a heath's
+0.56 to 0.73, a palm's strips 1.33. The fit counts every piece's leaf area the same number of times over, the number
+that makes the pieces hide what the full tree's leaves hide, seen level from three sides (a grid of points, counted
+in the worker). The number is steady down a kind's budgets: laurel 0.56 to 0.64, pine 0.57 to 0.72, heath 2.7 to 3.7.
+
+| kind, 4,800 triangles at 320 px | off by, before | after | brightness, before | after |
+|---|---|---|---|---|
+| laurel | 18 | 7 | 0.82 | 1.07 |
+| thermophile | 18 | 8 | 0.81 | 1.08 |
+| heath | 17 | 4 | 1.65 | 1.11 |
+| pine | 9 | 3 | 0.94 | 1.11 |
+| willow | 20 | 8 | 0.82 | 1.05 |
+| mangrove | 13 | 8 | 0.87 | 1.16 |
+
+What the fit did not do, and what is wrong here:
+
+- It does not reduce popping in the page. The picture with 16 full trees against the same view with none differs in
+  144 to 160 per mille of blocks in the olive and broom views with the fit or without, and the laurel view went from
+  91 to 108. A full tree and its pieces differ in form (fine leaves against kites a few of them wide), not in amount.
+  The sweep's own figures went up a little with it (laurel 0.40 to 0.64, olive 0.71 to 0.81). It is on because the
+  ladder is the measure with a truth in it, and a heath's brightness was far out. Unproven in the page.
+- The pieces are now a little bright against the full tree (1.05 to 1.16), where they were dark. Not looked into.
+- A palm's coarser levels are strips, not pieces, and are not fitted (cover 1.33, brightness 0.48 to 0.63 at 4,800).
+- Where the fit runs to the end of its range (0.1 to 20: a moss cushion) the pieces are left as worked out. A grass
+  tuft's number moves with the budget (1.2 to 7.6): not understood.
+- It costs load time: a full tree is built for every kind and seed in each worker (about 0.3 s a tree), and a fitted
+  build takes about twice as long. Not timed in the page.
+- A try at a measure of the leaves' own tone on the ladder (lit on black over white on black) gave figures that
+  moved with the view and disagreed with the brightness column; taken out.
+- Still to do for the near trees: shrubs have no full form near the eye (the broom view), and the step from pieces to
+  full leaves is still a change of form, softened only by the fade.
+
 ## What was measured about speed
 
 GTX 1060, one tree filling a 900 px view: 0.5 to 0.9 ms at t2 and below, 0.8 to 1.4 ms literal (5.2 ms for the

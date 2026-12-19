@@ -698,13 +698,63 @@ function spread(C) {
 // the ellipse's axes, so a crown of pieces covers as much of the picture as its leaves do, from every side. Drawn
 // here as seen along the cloud's thinnest way (the plane its leaves spread in most); a shader that knows the eye
 // turns it to the eye (PIECE_GLSL, from the same numbers: pieceAttributes()).
-function piece(m, c, cov, area, color, facing = [0, 0, 0]) {
+const kite = (cov, area) => {   // a piece's half diagonals, seen along its cloud's thinnest way
     const [e1, e2, v1, v2] = spread(cov), E = 4 * Math.PI * Math.sqrt(Math.max(v1 * v2, 1e-12)), k = Math.sqrt(0.5 * Math.PI * (1 - Math.exp(-0.5 * area / E)));
-    const a = mul(e1, 2 * k * Math.sqrt(v1)), b = mul(e2, 2 * k * Math.sqrt(v2));
+    return [mul(e1, 2 * k * Math.sqrt(v1)), mul(e2, 2 * k * Math.sqrt(v2))];
+};
+function piece(m, c, cov, area, color, facing = [0, 0, 0]) {
+    const [a, b] = kite(cov, area);
     m.tri(sub(c, a), add(c, a), add(c, b), color, 1); m.tri(sub(c, a), sub(c, b), add(c, a), color, 1); m.leaves++;
     m.pads.push(m.pos.length / 3 - 6, c[0], c[1], c[2], cov[0], cov[1], cov[2], cov[3], cov[4], cov[5], area, facing[0], facing[1], facing[2]);
 }
 const covOf = (M, r0) => { const c = mul(M.s, 1 / M.n); return [c, [M.c[0] / M.n - c[0] * c[0] + r0, M.c[1] / M.n - c[1] * c[1] + r0, M.c[2] / M.n - c[2] * c[2] + r0, M.c[3] / M.n - c[0] * c[1], M.c[4] / M.n - c[0] * c[2], M.c[5] / M.n - c[1] * c[2]]]; };
+// How much of the picture a tree's leaves hide, seen level from three sides: the measure the pieces are fitted to.
+// The picture is a grid of points over the tree (half: its reach from its foot; top: its height; FIT_CELLS a side):
+// a point is hidden if any triangle holds it. A leaf smaller than the grid's step is hit as often as its area says,
+// so the count is right on average whatever the leaves' size.
+// tris: [positions, leaf flags] (the leaves' triangles as drawn), or pads: [the pads' numbers (m.pads), g] (each
+// piece turned to the eye as the island turns it: PIECE_GLSL pieceAt, its leaf area taken g times over).
+const FIT_VIEWS = [0, 60, 120], FIT_CELLS = 384;
+function coverOf({ tris = null, pads = null }, half, top) {
+    const n = FIT_CELLS, cell = Math.max(2 * half, top) / n, x0 = -0.5 * n * cell, out = [];
+    for (const az of FIT_VIEWS) {
+        const f = [Math.sin(az * DEG), 0, Math.cos(az * DEG)], r = [f[2], 0, -f[0]], full = new Uint8Array(n * n);
+        const put = (ax, ay, bx, by, cx, cy) => {
+            // (the grid's points in the triangle's box, each against its three sides)
+            const i0 = Math.max(Math.ceil((Math.min(ax, bx, cx) - x0) / cell - 0.5), 0), i1 = Math.min(Math.floor((Math.max(ax, bx, cx) - x0) / cell - 0.5), n - 1), j0 = Math.max(Math.ceil(Math.min(ay, by, cy) / cell - 0.5), 0), j1 = Math.min(Math.floor(Math.max(ay, by, cy) / cell - 0.5), n - 1);
+            const ux = bx - ax, uy = by - ay, vx = cx - bx, vy = cy - by, wx = ax - cx, wy = ay - cy;
+            for (let j = j0; j <= j1; j++) { const sy = (j + 0.5) * cell; for (let i = i0; i <= i1; i++) {
+                const sx = x0 + (i + 0.5) * cell, a = ux * (sy - ay) - uy * (sx - ax), b = vx * (sy - by) - vy * (sx - bx), c = wx * (sy - cy) - wy * (sx - cx);
+                if ((a >= 0 && b >= 0 && c >= 0) || (a <= 0 && b <= 0 && c <= 0)) full[j * n + i] = 1;
+            } }
+        };
+        if (tris) { const [P, leaf] = tris; for (let t = 0; t < P.length; t += 9) if (leaf[t / 3]) put(P[t] * r[0] + P[t + 2] * r[2], P[t + 1], P[t + 3] * r[0] + P[t + 5] * r[2], P[t + 4], P[t + 6] * r[0] + P[t + 8] * r[2], P[t + 7]); }
+        if (pads) {
+            const [Q, g] = pads;
+            for (let q = 0; q < Q.length; q += 14) {
+                const xx = Q[q + 4], yy = Q[q + 5], zz = Q[q + 6], xy = Q[q + 7], xz = Q[q + 8], yz = Q[q + 9];
+                // (the spread as the eye sees it: across (r) and up; PIECE_GLSL, for an eye level with the tree and far off)
+                const a = r[0] * (xx * r[0] + xz * r[2]) + r[2] * (xz * r[0] + zz * r[2]), b = xy * r[0] + yz * r[2], d = yy;
+                const th = 0.5 * Math.atan2(2 * b, a - d), cs = Math.cos(th), sn = Math.sin(th);
+                const l1 = Math.max(a * cs * cs + 2 * b * cs * sn + d * sn * sn, 1e-8), l2 = Math.max(a * sn * sn - 2 * b * cs * sn + d * cs * cs, 1e-8);
+                const k = 2 * Math.sqrt(1.5708 * (1 - Math.exp(-0.5 * g * Q[q + 10] / (12.566 * Math.sqrt(l1 * l2)))));
+                const mx = cs * k * Math.sqrt(l1), my = sn * k * Math.sqrt(l1), nx = -sn * k * Math.sqrt(l2), ny = cs * k * Math.sqrt(l2), cx = Q[q + 1] * r[0] + Q[q + 3] * r[2], cy = Q[q + 2];
+                put(cx - mx, cy - my, cx + mx, cy + my, cx + nx, cy + ny); put(cx - mx, cy - my, cx - nx, cy - ny, cx + mx, cy + my);
+            }
+        }
+        let s = 0; for (let i = 0; i < n * n; i++) s += full[i];
+        out.push(s * cell * cell);
+    }
+    return out;   // (m2 hidden, a view)
+}
+// A tree's leaves as drawn in full (the close tree's budget), measured for fitting its coarser levels' pieces to:
+// build(kind, seed, { ..., fit: reference(kind, seed, { crowd }) }).
+export function reference(kind, seed = 42, opts = {}) {
+    const t = build(kind, seed, { level: 'close', crowd: opts.crowd || 0, size: opts.size || 1, tris: opts.tris || 48000 });
+    let half = 0; for (let i = 0; i < t.positions.length; i += 3) half = Math.max(half, Math.abs(t.positions[i]), Math.abs(t.positions[i + 2]));
+    if (t.pads.length) return null;   // (already pieces at that budget: nothing finer to fit to)
+    return { half: half * 1.1, top: t.top * 1.05, cover: coverOf({ tris: [t.positions, t.leaf] }, half * 1.1, t.top * 1.05) };
+}
 // per point, for a shader that turns the pieces to the eye: aPc (the piece's middle; which corner: 0, 1 the long
 // axis' ends, 2, 3 the short one's; -1: not a piece's point), aPs (the spread's xx, yy, zz; the leaf area), aPt (xy, xz, yz),
 // aPn (the mean of its leaves' facings, each a unit vector, the leaves seen from outside counting most: short where
@@ -1170,12 +1220,33 @@ export function build(kind, seed = 42, opts = {}) {
             }
         }
     }
+    // fit: the pieces hide as much of the picture as the tree's leaves do drawn in full (reference()). A piece's cover
+    // is worked out as if its leaves faced every way (half their area in the way of any view), which a kind's own
+    // leaves do not, nor do leaves drawn larger than life (a heath's shoots as outlines): a laurel's pieces hid 1.3
+    // times what its leaves hide, a heath's half. Every piece's leaf area is counted the same number of times over,
+    // the number that makes the tree's cover the reference's, on average over three sides. (A piece's spread does
+    // not do it: a piece is a thin cloud, whose cover is its leaves', whatever room they are in.)
+    if (opts.fit && m.pads.length) {
+        const want = opts.fit.cover.reduce((a, b) => a + b, 0), got = (g) => coverOf({ pads: [m.pads, g] }, opts.fit.half, opts.fit.top).reduce((a, b) => a + b, 0);
+        let lo = 0.1, hi = 20;
+        if (want > 0) {
+            for (let i = 0; i < 10; i++) { const mid = Math.sqrt(lo * hi); if (got(mid) < want) lo = mid; else hi = mid; }
+            // (at an end of the range the leaves' area cannot do it, a moss cushion's pieces for one: left as worked out)
+            const g = Math.sqrt(lo * hi), P = m.pads, found = g > 0.11 && g < 18;
+            if (found) st.fitted = g;
+            for (let q = 0; found && q < P.length; q += 14) {
+                P[q + 10] *= g;
+                const c = [P[q + 1], P[q + 2], P[q + 3]], [a, b] = kite(P.slice(q + 4, q + 10), P[q + 10]), v = P[q] * 3;
+                [sub(c, a), add(c, a), add(c, b), sub(c, a), sub(c, b), add(c, a)].forEach((p, k) => { m.pos[v + k * 3] = p[0]; m.pos[v + k * 3 + 1] = p[1]; m.pos[v + k * 3 + 2] = p[2]; });
+            }
+        }
+    }
     // a leafy shoot's end on the tree's +x side at mid height: where to stand to look at the leaves
     let focus = st.tips[0], best = -1e9;
     for (const t of st.tips) { const v = t[0] - 0.5 * Math.abs(t[1] - 0.55 * st.top) - 0.3 * Math.abs(t[2]); if (v > best) { best = v; focus = t; } }
     let top = 0; for (let i = 1; i < m.pos.length; i += 3) if (m.pos[i] > top) top = m.pos[i];   // (as drawn: the leaves may stand over the stems)
     return { kind, name: S.name, layer: S.layer || 'tree', top, positions: new Float32Array(m.pos), colors: new Float32Array(m.col), pads: m.pads, padTo: m.padTo, crown: st.crown || [0.6 * st.top, 0.3 * st.top, 0.3 * st.top, 0], leaf: new Float32Array(m.leaf), card: new Float32Array(m.card), axisOf: new Int32Array(m.own), axes: st.axes.map((a) => [a.order, a.r, a.len, a.prop ? 1 : 0]), height: st.top, focus, close: S.close, radius: S.radius,
-        traits: tr, stats: { leaves: m.leaves, leafTriangles: m.leafTris, woodTriangles: m.wood, axes: m.axes.slice(), starved: st.starved, coarser: st.coarser || 1, pads: st.pads ? st.pads.length : 0, ribbon: st.used ? st.used.ribbon : 0, twig: st.twig || 1, lights: st.axes.filter((a) => a.leafSeed !== null).map((a) => a.light) } };
+        traits: tr, stats: { leaves: m.leaves, leafTriangles: m.leafTris, woodTriangles: m.wood, axes: m.axes.slice(), starved: st.starved, coarser: st.coarser || 1, fitted: st.fitted || 1, pads: st.pads ? st.pads.length : 0, ribbon: st.used ? st.used.ribbon : 0, twig: st.twig || 1, lights: st.axes.filter((a) => a.leafSeed !== null).map((a) => a.light) } };
 }
 // A stand: n x n trees of a kind (or kinds, turn about by their own numbers) about `spacing` m apart, each off its
 // lattice point by up to 0.35 of the spacing, each its own seed and size. -> [{ kind, seed, x, z, size, yaw }]
@@ -1187,4 +1258,4 @@ export function stand(kinds, n, spacing, seed = 1, under = null) {
         x: (i - (n - 1) / 2 + 0.7 * (rnd() - 0.5)) * spacing, z: (j - (n - 1) / 2 + 0.7 * (rnd() - 0.5)) * spacing, size: 0.8 + 0.35 * rnd(), yaw: rnd() * 2 * Math.PI });
     return out;
 }
-export default { SPECIES, KINDS, TREES, LEVELS, VARY, traits, build, stand, pieceAttributes, PIECE_GLSL, SUN_GLSL, sprayUniforms, LEAF_SPRAY_GLSL };
+export default { SPECIES, KINDS, TREES, LEVELS, VARY, traits, build, reference, stand, pieceAttributes, PIECE_GLSL, SUN_GLSL, sprayUniforms, LEAF_SPRAY_GLSL };

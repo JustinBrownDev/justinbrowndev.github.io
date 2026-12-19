@@ -414,7 +414,7 @@ void main() {
             group.add(v.mesh);
             lastI = null;   // (place it: the next update refreshes)
         };
-        floraWork.forEach((w, id) => grower.postMessage({ id, kind: w.kind, seed: w.seed, opts: { level: 'close', tris: w.tris, crowd: flora.crowd } }));
+        floraWork.forEach((w, id) => grower.postMessage({ id, kind: w.kind, seed: w.seed, opts: { level: 'close', tris: w.tris, crowd: flora.crowd, fit: flora.fit } }));
     }
     function grow(c) {
         if (!worker) {
@@ -571,7 +571,7 @@ void main() {
             refresh(Math.floor(camera.position.x / s) - G / 2, Math.floor(camera.position.z / s) - G / 2, camera);
         },
         stale() { lastI = 1e9; },   // (the next update places the trees again)
-        get stats() { let n = 0, t = 0; for (const g of grown.values()) if (g.mesh?.visible) { n++; t += g.triangles; } return { trees, triangles, close: { trees: n, triangles: t, grown: grown.size, wanted: wanted.length } }; },
+        get stats() { let n = 0, t = 0, fading = 0; for (const g of grown.values()) { if (g.mesh?.visible) { n++; t += g.triangles; } if (g.fade > 0 && g.fade < 1) fading++; } return { trees, triangles, close: { trees: n, triangles: t, fading, grown: grown.size, wanted: wanted.length } }; },
         meshes: all.map(v => v.mesh),
     };
 }

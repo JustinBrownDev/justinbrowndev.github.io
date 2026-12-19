@@ -28,6 +28,7 @@ export const WOODS_DEFAULTS = Object.freeze({
     snap: 32,               // the sheet is made again when the viewer has gone this many cells
     // the levels drawn here, nearest first: triangles a tree; a chunk's side in cells; chunks each way from the viewer
     levels: [{ tris: 480, block: 16, half: 4 }, { tris: 150, block: 16, half: 8 }, { tris: 48, block: 32, half: 8 }, { tris: 12, block: 64, half: 6 }, { tris: 3, block: 80, half: 8 }],
+    fit: true,   // the pieces hide what the plant's leaves do drawn in full (flora.js reference())
     seeds: 4, firstSeed: 42, crowd: 0.5,   // the individuals grown a kind; how forest-grown
     room: 1.15,             // a tree's row holds this many times the budget's triangles (a tree may come out a little over)
     endMeters: [4300, 5000], // the last level's trees end here, each at its own distance between (the sheet's edge)
@@ -302,7 +303,7 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
             lv.treeTex.needsUpdate = lv.treeMeta.needsUpdate = true;
             lv.ready++;
         };
-        work.forEach((w, id) => grower.postMessage({ id, kind: w.kind, seed: w.seed, pieces: true, byTop, opts: { level: 'close', tris: w.lv.tris, crowd: cfg.crowd } }));
+        work.forEach((w, id) => grower.postMessage({ id, kind: w.kind, seed: w.seed, pieces: true, byTop, opts: { level: 'close', tris: w.lv.tris, crowd: cfg.crowd, fit: cfg.fit } }));
     }
 
     const frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), box = new THREE.Box3(), size = new THREE.Vector2();

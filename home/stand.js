@@ -369,7 +369,8 @@ void main() {
             varying vec3 vShare;
             ${SHARE_GLSL}
             void main() {
-                if (vShare.y - vShare.x < 1.0) { float n = pixelShare(gl_FragCoord.xy, vShare.z); if (n < vShare.x || n >= vShare.y) discard; }
+                // (the same pattern as woods.js's: a tree is shared between this file's last level and its first)
+                if (vShare.y - vShare.x < 1.0) { float n = pixelShare(gl_FragCoord.xy, 0.0); if (n < vShare.x || n >= vShare.y) discard; }
                 #include <logdepthbuf_fragment>
                 gl_FragColor = vec4(vLit, 1.0);
                 #include <colorspace_fragment>

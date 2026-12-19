@@ -198,6 +198,40 @@ the points instead of the pixels (`suite.html`'s default material now, the same 
 
 Building one takes 0.1 to 0.3 s in Node on this machine.
 
+## Down the ladder: 10 to 300 times fewer triangles (2026-12-19)
+
+The budget rule (`tris`, on the `close` level) now carries a tree from 48,000 triangles down to about 150, by
+the generator's own rules, on the same grown tree. `suite.html?kind=laurel&seed=2&level=close&ladder=48000,4800,1500,480,150`
+shows one tree at each budget.
+
+- **Blades** while there is room for about one a shoot (leaf area kept, as before).
+- **Pads** under that. A pad stands for all the leaves of a shoot, or of a bough and everything on it, or of a
+  limb: a leaf-shaped piece of two triangles laid in the plane those leaves spread in most (long the way they
+  spread furthest, wide the next), its area their leaf area (no wider than they spread), its tone their light
+  from the crown-light model. It starts as one pad a stem; the pad with most leaf area is split into its
+  branches' pads, again and again while the budget holds. Where a stem's limbs are more than what is left of
+  the budget they are taken in runs up the stem, a pad a run (tiers).
+- **Wood**: what is inside a pad is not drawn. The rest is thinned as before, further: fewer pieces and sides,
+  limbs as ribbons, one ribbon for several; a stem stays a tube (three sides at the least).
+- **The palm**: leaflet pairs thinned (one for up to 6), then a frond as two strips (its two rows of leaflets, a
+  shallow V), then one flat strip of fewer pieces, then one frond for several; the column in fewer pieces and sides.
+- The mangrove's prop roots go through the same wood budget.
+
+All seven species land within a few per cent of 4,800, 1,500 and 480; at 150 they come in at 140-190. Building
+one takes 0.03 to 0.27 s (the tree is grown in full first, whatever the budget).
+
+How they read (seen side on, one seed a species): at 4,800 (10 times fewer) a tree a third of the picture's
+height is hard to tell from the 48,000 one for the heath, pine and palm, and the laurel, olive, willow and
+mangrove read as the same tree with coarser, darker foliage. At 1,500 (30 times) the habit and the species still
+read; the crown is visibly made of pieces close up. At 480 (100 times) the stems, the crown's outline and its
+colour hold, and the pieces are plainly cards unless the tree is small on screen. At 150 the broadleaves are a
+handful of large cards and no longer read as leaves at any size shown.
+
+What is wrong with it: a pad is flat, so a crown made of few pads thins seen along them; pads make a crown
+darker and more solid than the blades they stand for (opaque area where leaves had gaps); a crown of pads is a
+little smaller than the blades' crown; nothing here has been timed or put in the island yet, and nothing chooses
+a budget by distance.
+
 ## In the island (2026-12-19)
 
 The close trees are drawn by the island's page (`home/stand.js`, `close` in its settings; `home/flora-worker.js`

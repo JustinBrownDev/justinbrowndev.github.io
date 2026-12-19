@@ -1,11 +1,11 @@
 // Canopy cover of a stand of the suite's trees, seen from straight above: the share of the ground (the stand's
 // inner part, 10 cm cells) with a leaf over it; and the leaf area over that ground (the stand's leaf area index).
-// node flora-cover.mjs <kind[,kind]> <n> <spacing m> <crowd> [level]
+// node flora-cover.mjs <kind[,kind]> <n> <spacing m> <crowd> [level] [understorey kind[,kind]] [its spacing m]
 import F from '../../../home/flora.js';
-const [kinds, n, spacing, crowd, level = 't3'] = process.argv.slice(2), N = +n, S = +spacing;
+const [kinds, n, spacing, crowd, level = 't3', underKinds, underSpacing = 2.5] = process.argv.slice(2), N = +n, S = +spacing;
 const half = (N - 2) * S / 2, G = Math.ceil(2 * half / 0.1), grid = new Uint8Array(G * G); let area = 0, tris = 0, hs = [];
-for (const o of F.stand(kinds.split(','), N, S, 1)) {
-    const t = F.build(o.kind, o.seed, { level, crowd: +crowd, size: o.size }), P = t.positions, c = Math.cos(o.yaw), s = Math.sin(o.yaw);
+for (const o of F.stand(kinds.split(','), N, S, 1, underKinds ? { kinds: underKinds.split(','), spacing: +underSpacing } : null)) {
+    const t = F.build(o.kind, o.seed, { level, crowd: o.under ? 0.5 : +crowd, size: o.size }), P = t.positions, c = Math.cos(o.yaw), s = Math.sin(o.yaw);
     tris += P.length / 9; hs.push(t.height);
     for (let i = 0; i < P.length; i += 9) {
         if (!t.leaf[i / 3]) continue;
@@ -23,4 +23,4 @@ for (const o of F.stand(kinds.split(','), N, S, 1)) {
     }
 }
 let on = 0; for (const g of grid) on += g;
-console.log(`${kinds} ${N}x${N} at ${S} m, crowd ${crowd}, ${level}: cover ${(100 * on / grid.length).toFixed(0)}%  stand LAI ${(area / (4 * half * half)).toFixed(1)}  ${Math.round(10000 / (S * S))} trees/ha  mean height ${(hs.reduce((a, b) => a + b) / hs.length).toFixed(1)} m  triangles ${Math.round(tris / 1000)}k (${Math.round(tris / N / N / 1000)}k a tree)`);
+console.log(`${kinds}${underKinds ? ' over ' + underKinds : ''} ${N}x${N} at ${S} m, crowd ${crowd}, ${level}: cover ${(100 * on / grid.length).toFixed(0)}%  stand LAI ${(area / (4 * half * half)).toFixed(1)}  ${Math.round(10000 / (S * S))} trees/ha  mean height ${(hs.reduce((a, b) => a + b) / hs.length).toFixed(1)} m  triangles ${Math.round(tris / 1000)}k (${Math.round(tris / N / N / 1000)}k a tree)`);

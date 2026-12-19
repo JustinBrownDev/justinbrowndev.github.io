@@ -1,5 +1,10 @@
 # Island handoff: state of things and how to keep going
 
+> **2026-12-19, browser foliage:** the foliage work restarted from literal trees. Read `home/FLORA.md` first
+> (the tree suite: `home/flora.js`, the sandbox `/suite.html`, measures, what is wrong, what comes next). The
+> island still draws the older forest (`forest.js`, `stand.js`); the suite is not wired in.
+
+
 For the next agent on the island (`/`). Read `home/ISLAND.md` (vision,
 principles, roadmap, working agreements) and `home/PHENOMENA.md` (how each
 feature forms in nature, what the model gives it, what it produced) first,

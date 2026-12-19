@@ -41,7 +41,7 @@ function counter(seed) {   // a seeded counter hash: the n-th number of a tree i
 // How it leaves its parent: from..to (shares of the parent's length), every (m between nodes), per (axes at a node),
 // turn (degrees round the parent from one node to the next), angle (degrees off the parent: [at from, at to]),
 // ratio (its length as a share of the parent's), env (how length changes along the parent: 'cone' long at the
-// bottom, 'dome', 'flat'), thick (its radius as a share of the parent's there).
+// bottom, 'round' longest a third of the way up and short at the top, 'dome', 'flat'), thick (its radius as a share of the parent's there).
 // leaves: span (m of each axis' end that carries leaves: this year's and last year's growth), every (m between
 // nodes), per, turn, angle, droop, shape ('blade' | 'needle' | 'bundle'), len, wid, wideAt, fold.
 export const SPECIES = {
@@ -76,30 +76,30 @@ export const SPECIES = {
         orders: [
             { seg: 0.6, tip: 0.06, up: 0.05, wander: 0.015 },
             // a whorl of limbs a year; the lower whorls are shed (a clear stem); low limbs level, upper ones rising
-            { from: 0.42, to: 0.985, every: 0.68, per: 5, turn: 36, angle: [84, 48], ratio: 0.3, env: 'cone', thick: 0.3, seg: 0.4, tip: 0.2, up: 0.035, wander: 0.07 },
+            { from: 0.45, to: 0.985, every: 0.62, per: 5, turn: 36, angle: [86, 42], ratio: 0.27, env: 'round', thick: 0.3, seg: 0.4, tip: 0.2, up: 0.035, wander: 0.07 },
             { from: 0.25, to: 0.97, every: 0.48, per: 2, turn: 90, angle: [55, 45], ratio: 0.42, env: 'cone', thick: 0.55, seg: 0.25, tip: 0.3, up: 0.06, wander: 0.12 },
             { from: 0.2, to: 0.97, every: 0.3, per: 1, turn: 137.5, angle: [48, 40], ratio: 0.5, env: 'flat', thick: 0.65, seg: 0.12, tip: 0.5, up: 0.1, wander: 0.2 },
         ],
         // needles in bundles of three, 20-30 cm, slender and drooping, in a close spiral on the last years' shoots
-        leaves: { span: 0.4, every: 0.011, per: 1, turn: 137.5, angle: 50, droop: 0.55, shape: 'bundle', len: 0.25, wid: 0.0022 },
+        leaves: { span: 0.5, every: 0.0095, per: 1, turn: 137.5, angle: 50, droop: 0.55, shape: 'bundle', len: 0.25, wid: 0.0022 },
         close: 1.3,
     },
     thermophile: {
         name: 'Olea cerasiformis', height: 8, radius: 0.3, stems: 1, lean: [3, 10], stemLen: [1, 1], bark: '6b6156', leaf: '56653a',
         orders: [
-            { seg: 0.35, tip: 0.1, up: 0.02, wander: 0.3 },
-            { from: 0.2, to: 0.95, every: 0.5, per: 1, turn: 137.5, angle: [68, 40], ratio: 0.55, env: 'dome', thick: 0.62, seg: 0.3, tip: 0.2, up: 0.05, wander: 0.25 },
+            { seg: 0.35, tip: 0.1, up: 0.04, wander: 0.2 },
+            { from: 0.22, to: 0.95, every: 0.36, per: 1, turn: 137.5, angle: [66, 38], ratio: 0.5, env: 'dome', thick: 0.62, seg: 0.3, tip: 0.2, up: 0.05, wander: 0.25 },
             { from: 0.25, to: 0.97, every: 0.36, per: 1, turn: 137.5, angle: [55, 45], ratio: 0.45, env: 'cone', thick: 0.55, seg: 0.2, tip: 0.3, up: 0.04, wander: 0.3 },
-            { from: 0.15, to: 0.98, every: 0.17, per: 2, turn: 90, angle: [50, 42], ratio: 0.4, env: 'flat', thick: 0.6, seg: 0.1, tip: 0.5, up: 0.02, wander: 0.35 },
-            { from: 0.2, to: 0.98, every: 0.16, per: 2, turn: 90, angle: [50, 42], ratio: 0.45, env: 'flat', thick: 0.6, seg: 0.06, tip: 0.6, up: 0.02, wander: 0.35 },
+            { from: 0.15, to: 0.98, every: 0.15, per: 1, turn: 137.5, angle: [50, 42], ratio: 0.4, env: 'flat', thick: 0.6, seg: 0.1, tip: 0.5, up: 0.02, wander: 0.35 },
+            { from: 0.12, to: 0.98, every: 0.055, per: 1, turn: 137.5, angle: [50, 42], ratio: 0.5, env: 'flat', thick: 0.6, seg: 0.06, tip: 0.6, up: 0.02, wander: 0.35 },
         ],
         // opposite pairs, each pair at right angles to the last; narrow lance leaves 5-8 x 1-1.5 cm
-        leaves: { span: 0.4, every: 0.02, per: 2, turn: 90, angle: 45, droop: 0.05, shape: 'blade', len: 0.065, wid: 0.013, wideAt: 0.5, fold: 0.1 },
+        leaves: { span: 0.5, every: 0.015, per: 2, turn: 90, angle: 45, droop: 0.05, shape: 'blade', len: 0.065, wid: 0.013, wideAt: 0.5, fold: 0.1 },
         close: 0.6,
     },
     palm: {
         name: 'Phoenix canariensis', height: 14, radius: 0.42, bark: '5c4a3a', leaf: '6b7a3c', palm: true,
-        trunk: 10.5, fronds: 96, frondLen: 5.2, turn: 137.5, erect: 8, hang: 118,   // youngest fronds stand, the oldest hang below level
+        trunk: 10.5, fronds: 96, frondLen: 5.8, turn: 137.5, erect: 8, hang: 108,   // youngest fronds stand, the oldest hang below level
         pairs: 85, leaflet: [0.46, 0.032], spines: 0.16, bases: 55,                 // leaflet pairs a frond; a leaflet's length, width; the base's share that is spines; old leaf bases under the crown
         close: 2.2,
     },
@@ -132,6 +132,7 @@ export const SPECIES = {
     },
 };
 export const KINDS = Object.keys(SPECIES);
+export const CROWN_SHADE = 0.5;   // a leaf at the crown's middle: this share of its colour (the crown's own shade)
 
 // ---------- trimming down ----------
 // The literal tree is the truth; each level below it gives something up, by rule, on the SAME tree (the skeleton
@@ -139,17 +140,19 @@ export const KINDS = Object.keys(SPECIES);
 //   seg      an axis keeps one point in this many (straighter limbs)
 //   sides    a tube's sides by its radius: under [0] three, under [1] four, under [2] six, else nine
 //   ribbon   an axis thinner than this (m) is a flat tapering ribbon, not a tube (one piece; three where it bends)
-//   blade    one leaf blade drawn for this many (each drawn one larger by the square root: the leaf area is kept)
+//   blade    one leaf blade drawn for this many of a laurel-sized leaf, more of a smaller leaf (each drawn one larger by
+//            the square root: the leaf area is kept)
 //   bundle   one wedge drawn for this many needle bundles (as long, wider by the count: the needle area is kept)
 //   needle   the same for single needles; brush: needles under a centimetre are not drawn one by one at all: the
 //            shoot they clothe is drawn as their outline (two crossed strips as wide as the needles stand out)
+//   bristle  with brush: one needle in this many still drawn over the outline, twice as long (the shoot's bristly edge)
 //   drop     a shoot thinner than this whose whole length is in leaf gets no wood drawn (its leaves hide it)
 //   leafTris triangles a blade (4: folded along the midrib; 2: flat)
 //   frondSegs, pairStride   a palm frond's pieces; one leaflet pair drawn for this many
 export const LEVELS = {
     literal: { seg: 1, sides: [0.012, 0.05, 0.14], ribbon: 0, blade: 1, bundle: 1, needle: 1, brush: false, leafTris: 4, frondSegs: 14, pairStride: 1 },
     t1: { seg: 2, sides: [0.02, 0.07, 0.2], ribbon: 0, blade: 2, bundle: 2, needle: 3, brush: false, leafTris: 2, frondSegs: 10, pairStride: 1 },
-    t2: { seg: 3, sides: [0.03, 0.09, 0.25], ribbon: 0.006, drop: 0.004, blade: 4, bundle: 6, needle: 8, brush: true, leafTris: 2, frondSegs: 8, pairStride: 2 },
+    t2: { seg: 3, sides: [0.03, 0.09, 0.25], ribbon: 0.006, drop: 0.004, blade: 4, bundle: 6, needle: 8, brush: true, bristle: 30, leafTris: 2, frondSegs: 8, pairStride: 2 },
     t3: { seg: 4, sides: [0.05, 0.12, 0.3], ribbon: 0.012, drop: 0.006, blade: 8, bundle: 16, needle: 8, brush: true, leafTris: 2, frondSegs: 6, pairStride: 2 },
     t4: { seg: 5, sides: [0.06, 0.16, 0.4], ribbon: 0.02, drop: 0.008, blade: 14, bundle: 40, needle: 8, brush: true, leafTris: 2, frondSegs: 5, pairStride: 3 },
 };
@@ -218,6 +221,7 @@ function leaf(m, B, d, side, nrm, L, rnd, color, k, emit, lv) {
     const wr = rnd();
     if (!emit) return;
     m.leaves++;
+    if (L.shape === 'needle' && lv.brush) { const w = mul(side, L.wid * 1.5); m.tri(sub(B, w), add(B, w), add(B, mul(d, 2.2 * l)), c, 1); return; }
     if (L.shape === 'needle') { const w = mul(side, L.wid * k / 2); m.tri(sub(B, w), add(B, w), add(B, mul(d, l)), c, 1); return; }
     if (L.shape === 'bundle') {
         if (k > 1) { const w = mul(side, L.wid * 3 * k / 2); m.tri(sub(B, w), add(B, w), add(add(B, mul(d, l)), [0, -L.droop * 0.25 * l, 0]), c, 1); return; }
@@ -253,8 +257,11 @@ function leavesAlong(m, pts, total, L, rndAxis, color, st) {
     const lv = st.lv;
     st.tips.push(pts[pts.length - 1].p);
     if (st.mode === 'spray') { spray(m, pts, total, L, rnd, color); return; }
-    if (L.shape === 'needle' && lv.brush) { brush(m, pts, total, L, color, rnd); return; }
-    const k = L.shape === 'blade' ? lv.blade : L.shape === 'bundle' ? lv.bundle : lv.needle;
+    const bristle = L.shape === 'needle' && lv.brush;
+    if (bristle) { brush(m, pts, total, L, color, rnd); if (!lv.bristle) return; }
+    // (a level's blade count is for a leaf the laurel's size: 36 cm2 of length x width. A smaller leaf stands for more
+    // of its kind, a larger for fewer: a drawn blade carries the same leaf area whatever the species)
+    const k = bristle ? lv.bristle : L.shape === 'blade' ? (lv.blade > 1 ? Math.max(1, lv.blade * 0.0036 / (L.len * L.wid)) : 1) : L.shape === 'bundle' ? lv.bundle : lv.needle;
     let phi = rnd() * 2 * Math.PI;
     for (let s = Math.max(total - L.span, 0.02); s < total; s += L.every) {
         const q = along(pts, s), u = perp(q.d), v = cross(q.d, u);
@@ -365,7 +372,7 @@ function shoot(m, S, o, rnd, st) {
         for (let s = C.from * o.len + C.every * rnd(); s < C.to * o.len; s += C.every * (0.7 + 0.6 * rnd())) {
             const q = along(pts, s), t = (s / o.len - C.from) / (C.to - C.from), u = perp(q.d), v = cross(q.d, u);
             phi += C.turn * DEG * (0.9 + 0.2 * rnd());
-            const env = C.env === 'cone' ? 1 - 0.8 * t : C.env === 'dome' ? 0.55 + 0.45 * Math.sin(Math.PI * Math.min(t * 1.25, 1)) : 1;
+            const env = C.env === 'round' ? Math.sin(Math.PI * (0.25 + 0.7 * t)) : C.env === 'cone' ? 1 - 0.8 * t : C.env === 'dome' ? 0.55 + 0.45 * Math.sin(Math.PI * Math.min(t * 1.25, 1)) : 1;
             for (let j = 0; j < C.per; j++) {
                 const az = phi + j * 2 * Math.PI / C.per + (C.per > 2 ? 0.3 * (rnd() - 0.5) : 0);
                 const a = (C.angle[0] + (C.angle[1] - C.angle[0]) * t) * DEG * (0.88 + 0.24 * rnd());
@@ -427,7 +434,7 @@ function palm(m, S, rnd, st) {
         let d = norm(add(mul(lean, Math.cos(el)), mul(out, Math.sin(el)))), p = add(top, mul(out, S.radius * 0.5 * age)), R = [], segs = 14;
         for (let k = 0; k <= segs; k++) {
             R.push({ p, r: 0.045 * (1 - 0.85 * k / segs), s: k / segs * L, d });
-            d = norm(add(d, [0, -0.085 * (0.4 + age) * (k / segs + 0.3), 0]));   // the rachis arches under its own weight
+            d = norm(add(d, [0, -0.055 * (0.4 + age) * (k / segs + 0.3), 0]));   // the rachis arches under its own weight
             p = add(p, mul(d, L / segs));
         }
         { const keep = []; for (let k = 0; k <= st.lv.frondSegs; k++) keep.push(R[Math.round(k * segs / st.lv.frondSegs)]); tube(m, keep, jitter(st.leaf, 0.7), st.lv); } m.axes[1]++;
@@ -451,18 +458,18 @@ function palm(m, S, rnd, st) {
 }
 
 // A tree's own size and how it grew. size: its age and vigour (1: the species' full size). crowd: 0 grown in the
-// open .. 1 grown in closed forest: taller for its girth, the lower limbs shed (a clear stem), the limbs that remain
+// open .. 1 grown in closed forest: taller, the lower limbs shed (a clear stem to half its height), the limbs that remain
 // shorter and more upright (a narrower, higher crown), fewer stems from the base. Each tree also has its own
 // height of the species' (0.85 .. 1.15, by its seed).
 function habit(S, crowd, size, own) {
     if (S.palm) return { ...S, trunk: S.trunk * size * own * (1 + 0.3 * crowd), frondLen: S.frondLen * Math.sqrt(size) };
     const orders = S.orders.map((o) => ({ ...o }));
-    const from = orders[1].from + (Math.max(0.62, orders[1].from) - orders[1].from) * crowd;
+    const from = orders[1].from + (Math.max(0.5, orders[1].from + 0.1) - orders[1].from) * crowd;   // (the crown: the stem's upper half)
     orders[1].every *= (orders[1].to - from) / (orders[1].to - orders[1].from);   // (as many limbs, on the stem's upper part)
     orders[1].from = from;
-    orders[1].ratio *= 1 - 0.3 * crowd;
+    orders[1].ratio *= 1 - 0.2 * crowd;
     orders[1].angle = orders[1].angle.map((a) => a - 12 * crowd);
-    return { ...S, orders, height: S.height * size * own * (1 + 0.35 * crowd), radius: S.radius * size * own * (1 - 0.15 * crowd), stems: Math.max(1, Math.round(S.stems * (1 - 0.6 * crowd))),
+    return { ...S, orders, height: S.height * size * own * (1 + 0.3 * crowd), radius: S.radius * size * own * (1 + 0.1 * crowd), stems: Math.max(1, Math.round(S.stems * (1 - 0.6 * crowd))),
         lean: S.lean.map((a) => a * (1 - 0.7 * crowd)) };   // (in a stand the stems go straight up for the light)
 }
 export function build(kind, seed = 42, opts = {}) {
@@ -486,6 +493,25 @@ export function build(kind, seed = 42, opts = {}) {
             if (t[1] > 1.5 && t[1] < S.height * 0.6) { tube(m, [{ p: t, r: 0.012 }, { p: [t[0] + 0.1 * (rnd() - 0.5), t[1] * 0.5, t[2] + 0.1 * (rnd() - 0.5)], r: 0.01 }, { p: [t[0], -0.1, t[2]], r: 0.008 }], st.bark); m.axes[5]++; }
         }
     }
+    // The crown's own shade: a leaf deep in the crown is under the leaves outside it. Each leaf triangle is darkened
+    // by how far in it is (from the leaves' middle, against the radius that holds 90% of them): crownShade at the
+    // middle, none from 0.85 of the way out. A property of the tree, the same under any light.
+    {
+        const P = m.pos, C = m.col, n = P.length / 9, c = [0, 0, 0]; let k = 0;
+        for (let t = 0; t < n; t++) if (m.leaf[t * 3]) { c[0] += P[t * 9]; c[1] += P[t * 9 + 1]; c[2] += P[t * 9 + 2]; k++; }
+        if (k) {
+            c[0] /= k; c[1] /= k; c[2] /= k;
+            const ds = [];
+            for (let t = 0; t < n; t += 7) if (m.leaf[t * 3]) ds.push(Math.hypot(P[t * 9] - c[0], P[t * 9 + 1] - c[1], P[t * 9 + 2] - c[2]));
+            ds.sort((a, b) => a - b);
+            const R = ds[Math.floor(ds.length * 0.9)] || 1;
+            for (let t = 0; t < n; t++) if (m.leaf[t * 3]) {
+                const d = Math.hypot(P[t * 9] - c[0], P[t * 9 + 1] - c[1] + 0.25 * R, P[t * 9 + 2] - c[2]) / R, x = Math.min(Math.max((d - 0.3) / 0.55, 0), 1);
+                const f = CROWN_SHADE + (1 - CROWN_SHADE) * x * x * (3 - 2 * x);
+                for (let e = 0; e < 9; e++) C[t * 9 + e] *= f;
+            }
+        }
+    }
     // a leafy shoot's end on the tree's +x side at mid height: where to stand to look at the leaves
     let focus = st.tips[0], best = -1e9;
     for (const t of st.tips) { const v = t[0] - 0.5 * Math.abs(t[1] - 0.55 * st.top) - 0.3 * Math.abs(t[2]); if (v > best) { best = v; focus = t; } }
@@ -494,8 +520,10 @@ export function build(kind, seed = 42, opts = {}) {
 }
 // A stand: n x n trees of a kind (or kinds, turn about by their own numbers) about `spacing` m apart, each off its
 // lattice point by up to 0.35 of the spacing, each its own seed and size. -> [{ kind, seed, x, z, size, yaw }]
-export function stand(kinds, n, spacing, seed = 1) {
+// under: { kinds, spacing }: a lower layer between them on its own closer lattice, each smaller (0.5 .. 0.8) and marked under.
+export function stand(kinds, n, spacing, seed = 1, under = null) {
     const rnd = counter(seed * 2654435761 + 17), out = [];
+    if (under) { const u = stand(under.kinds, Math.round(n * spacing / under.spacing), under.spacing, seed + 7919); for (const o of u) { o.size = 0.5 + 0.3 * (o.size - 0.8) / 0.35; o.under = true; out.push(o); } }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) out.push({ kind: kinds[Math.floor(rnd() * kinds.length)], seed: 1 + Math.floor(rnd() * 1e6),
         x: (i - (n - 1) / 2 + 0.7 * (rnd() - 0.5)) * spacing, z: (j - (n - 1) / 2 + 0.7 * (rnd() - 0.5)) * spacing, size: 0.8 + 0.35 * rnd(), yaw: rnd() * 2 * Math.PI });
     return out;

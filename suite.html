@@ -45,8 +45,9 @@ const kinds = only ? [only] : F.KINDS, trees = [];
 const plot = q.get('plot'), crowd = +(q.get('crowd') || 0);
 if (plot) {
     const n = +(q.get('n') || 5), spacing = +(q.get('spacing') || 6), cache = new Map(); let tris = 0;
-    for (const o of F.stand(plot.split(','), n, spacing, +(q.get('seed') || 1))) {
-        const t = F.build(o.kind, o.seed, { level: q.get('level') || 't3', crowd, size: o.size });
+    const under = q.get('under') ? { kinds: q.get('under').split(','), spacing: +(q.get('underSpacing') || 2.5) } : null;   // &under=heath&underSpacing=2.5 : a lower layer
+    for (const o of F.stand(plot.split(','), n, spacing, +(q.get('seed') || 1), under)) {
+        const t = F.build(o.kind, o.seed, { level: q.get('level') || 't3', crowd: o.under ? 0.5 : crowd, size: o.size });
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.BufferAttribute(t.positions, 3)); g.setAttribute('color', new THREE.BufferAttribute(t.colors.map((v) => Math.pow(v, 2.2)), 3));
         const mesh = new THREE.Mesh(g, makeMaterial(o.kind)); mesh.position.set(o.x, 0, o.z); mesh.rotation.y = o.yaw; scene.add(mesh); tris += t.positions.length / 9;

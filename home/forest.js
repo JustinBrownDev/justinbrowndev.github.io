@@ -144,9 +144,7 @@ export const FOREST_DEFAULTS = Object.freeze({
     // at which a plant steps down; `levels`: triangles, a chunk's side in cells, chunks each way), ending between
     // `endMeters` or under `minPx` pixels tall. Past its end a layer is the ground's colour (terrain.js lodGround:
     // by these same numbers). least: a kind's least height (m), where the bake's height steps are coarser than the plant.
-    // fill: the layer's colour comes into the ground between these heights in pixels: a plant of a few triangles a
-    // few pixels tall hides less ground than the plants it stands for (blades thinner than a pixel), so the ground
-    // carries their colour from there on, and all of it before they end (the second number is over minPx x 1.2).
+    // (a layer's colour comes into the ground as its plants end, by the plants' own numbers: terrain.js plantLook, layerGone)
     // (the trees: the canopy skin rises between these: a 10 m tree at 1.2 km and at 3 km. Seen from far the gaps
     // between crowns close, which single trees of a few triangles do not show)
     treeFill: [6, 2.5],
@@ -155,11 +153,11 @@ export const FOREST_DEFAULTS = Object.freeze({
     spread: { spurge: 1.2, saltscrub: 1.05, cistus: 0.95, broom: 1.0, grass: 1.4, herb: 1.5, fern: 1.1, reed: 0.5, moss: 4.8, lichen: 1.6 },
     layers: {
         // (a level's chunks reach as far as a 2.5 m shrub is at it: the layer's tallest, bar a few)
-        shrub: { spacing: 1.5, salt: 900, px: [150, 60, 25, 12, 6], cells: 512, snap: 32, endMeters: [330, 380], minPx: 3, crowd: 0, fill: [12, 3.6], pad: 5,
+        shrub: { spacing: 1.5, salt: 900, px: [150, 60, 25, 12, 6], cells: 512, snap: 32, endMeters: [330, 380], minPx: 3, crowd: 0, pad: 5,
             levels: [{ tris: 1500, block: 4, half: 3 }, { tris: 480, block: 4, half: 6 }, { tris: 150, block: 8, half: 8 }, { tris: 48, block: 16, half: 8 }, { tris: 12, block: 32, half: 8 }, { tris: 3, block: 64, half: 4 }],
             least: { default: 0.3 } },
         // (a tuft of grass is whole at 480 triangles: the ground layer's ladder starts there)
-        ground: { spacing: 0.75, salt: 950, px: [60, 25, 12], cells: 256, snap: 16, endMeters: [70, 90], minPx: 7, crowd: 0, fill: [40, 12], pad: 2.5,
+        ground: { spacing: 0.75, salt: 950, px: [60, 25, 12], cells: 256, snap: 16, endMeters: [70, 90], minPx: 7, crowd: 0, pad: 2.5,
             // (small chunks: one is drawn only as far as its own tallest plant is at its level, so few of them are; a level's
             // chunks reach as far as the layer's tallest plants need, 1.25 m)
             levels: [{ tris: 480, block: 4, half: 8 }, { tris: 150, block: 8, half: 8 }, { tris: 48, block: 16, half: 8 }, { tris: 12, block: 32, half: 4 }],

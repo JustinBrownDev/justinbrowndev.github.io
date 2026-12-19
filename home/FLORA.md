@@ -1,6 +1,6 @@
 # Flora: the tree suite
 
-State on 2026-12-19 (fifth pass: the shrubs and the ground layer are drawn in the island and the ground's colour
+State on 2026-12-19 (sixth pass: colours, blending and the measure of popping, "Colours, blending, popping: the first pass"; not pushed. Fifth pass: the shrubs and the ground layer are drawn in the island and the ground's colour
 follows the plants' levels, "The layers in the island, and the ground's colour by level"; not pushed. Fourth pass the same day: a tree is the same tree at every level, "One tree down the ladder";
 then generators for the shrubs and the ground layer, "Shrubs and the ground layer"; not pushed. Third pass: the ladder down to a tree of a few pixels, in the island; pushed to the live site). Trees are built the way the plants are built (`home/flora.js`), then reduced step by step through
 the generator. The island's page draws them at every distance out to about 5 km; past that the ground's canopy
@@ -222,9 +222,7 @@ Two changes to `woods.js` got it there (the first try cost 5 to 8 ms):
   drops and shortens blades instead of keeping the tuft's outline and area, so far tufts nearly vanish and the
   ground's colour does the work from 31 m. The fix is in `flora.js` (blades to a few wide pieces of the tuft's
   area), part of the leaves' steps.
-- **Nothing blends.** Plants still switch level in one frame, and end in one frame (on ground that by then has
-  their colour, so the end shows little). The colour's rise is smooth with distance but is not tied to each
-  plant's own moment.
+- (Blending and one colour source: done in the sixth pass, the next section but one.)
 - **The colours do not match yet.** The ground takes the bake's type colour flat (grass `b9b070`); a plant's
   leaves take that tint times the species' own leaf colour and its light, so in the pictures tufts come out
   darker than the ground they hand over to. Not measured. One colour source for both is the next step for popping.
@@ -236,6 +234,82 @@ Two changes to `woods.js` got it there (the first try cost 5 to 8 ms):
 - **The software renderer and `?flora=0`** keep the old path whole (ground coloured by everything, old shrubs).
 - The first frame after the sheet is redrawn (every 24 to 48 m walked) reads it back at once: 1 MB for the ground
   layer, 4 MB for the shrubs. Not timed apart from the frames above.
+
+## Colours, blending, popping: the first pass (2026-12-19, sixth pass)
+
+Justin: "start colors, popping, and blending". Three things are in; the leaves' own steps are next.
+
+**The measure** (`node tools/island/diag/pop-sweep.mjs <outDir> [query ...]`, views in `pop-views.json`). The view is
+held still and the picture's fineness turned (`forest.setDetail(k)`, k from 0.4 to 1.6 in steps of 4 %): every plant
+steps down its ladder k times further off and the ground's colour moves with it. Nothing else changes (the same k
+twice gives the same picture, bit for bit), so whatever differs between two pictures a step apart is a step between
+levels. It prints, a view:
+- `pops`: the picture in blocks of 8 x 8 pixels; blocks whose mean changes by more than 12 of 255 in one step, per
+  mille of the picture (a whole plant changing at once shows; one changing on a share of its pixels at a time does not);
+- `tone`: the lower two thirds of the picture at the lowest k (most of it the ground's colour) over the same at the
+  highest (most of it plants), in linear light; `drift`: how far a tile's mean light moves over the sweep.
+`step` and `hard` (single pixels) do not tell a blend from a pop; `pops` does.
+
+**Blending** (`woods.js` `band` 0.3, `endBand` 0.08; `?band=0.001`: none). From the height in pixels at which a plant
+steps down to 1.3 times it, the plant is drawn as both levels, each on its share of the picture's pixels (a fixed
+irregular number a pixel, `SHARE_GLSL`: the finer level where the number is under the share, the coarser where it is
+not, so the two are one whole plant and nothing shows through). The last level's plants end the same way, over 30 %
+of their least height and 8 % of the distance they end at. `stand.js`'s levels (4,800 and 1,500) do the same: a
+tree's level and share are now worked out each frame at the points from its height and own number (they were set
+when the viewer crossed an 8 m cell), and a tree between the stand's last level and the woods' first is shared
+between the two files by the same pattern.
+
+**Colours** (`terrain.js` `plantLook`, `layerGone`; `forest.js` hands over the numbers). The ground took a layer's
+colour flat (the bake's type colour, lit as flat ground) on the bake's cover. It now takes it from the plants:
+- *What colour.* Each kind's individuals are grown once more at the budget rule's last step (one piece and a stem;
+  `flora-worker.js` `whole`); the piece's numbers (middle, spread, leaf area, its leaves' mean facing, colour, the
+  crown) go to the ground's shader, which lights that piece by the very lines `woods.js` lights a drawn one with
+  (`flora.js` `pieceLight`, `crownSun`; the plants turned four ways).
+- *How much of the ground.* The share its plants hide from where the eye is: plants a square metre (the sheet's own
+  rule) x the piece's area as the eye sees it, through the slant of the ground (1 - exp(-n A / cos)).
+- *When.* By the share of the layer's plants that have ended (`plantOn`, the lines `woods.js` ends them by), so the
+  `fill` settings are gone: the colour comes in as the plants go, not before.
+- *Thatch* (`lodThatch` [0.8, 0.7]): under the ground layer the soil carries that layer's dead leaves at every
+  distance. This is a placed number, not something the bake gives: the drawn grass is sparse (a tussock a 0.75 m
+  spot at most, leaf area index about 0.4), and without it near grassland was brown soil with a few blades on it
+  while the bake says 90 % cover. The honest fix is more grass or litter from the model.
+
+**Measured** (GTX 1060, 1600 x 900; before = this morning's code with `?band=0.001` for the pops, and for the tone):
+
+| view | pops before | after | tone before | after |
+|---|---|---|---|---|
+| grassland | 3.0 | 0.01 | 1.59 | 0.97 |
+| fern ground | 8.6 | 0.02 | 1.34 | 1.10 |
+| spurge scrub | 8.5 | 0.7 | 2.11 | 1.05 |
+| cistus scrub | 6.1 | 0.3 | 1.13 | 1.02 |
+| trees and herbs ("broom" view) | 6.3 | 5.0 | 1.29 | 1.08 |
+| laurel forest | 2.7 | 0.5 | 1.09 | 1.04 |
+| olive woodland, on the ground | 8.7 | 6.9 | 1.09 | 1.05 |
+| 150 m over it | 0.5 | 0.00 | 1.05 | 1.02 |
+| 400 m up | 0.13 | 0.00 | 0.98 | 0.99 |
+
+Frame time, the same views as the fifth pass's table, this morning's code > now: spurge 19.3 > 19.4-21.8, cistus
+18.3 > 20.4, grass 11.9 > 13.7, fern 17.3 > 19.2, laurel 17.6 > 21.6, olive 22.9 > 26.4, 150 m over it 22.4 > 26.0 ms.
+About 1 to 2 ms is the ground's new shader, the rest the blend (more trees in the stand's levels: each is put in
+every level it may be at before the next placing; the share itself is about 0.5 ms). Timings wander by 1 ms.
+
+**What is wrong or not done:**
+- **The leaves' steps** are what is left of the pops (the olive and "broom" views: large near crowns). A tree
+  between 4,800 and 1,500 triangles dissolves from one set of leaf pieces into another, unlike set. Next: pads are
+  cut from one hierarchy at every budget (they nearly are: the pad of most leaf area is split first), so a finer
+  level's pad can carry its parent's numbers and close onto it as the step nears; then the two levels are the
+  same picture at the step.
+- **The close tree** (48,000) still appears and goes at once (its choice is by rank, not by size in the picture; the
+  sweep does not see it).
+- **Seen along the ground, far grass goes dark** (the top of the grass view): hidden share near 1, and the plants'
+  rule gives leaves facing every way a quarter to a half of the sun, less through the stand. It is what the drawn
+  tufts do too, so it is continuous; whether it is right is the plants' light (no light through thin leaves).
+- **The canopy skin** (the trees' hand-over) still takes its colour from the bake's picture and rises by `treeFill`;
+  not matched to the trees' own colour. The same method would do it.
+- **The ground's share is by the kind's mean plant**; the sheet's size jitter and the bake's rock cover are left out.
+- **Piece by piece at the points** (no work at the pixels) was tried for the woods' blend and dropped: pops came
+  back to near the unblended figures for 1 ms saved.
+- With no graphics card none of this runs (the old path).
 
 ## A tree's own size and habit
 

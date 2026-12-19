@@ -1,5 +1,7 @@
 # Flora: the tree suite
 
+**2026-12-19, last: the trees in full (48,000 triangles, `stand.js` close) are off by default** (Justin's word; `home/main.js`). The nearest trees are the stand's 4,800. `?close=16` draws them again. Where the text below says 2 or 16 nearest in full, that is now only with `?close=N`. Pushed with this.
+
 State on 2026-12-19 (sixth pass: colours, blending and the measure of popping, "Colours, blending, popping: the first pass"; not pushed. Fifth pass: the shrubs and the ground layer are drawn in the island and the ground's colour
 follows the plants' levels, "The layers in the island, and the ground's colour by level"; not pushed. Fourth pass the same day: a tree is the same tree at every level, "One tree down the ladder";
 then generators for the shrubs and the ground layer, "Shrubs and the ground layer"; not pushed. Third pass: the ladder down to a tree of a few pixels, in the island; pushed to the live site). Trees are built the way the plants are built (`home/flora.js`), then reduced step by step through

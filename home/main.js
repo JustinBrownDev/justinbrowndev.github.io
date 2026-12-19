@@ -173,9 +173,9 @@ const floraOn = closeQ.has('flora') ? closeQ.get('flora') !== '0' : !softwareRen
 // ?floraPx=300,110,60,25,12,6: the heights in pixels at which a tree steps down (4800, 1500 triangles: stand.js; 480, 150, 48, 12, 3: woods.js) · ?woods=0: no trees past the stand's · ?floraDetail=0.7: as if the picture were that much coarser (1: a 1080-pixel picture's distances, which a finer picture keeps)
 const floraPx = (closeQ.get('floraPx') || '300,110,60,25,12,6').split(',').map(Number);
 createForest({ scene, renderer, terrain, overrides: { stand: {
-    // (with the suite's trees, on a graphics card: the 16 nearest in full. A tree that fills the picture is too coarse at the
-    // stand's 4,800 triangles, and 16 cost half a millisecond a frame on a GTX 1060; 32 up to 2.5)
-    close: { ...(closeQ.has('close') ? { count: +closeQ.get('close') } : floraOn ? { count: 16 } : {}), ...(closeQ.has('closeTris') ? { tris: +closeQ.get('closeTris') } : {}), ...(closeQ.has('closeMeters') ? { meters: +closeQ.get('closeMeters') } : {}) },
+    // (the trees in full, 48,000 triangles, are off since 2026-12-19: the nearest trees are the stand's 4,800. ?close=16 draws
+    // the 16 nearest in full again: half a millisecond a frame on a GTX 1060; 32 up to 2.5)
+    close: { count: closeQ.has('close') ? +closeQ.get('close') : 0, ...(closeQ.has('closeTris') ? { tris: +closeQ.get('closeTris') } : {}), ...(closeQ.has('closeMeters') ? { meters: +closeQ.get('closeMeters') } : {}) },
     ...(floraOn ? { flora: { tris: [4800, 1500], px: floraPx.slice(0, 2), perRadMax: 900 * +(closeQ.get('floraDetail') || 1), seeds: 4, crowd: 0.5, perMesh: [200, 1200], woods: closeQ.get('woods') === '0' ? null : { px: floraPx } } } : {}) },
     // (the bands the stand's trees hand over in, nearest first: one a budget)
     // ?layers=0: no shrubs or ground plants drawn (the ground carries their colour) · ?layers=shrub or ground: that layer alone

@@ -529,7 +529,7 @@ uniform vec3 farTrees;
 uniform vec2 lowerMeters;
 uniform vec4 unitMeters, unitShape;   // unitShape: closed cover, the cover's fall that makes an edge, peak and rim drop (x stand height)
 uniform float fringeShare;
-uniform vec3 pixelAt;
+uniform vec3 pixelAt, pixelPx;
 varying float vPix;
 varying vec3 vBary, vAlt, vLen;
 varying vec3 vFringe;
@@ -660,7 +660,7 @@ vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
     // wide, then 4, then 8: a block is leaf if its middle is in the triangle. The triangle is drawn a block's half
     // larger all round (about its middle), so the blocks on its edge are whole.
     float depthV = max(-(viewMatrix * vec4(center, 1.0)).z, 1.0);
-    vPix = depthV < pixelAt.x ? 1.0 : depthV < pixelAt.y ? 2.0 : depthV < pixelAt.z ? 4.0 : 8.0;
+    vPix = depthV < pixelAt.x ? 1.0 : depthV < pixelAt.y ? pixelPx.x : depthV < pixelAt.z ? pixelPx.y : pixelPx.z;
     if (vPix > 1.5) {
         float inPx = area2 / max(vLen.x + vLen.y + vLen.z, 1e-4) * pxPerRad / depthV;   // the circle inside it, pixels
         float sc = min(1.0 + 0.75 * vPix / max(inPx, 0.25), 4.0);
@@ -750,7 +750,7 @@ vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
     // wide, then 4, then 8: a block is leaf if its middle is in the triangle. The triangle is drawn a block's half
     // larger all round (about its middle), so the blocks on its edge are whole.
     float depthV = max(-(viewMatrix * vec4(center, 1.0)).z, 1.0);
-    vPix = ridge || depthV < pixelAt.x ? 1.0 : depthV < pixelAt.y ? 2.0 : depthV < pixelAt.z ? 4.0 : 8.0;
+    vPix = ridge || depthV < pixelAt.x ? 1.0 : depthV < pixelAt.y ? pixelPx.x : depthV < pixelAt.z ? pixelPx.y : pixelPx.z;
     if (vPix > 1.5) {
         float inPx = area2 / max(vLen.x + vLen.y + vLen.z, 1e-4) * pxPerRad / depthV;   // the circle inside it, pixels
         float sc = min(1.0 + 0.75 * vPix / max(inPx, 0.25), 4.0);
@@ -865,7 +865,7 @@ vec4 blockClip = vec4(0.0, 0.0, 2.0, 1.0);   // (nowhere)
     float sight = cameraPosition.y + (topY - cameraPosition.y) * (D0 + back) / D0;
     bool edge = topHeight(c.xz + (c.xz - cameraPosition.xz) / D0 * back) + c.height < sight - farTrees.z * c.height;
     if (c.grow > 0.0 && cc.w > 1.0 && position.y < 1.5 && (c.cover < farTrees.x || edge)) {
-        float n = edge ? 1.0 : cc.w < pixelAt.y ? 2.0 : cc.w < pixelAt.z ? 4.0 : 8.0;   // (on a ridgeline: single pixels)
+        float n = edge ? 1.0 : cc.w < pixelAt.y ? pixelPx.x : cc.w < pixelAt.z ? pixelPx.y : pixelPx.z;   // (on a ridgeline: single pixels)
         vec2 want = vec2(c.wide, 2.0 * c.halfD) * pxPerRad / cc.w;
         vec2 sz = max(floor(want / n + 0.5), vec2(1.0)) * n;
         // (a tree smaller than a block is not every time a whole block: as often as its share of one, so open
@@ -929,12 +929,13 @@ export const PIXEL_GLSL = `
 // past .y in 4, past .z in 8. Every pixel of a block takes the pattern's place of the block's middle (its own, moved
 // there along the surface it is on), so shapes cut in the shader come out in squares. No extra drawing: the ground,
 // trunks' and the rest of the picture stay at full resolution.
-uniform vec3 pixelAt;
+uniform vec3 pixelAt, pixelPx;   // pixelPx: the blocks' widths in pixels in the three zones (1, 1, 1: everything in single pixels)
+float pixelZone = 0.0;   // 1 past pixelAt.x: where foliage is drawn by density (terrain.js blockAt), whatever the block's width
 float pixelN = 1.0;   // the block's width in pixels, once pixelOffset has run
 vec2 pixelOffset() {
     float d = 1.0 / gl_FragCoord.w;
-    float n = d < pixelAt.x ? 1.0 : d < pixelAt.y ? 2.0 : d < pixelAt.z ? 4.0 : 8.0;
-    pixelN = n;
+    float n = d < pixelAt.x ? 1.0 : d < pixelAt.y ? pixelPx.x : d < pixelAt.z ? pixelPx.y : pixelPx.z;
+    pixelN = n; pixelZone = d < pixelAt.x ? 0.0 : 1.0;
     return (floor(gl_FragCoord.xy / n) + 0.5) * n - gl_FragCoord.xy;
 }
 `;
@@ -1312,7 +1313,7 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
         return angGeos[K] = g;
     };
     const shared = {
-        pixelAt: terrain.uniforms.pixelAt,
+        pixelAt: terrain.uniforms.pixelAt, pixelPx: terrain.uniforms.pixelPx,
         topH: { value: top.height }, topL: { value: top.light }, fTrees: { value: fTrees }, fCover: { value: fCover },
         topSize: { value: top.size }, topExtent: { value: top.extent },
         fEcoSize: { value: new THREE.Vector2(...tex.size) }, fEcoMeters: { value: tex.metersPerPixel },

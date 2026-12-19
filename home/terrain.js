@@ -30,7 +30,8 @@ export const TERRAIN_DEFAULTS = Object.freeze({
     lakeMapMeters: 30,      // grid of the lake-surface map that the ground under a lake reads its depth from
     srgbVertexColors: true, // decode the bake's sRGB vertex colours (false: the old washed-out look)
     foliagePixelMeters: [200, 1e9, 1e9],   // (2 pixels everywhere past the first distance: the 4 and 8 pixel steps are off; were 1500, 12000)
-    foliagePixelMeters_: [200, 1500, 12000],   // leaves (crowns, close trees, the wooded ground) drawn in blocks 2, 4, 8 pixels wide past
+    foliagePixelMeters_: [200, 1500, 12000],
+    foliagePixels: [1, 1, 1],   // the blocks' widths in pixels in the three zones past foliagePixelMeters (was 2, 4, 8: now single pixels everywhere)   // leaves (crowns, close trees, the wooded ground) drawn in blocks 2, 4, 8 pixels wide past
                             // these distances (forest.js PIXEL_GLSL); [1e9, 1e9, 1e9]: off. Address: ?leafAt=200,1500,12000, ?leaf=0
     blockFoliagePixels: 2,  // where the leaves' blocks are this wide or wider the wooded ground is its density alone: each block
                             // leaf or the ground behind, by the cover (no crowns worked out: a block is a crown wide). 99: never
@@ -155,7 +156,7 @@ vec4 zoneCover(vec2 xz, float size) {
 vec4 blockCover = vec4(0.0);
 void blockAt(vec2 xz) {
     blockRand = -1.0; blockTone = 0.0;
-    if (pixelN < BLOCK_FOLIAGE) return;
+    if (pixelZone < 0.5) return;
     // (ground seen edge-on has no pixel size to speak of: it takes the coarsest blocks, not infinity)
     // (the ground cell a block stands for is never larger than the block on the screen: its size by the footprint's narrow way,
     // rounded down; rounded up and by the long way, cells showed as squares several blocks across)
@@ -415,7 +416,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
             litter: { value: cfg.litter }, litterColor: { value: new THREE.Color(cfg.litterColor) },
             carpetMeters: { value: new THREE.Vector2(...cfg.carpetMeters) },
             contactSharp: { value: cfg.contactSharp }, contactMeters: { value: new THREE.Vector3(...cfg.contactMeters) },
-            pixelAt: { value: new THREE.Vector3(...cfg.foliagePixelMeters) }, blockShade: { value: cfg.blockShade }, blockCrown: { value: cfg.blockCrown },
+            pixelAt: { value: new THREE.Vector3(...cfg.foliagePixelMeters) }, pixelPx: { value: new THREE.Vector3(...cfg.foliagePixels) }, blockShade: { value: cfg.blockShade }, blockCrown: { value: cfg.blockCrown },
             blockSun: { value: (() => { const d = man.lighting?.sunDirection ?? [-0.5, 0.6, -0.4]; return new THREE.Vector2(d[0], d[2]).normalize(); })() },
             skinMeters: { value: new THREE.Vector2(...cfg.skinMeters) }, skinDepth: { value: cfg.skinDepth }, skinClump: { value: cfg.skinClump },
             skinCrown: { value: cfg.skinCrown }, skinBump: { value: cfg.skinBump }, skinWall: { value: cfg.skinWall },

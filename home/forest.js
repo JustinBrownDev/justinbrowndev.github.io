@@ -53,7 +53,8 @@ export const FOREST_DEFAULTS = Object.freeze({
     tuftShade: 0.18,        // and per tuft
     angular: true,          // leaves as triangles: a clump is one flat triangle (crown cards: one per clump, cut in the shader; close
                             // trees: each tuft's own triangle, whole). false: the round lobes. Address: ?round
-    fringe: [0.9, 0.55],    // angular: leaves along a triangle's edges: how deep they cut (m) and how far apart their points are (m);
+    fringe: null,           // (was [0.9, 0.55]: held, it thinned the trees)
+    fringe_: [0.9, 0.55],    // angular: leaves along a triangle's edges: how deep they cut (m) and how far apart their points are (m);
                             // null: straight edges. Address: ?fringe=0 off, ?fringe=depth,apart
     fringeShare: 0.22,      // ... and never deeper than this share of the triangle's narrowest width
     fringePx: [2, 4],       // ... from where a leaf is this many pixels wide (growing in to the second value)
@@ -238,7 +239,7 @@ float topHeight(vec2 xz) {
     float d = texelFetch(topH, clamp(i + ivec2(1, 1), ivec2(0), mx), 0).r;
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
-struct Crown { vec2 xz; float base, height, halfW, halfD, grow, leader, form; vec4 light, tint; };
+struct Crown { vec2 xz; float base, height, halfW, halfD, grow, leader, form, wide; vec4 light, tint; };
 // ring: spacing, salt, ground (0: single trees .. 1: patches down to the ground), scale; fade: in0, in1, out0, out1
 Crown crownAt(vec2 cell, vec4 ring, vec4 fade, vec2 viewer) {
     Crown c;
@@ -270,6 +271,7 @@ Crown crownAt(vec2 cell, vec4 ring, vec4 fade, vec2 viewer) {
     c.halfW = 0.5 * (isPatch ? max(shape.x * height, fill * ring.x) * sqrt(trees) : max(shape.x * height, fill * ring.x * sqrt(trees)));
     height *= ring.w;
     c.height = height;
+    c.wide = shape.x * height;   // the tree's own crown width (halfW: spread into the room it has)
     c.halfD = 0.5 * mix(shape.y, 1.0, clamp(ring.z, 0.0, 1.0)) * height;
     c.base = topHeight(c.xz) - sink * height;
     return c;
@@ -483,8 +485,10 @@ uniform vec2 nearCut;
 varying vec3 vTint, vF, vNw;
 varying vec2 vLight;
 varying float vKind;
-uniform vec2 fringe, fringePx;
+uniform vec2 fringe, fringePx, viewPx;
 uniform float fringeShare;
+uniform vec3 pixelAt;
+varying float vPix;
 varying vec3 vBary, vAlt, vLen;
 varying vec3 vFringe;
 ` + CROWN_COMMON + `
@@ -581,30 +585,76 @@ vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
         } else {
             // the skirt: hung from under the cap down the side
             float j = i - caps;
-            float phi = 6.2832 * (seed + 0.37 + (j + 0.5 * (r1 - 0.5)) / max(skirts, 1.0)), d = 3.1416 / max(skirts, 1.0) * (0.85 + 0.5 * r2) * (weep ? 0.55 : 1.0);
+            float phi = 6.2832 * (seed + 0.37 + (j + 0.5 * (r1 - 0.5)) / max(skirts, 1.0)), d = 3.1416 / max(skirts, 1.0) * (0.85 + 0.5 * r2) * (weep ? 0.3 : 1.0);
             A = onCrown(center, rad, 0.45 + 0.3 * r3, phi + (r4 - 0.5) * 0.6);
             B = onCrown(center, rad, 1.45 + 0.5 * r1, phi - d);
             C = onCrown(center, rad, 1.45 + 0.5 * r4, phi + d);
-            if (weep) { B.y = center.y - c.halfD * (1.0 + 0.5 * r1); C.y = center.y - c.halfD * (1.0 + 0.5 * r4); }
+            if (weep) { B.y = center.y - c.halfD * (0.5 + 0.6 * r1); C.y = B.y - c.halfD * 0.25 * (r4 - 0.5); }   // (a strip: its hem near level)
             shade = 1.0 - 1.2 * underShade;
         }
         N = normalize(cross(B - A, C - A));
         if (dot(N, (A + B + C) / 3.0 - center) < 0.0) N = -N;
     }
     vec3 P = position.x < 0.5 ? A : position.x < 1.5 ? B : C;
-    transformed = grow > 0.0 && k < triCount ? P : vec3(0.0);
-    // the fringe (ANG_FRINGE): where each pixel is in its triangle (vBary), in metres (vAlt: each corner's height over
-    // the edge across from it; vLen: that edge's length); how deep the leaves cut, none where a leaf is under fringePx
+    // where each pixel is in its triangle (vBary), in metres (vAlt: each corner's height over the edge across from
+    // it; vLen: that edge's length)
     vBary = position.x < 0.5 ? vec3(1.0, 0.0, 0.0) : position.x < 1.5 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
     vLen = vec3(distance(B, C), distance(C, A), distance(A, B));
-    vAlt = length(cross(B - A, C - A)) / max(vLen, vec3(1e-4));
+    float area2 = length(cross(B - A, C - A));
+    vAlt = area2 / max(vLen, vec3(1e-4));
+    // In pixels with distance (pixelAt, as the wooded ground): past pixelAt.x the triangle is drawn in blocks 2 pixels
+    // wide, then 4, then 8: a block is leaf if its middle is in the triangle. The triangle is drawn a block's half
+    // larger all round (about its middle), so the blocks on its edge are whole.
+    float depthV = max(-(viewMatrix * vec4(center, 1.0)).z, 1.0);
+    vPix = depthV < pixelAt.x ? 1.0 : depthV < pixelAt.y ? 2.0 : depthV < pixelAt.z ? 4.0 : 8.0;
+    if (vPix > 1.5) {
+        float inPx = area2 / max(vLen.x + vLen.y + vLen.z, 1e-4) * pxPerRad / depthV;   // the circle inside it, pixels
+        float sc = min(1.0 + 0.75 * vPix / max(inPx, 0.25), 4.0);
+        P = (A + B + C) / 3.0 + (P - (A + B + C) / 3.0) * sc;
+        vBary = vec3(1.0 / 3.0) + sc * (vBary - 1.0 / 3.0);
+    }
+    transformed = grow > 0.0 && k < triCount ? P : vec3(0.0);
+    // the fringe (ANG_FRINGE): how deep the leaves cut, none where a leaf is under fringePx
     // (never deeper than a share of the triangle's own narrowest width: a frond or a small tree keeps its body)
     float cut = min(fringe.x, fringeShare * min(vAlt.x, min(vAlt.y, vAlt.z)));
-    float apart = fringe.y * cut / fringe.x;
+    float apart = fringe.y * cut / max(fringe.x, 1e-4);
     vFringe = vec3(vKind > 0.5 ? 0.0 : cut * smoothstep(fringePx.x, fringePx.y, apart * pxPerRad / dist), apart, r2);
     vNw = N;
     vF = F;
     vTint = pow(c.tint.rgb, vec3(2.2)) * (1.0 + shadeJitter * (seed - 0.5)) * shade * (1.0 + tuftShade * (r3 - 0.5));
+    vLight = c.light.gb;
+}
+`;
+
+// Far trees as pixels (the rings past the first): one tree of each ring cell, standing, drawn as a block of the
+// distance's pixel size (pixelAt): as wide and tall as the tree comes to in whole blocks, never under one, set on
+// the blocks' grid. They stand up from the canopy skin: the treeline on a ridge, the lone trees on a bare slope.
+const BLOCK_BEGIN_VERTEX = `
+vec3 transformed = vec3(0.0);
+vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0; vPix = 1.0; vBary = vec3(1.0); vAlt = vec3(1.0); vLen = vec3(1.0); vFringe = vec3(0.0);
+vec4 blockClip = vec4(0.0, 0.0, 2.0, 1.0);   // (nowhere)
+{
+    vec2 cell = ringOrigin + cellIJ;
+    Crown c = crownAt(cell, ringParams, ringFade, cameraPosition.xz);
+    vec3 mid = vec3(c.xz.x, c.base + c.height - c.halfD, c.xz.y);
+    vec4 cc = projectionMatrix * viewMatrix * vec4(mid, 1.0);
+    transformed = mid;   // (the haze and the light are worked out from here; the corners are set after: blockClip)
+    vec3 F = normalize(cameraPosition - mid);
+    if (c.grow > 0.0 && cc.w > 1.0 && position.y < 1.5) {
+        float n = cc.w < pixelAt.x ? 1.0 : cc.w < pixelAt.y ? 2.0 : cc.w < pixelAt.z ? 4.0 : 8.0;
+        vec2 want = vec2(c.wide, 2.0 * c.halfD) * pxPerRad / cc.w;
+        vec2 sz = max(floor(want / n + 0.5), vec2(1.0)) * n;
+        vec2 at = (cc.xy / cc.w * 0.5 + 0.5) * viewPx;
+        vec2 lo = floor((at - 0.5 * sz) / n + 0.5) * n;
+        vec2 uv = position.y < 0.5 ? (position.x < 0.5 ? vec2(0.0) : position.x < 1.5 ? vec2(1.0, 0.0) : vec2(1.0))
+                                   : (position.x < 0.5 ? vec2(0.0) : position.x < 1.5 ? vec2(1.0) : vec2(0.0, 1.0));
+        blockClip = vec4(((lo + uv * sz) / viewPx * 2.0 - 1.0) * cc.w, cc.z, cc.w);
+    }
+    float seed = fRand(cell, ringParams.y + 6.0);
+    vec3 Fh = normalize(vec3(F.x, 0.0, F.z) + vec3(1e-5, 0.0, 0.0));
+    vNw = normalize(Fh * 0.5 + vec3(0.0, 0.85, 0.0));
+    vF = F;
+    vTint = pow(c.tint.rgb, vec3(2.2)) * (1.0 + shadeJitter * 1.5 * (seed - 0.5));
     vLight = c.light.gb;
 }
 `;
@@ -613,9 +663,16 @@ uniform float translucency, hotspot, skyFloor;
 uniform vec3 sunDir, sunTint, trunkColor;
 varying vec3 vTint, vF, vNw;
 varying vec2 vLight;
-varying float vKind;
+varying float vKind, vPix;
 varying vec3 vBary, vAlt, vLen;
 varying vec3 vFringe;
+`;
+const ANG_PIXELS = `
+if (vPix > 1.5) {
+    vec2 po = (floor(gl_FragCoord.xy / vPix) + 0.5) * vPix - gl_FragCoord.xy;
+    vec3 pb = vBary + dFdx(vBary) * po.x + dFdy(vBary) * po.y;
+    if (min(pb.x, min(pb.y, pb.z)) < 0.0) discard;
+}
 `;
 // The fringe: a triangle's edge is not a straight cut but leaves: within fringe.x metres of an edge the triangle is
 // cut back between points fringe.y apart, each point a leaf reaching out to the edge, of its own length. Only pixels
@@ -1027,6 +1084,7 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
         sink: { value: cfg.sink }, fill: { value: cfg.fill }, maxAspect: { value: cfg.maxAspect }, trunkWidth: { value: cfg.trunkWidth },
         hotspot: { value: cfg.hotspot }, trunkColor: { value: new THREE.Color(cfg.trunkColor) }, sizeJitter: { value: cfg.sizeJitter }, shadeJitter: { value: cfg.shadeJitter },
         fringe: { value: new THREE.Vector2(...(cfg.fringe || [0, 1])) }, fringePx: { value: new THREE.Vector2(...cfg.fringePx) }, fringeShare: { value: cfg.fringeShare },
+        viewPx: { value: new THREE.Vector2(1, 1) },
         typeShape: { value: typeShape }, forceType: { value: eco.types.findIndex(t => t.name === cfg.onlyType) }, skyFloor: { value: terrain.config.skyFloor ?? 0 },
         nearCut: { value: new THREE.Vector2(...cfg.nearMeters) },
         mains: { value: cfg.mains }, subs: { value: cfg.subs }, clump: { value: cfg.clump },
@@ -1055,16 +1113,19 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
             childRing: { value: k === 0 ? new THREE.Vector4(0, 0, 0, 0) : rings[k - 1].params },
         };
         const K = cfg.crownTriangles[Math.min(k, cfg.crownTriangles.length - 1)];
+        const blocks = cfg.angular && k > 0;   // the far rings: one standing tree a cell, as a block of pixels
         if (cfg.angular) uniforms.triCount = { value: K };
+        if (blocks) uniforms.ringParams = { value: new THREE.Vector4(ringParams.x, ringParams.y, 0, 1) };   // (single trees, their own size)
         const material = new THREE.MeshLambertMaterial(cfg.angular ? { side: THREE.DoubleSide } : { side: THREE.DoubleSide, alphaToCoverage: true });
         material.onBeforeCompile = cfg.angular ? (sh) => {
             Object.assign(sh.uniforms, uniforms);
             sh.vertexShader = sh.vertexShader
                 .replace('#include <common>', '#include <common>\n' + ANG_VERT_PARS)
-                .replace('#include <begin_vertex>', ANG_BEGIN_VERTEX);
+                .replace('#include <begin_vertex>', blocks ? BLOCK_BEGIN_VERTEX : ANG_BEGIN_VERTEX);
+            if (blocks) sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position = blockClip;');
             sh.fragmentShader = sh.fragmentShader
                 .replace('#include <common>', '#include <common>\n' + ANG_FRAG_PARS)
-                .replace('#include <color_fragment>', '#include <color_fragment>\n' + (cfg.fringe ? ANG_FRINGE : '') + 'diffuseColor.rgb = vKind > 0.5 ? trunkColor : vTint;')
+                .replace('#include <color_fragment>', '#include <color_fragment>\n' + (blocks ? '' : ANG_PIXELS + (cfg.fringe ? ANG_FRINGE : '')) + 'diffuseColor.rgb = vKind > 0.5 ? trunkColor : vTint;')
                 .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(vNw, 0.0)).xyz);')
                 .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' +
                     'reflectedLight.directDiffuse *= vLight.y * (1.0 + hotspot * pow(max(0.0, dot(vF, sunDir)), 6.0));\n' +
@@ -1087,14 +1148,15 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
                     'reflectedLight.directDiffuse += diffuseColor.rgb * sunTint * translucency * vLight.y *\n' +
                     '    pow(max(0.0, dot(-vF, sunDir)), 4.0) * (1.0 - clamp(dot(nWorld, vF), 0.0, 1.0));');
         };
-        material.customProgramCacheKey = () => cfg.angular ? 'forest-crowns-angular' : 'forest-crowns';
-        const mesh = new THREE.Mesh(cfg.angular ? angGeo(K) : geo, material);
+        material.customProgramCacheKey = () => cfg.angular ? (blocks ? 'forest-crowns-blocks' : 'forest-crowns-angular') : 'forest-crowns';
+        const mesh = new THREE.Mesh(cfg.angular ? angGeo(blocks ? 2 : K) : geo, material);
         mesh.frustumCulled = false;
         mesh.matrixAutoUpdate = false;
         mesh.onBeforeRender = (r, sc, camera) => {
             uniforms.ringOrigin.value.set(Math.floor(camera.position.x / s) - N / 2, Math.floor(camera.position.z / s) - N / 2);
             r.getDrawingBufferSize(size);
             shared.pxPerRad.value = size.y / (camera.fov * Math.PI / 180);
+            shared.viewPx.value.copy(size);
         };
         group.add(mesh);
         layers.crowns.push(mesh);

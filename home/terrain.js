@@ -40,6 +40,24 @@ export const TERRAIN_DEFAULTS = Object.freeze({
     // tree cover darkens by the shadow a canopy that dense casts, fading in between these distances (m)
     carpetShade: 0.45,
     carpetMeters: [1800, 4000],
+    // The canopy skin (from afar the forest is a surface, not crowns): past skinMeters[0] (fully from [1]) the
+    // ground rises by the trees' stand height (eco-cover B) times the share of the view the canopy fills: the
+    // tree cover seen at the eye's angle. Seen from above, a stand with tree cover c shows the ground through
+    // its gaps; obliquely, the crowns hide the gaps behind them and it closes: discrete crowns (Li & Strahler
+    // 1992): c(theta) = 1 - (1 - c)^sec(theta'), tan(theta') = skinDepth x tan(theta), theta off the ground's normal, skinDepth the crowns'
+    // depth over their width (canopy-research/lit-theory.md: 40 % at nadir is ~84 % at 60 deg for b/r = 2).
+    // The skin is the same mesh, raised: it follows every ridge and edge of the ground, costs no geometry,
+    // and puts the trees on the skyline. Forest edges stand as walls (skinWall darkens their foot: the
+    // trunks and the shade under the crowns). Its surface: lumps of crown size (skinCrown x stand height
+    // wide), lit by the sun as domes, fading to their mean where a pixel is bigger than a crown.
+    skinMeters: [1200, 2600],
+    skinDepth: 1.4,
+    skinClump: 0.6,     // clumping index (Nilson): ~0.56 conifers .. 0.66-0.72 broadleaf evergreen (MODIS; lit-theory.md)
+    skinCrown: 0.4,
+    skinBump: 0.9,
+    skinWall: 0.45,
+    skinShadow: 0.25,   // the canopy's colour: the tree layer's (eco-trees), less the shadowed share of a canopy seen from afar
+                        // (0.25 +- 0.12 in tropical forest, VHR imagery: Asner & Warner 2003)
     // The ground under the sea (below 0 m) is seen through the water: light goes down to the bed and back
     // up to the eye, each colour fading at its own rate per metre (red first: shallow sand shows turquoise,
     // deeper water blue), and the water scatters its own colour back as the bed fades. The sea's surface
@@ -139,6 +157,51 @@ vec3 ecoGround(vec3 base, vec2 xz, float plants, float trees) {
     return mix(base, col, p);
 }
 vec4 ecoCoverAt(vec2 xz) { return texture2D(ecoCover, (xz + ecoOffset) * ecoScale); }
+`;
+
+// The canopy skin's vertex (createTerrain, cfg.skin*): -> (share of the view the canopy fills, x the fade-in;
+// how far the ground rises; the stand height). trees: the vertex's tree cover.
+const SKIN_VERT_GLSL = `
+uniform sampler2D ecoCover;
+uniform vec2 ecoScale, skinMeters, coverMeters;
+uniform float ecoOffset, ecoHeight, skinDepth, skinClump;
+vec3 canopySkin(vec3 p, vec3 n, float trees) {
+    float on = smoothstep(skinMeters.x, skinMeters.y, distance(p.xz, cameraPosition.xz));
+    trees = clamp(trees, 0.0, 1.0);
+    if (on <= 0.0 || trees < 0.004) return vec3(0.0);
+    float h = textureLod(ecoCover, (p.xz + ecoOffset) * ecoScale, 0.0).b * ecoHeight;
+    vec3 r = normalize(cameraPosition - p);
+    float cn = abs(dot(r, n));                                      // the view's angle off the ground's normal:
+    float tanT = sqrt(max(1.0 - cn * cn, 0.0)) / max(cn, 1e-3);    // a slope facing the eye is seen through its gaps
+    float secP = sqrt(1.0 + skinDepth * skinDepth * tanT * tanT);  // through crowns deeper than wide (Li-Strahler)
+    // clumped crowns (groves, clusters) hide each other obliquely, so the gaps close slower than for crowns at
+    // random: the path's excess weighed by the clumping index (exact from straight on)
+    float c = 1.0 - pow(max(1.0 - trees, 1e-4), 1.0 + skinClump * (secP - 1.0));
+    return vec3(on * c, on * c * h, h);
+}
+`;
+// The canopy skin's surface (fragment): crown-sized domes lit by the sun, fading where a pixel outgrows them.
+const SKIN_FRAG_GLSL = `
+uniform float skinCrown, skinBump, skinWall, skinShadow;
+uniform sampler2D ecoTrees;
+// the skin's colour where it shows (share): the tree layer's, its shaded share and the crowns' lumps
+vec3 skinColor(vec3 col, vec2 xz, float share) {
+    if (share <= 0.0) return col;
+    vec3 t = texture2D(ecoTrees, (xz + ecoOffset) * ecoScale).rgb * (1.0 - skinShadow) * (1.0 + 0.6 * canopy(xz));
+    return mix(col, t, share);
+}
+vec3 skinNormal(vec3 wn, vec2 xz, float h, float share) {
+    float D = max(skinCrown * h, 2.0);
+    float px = length(fwidth(xz));
+    float fade = share * (1.0 - smoothstep(0.3 * D, 1.2 * D, px));
+    if (fade <= 0.0) return wn;
+    float e = 0.3 * D;
+    vec2 q = xz / D;
+    float gx = crownField(q + vec2(0.3, 0.0)) - crownField(q - vec2(0.3, 0.0));
+    float gz = crownField(q + vec2(0.0, 0.3)) - crownField(q - vec2(0.0, 0.3));
+    // height = 1 - crownField: the domes rise to the crowns' middles
+    return normalize(wn + skinBump * fade * vec3(gx, 0.0, gz) / 0.6);
+}
 `;
 
 // The surface of the lake over (x, z), or far below everything where there is none (createTerrain's lake map).
@@ -322,6 +385,10 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
             litter: { value: cfg.litter }, litterColor: { value: new THREE.Color(cfg.litterColor) },
             carpetMeters: { value: new THREE.Vector2(...cfg.carpetMeters) },
             contactSharp: { value: cfg.contactSharp }, contactMeters: { value: new THREE.Vector3(...cfg.contactMeters) },
+            skinMeters: { value: new THREE.Vector2(...cfg.skinMeters) }, skinDepth: { value: cfg.skinDepth }, skinClump: { value: cfg.skinClump },
+            skinCrown: { value: cfg.skinCrown }, skinBump: { value: cfg.skinBump }, skinWall: { value: cfg.skinWall },
+            ecoHeight: { value: ecoTex.heightMeters ?? 32 },
+            ecoTrees: { value: ecoTex.trees ? load(ecoTex.trees, true) : null }, skinShadow: { value: cfg.skinShadow },
         });
     }
     // The 3D surface's plants and light, per vertex (surface.py; attribute surf =
@@ -419,14 +486,19 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
                 .replace('#include <common>', '#include <common>\n' + x.pars)
                 .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + x.lights);
         }
+        const skin = eco && surf;
         sh.vertexShader = sh.vertexShader
             .replace('#include <common>', '#include <common>\nattribute float rockFacet;\nvarying float vRockFacet;\nvarying vec2 vWorldXZ;\nvarying float vWorldY;\n' +
-                (surf ? 'attribute vec4 surf;\nvarying vec4 vSurf;\n' : '') + (paint ? 'attribute vec4 paint;\nvarying vec4 vPaint;\n' : ''))
+                (surf ? 'attribute vec4 surf;\nvarying vec4 vSurf;\n' : '') + (paint ? 'attribute vec4 paint;\nvarying vec4 vPaint;\n' : '') +
+                (skin ? 'varying vec3 vSkin;\n' + SKIN_VERT_GLSL : ''))
             .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockFacet = rockFacet;\nvWorldXZ = transformed.xz;\nvWorldY = transformed.y;\n' +
-                (surf ? 'vSurf = surf;\nvRockFacet *= 1.0 - surf.x;\n' : '') + (paint ? 'vPaint = paint;\n' : ''));   // plants hide the rock's faces
+                (surf ? 'vSurf = surf;\nvRockFacet *= 1.0 - surf.x;\n' : '') + (paint ? 'vPaint = paint;\n' : '') +   // plants hide the rock's faces
+                (skin ? (paint ? 'vSkin = canopySkin(transformed, normalize(objectNormal), surf.y * smoothstep(coverMeters.x, coverMeters.y, paint.z * 25.5));\n'
+                               : 'vSkin = canopySkin(transformed, normalize(objectNormal), surf.y);\n') + 'transformed.y += vSkin.y;\n' : ''));
         sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', '#include <common>\nvarying float vRockFacet;\nvarying vec2 vWorldXZ;\nvarying float vWorldY;\nuniform vec3 seaAbsorb, seaScatter;\n' + LAKE_GLSL + SEA_MASK_GLSL + SHORE_GLSL +
-                (surf ? 'varying vec4 vSurf;\nuniform float sunShadow, skyOcclusion, skyFloor;\n' : '') + (eco ? ECO_GLSL : ''))
+                (surf ? 'varying vec4 vSurf;\nuniform float sunShadow, skyOcclusion, skyFloor;\n' : '') + (eco ? ECO_GLSL : '') +
+                (skin ? 'varying vec3 vSkin;\n' + SKIN_FRAG_GLSL : ''))
             .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n' +
                 // under the sea or a lake: the bed seen through the water (seaAbsorb, seaScatter): down to
                 // the bed and back up along the eye's ray, each colour fading at its own rate; the water's
@@ -449,7 +521,11 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
                 '{ vec3 fn = cross(dFdx(vViewPosition), dFdy(vViewPosition)); float fl = length(fn);\n' +
                 '  vec3 face = fl > 1e-20 ? fn / fl : normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\n' +
                 '  if (!(length(vNormal) > 1e-3)) normal = face;\n' +
-                '  else if (vRockFacet > 0.0) normal = normalize(mix(normal, face, vRockFacet)); }');
+                '  else if (vRockFacet > 0.0) normal = normalize(mix(normal, face, vRockFacet));\n' +
+                (skin ? '  if (vSkin.x > 0.0) { normal = normalize(mix(normal, face, 0.6 * vSkin.x));\n' +
+                        '    vec3 wn = normalize((vec4(normal, 0.0) * viewMatrix).xyz);\n' +
+                        '    normal = normalize((viewMatrix * vec4(skinNormal(wn, vWorldXZ, vSkin.z, vSkin.x), 0.0)).xyz); }\n' : '') +
+                '  }');
         // the paint fields as false colour (paintView: 1 hardness, 2 bed, 3 loose depth, 4 coarse), over everything
         if (paint) sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', '#include <common>\nvarying vec4 vPaint;\nuniform float paintView;\nuniform vec2 coverMeters;\n')
@@ -469,10 +545,15 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
                 'reflectedLight.directDiffuse *= mix(1.0, vSurf.w, sunShadow);\n' +
                 'reflectedLight.indirectDiffuse *= mix(1.0, max(vSurf.z, skyFloor), skyOcclusion);');
         // (each insert goes straight after the include, so the later one here runs first)
+        const sk = (a) => skin ? `max(${a}, max(vSkin.x, smoothstep(0.3, 2.5, vSkin.y)))` : a;   // (a raised face is crowns: a wall is their sides)
         if (eco) sh.fragmentShader = sh.fragmentShader
             .replace('#include <color_fragment>', '#include <color_fragment>\n' + (surf
-                ? (paint ? '{ float cov = smoothstep(coverMeters.x, coverMeters.y, vPaint.z * 25.5); diffuseColor.rgb = ecoGround(diffuseColor.rgb, vWorldXZ, vSurf.x * cov, vSurf.y * cov); }'
-                         : 'diffuseColor.rgb = ecoGround(diffuseColor.rgb, vWorldXZ, vSurf.x, vSurf.y);')
+                // (the skin fills the view's share with plants; the shade between crowns stays the tree cover's)
+                ? (paint ? `{ float cov = smoothstep(coverMeters.x, coverMeters.y, vPaint.z * 25.5); diffuseColor.rgb = ecoGround(diffuseColor.rgb, vWorldXZ, ${sk('vSurf.x * cov')}, vSurf.y * cov); }`
+                         : `diffuseColor.rgb = ecoGround(diffuseColor.rgb, vWorldXZ, ${sk('vSurf.x')}, vSurf.y);`) +
+                  (skin ? '\ndiffuseColor.rgb = skinColor(diffuseColor.rgb, vWorldXZ, max(vSkin.x, smoothstep(0.3, 2.5, vSkin.y)) * step(0.001, vSkin.z));' : '') +
+                  (skin ? '\n{ vec3 fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); float up = abs((vec4(fn, 0.0) * viewMatrix).y);\n' +
+                          '  diffuseColor.rgb *= 1.0 - skinWall * smoothstep(0.35, 0.85, 1.0 - up) * clamp(1.0 - vSkin.y / max(vSkin.z, 0.1), 0.0, 1.0) * step(0.001, vSkin.z); }' : '')
                 : '{ vec4 cv = ecoCoverAt(vWorldXZ); diffuseColor.rgb = ecoGround(diffuseColor.rgb, vWorldXZ, cv.r * (1.0 - vRockFacet), cv.g); }'));
         // the baked vertex colours are sRGB bytes (bake-volume.py); three treats vertex colours
         // as linear, which washed them out: decode them before anything is mixed in
@@ -796,6 +877,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
     return {
         manifest: man, config: cfg, update, prime, heightAt, surfaceAt, groundAt, ecoAt,
         meshes: group.children,
+        uniforms: ecoUniforms,      // the ground's plant and skin uniforms, for tuning from the console (e.g. skinMeters)
         seaMask: seaMaskUniforms,   // uniforms for SEA_MASK_GLSL (the sea's surface draws only where seaAt())
         seaDepth: seaDepthUniforms, // the sea floor's depth past the meshed ground (main.js: the deep water)
         // add shading to the ground: {key, uniforms, pars (fragment declarations), lights (code after the

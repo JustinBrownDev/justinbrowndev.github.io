@@ -32,7 +32,7 @@ export const FOREST_DEFAULTS = Object.freeze({
     topMeters: 20,          // resolution of the top view (ground height, tree cover, light)
     spacing: 8,             // ring 0: one candidate crown per this many metres (a closed laurel canopy's crowns)
     cells: 160,             // each ring is cells x cells candidate spots around the viewer
-    rings: 8,               // each ring doubles the spacing of the one inside it (8: ~80 km, the whole island)
+    rings: 4,               // each ring doubles the spacing of the one inside it (4: ~5 km; past that the canopy skin, terrain.js)
     growth: 1.12,           // crowns stand this much taller per ring (skyline bumps stay visible far off)
     fill: 1.25,             // a crown is up to this share of its ring's spacing wide (times sqrt(tree
                             // cover)): it stands for the patch of canopy around it, so the forest covers
@@ -785,7 +785,7 @@ export function createForest({ scene, renderer, terrain, overrides = {} }) {
             ? (cfg.innerRadius > 0 ? [cfg.innerRadius, cfg.innerRadius + cfg.innerFadeMeters] : [-2, -1])
             : [prevOuter * (1 - cfg.ringFade), prevOuter];
         const ringParams = new THREE.Vector4(s, 100 + 10 * k, k === 0 ? 0 : Math.min(1, k / cfg.groundRings), cfg.growth ** k);
-        const ringFade = new THREE.Vector4(fade[0], fade[1], k === cfg.rings - 1 ? outer : outer * (1 - cfg.ringFade), outer);
+        const ringFade = new THREE.Vector4(fade[0], fade[1], outer * (1 - cfg.ringFade), outer);   // (the last fades out too: the skin carries on)
         const uniforms = {
             ...shared,
             ringOrigin: { value: new THREE.Vector2() }, ringParams: { value: ringParams }, ringFade: { value: ringFade },

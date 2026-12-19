@@ -43,6 +43,10 @@ colour from afar (the plants seen from above), at manifest.ecology.texture.meter
                                      manifest.ecology.types, 255 none): for crowns drawn far off
         assets/island/eco-shrubs.png RGBA: R = shrub cover, G = shrub height / shrubHeightMeters,
                                      B = the dominant shrub type (255 none): shrubs drawn near
+        assets/island/eco-ground.png RGBA: the same for the ground layer (R cover, G height /
+                                     groundHeightMeters, B the dominant type): its plants drawn near,
+                                     and the ground's colour by layer (build-ground-layer.py makes
+                                     the same image from tiles that are already built)
 
 Usage: python tools/island/build-tiles.py [--src DIR]   (DIR: another bake folder, e.g. one
        bake-heightmap.py/bake-volume.py wrote with --out, to view an experiment)
@@ -151,10 +155,14 @@ def eco_textures(src, meta):
         sh = np.clip(np.round(z['shrub_height'][::f, ::f].astype(np.float32) * ECO_HEIGHT_STEP / 8 * 255), 0, 255).astype(np.uint8)
         sdom = np.where(sc > 0, z['shrub_dominant'][::f, ::f], 255).astype(np.uint8)
         Image.fromarray(np.dstack([sc, sh, sdom, np.full(sc.shape, 255, np.uint8)])).save(os.path.join(OUT, 'eco-shrubs.png'), optimize=True)
+        gc = z['ground_cover'][::f, ::f]
+        gh = np.clip(np.round(z['ground_height'][::f, ::f].astype(np.float32) * ECO_HEIGHT_STEP / 8 * 255), 0, 255).astype(np.uint8)
+        gdom = np.where(gc > 0, z['ground_dominant'][::f, ::f], 255).astype(np.uint8)
+        Image.fromarray(np.dstack([gc, gh, gdom, np.full(gc.shape, 255, np.uint8)])).save(os.path.join(OUT, 'eco-ground.png'), optimize=True)
         Image.fromarray(rgb).save(os.path.join(OUT, 'eco-color.png'), optimize=True)
         Image.fromarray(np.clip(np.round(cov * 255), 0, 255).astype(np.uint8)).save(os.path.join(OUT, 'eco-cover.png'), optimize=True)
         return {'color': 'eco-color.png', 'cover': 'eco-cover.png', 'trees': 'eco-trees.png', 'shrubs': 'eco-shrubs.png',
-                'shrubHeightMeters': 8, 'metersPerPixel': cell * f, 'size': [shape[1], shape[0]],
+                'ground': 'eco-ground.png', 'groundHeightMeters': 8, 'shrubHeightMeters': 8, 'metersPerPixel': cell * f, 'size': [shape[1], shape[0]],
                 'heightMeters': 32}
     except Exception as e:
         print(f'warning: ecology images not built ({e})')
@@ -270,7 +278,7 @@ def main():
         'ecology': eco[2] if eco else None,
         'tiles': have,
     }
-    for n in ('eco-color.png', 'eco-cover.png', 'eco-trees.png', 'eco-shrubs.png', 'eco-light.png', 'surface.bin.gz'):
+    for n in ('eco-color.png', 'eco-cover.png', 'eco-trees.png', 'eco-shrubs.png', 'eco-ground.png', 'eco-light.png', 'surface.bin.gz'):
         if os.path.exists(os.path.join(OUT, n)):
             os.remove(os.path.join(OUT, n))
     tex = eco_textures(src, meta) if eco else None

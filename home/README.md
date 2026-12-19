@@ -119,7 +119,7 @@ remain in the history before that commit.)
    island-wide plant images at 30 m (`eco-color.png` the plants from above,
    `eco-cover.png` cover and stand height, `eco-trees.png` the tree layer's
    colour and dominant type, `eco-shrubs.png` the shrub layer's cover,
-   height and type) for the forest and shrubs drawn on the GPU; `surface.bin.gz` (plants, tree cover, sky and sun
+   height and type, `eco-ground.png` the same for the ground layer) for the forest, shrubs and ground plants drawn on the GPU; `surface.bin.gz` (plants, tree cover, sky and sun
    per ground-mesh vertex) and the sun's direction (`manifest.lighting`).
    Channels are named in the manifest.
 

@@ -11,7 +11,7 @@
 // World space: x east, z south, metres.
 import * as THREE from 'three';
 import { createGround } from './ground.js';
-import { PIXEL_GLSL, CANOPY_TONE_GLSL } from './forest.js';
+import { PIXEL_GLSL, CANOPY_TONE_GLSL, KIND_WARP_GLSL } from './forest.js';
 
 export const TERRAIN_DEFAULTS = Object.freeze({
     baseUrl: 'assets/island/',
@@ -114,7 +114,28 @@ export const TERRAIN_DEFAULTS = Object.freeze({
     // With the paint fields: the plants' and the soil's colour only where the ground carries cover (loose depth over
     // coverMeters [from, to]); bare rock shows the rock. contacts.py cuts the mesh at the contact, so this is a line.
     coverMeters: [0.2, 0.35],
+    // The ground's colour by the plants' levels of detail (with the suite's plants drawn: main.js sets it). Without
+    // it the ground carries the colour of everything that grows on it at every distance. With it the ground near
+    // the viewer is what it is, soil and litter, and the plants standing on it are drawn (forest.js, woods.js); a
+    // layer's colour comes into the ground as that layer's plants go, by the very numbers that step them down and
+    // end them (forest.js sets lodTrees, lodShrubs, lodGroundL from woods.js each frame; LOD_GLSL). The trees'
+    // colour comes as the canopy skin, which rises by the same share (in place of skinMeters).
+    // (which kind's colour: read as the plants' kinds are, forest.js kindWarp and layers.*.least, which forest.js sets here)
+    lodGround: false,
 });
+
+// How far a layer's colour is in the ground at distance d, for plants H tall: by the plants' own measure (woods.js:
+// a plant's height in the picture, H x lodPerRad / d; it steps down its ladder by it, and ends under a least height
+// or between two distances). lod: the distances its plants end between (each at its own), and the heights in pixels
+// between which the colour comes in (forest.js layers.*.fill: from where the plants are drawn too coarsely to hide
+// the ground they stand for, to where they end).
+const LOD_GLSL = `
+uniform float lodPerRad;
+float lodIn(vec4 lod, float H, float d) {
+    float tall = H * lodPerRad / max(d, 1.0);
+    return clamp(max((d - lod.x) / max(lod.y - lod.x, 1.0), (lod.z - tall) / max(lod.z - lod.w, 1e-3)), 0.0, 1.0);
+}
+`;
 
 // Ground colour from the ecology (see createTerrain). uint hash: irregular, never periodic.
 const ECO_GLSL = `
@@ -127,6 +148,14 @@ uniform vec3 contactMeters;
 uniform vec3 litterColor;
 uniform vec2 carpetMeters;
 uniform vec3 canopyMeters, canopyShade;
+#ifdef LOD_GROUND
+uniform sampler2D ecoShrubs, ecoGroundL;
+uniform vec4 lodShrubs, lodGroundL;
+uniform vec3 typeColorLin[32];
+uniform float typeLeast[32], shrubHeightM, groundHeightM;
+uniform vec2 kindWarpBy;
+` + LOD_GLSL + KIND_WARP_GLSL + `
+#endif
 float groundPxMax = 0.0;
 float groundPxMin = 0.0;   // ... and across its narrow way (ground seen at a low angle: a pixel is long along the view, not wide)
 float groundPx = 0.0;   // metres of ground across a pixel here (set first thing: the block-snapped place has no slope of its own)
@@ -227,6 +256,25 @@ vec3 ecoGround(vec3 base, vec2 xz, float plants, float trees) {
     float nearShade = 1.0 - smoothstep(shadeMeters.x, shadeMeters.y, distance(xz, cameraPosition.xz));
     col *= 1.0 - trees * (crownGap * nearShade + canopy(xz) + far * carpetShade * (1.0 - 0.5 * trees));
     float p = clamp(plants * ecoStrength, 0.0, 1.0);
+#ifdef LOD_GROUND
+    {   // (in the blocks' zone too: the layers are blended there, not one or the other per block)
+        // The ground as it is under the plants that are drawn: soil (litter under trees), and over it each layer's
+        // colour by the share of its plants that are no longer drawn here. The layers' shares of the ground are the
+        // images' (from the top down: what the shrubs leave, the ground layer covers), brought to the vertex's own
+        // plant cover; the trees' share comes as the skin (skinColor).
+        float d = distance(xz, cameraPosition.xz);
+        vec2 uv = (xz + ecoOffset) * ecoScale, size = vec2(textureSize(ecoShrubs, 0));
+        ivec2 tp = clamp(ivec2(floor(kindWarp(xz, kindWarpBy) * ecoScale * size + 0.5)), ivec2(0), ivec2(size) - 1);
+        vec4 sl = texture2D(ecoShrubs, uv), gl = texture2D(ecoGroundL, uv);
+        int st = int(texelFetch(ecoShrubs, tp, 0).b * 255.0 + 0.5), gt = int(texelFetch(ecoGroundL, tp, 0).b * 255.0 + 0.5);
+        float S = st < 32 ? (1.0 - trees) * sl.r : 0.0, G = gt < 32 ? (1.0 - trees) * (1.0 - sl.r) * gl.r : 0.0;
+        float k = min(p / max(trees + S + G, 0.02), 2.0);
+        vec3 c = mix(base, litterColor, litter * trees * sqrt(trees) * min(p / max(trees, 0.02), 1.0));
+        if (gt < 32) c = mix(c, typeColorLin[gt], clamp(G * k / max(1.0 - trees - S, 0.05), 0.0, 1.0) * lodIn(lodGroundL, max(gl.g * groundHeightM, typeLeast[gt]), d));
+        if (st < 32) c = mix(c, typeColorLin[st], clamp(S * k / max(1.0 - trees, 0.05), 0.0, 1.0) * lodIn(lodShrubs, max(sl.g * shrubHeightM, typeLeast[st]), d));
+        return c * (1.0 - trees * (crownGap * nearShade + canopy(xz) + far * carpetShade * (1.0 - 0.5 * trees)));
+    }
+#endif
     if (blockRand >= 0.0) return mix(base, col, step(fract(blockRand * 7.31), p));   // the block is plants, or the ground behind them
 #ifdef CONTACT_SHARP
     {
@@ -252,11 +300,23 @@ const SKIN_VERT_GLSL = `
 uniform sampler2D ecoCover;
 uniform vec2 ecoScale, skinMeters, coverMeters;
 uniform float ecoOffset, ecoHeight, skinDepth, skinClump;
+#ifdef LOD_GROUND
+uniform vec4 lodTrees;
+` + LOD_GLSL + `
+#endif
 vec3 canopySkin(vec3 p, vec3 n, float trees) {
-    float on = smoothstep(skinMeters.x, skinMeters.y, distance(p.xz, cameraPosition.xz));
     trees = clamp(trees, 0.0, 1.0);
+#ifdef LOD_GROUND
+    // (the skin is the trees that are no longer drawn: it comes in as they go, by the same numbers)
+    if (trees < 0.004 || distance(p.xz, cameraPosition.xz) < 0.5 * lodTrees.x) return vec3(0.0);
+    float h = textureLod(ecoCover, (p.xz + ecoOffset) * ecoScale, 0.0).b * ecoHeight;
+    float on = lodIn(lodTrees, h, distance(p.xz, cameraPosition.xz));
+    if (on <= 0.0) return vec3(0.0);
+#else
+    float on = smoothstep(skinMeters.x, skinMeters.y, distance(p.xz, cameraPosition.xz));
     if (on <= 0.0 || trees < 0.004) return vec3(0.0);
     float h = textureLod(ecoCover, (p.xz + ecoOffset) * ecoScale, 0.0).b * ecoHeight;
+#endif
     vec3 r = normalize(cameraPosition - p);
     float cn = abs(dot(r, n));                                      // the view's angle off the ground's normal:
     float tanT = sqrt(max(1.0 - cn * cn, 0.0)) / max(cn, 1e-3);    // a slope facing the eye is seen through its gaps
@@ -394,6 +454,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
     // mean where a pixel is bigger than a crown.
     const ecoTex = man.ecology?.texture;
     const ecoUniforms = {};
+    const lodGround = !!(cfg.lodGround && ecoTex && ecoTex.shrubs && ecoTex.ground && man.lighting);
     if (ecoTex) {
         const loader = new THREE.TextureLoader();
         const load = (n, srgb) => {
@@ -423,6 +484,17 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
             ecoHeight: { value: ecoTex.heightMeters ?? 32 },
             ecoTrees: { value: ecoTex.trees ? load(ecoTex.trees, true) : null }, skinShadow: { value: cfg.skinShadow }, skinMix: { value: cfg.skinMix },
         });
+        if (lodGround) {
+            const per = (f) => Array.from({ length: 32 }, (_, i) => f(man.ecology.types[i]));
+            Object.assign(ecoUniforms, {
+                ecoShrubs: { value: load(ecoTex.shrubs, false) }, ecoGroundL: { value: load(ecoTex.ground, false) },
+                shrubHeightM: { value: ecoTex.shrubHeightMeters ?? 8 }, groundHeightM: { value: ecoTex.groundHeightMeters ?? 8 }, kindWarpBy: { value: new THREE.Vector2(22, 16) },
+                typeColorLin: { value: per(t => new THREE.Vector3(...[0, 2, 4].map(k => Math.pow(parseInt((t?.color ?? '808080').slice(k, k + 2), 16) / 255, 2.2)))) },
+                typeLeast: { value: per(() => 0.25) },
+                // (until forest.js says where the plants end, none has: the ground is bare of their colour)
+                lodTrees: { value: new THREE.Vector4(1e9, 2e9, 0, -1) }, lodShrubs: { value: new THREE.Vector4(1e9, 2e9, 0, -1) }, lodGroundL: { value: new THREE.Vector4(1e9, 2e9, 0, -1) }, lodPerRad: { value: 1000 },
+            });
+        }
     }
     // The 3D surface's plants and light, per vertex (surface.py; attribute surf =
     // plants, trees, sky, sun), when baked for this ground.bin.
@@ -527,7 +599,8 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
         // What a setting switches off is left out of the program, not branched round: a software renderer works
         // every branch out for every pixel, taken or not (contactSharp 0, paintView 0, and on the light variant
         // the shore's bands and the skin's walls).
-        sh.fragmentShader = `#define CANOPY_SCALES ${light ? cfg.lightCanopyScales : 3}\n` + `#define BLOCK_FOLIAGE ${(+cfg.blockFoliagePixels).toFixed(1)}\n` + (cfg.contactSharp > 0 ? '#define CONTACT_SHARP\n' : '') + (light ? '#define CANOPY_FAR_ONLY\\n' : '') + sh.fragmentShader;
+        if (lodGround) sh.vertexShader = '#define LOD_GROUND\n' + sh.vertexShader;
+        sh.fragmentShader = (lodGround ? '#define LOD_GROUND\n' : '') + `#define CANOPY_SCALES ${light ? cfg.lightCanopyScales : 3}\n` + `#define BLOCK_FOLIAGE ${(+cfg.blockFoliagePixels).toFixed(1)}\n` + (cfg.contactSharp > 0 ? '#define CONTACT_SHARP\n' : '') + (light ? '#define CANOPY_FAR_ONLY\\n' : '') + sh.fragmentShader;
         sh.vertexShader = sh.vertexShader
             .replace('#include <common>', '#include <common>\nattribute float rockFacet, skirt;\nvarying float vRockFacet;\nvarying vec2 vWorldXZ;\nvarying float vWorldY;\n' +
                 (surf ? 'attribute vec4 surf;\nvarying vec4 vSurf;\n' : '') + (paint ? 'attribute vec4 paint;\nvarying vec4 vPaint;\n' : '') +

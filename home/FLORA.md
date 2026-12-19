@@ -1,6 +1,7 @@
 # Flora: the tree suite
 
-State on 2026-12-19 (fourth pass the same day: a tree is the same tree at every level, "One tree down the ladder";
+State on 2026-12-19 (fifth pass: the shrubs and the ground layer are drawn in the island and the ground's colour
+follows the plants' levels, "The layers in the island, and the ground's colour by level"; not pushed. Fourth pass the same day: a tree is the same tree at every level, "One tree down the ladder";
 then generators for the shrubs and the ground layer, "Shrubs and the ground layer"; not pushed. Third pass: the ladder down to a tree of a few pixels, in the island; pushed to the live site). Trees are built the way the plants are built (`home/flora.js`), then reduced step by step through
 the generator. The island's page draws them at every distance out to about 5 km; past that the ground's canopy
 skin is the layer. The sandbox is `/suite.html`; the measure of the ladder is `/ladder.html`.
@@ -136,9 +137,7 @@ is drawn in full: the grass is 819 at most at the close level, the herb 130). Si
 1.3-2.1 m, salt scrub 0.85-1.3, cistus 0.85-1.1, broom 1.4-2.1, grass 0.43-0.49, reed 3.4-4.5.
 
 **Not done, wrong, or guessed:**
-- **Not in the island.** The page still draws shrubs as `forest.js`'s large triangles and the ground layer
-  as colour only. Next: shrubs through the woods' machinery (their own sheet: the shrub layer's spots), then
-  ground plants near the viewer.
+- (In the island since the fifth pass: see the next section.)
 - **Species are my picks** for the bake's type names (Canary, as the trees; the lava lichen is Hawaiian). The
   herb and the grass especially stand for many plants.
 - **No flowers or seed heads**: the grass has no culms, the reed no plume, the cistus and buttercup no
@@ -147,7 +146,96 @@ is drawn in full: the grass is 819 at most at the close level, the herb 130). Si
 - **The spurge is thin-leaved** (in life the rosettes read as a grey-green dome in the wet season, bare in the
   dry); the broom is more upright than the real hemisphere; the herb's blades come out dark.
 - `flora-steps.mjs` runs on them but its pixel sizes are the trees'; the fern steps coarsely (846, 180, 18).
-- `height` is the stems' top; `top` (as drawn) is the plant's, which the island must scale by.
+- `height` is the stems' top; `top` (as drawn) is the plant's, which the island scales by (`byTop`).
+
+## The layers in the island, and the ground's colour by level (2026-12-19, fifth pass)
+
+Justin: "Do the island shrubs machinery, and the ground plants near the viewer, and work on the soil coloration
+coming in at LODs too. So the ground color comes from the same machinery that governs the lod. That's the last
+piece before really handling popping as one thing."
+
+**What runs.** With the suite's trees on (a graphics card; not `?flora=0`, not `?woods=0`) the page draws three
+layers by one machinery, `woods.js`, each from its own image of the bake:
+
+| layer | image | spot every | ladder (triangles at heights in pixels) | ends |
+|---|---|---|---|---|
+| trees | eco-trees, eco-cover | 8 m | stand.js 4,800 / 1,500, then 480 / 150 / 48 / 12 / 3 at 300, 110, 60, 25, 12, 6 | 4.3-5 km or 1.2 px |
+| shrubs | eco-shrubs | 1.5 m | 1,500 / 480 / 150 / 48 / 12 / 3 at 150, 60, 25, 12, 6 | 330-380 m or 3 px |
+| ground | eco-ground (new) | 0.75 m | 480 / 150 / 48 / 12 at 60, 25, 12 | 70-90 m or 7 px |
+
+Settings: `forest.js` `layers` (and `spread`, `kindWarp`, `treeFill`). `?layers=0`: neither drawn, `?layers=shrub`
+or `ground`: that one alone, `?lodGround=0`: the ground coloured as before. The old shrub triangles are hidden
+where the new shrubs run.
+
+- **eco-ground.png** is the ground layer as the shrubs' image is (cover, height / 8 m, dominant type).
+  `tools/island/build-ground-layer.py` made it from the data tiles already on the site (no bake); `build-tiles.py`
+  writes it from the next bake on.
+- **How many plants.** A spot bears a plant by cover x the spot's ground / the disc the plant hides (`spread` x its
+  height across: the kind's width over height as flora.js draws it, measured). So tall spurge stands sparse and
+  cistus dense at the same cover. Where that is over 1 (0.5 m saltscrub at 60 % cover on a 1.5 m grid; grass at 90 %)
+  every spot bears one and the plants cover less than the bake says.
+- **Kinds meet along a ragged line** (`KIND_WARP_GLSL`): the kind is read up to 16 m off by a smooth irregular
+  field, the same for the plants and for the ground's colour. It was the image's 30 m squares.
+- **A plant is scaled by its top as drawn** (`byTop`: the 1,500-triangle build's top, the same at every budget).
+- **Under trees** the layers get what the trees leave of the light (`treeShade`).
+
+**The ground's colour by the same numbers** (`terrain.js` `lodGround`, `LOD_GLSL`). Before, the ground carried the
+colour of everything growing on it at every distance, and plants were drawn over ground already their colour.
+Now the ground near the viewer is what it is, soil and litter, and each layer's colour comes into it by that
+layer's own measure: the plants' height in the picture (height x pixels per radian / distance: what steps them down
+the ladder) between two heights in pixels (`layers.*.fill`), and wholly past the distances that end them.
+`forest.js` hands the terrain the numbers each frame (`lodTrees`, `lodShrubs`, `lodGroundL`, `lodPerRad`), so
+changing a ladder moves the colour with it. A layer that is not drawn is in the ground everywhere.
+- ground layer: from 40 to 12 px (a 0.5 m tuft: 9 to 31 m, on a picture 900 pixels high); shrubs: 12 to 3.6 px (a 1 m shrub: 61 to 205 m).
+- trees: the **canopy skin** rises by the same rule, 6 to 2.5 px of the stand's height (a 10 m stand: 1.2 to 3 km;
+  it was fixed distances, `skinMeters`, which the rule replaces).
+- The colour comes in before the plants end, not as they end, because a plant of a few triangles a few pixels
+  tall hides less ground than the plants it stands for (blades thinner than a pixel). That is a stopgap for the
+  generator: see below.
+- In the far zone where the old code chose plants or ground per pixel, the layers are now blended.
+
+**Speed** (GTX 1060, 1600 x 900, median frame, in the page; old = `?layers=0&lodGround=0`):
+
+| view | old | new |
+|---|---|---|
+| spurge scrub, eye height | 16.0 ms | 18.2 |
+| cistus scrub | 14.9 | 18.7 |
+| grassland | 11.0 | 12.0 |
+| fern ground by a lake | 14.3 | 16.9 |
+| laurel forest, ferns under it | 17.9 | 19.3 |
+| 150 m over open woodland | 17.8 | 20.2 |
+| 400 m up, looking out | 15.4 | 16.3 |
+
+Two changes to `woods.js` got it there (the first try cost 5 to 8 ms):
+- **A level is one draw call**, its chunks listed in a small texture (was a call a chunk: about 390 calls a
+  frame, now about 40). The picture is the same but for a few hundred pixels of 1.4 million. Frame time did not
+  move: the card's time goes on vertices.
+- **`exact`** (the shrubs and the ground layer): a level draws only the spots that bear a plant which may be at
+  that level. The sheet's plants are read back when it is drawn; each frame every plant in view is put on the
+  list of the one or two levels its height may fall in. The picture is identical to drawing every spot of the
+  chunks; triangles sent fell from 18.3 to 13.2 million at the spurge view. Not used for the trees: the loop
+  runs over every plant of the sheet each frame, and the trees' sheet is 1.6 million spots. It would pay there
+  too (most of the trees' 12 million triangles are spots with no tree at that level), done by chunk.
+
+**Not done, wrong, or guessed:**
+- **Low-budget ground plants shrink.** Grass is 0.43 m tall at 1,500 triangles and 0.11 m at 48: the generator
+  drops and shortens blades instead of keeping the tuft's outline and area, so far tufts nearly vanish and the
+  ground's colour does the work from 31 m. The fix is in `flora.js` (blades to a few wide pieces of the tuft's
+  area), part of the leaves' steps.
+- **Nothing blends.** Plants still switch level in one frame, and end in one frame (on ground that by then has
+  their colour, so the end shows little). The colour's rise is smooth with distance but is not tied to each
+  plant's own moment.
+- **The colours do not match yet.** The ground takes the bake's type colour flat (grass `b9b070`); a plant's
+  leaves take that tint times the species' own leaf colour and its light, so in the pictures tufts come out
+  darker than the ground they hand over to. Not measured. One colour source for both is the next step for popping.
+- **Seen from above, the near ground is bare soil** around the point under the viewer (distance is measured along
+  the ground, as the plants' is, but tufts seen from above cover little).
+- **Moss and lichen are 5 cm plants**: drawn within a few metres, colour beyond. Reeds (to 2 m) stand on the
+  ground layer's grid like grass.
+- **Dense low scrub is under-covered** (see "How many plants"); a finer grid costs more read-back and loop time.
+- **The software renderer and `?flora=0`** keep the old path whole (ground coloured by everything, old shrubs).
+- The first frame after the sheet is redrawn (every 24 to 48 m walked) reads it back at once: 1 MB for the ground
+  layer, 4 MB for the shrubs. Not timed apart from the frames above.
 
 ## A tree's own size and habit
 

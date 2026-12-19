@@ -9,7 +9,7 @@ import { createPlayer } from './player.js';
 import { createCollisionWorld } from './collision.js';
 import { createTerrain, SEA_MASK_GLSL } from './terrain.js';
 import { createVegetation } from './vegetation.js';
-import { createForest } from './forest.js';
+import { createForest, FOREST_DEFAULTS } from './forest.js';
 
 const SKY = 0xbfd3e0;
 const SEA = 0x1f6fa8;
@@ -149,7 +149,9 @@ const collision = createCollisionWorld();
 const player = createPlayer(camera, renderer.domElement, collision);
 // lakes: the sea's surface over their bed (everywhere on their mesh: no sea mask)
 const terrain = await createTerrain({ scene, collision, renderer, lakeSurface: sea.material.clone(),
-    overrides: softwareRenderer ? { anisotropy: 1 } : {} });
+    // (?lodGround=0: the ground coloured by all its plants at every distance, as before the plants' levels governed it)
+    overrides: { ...(softwareRenderer ? { anisotropy: 1 } : {}),
+        lodGround: (() => { const q = new URLSearchParams(location.search); return (q.has('flora') ? q.get('flora') !== '0' : !softwareRenderer) && q.get('woods') !== '0' && q.get('lodGround') !== '0'; })() } });
 for (const k of ['seaMask', 'seaMaskSize', 'seaMaskMeters', 'seaMaskOn']) sea.material.uniforms[k].value = terrain.seaMask[k].value;
 const vegetation = createVegetation({ scene, terrain });
 // the forest draws itself once the island's top view exists (forest.js); until then there is the ground and its canopy skin
@@ -164,6 +166,8 @@ createForest({ scene, renderer, terrain, overrides: { stand: {
     close: { ...(closeQ.has('close') ? { count: +closeQ.get('close') } : {}), ...(closeQ.has('closeTris') ? { tris: +closeQ.get('closeTris') } : {}), ...(closeQ.has('closeMeters') ? { meters: +closeQ.get('closeMeters') } : {}) },
     ...(floraOn ? { flora: { tris: [4800, 1500], px: floraPx.slice(0, 2), perRadMax: 900 * +(closeQ.get('floraDetail') || 1), seeds: 4, crowd: 0.5, perMesh: [200, 1200], woods: closeQ.get('woods') === '0' ? null : { px: floraPx } } } : {}) },
     // (the bands the stand's trees hand over in, nearest first: one a budget)
+    // ?layers=0: no shrubs or ground plants drawn (the ground carries their colour) · ?layers=shrub or ground: that layer alone
+    ...(closeQ.get('layers') === '0' ? { layers: null } : closeQ.has('layers') ? { layers: Object.fromEntries(Object.entries(FOREST_DEFAULTS.layers).filter(([k]) => k === closeQ.get('layers'))) } : {}),
     angular: !new URLSearchParams(location.search).has('round'), onlyType: new URLSearchParams(location.search).get('tree'),
     ...(new URLSearchParams(location.search).has('fringe') ? { fringe: new URLSearchParams(location.search).get('fringe') === '0' ? null : new URLSearchParams(location.search).get('fringe').split(',').map(Number) } : {}) } }).then(f => { forest = f; window.__world.forest = f; applyQuality(); });
 deep.material.uniforms.seaAbsorb.value.set(...terrain.config.seaAbsorb);   // the same water as over the meshed bed

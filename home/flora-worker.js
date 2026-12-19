@@ -6,6 +6,9 @@
 import F from './flora.js';
 
 const lin = (v) => Math.pow(v, 2.2);
+// a plant's top (its leaves may stand over its stems), the same whatever the budget it is drawn at: the 1,500's
+const tops = new Map();
+const topOf = (kind, seed, opts) => { const key = kind + ' ' + seed + ' ' + (opts.crowd || 0); if (!tops.has(key)) tops.set(key, F.build(kind, seed, { ...opts, tris: 1500 }).top); return tops.get(key); };
 onmessage = (e) => {
     const { id, kind, seed, opts } = e.data;
     const t = F.build(kind, seed, opts), P = t.positions, C = t.colors, n = P.length / 3;
@@ -25,5 +28,5 @@ onmessage = (e) => {
         }
     }
     const A = F.pieceAttributes(t);
-    postMessage({ id, positions: P, normals, colors, ...A, crown: t.crown, height: t.height, triangles: n / 3 }, [P.buffer, normals.buffer, colors.buffer, A.aPc.buffer, A.aPs.buffer, A.aPt.buffer, A.aPn.buffer]);
+    postMessage({ id, positions: P, normals, colors, ...A, crown: t.crown, height: t.height, top: e.data.byTop ? topOf(kind, seed, opts) : t.top, triangles: n / 3 }, [P.buffer, normals.buffer, colors.buffer, A.aPc.buffer, A.aPs.buffer, A.aPt.buffer, A.aPn.buffer]);
 };

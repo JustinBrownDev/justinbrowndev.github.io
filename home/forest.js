@@ -29,6 +29,7 @@
 import * as THREE from 'three';
 import { createStand, LEAF_GLSL, STAND_DEFAULTS } from './stand.js';
 import { createWoods } from './woods.js';
+import F from './flora.js';
 
 // angular crowns: how a kind of tree's triangles are laid (types[].form; ANG_BEGIN_VERTEX)
 const FORMS = ['dome', 'tiers', 'fronds', 'weeping', 'layers', 'flames'];
@@ -137,7 +138,80 @@ export const FOREST_DEFAULTS = Object.freeze({
         width: 1.3,             // crown width as a share of the shrub's height
         treeShade: 0.75,        // under full tree cover a shrub gets this much less sun
     },
+    // The shrubs and the ground layer's plants as the suite's plants (flora.js), by the woods' machinery (woods.js),
+    // where the woods are on: each layer from its image (eco-shrubs.png, eco-ground.png: cover, height, dominant
+    // type), a candidate spot every `spacing` m (present by the cover), its own ladder (`px`: the heights in pixels
+    // at which a plant steps down; `levels`: triangles, a chunk's side in cells, chunks each way), ending between
+    // `endMeters` or under `minPx` pixels tall. Past its end a layer is the ground's colour (terrain.js lodGround:
+    // by these same numbers). least: a kind's least height (m), where the bake's height steps are coarser than the plant.
+    // fill: the layer's colour comes into the ground between these heights in pixels: a plant of a few triangles a
+    // few pixels tall hides less ground than the plants it stands for (blades thinner than a pixel), so the ground
+    // carries their colour from there on, and all of it before they end (the second number is over minPx x 1.2).
+    // (the trees: the canopy skin rises between these: a 10 m tree at 1.2 km and at 3 km. Seen from far the gaps
+    // between crowns close, which single trees of a few triangles do not show)
+    treeFill: [6, 2.5],
+    kindWarp: [22, 16],     // kinds meet along a ragged line: read up to [1] m off, by a field [0] m across (KIND_WARP_GLSL)
+    // a kind's width over its height, as flora.js draws it (the 90 % radius of its points x 2 / its top; four seeds)
+    spread: { spurge: 1.2, saltscrub: 1.05, cistus: 0.95, broom: 1.0, grass: 1.4, herb: 1.5, fern: 1.1, reed: 0.5, moss: 4.8, lichen: 1.6 },
+    layers: {
+        // (a level's chunks reach as far as a 2.5 m shrub is at it: the layer's tallest, bar a few)
+        shrub: { spacing: 1.5, salt: 900, px: [150, 60, 25, 12, 6], cells: 512, snap: 32, endMeters: [330, 380], minPx: 3, crowd: 0, fill: [12, 3.6], pad: 5,
+            levels: [{ tris: 1500, block: 4, half: 3 }, { tris: 480, block: 4, half: 6 }, { tris: 150, block: 8, half: 8 }, { tris: 48, block: 16, half: 8 }, { tris: 12, block: 32, half: 8 }, { tris: 3, block: 64, half: 4 }],
+            least: { default: 0.3 } },
+        // (a tuft of grass is whole at 480 triangles: the ground layer's ladder starts there)
+        ground: { spacing: 0.75, salt: 950, px: [60, 25, 12], cells: 256, snap: 16, endMeters: [70, 90], minPx: 7, crowd: 0, fill: [40, 12], pad: 2.5,
+            // (small chunks: one is drawn only as far as its own tallest plant is at its level, so few of them are; a level's
+            // chunks reach as far as the layer's tallest plants need, 1.25 m)
+            levels: [{ tris: 480, block: 4, half: 8 }, { tris: 150, block: 8, half: 8 }, { tris: 48, block: 16, half: 8 }, { tris: 12, block: 32, half: 4 }],
+            least: { default: 0.25, moss: 0.05, lichen: 0.045 } },
+    },
 });
+// Which kind grows at a place is read from the layer's image a little way off (kindWarp: up to `mix` m, by a smooth
+// irregular field `patch` m across), by the plants (the sheet) and by the ground's colour (terrain.js) alike: kinds
+// meet along a ragged line, not along the image's 30 m cells.
+export const KIND_WARP_GLSL = `
+float kwHash(ivec2 c) { uvec2 q = uvec2(c) * uvec2(1597334673u, 3812015801u); return float((q.x ^ q.y) * 1597334673u) * (1.0 / 4294967295.0); }
+float kwNoise(vec2 p) {
+    p = mat2(0.8, -0.6, 0.6, 0.8) * p;
+    vec2 c = floor(p), f = p - c; f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(kwHash(ivec2(c)), kwHash(ivec2(c) + ivec2(1, 0)), f.x), mix(kwHash(ivec2(c) + ivec2(0, 1)), kwHash(ivec2(c) + ivec2(1, 1)), f.x), f.y);
+}
+vec2 kindWarp(vec2 xz, vec2 warp) {   // warp: patch (m), mix (m)
+    vec2 a = xz / warp.x, b = xz / (0.31 * warp.x);
+    return xz + warp.y * (1.4 * (vec2(kwNoise(a), kwNoise(a + 43.7)) - 0.5) + 0.6 * (vec2(kwNoise(b + 11.3), kwNoise(b + 71.9)) - 0.5));
+}
+`;
+// a cell's plant of a layer, for woods.js's sheet: from the layer's image. As many plants as cover the ground the
+// layer covers: a plant of height H hides a disc `spread` x H across (the kind's width over its height, as drawn:
+// measured), so a spot bears one by cover x the spot's ground / the disc (where that is over 1, small plants in
+// dense cover, every spot bears one and the plants cover less than the bake says: a finer grid would be needed).
+const LAYER_SHEET = {
+    pars: KIND_WARP_GLSL + `
+uniform vec2 kindWarpBy;
+uniform float typeSpread[${32}];
+uniform sampler2D layerTex;
+uniform float layerHeight, treeShade;
+uniform vec3 typeColor[${32}];
+uniform float typeRow[${32}], typeLeast[${32}];
+`,
+    body: `
+    vec2 xz = (cell + 0.1 + 0.8 * vec2(fRand(cell, ringP.y), fRand(cell, ringP.y + 1.0))) * ringP.x;
+    vec2 uv = (xz + 0.5 * fEcoMeters) / (fEcoSize * fEcoMeters);
+    vec4 sl = texture2D(layerTex, uv);
+    int type = int(texelFetch(layerTex, clamp(ivec2(floor(kindWarp(xz, kindWarpBy) / fEcoMeters + 0.5)), ivec2(0), ivec2(fEcoSize) - 1), 0).b * 255.0 + 0.5);
+    bool known = type < 32;
+    float row = known ? typeRow[type] : -1.0;
+    float H = max(sl.g * layerHeight, known ? typeLeast[type] : 0.0), across = (known ? typeSpread[type] : 1.0) * H;
+    float height = H * (1.0 + sizeJitter * (fRand(cell, ringP.y + 4.0) - 0.5));
+    vec4 light = texture2D(topL, xz / topExtent);
+    float trees = texture2D(fCover, uv).g;
+    // (not on water)
+    float grow = (row >= 0.0 && fRand(cell, ringP.y + 2.0) < sl.r * ringP.x * ringP.x / max(0.785 * across * across, 1e-4) && light.a >= 0.5) ? 1.0 : 0.0;
+    oA = vec4(xz, topHeight(xz) - sink * height, height);
+    oB = vec4(grow, max(row, 0.0) / 255.0, light.g * (1.0 - 0.5 * treeShade * trees), light.b * (1.0 - treeShade * trees));   // (under trees: what they leave of the light)
+    oC = vec4(typeColor[known ? type : 0], sl.r);`,
+};
+
 
 
 // --- The top view: the baked ground seen from straight above ---
@@ -1521,13 +1595,51 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
         kinds: eco.types.filter(t => t.layer === 'tree').map(t => t.name), group, px: fl.woods.px, first: fl.tris.length, perRadMax: fl.perRadMax,
         lights: { ...STAND_DEFAULTS.close, ...(cfg.stand.close || {}) }, overrides: fl.woods.overrides || {},
     }) : null;
+    // the shrubs and the ground layer's plants: the same machinery, each layer from its own image
+    const layerWoods = {};
+    if (woods && cfg.layers) for (const [layer, lc] of Object.entries(cfg.layers)) {
+        const image = layer === 'shrub' ? tex.shrubs : tex[layer];
+        const names = eco.types.filter(t => t.layer === layer && F.SPECIES[t.name]).map(t => t.name);
+        if (!image || !names.length || !lc) continue;
+        const per = (f) => Array.from({ length: 32 }, (_, i) => f(eco.types[i]));
+        layerWoods[layer] = createWoods({
+            renderer, shared, crownCommon: CROWN_COMMON, ring: { spacing: lc.spacing, salt: lc.salt }, sunDir, kinds: names, group, px: lc.px, first: 0, perRadMax: fl.perRadMax, byTop: true,
+            lights: { ...STAND_DEFAULTS.close, ...(cfg.stand.close || {}) },
+            overrides: { cells: lc.cells, snap: lc.snap, sum: 4, exact: true, pad: lc.pad, padUp: 10, levels: lc.levels, endMeters: lc.endMeters, minPx: lc.minPx, crowd: lc.crowd },
+            sheet: { ...LAYER_SHEET, uniforms: {
+                layerTex: { value: load(image) }, layerHeight: { value: (layer === 'shrub' ? tex.shrubHeightMeters : tex[layer + 'HeightMeters']) ?? 8 }, treeShade: { value: cfg.shrubs ? cfg.shrubs.treeShade : 0.75 },
+                typeColor: { value: per(t => new THREE.Vector3(...[0, 2, 4].map(k => parseInt((t?.color ?? '808080').slice(k, k + 2), 16) / 255))) },
+                kindWarpBy: { value: new THREE.Vector2(...cfg.kindWarp) }, typeSpread: { value: per(t => t ? cfg.spread[t.name] ?? 1 : 1) },
+                typeRow: { value: per(t => t ? names.indexOf(t.name) : -1) }, typeLeast: { value: per(t => t ? lc.least[t.name] ?? lc.least.default : 0) } } },
+        });
+    }
+    // where each layer's plants end, for the ground's colour (terrain.js lodGround): the same numbers, each frame
+    const lodTo = terrain.uniforms && terrain.uniforms.lodTrees ? terrain.uniforms : null;
+    if (lodTo && cfg.layers) {
+        lodTo.kindWarpBy.value.set(...cfg.kindWarp);
+        eco.types.forEach((t, i) => { const lc = cfg.layers[t.layer]; if (lc && i < 32) lodTo.typeLeast.value[i] = lc.least[t.name] ?? lc.least.default; });
+    }
+    const tellGround = () => {
+        if (!lodTo) return;
+        const w = woods.lod;
+        lodTo.lodPerRad.value = w[3];
+        lodTo.lodTrees.value.set(w[0], w[1], ...cfg.treeFill);
+        // (a layer that is not drawn is in the ground's colour everywhere)
+        for (const [layer, u] of [['shrub', lodTo.lodShrubs], ['ground', lodTo.lodGroundL]]) {
+            const l = layerWoods[layer];
+            if (l) u.value.set(l.lod[0], l.lod[1], ...cfg.layers[layer].fill); else u.value.set(-2, -1, 1e9, 1e8);
+        }
+    };
     // the programs compiled in the background before the first frame that draws them (no frame waits on a compile)
     await renderer.compileAsync(group, new THREE.PerspectiveCamera(), scene);
     scene.add(group);
 
     return {
-        update(camera) { if (stand && camera) stand.update(camera); if (woods && camera) woods.update(camera, [Math.max(man.minHeight, -5), man.maxHeight]); },   // (the rest happens on the GPU, per frame: onBeforeRender)
-        stand, woods,
+        update(camera) {   // (the rest happens on the GPU, per frame: onBeforeRender)
+            if (stand && camera) stand.update(camera);
+            if (woods && camera) { const ys = [Math.max(man.minHeight, -5), man.maxHeight]; woods.update(camera, ys); for (const w of Object.values(layerWoods)) w.update(camera, ys); tellGround(); }
+        },
+        stand, woods, layerWoods,
         top, group, layers,
         // what the machine affords (main.js, budget.js): without the close-up trees the cards stand in up to the viewer;
         // the last ring shown fades out where the canopy skin takes over (terrain.js skinMeters)
@@ -1535,6 +1647,7 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
             shared.nearCut.value.set(...(cfg.angular ? (stand ? cfg.standMeters[cfg.standMeters.length - 1] : [0, 0]) : lv.trees ? cfg.nearMeters : [0, 0]));
             if (cfg.angular) for (const m of layers.trees) m.visible = false;   // (the triangle crowns are the trees at every range)
             if (woods) for (const m of layers.crowns) m.visible = false;   // (the woods are the trees past the stand's)
+            if (layerWoods.shrub) for (const m of layers.shrubs) m.visible = false;   // (and the suite's shrubs the shrubs)
         },
         // only the close trees (flora.js) of all the forest's layers: to see and time them alone (main.js ?only=close)
         onlyClose() { for (const m of group.children) if (!m.userData.close && !m.userData.woods) m.visible = false; },

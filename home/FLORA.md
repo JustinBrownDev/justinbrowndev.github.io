@@ -5,6 +5,52 @@ then reduced step by step, to end at one pixel = one grove. The island's page do
 live in a sandbox (`/suite.html`). The older forest (`forest.js`, `stand.js`, `treegen.js`) is still what the
 island draws.
 
+## Where it stands and what is next (written 2026-12-19, end of the session)
+
+**What runs.** The local site's page draws the suite's trees by default where there is a graphics card
+(`?flora=0`: the old generator's trees; with no card they are off unless `?flora=1`):
+
+| Where | What | Triangles a tree |
+|---|---|---|
+| the 2 nearest spots within 40 m | that spot's own tree, grown for it (`close`) | 48,000 |
+| to 30-45 m | one of 4 grown trees a kind, scaled to the spot's height | 4,800 |
+| to 90-130 m | the same, its own 4 | 1,500 |
+| to 240-320 m | | 480 |
+| to 540-620 m | | 150 |
+| beyond, and closed forest from 300-420 m | the old forest's layers (canopy units, crown rings, skin) | |
+
+The 112 trees of the bands (7 kinds x 4 bands x 4 seeds) are grown by a worker after the page starts, nearest
+band first: the wood fills in over the first 10 to 20 seconds. `?floraTris=4800,1500,480,150` sets the budgets
+(fewer numbers: fewer bands, from the far end), `?close=N`, `?closeTris=N`, `?only=close` (of the forest, only
+the new trees).
+
+**Measured, GTX 1060, 960 x 540, viewer on the ground** (`close-bench.mjs`, once the trees are grown): new
+7.1-9.2 ms a frame with 1.9 to 3.4 million triangles drawn; old 5.9-8.4 ms with 0.9 million. Turning: 8-10 ms,
+worst frame 11-19 ms (old 10-16). Not measured: with no card (it will not hold: millions of triangles at about
+0.085 ms a thousand), on a weaker card, flying, and the 10-20 s while the trees grow.
+
+**What is wrong in the island, in the order I would take it:**
+1. *The budgets by distance are a first guess, not measured.* 3 million triangles is ten times the ground's
+   300k. Next: for each band, the budget at which a tree at that band's distance cannot be told from the 48,000
+   one at the picture's size (the ladder's question, asked at the right size), then the count of trees that
+   leaves.
+2. *Popping* between bands and at the close trees: left alone until the levels are settled (Justin, 2026-12-19).
+3. *The far layers are still the old forest's* (units, rings, skin, the crowns' shadows on the ground): the
+   150-triangle tree hands over to them at 540-620 m, and in closed forest at 300-420 m. Their colour and
+   outline do not match the new trees. They are also what costs a second a frame with no card.
+4. *A band's tree is a palette tree scaled to the spot's height*, so its leaves scale too, and all are grown
+   half-crowded (`crowd` 0.5) whatever the cover; only the close two are the spot's own.
+5. *Light*: no sun through the leaves, no shadow of one tree on another; the shade under a wood is the bake's
+   light at the spot only. Trees under closed canopy look as lit as the ones at its edge.
+6. *The page's budget levels (`budget.js`) do not know these trees*: nothing steps them down on a slow machine.
+7. The pads' faults (flat, darker and more solid than blades) show in the 1,500 band at 45-130 m.
+
+**In the generator**, see "What is wrong" at the end; the pine's see-through crown and the alike-looking pines
+and palms are the plainest.
+
+**Commits** (jweb-pub `main`, local, not pushed): 23a1cc91 individuals, crown light, the close tree; e92c5564
+close trees in the island; 6be6eee7 the ladder; and this one, the ladder in the island's stand.
+
 ## The idea
 
 Realistic in construction, not in look. A tree is a species' architecture written as numbers: how many stems,

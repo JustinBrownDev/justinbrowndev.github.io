@@ -30,6 +30,10 @@ export const STAND_DEFAULTS = Object.freeze({
     // (no flicker between two at like distance); keep: grown trees kept ready; tris: the level's budget (0: its own).
     // sun, sky, ground: the scene's lights (main.js), which this material works out at the points, not the pixels.
     close: { count: 2, meters: 40, level: 'close', tris: 0, swap: 0.8, keep: 8, sun: [0xfff0da, 1.7], sky: [0xdde8ff, 1.4], ground: 0x5a5444 },
+    // The suite's trees for the whole stand (flora.js by its budget rule: FLORA.md "Down the ladder"), in place of the
+    // generator's: tris: the triangle budget at each of nearMeters' bands, nearest first; seeds: trees grown per kind
+    // and band (each spot takes one, scaled to its height); crowd: how forest-grown they are. null: the generator's.
+    flora: null,   // e.g. { tris: [4800, 1500, 480, 150], seeds: 4, crowd: 0.5, perMesh: [80, 400, 2200, 5000] }
     leafSize: { laurel: 1.0, heath: 0.6, pine: 0.5, thermophile: 0.9, palm: 1.8, willow: 0.7, mangrove: 1.0 },   // the kinds' leaves and clumps, x those sizes
 });
 
@@ -189,7 +193,23 @@ void main() {
 
     const lin = (v) => Math.pow(v / 255, 2.2);
     const variants = [];   // [kind index in the bake's types][level][seed] -> { mesh, height, tint, light }
+    const flora = cfg.flora && typeof Worker !== 'undefined' ? cfg.flora : null;
+    if (flora) cfg.levels = flora.tris.map((t) => 'flora ' + t);
+    const floraWork = [];   // the trees still to grow, nearest band first
     kinds.forEach((name, typeIndex) => {
+        if (flora) {
+            // (each a mesh with nothing in it until its tree is grown, off the page's thread: growTrees below)
+            if (!F.SPECIES[name]) return;
+            variants[typeIndex] = cfg.levels.map(() => []);
+            flora.tris.forEach((tris, L) => { for (let q = 0; q < flora.seeds; q++) {
+                const per = flora.perMesh[L], mesh = new THREE.InstancedMesh(new THREE.BufferGeometry(), null, per);
+                mesh.count = 0; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.userData.close = true;
+                const v = { mesh, height: 1, tint: null, light: null, triangles: 0, per, ready: false };
+                variants[typeIndex][L][q] = v;
+                floraWork.push({ v, L, kind: name, seed: cfg.firstSeed + q + 100 * L, tris });
+            } });
+            return;
+        }
         if (!T.kinds.includes(name)) return;
         variants[typeIndex] = cfg.levels.map(() => []);
         cfg.levels.forEach((level, L) => { for (let q = 0; q < cfg.seeds; q++) {
@@ -255,7 +275,7 @@ void main() {
     const close = cfg.close && cfg.close.count > 0 && typeof Worker !== 'undefined' ? cfg.close : null;
     let near = [], wanted = [], drawn = '', worker = null, jobs = 0;
     const grown = new Map();
-    const closeMaterial = close ? new THREE.ShaderMaterial({
+    const closeMaterial = close || flora ? new THREE.ShaderMaterial({
         side: THREE.DoubleSide, fog: true,
         uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tint: { value: new THREE.Vector3(1, 1, 1) }, light: { value: new THREE.Vector2(1, 1) }, skyFloor: { value: 0 },
             sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(close.sun[0]).multiplyScalar(close.sun[1]) },
@@ -272,12 +292,22 @@ void main() {
             uniform vec2 light;
             uniform float skyFloor;
             varying vec3 vLit;
+            #ifdef USE_INSTANCING
+            attribute vec3 aTint;
+            attribute vec2 aLight;
+            #endif
             void main() {
-                vec4 world = modelMatrix * vec4(position, 1.0);
-                vec3 n = normalize(mat3(modelMatrix) * normal);
+                // (a tree of its own: its spot's colour and light are the mesh's; one of many: each tree's own)
+                #ifdef USE_INSTANCING
+                mat4 toWorld = modelMatrix * instanceMatrix; vec3 tintHere = aTint; vec2 lightHere = aLight;
+                #else
+                mat4 toWorld = modelMatrix; vec3 tintHere = tint; vec2 lightHere = light;
+                #endif
+                vec4 world = toWorld * vec4(position, 1.0);
+                vec3 n = normalize(mat3(toWorld) * normal);
                 if (dot(n, cameraPosition - world.xyz) < 0.0) n = -n;
-                vec3 c = aCol.a > 0.5 ? tint * aCol.rgb : aCol.rgb;
-                vLit = c * (mix(groundCol, skyCol, 0.5 * n.y + 0.5) * max(light.x, skyFloor) + sunCol * max(dot(n, sunDir), 0.0) * light.y) * 0.31831;
+                vec3 c = aCol.a > 0.5 ? tintHere * aCol.rgb : aCol.rgb;
+                vLit = c * (mix(groundCol, skyCol, 0.5 * n.y + 0.5) * max(lightHere.x, skyFloor) + sunCol * max(dot(n, sunDir), 0.0) * lightHere.y) * 0.31831;
                 vec4 mvPosition = viewMatrix * world;
                 gl_Position = projectionMatrix * mvPosition;
                 #include <logdepthbuf_vertex>
@@ -295,6 +325,27 @@ void main() {
                 #include <fog_fragment>
             }`,
     }) : null;
+    // the stand's trees, grown one after another by a worker of their own; each joins the picture when it is ready
+    if (flora) {
+        const floraMaterial = closeMaterial.clone();
+        floraMaterial.uniforms.sunDir.value.copy(sunDir); floraMaterial.uniforms.skyFloor.value = shared.skyFloor.value;
+        floraWork.sort((a, b) => a.L - b.L);
+        const grower = new Worker(new URL('./flora-worker.js', import.meta.url), { type: 'module' });
+        grower.onerror = (e) => console.warn('[stand] the trees\' worker failed:', e.message);
+        grower.onmessage = (e) => {
+            const { v } = floraWork[e.data.id], geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(e.data.positions, 3));
+            geo.setAttribute('normal', new THREE.BufferAttribute(e.data.normals, 3));
+            geo.setAttribute('aCol', new THREE.BufferAttribute(e.data.colors, 4));
+            v.tint = new THREE.InstancedBufferAttribute(new Float32Array(v.per * 3), 3); v.light = new THREE.InstancedBufferAttribute(new Float32Array(v.per * 2), 2);
+            geo.setAttribute('aTint', v.tint); geo.setAttribute('aLight', v.light);
+            v.mesh.geometry = geo; v.mesh.material = floraMaterial; v.mesh.visible = true;
+            v.height = e.data.height; v.triangles = e.data.triangles; v.ready = true;
+            group.add(v.mesh);
+            lastI = null;   // (place it: the next update refreshes)
+        };
+        floraWork.forEach((w, id) => grower.postMessage({ id, kind: w.kind, seed: w.seed, opts: { level: 'close', tris: w.tris, crowd: flora.crowd } }));
+    }
     function grow(c) {
         if (!worker) {
             worker = new Worker(new URL('./flora-worker.js', import.meta.url), { type: 'module' });
@@ -381,7 +432,8 @@ void main() {
                     tint: [Math.pow(C[o], 2.2) * jit, Math.pow(C[o + 1], 2.2) * jit, Math.pow(C[o + 2], 2.2) * jit], light: [B[o + 2], B[o + 3]] });
                 if (closeNow.has(key)) continue;   // (this spot's tree is drawn in full)
             }
-            const list = byLevel[L];
+            const list = flora ? byLevel[L].filter((u) => u.ready) : byLevel[L];
+            if (!list.length) continue;   // (its trees are not grown yet)
             const v = list[Math.floor(fRand(cellI, cellJ, salt + 41) * list.length) % list.length];
             const n = v.mesh.count;
             if (n >= v.per) continue;
@@ -395,7 +447,7 @@ void main() {
             v.mesh.count = n + 1;
             trees++; triangles += v.triangles;
         }
-        for (const v of all) {
+        for (const v of all) if (v.tint) {
             v.mesh.instanceMatrix.needsUpdate = true; v.tint.needsUpdate = true; v.light.needsUpdate = true;
         }
     }

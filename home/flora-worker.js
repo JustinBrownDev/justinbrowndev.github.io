@@ -1,0 +1,27 @@
+// Grows a tree of the suite (flora.js) off the page's own thread: a close tree takes 0.1 to 0.3 s to build, which
+// no frame should wait for. In: { id, kind, seed, opts }. Out: { id, positions, normals (each triangle's own),
+// colors (rgb linear, a: 1 leaf / 0 wood; a leaf's is its colour as a share of its species' leaf colour, for the
+// island to tint by the bake's colour of the kind at the spot), height, triangles }.
+import F from './flora.js';
+
+const lin = (v) => Math.pow(v, 2.2);
+onmessage = (e) => {
+    const { id, kind, seed, opts } = e.data;
+    const t = F.build(kind, seed, opts), P = t.positions, C = t.colors, n = P.length / 3;
+    const base = [0, 2, 4].map((k) => lin(parseInt(F.SPECIES[kind].leaf.slice(k, k + 2), 16) / 255));
+    const normals = new Float32Array(n * 3), colors = new Float32Array(n * 4);
+    for (let i = 0; i < n; i += 3) {
+        const o = i * 3;
+        const ux = P[o + 3] - P[o], uy = P[o + 4] - P[o + 1], uz = P[o + 5] - P[o + 2], vx = P[o + 6] - P[o], vy = P[o + 7] - P[o + 1], vz = P[o + 8] - P[o + 2];
+        let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        const l = Math.hypot(nx, ny, nz) || 1;
+        nx /= l; ny /= l; nz /= l;
+        for (let c = 0; c < 3; c++) {
+            const v = i + c, isLeaf = t.leaf[v];
+            normals[v * 3] = nx; normals[v * 3 + 1] = ny; normals[v * 3 + 2] = nz;
+            for (let k = 0; k < 3; k++) colors[v * 4 + k] = isLeaf ? lin(C[v * 3 + k]) / base[k] : lin(C[v * 3 + k]);
+            colors[v * 4 + 3] = isLeaf;
+        }
+    }
+    postMessage({ id, positions: P, normals, colors, height: t.height, triangles: n / 3 }, [P.buffer, normals.buffer, colors.buffer]);
+};

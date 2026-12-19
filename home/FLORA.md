@@ -198,6 +198,41 @@ the points instead of the pixels (`suite.html`'s default material now, the same 
 
 Building one takes 0.1 to 0.3 s in Node on this machine.
 
+## In the island (2026-12-19)
+
+The close trees are drawn by the island's page (`home/stand.js`, `close` in its settings; `home/flora-worker.js`
+grows them off the page's thread). The `count` (2) spots nearest the viewer within `meters` (40) that the forest
+says hold a tree get that spot's own tree: its kind, its height, a seed by its spot, forest-grown by the tree
+cover there; the ~50-triangle tree at the spot is left out while it stands. Colour and light follow the forest's
+rule, worked out at the points: the bake's colour of the kind at the spot times the leaf's own level, the scene's
+sun and sky times the bake's light at the spot. A tree is replaced only by one a fifth nearer.
+
+Address: `?close=N` (0: none), `?closeTris=N`, `?closeMeters=N`, `?only=close` (no other forest layer drawn).
+Measure: `node tools/island/diag/close-bench.mjs <outDir> <gpu|cpu> "only=close&close=2" ...` (viewer on the
+ground in the middle of the bake's largest stand of each kind, and at the spawn; `LAYERS=1` times each forest
+layer).
+
+Frame time with only the new trees as foliage (`?only=close`), viewer on the ground, median of still frames:
+
+| | no trees | 2 trees | 4 (60 m) | 8 (60 m) |
+|---|---|---|---|---|
+| no graphics card (720 x 405: the base level's picture of a 960 x 540 window) | 40-67 ms | 46-70 | 50-82 | 70-99 |
+| GTX 1060, 960 x 540 | 1.9-2.7 ms | 2.1-2.8 | | 2.4-4.0 |
+
+(Five views; the heath view apart: its ground alone is 108 ms with no card, 398k triangles.) With no card a
+tree in view costs 2 to 4 ms, which agrees with the sandbox's figure at this smaller picture. Turning is within
+a few ms of standing still. Growing a tree does not hold a frame (worst frame while growing: the same as the
+still frame).
+
+**The old forest with no card is over a second a frame** when the viewer stands in a wood (1.0-1.2 s; 37-64 ms
+with the forest hidden): of that the generator's ~50-triangle trees are 80-290 ms and the rest is the other
+forest layers. Not looked into further: those layers are to be replaced. README's "15 fps with no card" is from
+before the leaf shaders went onto them.
+
+What is not right yet in the island: a close tree appears and goes at once (no fade against the tree it
+replaces); among the old trees it is hidden by their large crown triangles and looks slight beside them; the
+crowns' shadows on the ground and the far canopy skin are still the old forest's; no sun through the leaves.
+
 ## What was measured about speed
 
 GTX 1060, one tree filling a 900 px view: 0.5 to 0.9 ms at t2 and below, 0.8 to 1.4 ms literal (5.2 ms for the

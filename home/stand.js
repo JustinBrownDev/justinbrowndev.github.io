@@ -10,6 +10,7 @@
 // Colour and light: the forest's one rule (see the material below), the same as forest.js's triangle crowns.
 import * as THREE from 'three';
 import T from './treegen.js';
+import F from './flora.js';
 
 export const STAND_DEFAULTS = Object.freeze({
     cells: 164,             // the picture of crowns is cells x cells of forest.js's ring 0 (8 m: 1312 m across: past the last level's reach)
@@ -23,6 +24,12 @@ export const STAND_DEFAULTS = Object.freeze({
     leafLook: [0.9, 0.22, 0.55, 0.7],   // a clump's size (m), a leaf's (m), how far the tone goes either way, how far a clump's facing turns from its triangle's
     leafCut: [1.3, 0.4],    // the crown's outline is cut ragged: by this many leaves, and by this share of a clump
     leafGap: 0.6,           // the dark between clumps (the look into the crown), as a share of the tone
+    // The close trees (flora.js, level `close`: FLORA.md "The close tree"): the `count` trees nearest the viewer within
+    // `meters` are that spot's own tree grown in full (its kind, its height, its seed by its spot, forest-grown by the
+    // cover there), in place of the generator's ~50 triangles. swap: a tree is only replaced by one this much nearer
+    // (no flicker between two at like distance); keep: grown trees kept ready; tris: the level's budget (0: its own).
+    // sun, sky, ground: the scene's lights (main.js), which this material works out at the points, not the pixels.
+    close: { count: 2, meters: 40, level: 'close', tris: 0, swap: 0.8, keep: 8, sun: [0xfff0da, 1.7], sky: [0xdde8ff, 1.4], ground: 0x5a5444 },
     leafSize: { laurel: 1.0, heath: 0.6, pine: 0.5, thermophile: 0.9, palm: 1.8, willow: 0.7, mangrove: 1.0 },   // the kinds' leaves and clumps, x those sizes
 });
 
@@ -87,7 +94,7 @@ function fRand(ci, cj, salt) {
 }
 
 export function createStand({ renderer, shared, crownCommon, ring, sunDir, kinds, nearMeters, group, closed = null, overrides = {} }) {
-    const cfg = { ...STAND_DEFAULTS, ...overrides };
+    const cfg = { ...STAND_DEFAULTS, ...overrides, close: overrides.close === false ? null : { ...STAND_DEFAULTS.close, ...(overrides.close || {}) } };
     const G = cfg.cells, s = ring.spacing, salt = ring.salt;
 
     // --- the crowns of the cells round the viewer, from crownAt() ---
@@ -240,6 +247,103 @@ void main() {
 
     const all = variants.flat(2).filter(Boolean);
     let lastI = null, lastJ = null, trees = 0, triangles = 0;
+
+    // --- the close trees ---
+    // near: the spots within reach as of the last refresh; grown: spot -> its tree (building, or a mesh); wanted: the
+    // spots that should be close trees now; drawn: those of them whose mesh is ready (the refresh leaves the
+    // generator's tree out at exactly these spots, so there is never both and never neither).
+    const close = cfg.close && cfg.close.count > 0 && typeof Worker !== 'undefined' ? cfg.close : null;
+    let near = [], wanted = [], drawn = '', worker = null, jobs = 0;
+    const grown = new Map();
+    const closeMaterial = close ? new THREE.ShaderMaterial({
+        side: THREE.DoubleSide, fog: true,
+        uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tint: { value: new THREE.Vector3(1, 1, 1) }, light: { value: new THREE.Vector2(1, 1) }, skyFloor: { value: 0 },
+            sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(close.sun[0]).multiplyScalar(close.sun[1]) },
+            skyCol: { value: new THREE.Color(close.sky[0]).multiplyScalar(close.sky[1]) }, groundCol: { value: new THREE.Color(close.ground).multiplyScalar(close.sky[1]) } }]),
+        // The forest's rule of colour and light, at the points: the bake's colour of the kind at the spot times the
+        // leaf's own level (its shade in the crown, its own tone); the scene's sun and sky on the triangle's facing
+        // (turned to the eye), times the bake's sun and sky light at the spot.
+        vertexShader: `
+            #include <common>
+            #include <fog_pars_vertex>
+            #include <logdepthbuf_pars_vertex>
+            attribute vec4 aCol;
+            uniform vec3 tint, sunDir, sunCol, skyCol, groundCol;
+            uniform vec2 light;
+            uniform float skyFloor;
+            varying vec3 vLit;
+            void main() {
+                vec4 world = modelMatrix * vec4(position, 1.0);
+                vec3 n = normalize(mat3(modelMatrix) * normal);
+                if (dot(n, cameraPosition - world.xyz) < 0.0) n = -n;
+                vec3 c = aCol.a > 0.5 ? tint * aCol.rgb : aCol.rgb;
+                vLit = c * (mix(groundCol, skyCol, 0.5 * n.y + 0.5) * max(light.x, skyFloor) + sunCol * max(dot(n, sunDir), 0.0) * light.y) * 0.31831;
+                vec4 mvPosition = viewMatrix * world;
+                gl_Position = projectionMatrix * mvPosition;
+                #include <logdepthbuf_vertex>
+                #include <fog_vertex>
+            }`,
+        fragmentShader: `
+            #include <common>
+            #include <fog_pars_fragment>
+            #include <logdepthbuf_pars_fragment>
+            varying vec3 vLit;
+            void main() {
+                #include <logdepthbuf_fragment>
+                gl_FragColor = vec4(vLit, 1.0);
+                #include <colorspace_fragment>
+                #include <fog_fragment>
+            }`,
+    }) : null;
+    function grow(c) {
+        if (!worker) {
+            worker = new Worker(new URL('./flora-worker.js', import.meta.url), { type: 'module' });
+            worker.onerror = (e) => console.warn('[stand] the close trees\' worker failed:', e.message);
+            worker.onmessage = (e) => {
+                const g = grown.get(e.data.id);
+                jobs--;
+                if (!g) return;
+                const geo = new THREE.BufferGeometry();
+                geo.setAttribute('position', new THREE.BufferAttribute(e.data.positions, 3));
+                geo.setAttribute('normal', new THREE.BufferAttribute(e.data.normals, 3));
+                geo.setAttribute('aCol', new THREE.BufferAttribute(e.data.colors, 4));
+                const material = closeMaterial.clone();
+                material.uniforms.sunDir.value.copy(sunDir); material.uniforms.skyFloor.value = shared.skyFloor.value;
+                material.uniforms.tint.value.set(...g.spot.tint); material.uniforms.light.value.set(...g.spot.light);
+                const mesh = new THREE.Mesh(geo, material);
+                // (grown to the spot's height as near as its seed's own height allows: the rest is a few per cent of scale)
+                const sc = g.spot.height / e.data.height;
+                mesh.position.set(g.spot.x, g.spot.base, g.spot.z); mesh.rotation.y = g.spot.yaw; mesh.scale.setScalar(sc);
+                mesh.visible = false; mesh.updateMatrixWorld(); mesh.userData.close = true;
+                geo.computeBoundingSphere();
+                group.add(mesh);
+                g.mesh = mesh; g.triangles = e.data.triangles;
+            };
+        }
+        const S = F.SPECIES[c.name], crowd = Math.min(Math.max((c.cover - 0.3) / 0.5, 0), 1);
+        grown.set(c.key, { spot: c, mesh: null, triangles: 0 });
+        jobs++;
+        worker.postMessage({ id: c.key, kind: c.name, seed: 1 + Math.floor(fRand(c.ci, c.cj, salt + 43) * 1e6),
+            opts: { level: close.level, tris: close.tris || undefined, crowd, size: Math.min(Math.max(c.height / (S.height * (1 + 0.3 * crowd)), 0.35), 1.8) } });
+    }
+    // which spots are the close trees now; true: the set that can be drawn has changed (a refresh is due)
+    function pickClose(camera) {
+        const cx = camera.position.x, cz = camera.position.z, was = new Set(wanted);
+        const ranked = near.map((c) => ({ c, d: Math.hypot(c.x - cx, c.z - cz) })).filter((o) => o.d < close.meters * (was.has(o.c.key) ? 1.15 : 1))
+            .sort((a, b) => a.d * (was.has(a.c.key) ? close.swap : 1) - b.d * (was.has(b.c.key) ? close.swap : 1)).slice(0, close.count);
+        wanted = ranked.map((o) => o.c.key);
+        for (const o of ranked) if (!grown.has(o.c.key) && jobs < 2) grow(o.c);
+        const keep = Math.max(close.keep, close.count + 4);
+        if (grown.size > keep) for (const [key, g] of grown) {   // (the oldest grown that is not wanted goes)
+            if (wanted.includes(key) || !g.mesh) continue;
+            group.remove(g.mesh); g.mesh.geometry.dispose(); g.mesh.material.dispose(); grown.delete(key);
+            if (grown.size <= keep) break;
+        }
+        const now = wanted.filter((k) => grown.get(k)?.mesh).sort().join(' ');
+        if (now === drawn) return false;
+        drawn = now;
+        return true;
+    }
     const mat = new THREE.Matrix4(), quat = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos3 = new THREE.Vector3(), scl = new THREE.Vector3();
     function refresh(ci, cj, camera) {
         passUniforms.cellOrigin.value.set(ci, cj);
@@ -254,6 +358,9 @@ void main() {
         for (const v of all) v.mesh.count = 0;
         trees = 0; triangles = 0;
         const [A, B, C] = buf;
+        const closeNow = new Set(drawn ? drawn.split(' ') : []);
+        near = [];
+        for (const [key, g] of grown) if (g.mesh) g.mesh.visible = closeNow.has(key);
         for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
             const o = (j * G + i) * 4;
             if (!(B[o] > 0)) continue;
@@ -268,6 +375,12 @@ void main() {
             let L = 0;
             while (L < nearMeters.length && dist >= nearMeters[L][0] + (nearMeters[L][1] - nearMeters[L][0]) * h) L++;
             if (L >= nearMeters.length) continue;
+            if (close && dist < close.meters + 3 * s && F.SPECIES[kinds[Math.round(B[o + 1])]]) {
+                const key = cellI + ',' + cellJ, jit = 1 + 0.25 * (fRand(cellI, cellJ, salt + 5) - 0.5);
+                near.push({ key, ci: cellI, cj: cellJ, name: kinds[Math.round(B[o + 1])], x, z, base: A[o + 2], height: A[o + 3], cover: C[o + 3], yaw: 6.2832 * fRand(cellI, cellJ, salt + 42),
+                    tint: [Math.pow(C[o], 2.2) * jit, Math.pow(C[o + 1], 2.2) * jit, Math.pow(C[o + 2], 2.2) * jit], light: [B[o + 2], B[o + 3]] });
+                if (closeNow.has(key)) continue;   // (this spot's tree is drawn in full)
+            }
             const list = byLevel[L];
             const v = list[Math.floor(fRand(cellI, cellJ, salt + 41) * list.length) % list.length];
             const n = v.mesh.count;
@@ -292,11 +405,12 @@ void main() {
             // a refresh when the viewer has moved a quarter of the handover band (trees switch level at their own distance)
             const step = Math.max(s, (nearMeters[0][1] - nearMeters[0][0]) / 4);
             const qi = Math.floor(camera.position.x / step), qj = Math.floor(camera.position.z / step);
-            if (qi === lastI && qj === lastJ) return;
+            const turn = close ? pickClose(camera) : false;
+            if (qi === lastI && qj === lastJ && !turn) return;
             lastI = qi; lastJ = qj;
             refresh(Math.floor(camera.position.x / s) - G / 2, Math.floor(camera.position.z / s) - G / 2, camera);
         },
-        get stats() { return { trees, triangles }; },
+        get stats() { let n = 0, t = 0; for (const g of grown.values()) if (g.mesh?.visible) { n++; t += g.triangles; } return { trees, triangles, close: { trees: n, triangles: t, grown: grown.size, wanted: wanted.length } }; },
         meshes: all.map(v => v.mesh),
     };
 }

@@ -1526,6 +1526,8 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
             shared.nearCut.value.set(...(cfg.angular ? (stand ? cfg.standMeters[cfg.standMeters.length - 1] : [0, 0]) : lv.trees ? cfg.nearMeters : [0, 0]));
             if (cfg.angular) for (const m of layers.trees) m.visible = false;   // (the triangle crowns are the trees at every range)
         },
+        // only the close trees (flora.js) of all the forest's layers: to see and time them alone (main.js ?only=close)
+        onlyClose() { for (const m of group.children) if (!m.userData.close) m.visible = false; },
         uniforms: shared,   // for tuning from the console (e.g. __world.forest.uniforms.lodMode.value = 0)
         get stats() { return { rings: rings.length, instances: rings.length * N * N, maxTriangles: rings.length * N * N * 2, plants: plantStats }; },
     };

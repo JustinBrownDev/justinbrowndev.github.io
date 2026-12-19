@@ -154,7 +154,9 @@ for (const k of ['seaMask', 'seaMaskSize', 'seaMaskMeters', 'seaMaskOn']) sea.ma
 const vegetation = createVegetation({ scene, terrain });
 // the forest draws itself once the island's top view exists (forest.js); until then there is the ground and its canopy skin
 let forest = { update() {}, stats: {} };
-createForest({ scene, renderer, terrain, overrides: { angular: !new URLSearchParams(location.search).has('round'), onlyType: new URLSearchParams(location.search).get('tree'),
+// ?close=N: how many of the nearest trees are drawn in full (flora.js; 0: none) · ?closeTris=N: their triangle budget · ?closeMeters=N: within how far · ?only=close: no other forest layer
+const closeQ = new URLSearchParams(location.search);
+createForest({ scene, renderer, terrain, overrides: { ...(closeQ.has('close') || closeQ.has('closeTris') || closeQ.has('closeMeters') ? { stand: { close: { ...(closeQ.has('close') ? { count: +closeQ.get('close') } : {}), ...(closeQ.has('closeTris') ? { tris: +closeQ.get('closeTris') } : {}), ...(closeQ.has('closeMeters') ? { meters: +closeQ.get('closeMeters') } : {}) } } } : {}), angular: !new URLSearchParams(location.search).has('round'), onlyType: new URLSearchParams(location.search).get('tree'),
     ...(new URLSearchParams(location.search).has('fringe') ? { fringe: new URLSearchParams(location.search).get('fringe') === '0' ? null : new URLSearchParams(location.search).get('fringe').split(',').map(Number) } : {}) } }).then(f => { forest = f; window.__world.forest = f; applyQuality(); });
 deep.material.uniforms.seaAbsorb.value.set(...terrain.config.seaAbsorb);   // the same water as over the meshed bed
 deep.material.uniforms.seaScatter.value.set(terrain.config.seaScatter);
@@ -201,6 +203,7 @@ function applyQuality(lv = quality, renderScale = pictureScale) {
         for (const m of forest.layers.trees) m.visible = lv.trees;
         for (const m of forest.layers.shrubs) m.visible = lv.shrubs;
         forest.setQuality(lv);
+        if (closeQ.get('only') === 'close') forest.onlyClose();   // ?only=close: of the forest, the close trees alone
     }
 }
 const budget = createBudget({ apply: applyQuality, softwareRenderer });

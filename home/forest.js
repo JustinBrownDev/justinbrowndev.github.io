@@ -57,7 +57,7 @@ export const FOREST_DEFAULTS = Object.freeze({
     kindMix: [40, 0.2],     // kinds mix: each tree takes its kind from up to this many m away; this share of trees is a companion kind (types: mates)
     shadowMeters: [420, 620], // crowns' shadows on the ground end here (where single trees end: past it the shapes carry the colour)
     stand: true,            // level 1: the generator's trees nearest the viewer (stand.js; an object: its settings; false: none)
-    standMeters: [[90, 130], [240, 320]], // level 1 (stand, ~50 triangles) out to the first, level 2 (slope, ~20) to the second: each tree hands over at its own distance in the band
+    standMeters: [[90, 130], [240, 320], [540, 620]], // level 1 (stand, ~50 triangles) out to the first, level 2 (slope, ~20) to the second, level 3 (ridge, ~9) to the third: each tree hands over at its own distance in the band
     lowerMeters: [220, 420],  // a tree's lower triangles (trunk, skirt, lower tiers) are dropped past here, each tree at its own distance between
     farTrees: [0.5, 2.5, 0.12],   // the far rings' standing pixel-trees are drawn where the tree cover is under [0], or on an edge:
                             // the ground [1] ring cells behind the tree lies under the sight line over its top by [2] of its height

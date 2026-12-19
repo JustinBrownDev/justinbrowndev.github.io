@@ -12,11 +12,11 @@ import * as THREE from 'three';
 import T from './treegen.js';
 
 export const STAND_DEFAULTS = Object.freeze({
-    cells: 88,              // the picture of crowns is cells x cells of forest.js's ring 0 (8 m: 704 m across: past the last level's reach)
-    levels: ['stand', 'slope'], // the generator's level of detail at each of nearMeters' bands, nearest first
+    cells: 164,             // the picture of crowns is cells x cells of forest.js's ring 0 (8 m: 1312 m across: past the last level's reach)
+    levels: ['stand', 'slope', 'ridge'], // the generator's level of detail at each of nearMeters' bands, nearest first
     seeds: 6,               // meshes per kind (each tree takes one by its spot)
     firstSeed: 42,
-    perMesh: [260, 1800],   // most trees of one mesh at once, per level
+    perMesh: [260, 1800, 4500],   // most trees of one mesh at once, per level
     shadeRange: [0.45, 1.3], // the generator's corner shading from .. to: the forest's underside .. top (forest.js underShade)
 });
 
@@ -62,12 +62,12 @@ void main() {
     // and sky light at the spot; brighter looking down-sun; sun through the leaves looking up-sun.
     const uniforms = { sunDir: shared.sunDir, sunTint: shared.sunTint, translucency: shared.translucency, hotspot: shared.hotspot,
         skyFloor: shared.skyFloor, trunkColor: shared.trunkColor, underShade: shared.underShade,
-        standShade: { value: new THREE.Vector2(...cfg.shadeRange) } };
+        standShade: { value: new THREE.Vector2(...cfg.shadeRange) }, pixelAt: shared.pixelAt, pxPerRad: shared.pxPerRad, lowerMeters: shared.lowerMeters };
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     material.onBeforeCompile = (sh) => {
         Object.assign(sh.uniforms, uniforms);
         sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute float wood, card;\nattribute vec3 aTint;\nattribute vec2 aLight;\n' +
+            .replace('#include <common>', '#include <common>\nattribute float wood, card;\nattribute vec4 aMid;\nattribute vec3 aBary;\nuniform vec3 pixelAt;\nuniform vec2 lowerMeters;\nuniform float pxPerRad;\nvarying vec3 vBary;\nvarying float vPix;\nattribute vec3 aTint;\nattribute vec2 aLight;\n' +
                 'uniform vec3 trunkColor;\nuniform float underShade;\nuniform vec2 standShade;\nvarying vec3 vNw, vF;\nvarying vec2 vLight;\nvarying float vKind;\n')
             .replace('#include <color_vertex>', '#include <color_vertex>\n' +
                 '{ float f = clamp((color.r - standShade.x) / (standShade.y - standShade.x), 0.0, 1.0);\n' +
@@ -76,15 +76,37 @@ void main() {
                 '  vNw = normalize(mat3(instanceMatrix) * normal);\n' +
                 '  if (card > 0.5) vNw = normalize(vec3(cameraPosition.x - instanceMatrix[3].x, 0.0, cameraPosition.z - instanceMatrix[3].z));\n' +
                 '  vF = normalize(cameraPosition - (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz); }');
+        // In pixels with distance, as the rest of the foliage (forest.js PIXEL_GLSL): a leaf triangle is drawn in whole
+        // blocks of 2, 4, 8 pixels (a block is in if its middle is), and grown about its middle by about a block so a
+        // small triangle keeps its share of the picture and does not thin out.
+        sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' +
+            'vBary = aBary; vPix = 1.0;\n' +
+            'if (wood < 0.5) {\n' +
+            '  float depthV = distance(cameraPosition, instanceMatrix[3].xyz);\n' +
+            '  vPix = depthV < pixelAt.x ? 1.0 : depthV < pixelAt.y ? 2.0 : depthV < pixelAt.z ? 4.0 : 8.0;\n' +
+            '  if (vPix > 1.5) {\n' +
+            '    float inPx = aMid.w * length(instanceMatrix[0].xyz) * pxPerRad / depthV;\n' +
+            '    float sc = min(1.0 + 0.75 * vPix / max(inPx, 0.25), 4.0);\n' +
+            '    transformed = aMid.xyz + sc * (transformed - aMid.xyz);\n' +
+            '    vBary = vec3(1.0 / 3.0) + sc * (vBary - 1.0 / 3.0);\n' +
+            '  }\n}');
         // the trunk of the coarser levels is a card (the generator's: its first two triangles) turned to the viewer
         sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' +
             'if (card > 0.5) {\n' +
             '  vec3 base = (modelMatrix * instanceMatrix * vec4(0.0, position.y, 0.0, 1.0)).xyz;\n' +
             '  vec3 right = normalize(vec3(cameraPosition.z - base.z, 0.0, base.x - cameraPosition.x) + vec3(1e-6, 0.0, 0.0));\n' +
             '  mvPosition = viewMatrix * vec4(base + right * position.x * length(instanceMatrix[0].xyz), 1.0);\n' +
-            '  gl_Position = projectionMatrix * mvPosition;\n}');
+            '  gl_Position = projectionMatrix * mvPosition;\n' +
+            // (a tree loses its bottom before its top: the trunk goes at the tree's own distance in lowerMeters)
+            '  float hT = fract(dot(instanceMatrix[3].xz, vec2(0.3183, 0.7071)) * 43.7);\n' +
+            '  if (distance(cameraPosition.xz, instanceMatrix[3].xz) > mix(lowerMeters.x, lowerMeters.y, hT)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n}');
         sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', '#include <common>\nuniform float translucency, hotspot, skyFloor;\nuniform vec3 sunDir, sunTint;\nvarying vec3 vNw, vF;\nvarying vec2 vLight;\nvarying float vKind;\n')
+            .replace('#include <common>', '#include <common>\nuniform float translucency, hotspot, skyFloor;\nuniform vec3 sunDir, sunTint;\nvarying vec3 vNw, vF, vBary;\nvarying vec2 vLight;\nvarying float vKind, vPix;\n')
+            .replace('#include <color_fragment>', '#include <color_fragment>\n' +
+                'if (vPix > 1.5) {\n' +
+                '  vec2 po = (floor(gl_FragCoord.xy / vPix) + 0.5) * vPix - gl_FragCoord.xy;\n' +
+                '  vec3 pb = vBary + dFdx(vBary) * po.x + dFdy(vBary) * po.y;\n' +
+                '  if (min(pb.x, min(pb.y, pb.z)) < 0.0) discard;\n}')
             .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(vNw, 0.0)).xyz);')
             .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' +
                 'reflectedLight.directDiffuse *= vLight.y * (1.0 + hotspot * pow(max(0.0, dot(vF, sunDir)), 6.0));\n' +
@@ -102,7 +124,7 @@ void main() {
         cfg.levels.forEach((level, L) => { for (let q = 0; q < cfg.seeds; q++) {
             const per = cfg.perMesh[L];
             const m = T.generate(name, cfg.firstSeed + q, level);
-            const n = m.vertices.length, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), nor = new Float32Array(n * 3), wood = new Float32Array(n), card = new Float32Array(n);
+            const n = m.vertices.length, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), nor = new Float32Array(n * 3), wood = new Float32Array(n), card = new Float32Array(n), mid = new Float32Array(n * 4), bary = new Float32Array(n * 3);
             for (let t = 0; t < n; t += 3) {
                 const [a, b, c] = [m.vertices[t], m.vertices[t + 1], m.vertices[t + 2]];
                 const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
@@ -113,6 +135,14 @@ void main() {
                 const flip = (nx * mx + nz * mz + ny * 0.35 * len) < 0 ? -1 : 1;
                 nx *= flip / len; ny *= flip / len; nz *= flip / len;
                 const isWood = m.wood[t / 3];
+                // (for the pixels: the triangle's middle and the radius of the circle inside it)
+                const e1 = Math.hypot(ux, uy, uz), e2 = Math.hypot(vx, vy, vz), e3 = Math.hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]);
+                const inR = len / Math.max(e1 + e2 + e3, 1e-6);
+                for (let e = 0; e < 3; e++) {
+                    const o4 = (t + e) * 4;
+                    mid[o4] = (a[0] + b[0] + c[0]) / 3; mid[o4 + 1] = (a[1] + b[1] + c[1]) / 3; mid[o4 + 2] = (a[2] + b[2] + c[2]) / 3; mid[o4 + 3] = inR;
+                    bary[(t + e) * 3 + e] = 1;
+                }
                 for (let e = 0; e < 3; e++) {
                     const v = m.vertices[t + e], o = (t + e) * 3;
                     pos[o] = v[0]; pos[o + 1] = v[1]; pos[o + 2] = v[2];
@@ -129,6 +159,8 @@ void main() {
             g.setAttribute('color', new THREE.BufferAttribute(col, 3));
             g.setAttribute('wood', new THREE.BufferAttribute(wood, 1));
             g.setAttribute('card', new THREE.BufferAttribute(card, 1));
+            g.setAttribute('aMid', new THREE.BufferAttribute(mid, 4));
+            g.setAttribute('aBary', new THREE.BufferAttribute(bary, 3));
             const tint = new THREE.InstancedBufferAttribute(new Float32Array(per * 3), 3);
             const light = new THREE.InstancedBufferAttribute(new Float32Array(per * 2), 2);
             g.setAttribute('aTint', tint); g.setAttribute('aLight', light);

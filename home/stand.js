@@ -17,6 +17,7 @@ export const STAND_DEFAULTS = Object.freeze({
     seeds: 6,               // meshes per kind (each tree takes one by its spot)
     firstSeed: 42,
     perMesh: [260, 1800, 4500],   // most trees of one mesh at once, per level
+    leafFullMeters: 60,     // leaves nearer than this are drawn at full resolution; past it in blocks of 2 pixels (then 4, 8: terrain.js foliagePixelMeters)
     shadeRange: [0.45, 1.3], // the generator's corner shading from .. to: the forest's underside .. top (forest.js underShade)
 });
 
@@ -62,12 +63,12 @@ void main() {
     // and sky light at the spot; brighter looking down-sun; sun through the leaves looking up-sun.
     const uniforms = { sunDir: shared.sunDir, sunTint: shared.sunTint, translucency: shared.translucency, hotspot: shared.hotspot,
         skyFloor: shared.skyFloor, trunkColor: shared.trunkColor, underShade: shared.underShade,
-        standShade: { value: new THREE.Vector2(...cfg.shadeRange) }, pixelAt: shared.pixelAt, pxPerRad: shared.pxPerRad, lowerMeters: shared.lowerMeters };
+        standShade: { value: new THREE.Vector2(...cfg.shadeRange) }, pixelAt: shared.pixelAt, pxPerRad: shared.pxPerRad, lowerMeters: shared.lowerMeters, leafFull: { value: cfg.leafFullMeters } };
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     material.onBeforeCompile = (sh) => {
         Object.assign(sh.uniforms, uniforms);
         sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute float wood, card;\nattribute vec4 aMid;\nattribute vec3 aBary;\nuniform vec3 pixelAt;\nuniform vec2 lowerMeters;\nuniform float pxPerRad;\nvarying vec3 vBary;\nvarying float vPix;\nattribute vec3 aTint;\nattribute vec2 aLight;\n' +
+            .replace('#include <common>', '#include <common>\nattribute float wood, card;\nattribute vec4 aMid;\nattribute vec3 aBary;\nuniform vec3 pixelAt;\nuniform float leafFull;\nuniform vec2 lowerMeters;\nuniform float pxPerRad;\nvarying vec3 vBary;\nvarying float vPix;\nattribute vec3 aTint;\nattribute vec2 aLight;\n' +
                 'uniform vec3 trunkColor;\nuniform float underShade;\nuniform vec2 standShade;\nvarying vec3 vNw, vF;\nvarying vec2 vLight;\nvarying float vKind;\n')
             .replace('#include <color_vertex>', '#include <color_vertex>\n' +
                 '{ float f = clamp((color.r - standShade.x) / (standShade.y - standShade.x), 0.0, 1.0);\n' +
@@ -83,7 +84,7 @@ void main() {
             'vBary = aBary; vPix = 1.0;\n' +
             'if (wood < 0.5) {\n' +
             '  float depthV = distance(cameraPosition, instanceMatrix[3].xyz);\n' +
-            '  vPix = depthV < pixelAt.y ? 2.0 : depthV < pixelAt.z ? 4.0 : 8.0;   // (leaves: never finer than 2 pixels)\n' +
+            '  vPix = depthV < leafFull ? 1.0 : depthV < pixelAt.y ? 2.0 : depthV < pixelAt.z ? 4.0 : 8.0;   // (leaves: 2 pixels from leafFull m on)\n' +
             '  if (vPix > 1.5) {\n' +
             '    float inPx = aMid.w * length(instanceMatrix[0].xyz) * pxPerRad / depthV;\n' +
             '    float sc = min(1.0 + 0.75 * vPix / max(inPx, 0.25), 4.0);\n' +

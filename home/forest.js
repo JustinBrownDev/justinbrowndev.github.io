@@ -51,6 +51,7 @@ export const FOREST_DEFAULTS = Object.freeze({
     tuftShade: 0.18,        // and per tuft
     angular: true,          // leaves as triangles: a clump is one flat triangle (crown cards: one per clump, cut in the shader; close
                             // trees: each tuft's own triangle, whole). false: the round lobes. Address: ?round
+    crownTriangles: [7, 6, 5, 4],   // angular: triangles a crown is made of, by ring (single trees: one of them the trunk)
     angularTuft: 0.6,       // angular: a tuft's triangle against the one the round tuft was drawn inside (which it only half filled)
     tuftRelief: 0.65,       // how much each tuft's own dome shows in the lighting (0: the crown as one ball)
     underShade: 0.22,       // the crown's underside and inside are darker by up to this
@@ -451,6 +452,106 @@ float crownShadow(vec2 p, float py, vec2 viewer) {
 }
 `;
 
+
+// --- Crowns of a few real triangles (cfg.angular) ---
+// A tree is crownTriangles[ring] flat triangles, placed by its kind (no shape cut in the shader, nothing see-through):
+//   leader (pine): triangles standing on end, point up, stacked up the trunk and narrowing: the sawtooth outline;
+//   the rest: long triangles draped over the crown: a cap of them across the top, nearly flat, and a skirt of
+//   them hanging from under the cap down the sides, hems uneven.
+// Single trees (ring 0) spend the first triangle on the trunk. Each triangle is lit as the flat face it is (the sun on
+// its own facing, brighter looking down-sun, sun through the leaves looking up-sun).
+const ANG_VERT_PARS = `
+attribute vec2 cellIJ;
+uniform vec2 ringOrigin;
+uniform vec4 ringParams, ringFade, childRing;
+uniform float pxPerRad, minPx, shadeJitter, trunkWidth, triCount, underShade, tuftShade;
+uniform vec2 nearCut;
+varying vec3 vTint, vF, vNw;
+varying vec2 vLight;
+varying float vKind;
+` + CROWN_COMMON + `
+vec3 onCrown(vec3 center, vec3 rad, float theta, float phi) {   // a point of the crown's ellipsoid: theta from straight up
+    return center + rad * vec3(sin(theta) * cos(phi), cos(theta), sin(theta) * sin(phi));
+}
+`;
+const ANG_BEGIN_VERTEX = `
+vec3 transformed = vec3(0.0);
+vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
+{
+    vec2 cell = ringOrigin + cellIJ;
+    Crown c = crownAt(cell, ringParams, ringFade, cameraPosition.xz);
+    bool single = childRing.x <= 0.0;
+    float grow = c.grow;
+    if (single && distance(c.xz, cameraPosition.xz) < mix(nearCut.x, nearCut.y, fRand(cell, ringParams.y + 7.0))) grow = 0.0;
+    vec3 top = vec3(c.xz.x, c.base + c.height, c.xz.y);
+    vec3 center = top - vec3(0.0, c.halfD, 0.0);
+    vec3 rad = vec3(c.halfW, c.halfD, c.halfW);
+    vec3 toCam = cameraPosition - center;
+    float dist = max(length(toCam), 1e-3);
+    vec3 F = toCam / dist;
+    if (c.halfW / dist * pxPerRad < minPx) grow = 0.0;
+    vec3 Rh = normalize(abs(F.y) > 0.999 ? vec3(1.0, 0.0, 0.0) : cross(vec3(0.0, 1.0, 0.0), F));   // level, across the view
+    vec3 Fh = cross(Rh, vec3(0.0, 1.0, 0.0));                                                     // level, toward the viewer
+    float seed = fRand(cell, ringParams.y + 6.0);
+    float k = position.y;
+    float n = single ? triCount - 1.0 : triCount, i = single ? k - 1.0 : k;
+    float salt = 700.0 + 13.0 * k;
+    float r1 = fRand(cell, salt), r2 = fRand(cell, salt + 1.0), r3 = fRand(cell, salt + 2.0), r4 = fRand(cell, salt + 3.0);
+    vec3 A, B, C, N;
+    float shade = 1.0;
+    if (single && k < 0.5) {
+        // the trunk: from the ground to inside the crown, across the view
+        float w = 0.5 * trunkWidth * c.height;
+        vec3 foot = vec3(c.xz.x, c.base, c.xz.y);
+        A = foot - Rh * w; B = foot + Rh * w; C = c.leader > 0.5 ? top - vec3(0.0, 0.3 * c.halfD, 0.0) : center;
+        N = Fh; vKind = 1.0;
+    } else if (c.leader > 0.5) {
+        // a tier: its foot f of the way up the crown, wide below and narrow above, its point well into the next
+        float f = (i + 0.6 * r1) / n;
+        float y0 = top.y - 2.0 * c.halfD * (1.0 - 0.9 * f);
+        float w = c.halfW * (1.0 - 0.72 * f) * (0.75 + 0.5 * r2);
+        float h = 2.0 * c.halfD / n * (1.5 + 0.8 * r3);
+        vec3 foot = vec3(c.xz.x, y0, c.xz.y) + Rh * (r4 - 0.5) * 0.3 * w;
+        vec3 up = normalize(mix(vec3(0.0, 1.0, 0.0), cross(F, Rh), F.y * F.y));   // (from above the tiers lie open, not edge-on)
+        A = foot - Rh * w; B = foot + Rh * w; C = foot + up * min(h, top.y + 0.15 * c.halfD - y0) + Rh * (r1 - 0.5) * 0.25 * w;
+        N = normalize(Fh + Rh * (r2 - 0.5) * 1.2 + vec3(0.0, 0.55, 0.0));
+        shade = mix(1.0 - 2.0 * underShade, 1.0, 0.35 + 0.65 * f);
+    } else {
+        float caps = ceil(n * 0.5), skirts = n - caps;
+        if (i < caps) {
+            // the cap: from a little past the top on the far side, down to the shoulders on this one
+            float phi = 6.2832 * (seed + (i + 0.5 * (r1 - 0.5)) / caps), d = 3.1416 / caps * (0.9 + 0.5 * r2);
+            A = onCrown(center, rad, 0.15 + 0.3 * r3, phi + 3.1416 + (r4 - 0.5));
+            B = onCrown(center, rad, 0.85 + 0.45 * r1, phi - d);
+            C = onCrown(center, rad, 0.85 + 0.45 * r4, phi + d);
+        } else {
+            // the skirt: hung from under the cap down the side
+            float j = i - caps;
+            float phi = 6.2832 * (seed + 0.37 + (j + 0.5 * (r1 - 0.5)) / max(skirts, 1.0)), d = 3.1416 / max(skirts, 1.0) * (0.85 + 0.5 * r2);
+            A = onCrown(center, rad, 0.45 + 0.3 * r3, phi + (r4 - 0.5) * 0.6);
+            B = onCrown(center, rad, 1.45 + 0.5 * r1, phi - d);
+            C = onCrown(center, rad, 1.45 + 0.5 * r4, phi + d);
+            shade = 1.0 - 1.2 * underShade;
+        }
+        N = normalize(cross(B - A, C - A));
+        if (dot(N, (A + B + C) / 3.0 - center) < 0.0) N = -N;
+    }
+    vec3 P = position.x < 0.5 ? A : position.x < 1.5 ? B : C;
+    transformed = grow > 0.0 && k < triCount ? P : vec3(0.0);
+    vNw = N;
+    vF = F;
+    vTint = pow(c.tint.rgb, vec3(2.2)) * (1.0 + shadeJitter * (seed - 0.5)) * shade * (1.0 + tuftShade * (r3 - 0.5));
+    vLight = c.light.gb;
+}
+`;
+const ANG_FRAG_PARS = `
+uniform float translucency, hotspot, skyFloor;
+uniform vec3 sunDir, sunTint, trunkColor;
+varying vec3 vTint, vF, vNw;
+varying vec2 vLight;
+varying float vKind;
+`;
+
 export const PIXEL_GLSL = `
 // Foliage in pixels (main.js foliagePixels): past pixelAt.x metres the leaves are drawn in blocks 2 picture pixels wide,
 // past .y in 4, past .z in 8. Every pixel of a block takes the pattern's place of the block's middle (its own, moved
@@ -817,6 +918,18 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
     geo.setAttribute('cellIJ', cellAttr);
     geo.instanceCount = N * N;
 
+    // (angular: a crown is K triangles; position = corner, triangle)
+    const angGeos = {};
+    const angGeo = (K) => {
+        if (angGeos[K]) return angGeos[K];
+        const g = new THREE.InstancedBufferGeometry(), pos = [];
+        for (let t = 0; t < K; t++) for (let c = 0; c < 3; c++) pos.push(c, t, 0);
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, q) => q % 3 === 2 ? 1 : 0), 3));
+        g.setAttribute('cellIJ', cellAttr);
+        g.instanceCount = N * N;
+        return angGeos[K] = g;
+    };
     const shared = {
         pixelAt: terrain.uniforms.pixelAt,
         topH: { value: top.height }, topL: { value: top.light }, fTrees: { value: fTrees }, fCover: { value: fCover },
@@ -853,8 +966,24 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
             ringOrigin: { value: new THREE.Vector2() }, ringParams: { value: ringParams }, ringFade: { value: ringFade },
             childRing: { value: k === 0 ? new THREE.Vector4(0, 0, 0, 0) : rings[k - 1].params },
         };
-        const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaToCoverage: true });
-        material.onBeforeCompile = (sh) => {
+        const K = cfg.crownTriangles[Math.min(k, cfg.crownTriangles.length - 1)];
+        if (cfg.angular) uniforms.triCount = { value: K };
+        const material = new THREE.MeshLambertMaterial(cfg.angular ? { side: THREE.DoubleSide } : { side: THREE.DoubleSide, alphaToCoverage: true });
+        material.onBeforeCompile = cfg.angular ? (sh) => {
+            Object.assign(sh.uniforms, uniforms);
+            sh.vertexShader = sh.vertexShader
+                .replace('#include <common>', '#include <common>\n' + ANG_VERT_PARS)
+                .replace('#include <begin_vertex>', ANG_BEGIN_VERTEX);
+            sh.fragmentShader = sh.fragmentShader
+                .replace('#include <common>', '#include <common>\n' + ANG_FRAG_PARS)
+                .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = vKind > 0.5 ? trunkColor : vTint;')
+                .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(vNw, 0.0)).xyz);')
+                .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' +
+                    'reflectedLight.directDiffuse *= vLight.y * (1.0 + hotspot * pow(max(0.0, dot(vF, sunDir)), 6.0));\n' +
+                    'reflectedLight.indirectDiffuse *= max(vLight.x, skyFloor);\n' +
+                    'if (vKind < 0.5) reflectedLight.directDiffuse += diffuseColor.rgb * sunTint * translucency * vLight.y *\n' +
+                    '    pow(max(0.0, dot(-vF, sunDir)), 4.0) * (1.0 - clamp(dot(normalize(vNw), vF), 0.0, 1.0));');
+        } : (sh) => {
             Object.assign(sh.uniforms, uniforms);
             sh.vertexShader = sh.vertexShader
                 .replace('#include <common>', '#include <common>\n' + CROWN_VERT_PARS)
@@ -870,8 +999,8 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
                     'reflectedLight.directDiffuse += diffuseColor.rgb * sunTint * translucency * vLight.y *\n' +
                     '    pow(max(0.0, dot(-vF, sunDir)), 4.0) * (1.0 - clamp(dot(nWorld, vF), 0.0, 1.0));');
         };
-        material.customProgramCacheKey = () => 'forest-crowns';
-        const mesh = new THREE.Mesh(geo, material);
+        material.customProgramCacheKey = () => cfg.angular ? 'forest-crowns-angular' : 'forest-crowns';
+        const mesh = new THREE.Mesh(cfg.angular ? angGeo(K) : geo, material);
         mesh.frustumCulled = false;
         mesh.matrixAutoUpdate = false;
         mesh.onBeforeRender = (r, sc, camera) => {

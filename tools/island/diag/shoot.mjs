@@ -56,6 +56,7 @@ for (const v of views) {
     c.lookAt(v.lx, v.ly ?? lg, v.lz);
     W.scene.getObjectByProperty && 0;
     if (v.pre) eval(v.pre);
+    if (W.forest.update) W.forest.update(c);
     W.renderer.render(W.scene, c);
     const url = W.renderer.domElement.toDataURL('image/jpeg', 0.85);
     if (v.post) eval(v.post);

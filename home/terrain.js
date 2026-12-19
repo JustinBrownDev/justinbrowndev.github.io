@@ -43,6 +43,7 @@ export const TERRAIN_DEFAULTS = Object.freeze({
     // scale up carries the texture further out (forest texture to the horizon).
     canopyMeters: [8, 45, 220],
     canopyShade: [0.55, 0.35, 0.25],
+    shadeMeters: [420, 620], // ... out to here (no shadows past the single trees)
     crownGap: 0.5,          // overall darkening of tree cover (the forest floor in shadow between crowns), times tree cover
     // Under trees the floor is their fallen leaves and needles more than grass: the ground's colour goes
     // toward this by `litter` times tree cover^1.5 (closed stands have little grass under them)
@@ -54,7 +55,7 @@ export const TERRAIN_DEFAULTS = Object.freeze({
     skyFloor: 0.35,         // ... but never below this: light bounced off the walls around still reaches a gorge's floor
     // Forest from afar (past where single crowns and their shadows can be told apart): the ground under
     // tree cover darkens by the shadow a canopy that dense casts, fading in between these distances (m)
-    carpetShade: 0.45,
+    carpetShade: 0,     // (0: no shadow darkening from afar; was 0.45)
     carpetMeters: [1800, 4000],
     // The canopy skin (from afar the forest is a surface, not crowns): past skinMeters[0] (fully from [1]) the
     // ground rises by the trees' stand height (eco-cover B) times the share of the view the canopy fills: the
@@ -72,7 +73,8 @@ export const TERRAIN_DEFAULTS = Object.freeze({
     skinCrown: 0.4,
     skinBump: 0.9,
     skinWall: 0.45,
-    skinShadow: 0.25,   // the canopy's colour: the tree layer's (eco-trees), less the shadowed share of a canopy seen from afar
+    skinShadow: 0,      // (was 0.25)
+    skinShadow_: 0.25,   // the canopy's colour: the tree layer's (eco-trees), less the shadowed share of a canopy seen from afar
                         // (0.25 +- 0.12 in tropical forest, VHR imagery: Asner & Warner 2003)
     // The ground under the sea (below 0 m) is seen through the water: light goes down to the bed and back
     // up to the eye, each colour fading at its own rate per metre (red first: shallow sand shows turquoise,
@@ -113,6 +115,7 @@ const ECO_GLSL = `
 uniform sampler2D ecoColor;
 uniform sampler2D ecoCover;
 uniform vec2 ecoScale;
+uniform vec2 shadeMeters;
 uniform float ecoOffset, ecoStrength, crownGap, carpetShade, litter, contactSharp, blockShade;
 uniform vec3 contactMeters;
 uniform vec3 litterColor;
@@ -198,7 +201,9 @@ vec3 ecoGround(vec3 base, vec2 xz, float plants, float trees) {
     vec3 col = texture2D(ecoColor, (xz + ecoOffset) * ecoScale).rgb;
     col = mix(col, litterColor, litter * trees * sqrt(trees));
     float far = smoothstep(carpetMeters.x, carpetMeters.y, distance(xz, cameraPosition.xz));
-    col *= 1.0 - trees * (crownGap + canopy(xz) + far * carpetShade * (1.0 - 0.5 * trees));
+    // (the floor's shade under crowns ends where single trees do: past it the canopy's shapes carry the colour)
+    float nearShade = 1.0 - smoothstep(shadeMeters.x, shadeMeters.y, distance(xz, cameraPosition.xz));
+    col *= 1.0 - trees * (crownGap * nearShade + canopy(xz) + far * carpetShade * (1.0 - 0.5 * trees));
     float p = clamp(plants * ecoStrength, 0.0, 1.0);
     if (blockRand >= 0.0) return mix(base, col, step(fract(blockRand * 7.31), p));   // the block is plants, or the ground behind them
 #ifdef CONTACT_SHARP
@@ -383,7 +388,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
             ecoStrength: { value: cfg.plantColor },
             canopyMeters: { value: new THREE.Vector3(...cfg.canopyMeters) },
             canopyShade: { value: new THREE.Vector3(...cfg.canopyShade) },
-            crownGap: { value: cfg.crownGap }, carpetShade: { value: cfg.carpetShade },
+            crownGap: { value: cfg.crownGap }, shadeMeters: { value: new THREE.Vector2(...cfg.shadeMeters) }, carpetShade: { value: cfg.carpetShade },
             litter: { value: cfg.litter }, litterColor: { value: new THREE.Color(cfg.litterColor) },
             carpetMeters: { value: new THREE.Vector2(...cfg.carpetMeters) },
             contactSharp: { value: cfg.contactSharp }, contactMeters: { value: new THREE.Vector3(...cfg.contactMeters) },

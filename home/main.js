@@ -246,6 +246,7 @@ renderer.setAnimationLoop(() => {
     const dt = clock.getDelta();
     budget.frame(dt * 1000);
     tick(Math.min(dt, 0.1));
+    if (forest.update) forest.update(camera);
     renderer.render(scene, camera);
     if (statsBox) {
         recent.push(dt * 1000);

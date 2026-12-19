@@ -27,6 +27,7 @@
 // its edge the tufts' outline. Lit by the scene's sun and sky, times the light
 // baked where it stands (terrain shadows, hidden sky).
 import * as THREE from 'three';
+import { createStand } from './stand.js';
 
 // angular crowns: how a kind of tree's triangles are laid (types[].form; ANG_BEGIN_VERTEX)
 const FORMS = ['dome', 'tiers', 'fronds', 'weeping', 'layers', 'flames'];
@@ -53,6 +54,10 @@ export const FOREST_DEFAULTS = Object.freeze({
     tuftShade: 0.18,        // and per tuft
     angular: true,          // leaves as triangles: a clump is one flat triangle (crown cards: one per clump, cut in the shader; close
                             // trees: each tuft's own triangle, whole). false: the round lobes. Address: ?round
+    kindMix: [40, 0.2],     // kinds mix: each tree takes its kind from up to this many m away; this share of trees is a companion kind (types: mates)
+    shadowMeters: [420, 620], // crowns' shadows on the ground end here (where single trees end: past it the shapes carry the colour)
+    stand: true,            // level 1: the generator's trees nearest the viewer (stand.js; an object: its settings; false: none)
+    standMeters: [90, 130], // ... out to here, each tree handing over at its own distance between
     lowerMeters: [220, 420],  // a tree's lower triangles (trunk, skirt, lower tiers) are dropped past here, each tree at its own distance between
     farTrees: [0.5, 2.5, 0.12],   // the far rings' standing pixel-trees are drawn where the tree cover is under [0], or on an edge:
                             // the ground [1] ring cells behind the tree lies under the sight line over its top by [2] of its height
@@ -82,13 +87,13 @@ export const FOREST_DEFAULTS = Object.freeze({
         //   triangles arching out from the trunk's top and drooping (palm); weeping: a small cap and long narrow triangles
         //   hanging to below the crown (willow); layers: wide, nearly level triangles one above another (the flat, spreading
         //   crowns of dry woodland and mangrove); flames: narrow triangles standing side by side, uneven tops (tree heath)
-        laurel:      { width: 0.5, depth: 0.72, form: 'dome' },
-        heath:       { width: 0.55, depth: 0.75, form: 'flames' },
-        pine:        { width: 0.36, depth: 0.5, leader: true, form: 'tiers' },   // leader: the trunk runs up through the crown
-        thermophile: { width: 0.9, depth: 0.6, form: 'layers' },
-        palm:        { width: 0.55, depth: 0.22, form: 'fronds' },
-        willow:      { width: 0.7, depth: 0.75, form: 'weeping' },
-        mangrove:    { width: 0.95, depth: 0.65, form: 'layers' },  // low, wide, closed canopy on tidal mud
+        laurel:      { width: 0.5, depth: 0.72, form: 'dome', mates: ['heath', 'thermophile'], tall: 15 },
+        heath:       { width: 0.55, depth: 0.75, form: 'flames', mates: ['laurel', 'pine'], tall: 6 },
+        pine:        { width: 0.36, depth: 0.5, leader: true, form: 'tiers', mates: ['heath', 'thermophile'], tall: 23 },   // leader: the trunk runs up through the crown
+        thermophile: { width: 0.9, depth: 0.6, form: 'layers', mates: ['palm', 'heath'], tall: 8 },
+        palm:        { width: 0.55, depth: 0.22, form: 'fronds', mates: ['thermophile', 'willow'], tall: 14 },
+        willow:      { width: 0.7, depth: 0.75, form: 'weeping', mates: ['laurel', 'palm'], tall: 12 },
+        mangrove:    { width: 0.95, depth: 0.65, form: 'layers', tall: 7 },  // low, wide, closed canopy on tidal mud
     },
     defaultType: { width: 0.5, depth: 0.7 },
     // Close up (ring 0, within `nearMeters`): the same crowns as trees that branch. The trunk is only
@@ -224,7 +229,9 @@ uniform sampler2D topH, topL, fTrees, fCover;
 uniform vec2 topSize, topExtent, fEcoSize;
 uniform float fEcoMeters, fEcoHeight, useTopTrees;
 uniform float minTrees, sink, sizeJitter, fill;
-uniform vec4 typeShape[${MAX_TYPES}];
+uniform vec4 typeShape[${MAX_TYPES}], typeMate[${MAX_TYPES}];   // typeMate: companion kinds a, b (-1: none), stature
+uniform vec3 kindColor[${MAX_TYPES}];
+uniform vec2 kindMix;
 uniform float forceType;   // >= 0: every tree is of this type (a look at one kind: ?tree=palm)
 uint fHash(uvec3 v) {
     uint h = v.x * 0x9E3779B1u ^ v.y * 0x85EBCA77u ^ v.z * 0xC2B2AE3Du;
@@ -242,7 +249,7 @@ float topHeight(vec2 xz) {
     float d = texelFetch(topH, clamp(i + ivec2(1, 1), ivec2(0), mx), 0).r;
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
-struct Crown { vec2 xz; float base, height, halfW, halfD, grow, leader, form, wide, cover; vec4 light, tint; };
+struct Crown { vec2 xz; float base, height, halfW, halfD, grow, leader, form, wide, cover, kind; vec4 light, tint; };
 // ring: spacing, salt, ground (0: single trees .. 1: patches down to the ground), scale; fade: in0, in1, out0, out1
 Crown crownAt(vec2 cell, vec4 ring, vec4 fade, vec2 viewer) {
     Crown c;
@@ -265,10 +272,30 @@ Crown crownAt(vec2 cell, vec4 ring, vec4 fade, vec2 viewer) {
     if (trees < minTrees || (!isPatch && fRand(cell, ring.y + 3.0) >= trees)) c.grow = 0.0;
     float height = cov.b * fEcoHeight * (1.0 + sizeJitter * (fRand(cell, ring.y + 4.0) - 0.5));
     if (height < 1.0) c.grow = 0.0;
-    c.tint = texelFetch(fTrees, clamp(ivec2(floor(c.xz / fEcoMeters + 0.5)), ivec2(0), ivec2(fEcoSize) - 1), 0);
+    // Kinds mix (trees do not grow in monocultures, and no line runs between two kinds of forest):
+    //  - each tree takes its kind and colour from the bake a little way off (up to kindMix.x m, its own hash), so
+    //    across a boundary between two kinds the share of each runs from all to none over twice that distance;
+    //  - a share of the trees (kindMix.y) is one of its kind's companions (typeMate), at the companion's own
+    //    stature beside its neighbours.
+    vec2 off = (vec2(fRand(cell, ring.y + 50.0), fRand(cell, ring.y + 51.0)) - 0.5) * 2.0 * kindMix.x;
+    c.tint = texelFetch(fTrees, clamp(ivec2(floor((c.xz + off) / fEcoMeters + 0.5)), ivec2(0), ivec2(fEcoSize) - 1), 0);
+    if (c.tint.a * 255.0 > float(${MAX_TYPES}) - 0.5)   // (no trees there: its own spot's)
+        c.tint = texelFetch(fTrees, clamp(ivec2(floor(c.xz / fEcoMeters + 0.5)), ivec2(0), ivec2(fEcoSize) - 1), 0);
     int type = forceType >= 0.0 ? int(forceType) : int(c.tint.a * 255.0 + 0.5);
+    if (type >= ${MAX_TYPES}) type = 0;
+    if (forceType < 0.0 && fRand(cell, ring.y + 52.0) < kindMix.y) {
+        vec4 mate = typeMate[type];
+        float m = fRand(cell, ring.y + 53.0) < 0.66 ? mate.x : mate.y;
+        if (m >= 0.0) {
+            int mt = int(m);
+            height *= pow(typeMate[mt].z / mate.z, 0.43);
+            c.tint.rgb = kindColor[mt] * (0.85 + 0.3 * fRand(cell, ring.y + 54.0));
+            type = mt;
+        }
+    }
     vec4 shape = typeShape[type >= ${MAX_TYPES} ? 0 : type];
     c.leader = shape.z;
+    c.kind = float(type);
     c.form = shape.w;
     // crowns spread into the room they have: in a dense stand they fill the gaps (as real crowns do),
     // in an open one they keep their own shape
@@ -438,6 +465,7 @@ const SHADOW_PARS = `
 uniform vec4 shRing[${SHADOW_RINGS}], shFade[${SHADOW_RINGS}];
 uniform vec3 shSun;
 uniform float shStrength, shSoft;
+uniform vec2 shEnd;
 ` + CROWN_COMMON + `
 // p: the ground point, py its height. A crown's shadow lands where the ray from it down-sun meets the ground
 // at p's height (on a slope falling away from the sun, further than on level ground; on one rising, nearer)
@@ -448,6 +476,8 @@ float crownShadow(vec2 p, float py, vec2 viewer) {
     float sinE = shSun.y, cosE = sqrt(max(0.0, 1.0 - sinE * sinE));
     float typical = texture2D(fCover, (p + 0.5 * fEcoMeters) / (fEcoSize * fEcoMeters)).b * fEcoHeight;
     float dv = distance(p, viewer);
+    float shNear = 1.0 - smoothstep(shEnd.x, shEnd.y, dv);
+    if (shNear <= 0.0) return 0.0;
     for (int k = 0; k < ${SHADOW_RINGS}; k++) {
         vec4 ring = shRing[k], fade = shFade[k];
         if (dv < fade.x - 2.0 * ring.x || dv > fade.w + 2.0 * ring.x) continue;
@@ -468,7 +498,7 @@ float crownShadow(vec2 p, float py, vec2 viewer) {
             sh = max(sh, c.grow * (1.0 - smoothstep(1.0 - shSoft, 1.0, e)));
         }
     }
-    return sh * shStrength;
+    return sh * shStrength * shNear;
 }
 `;
 
@@ -1070,6 +1100,15 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
         const s = (t && cfg.types[t.name]) ?? cfg.defaultType;
         return new THREE.Vector4(s.width, s.depth, s.leader ? 1 : 0, Math.max(0, FORMS.indexOf(s.form ?? (s.leader ? 'tiers' : 'dome'))));
     });
+    const typeIndex = (name) => eco.types.findIndex(t => t.name === name && t.layer === 'tree');
+    const typeMate = Array.from({ length: MAX_TYPES }, (_, i) => {
+        const s = (eco.types[i] && cfg.types[eco.types[i].name]) ?? cfg.defaultType, m = s.mates ?? [];
+        return new THREE.Vector4(m[0] ? typeIndex(m[0]) : -1, m[1] ? typeIndex(m[1]) : (m[0] ? typeIndex(m[0]) : -1), s.tall ?? 12, 0);
+    });
+    const kindColor = Array.from({ length: MAX_TYPES }, (_, i) => {
+        const c = eco.types[i]?.color ?? '808080';
+        return new THREE.Vector3(...[0, 2, 4].map(k => parseInt(c.slice(k, k + 2), 16) / 255));
+    });
     const sunDir = new THREE.Vector3(...(man.lighting?.sunDirection ?? [-0.5, 0.6, -0.4])).normalize();
 
     // one quad, instanced over each ring's cells
@@ -1107,7 +1146,7 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
         hotspot: { value: cfg.hotspot }, trunkColor: { value: new THREE.Color(cfg.trunkColor) }, sizeJitter: { value: cfg.sizeJitter }, shadeJitter: { value: cfg.shadeJitter },
         fringe: { value: new THREE.Vector2(...(cfg.fringe || [0, 1])) }, fringePx: { value: new THREE.Vector2(...cfg.fringePx) }, fringeShare: { value: cfg.fringeShare },
         viewPx: { value: new THREE.Vector2(1, 1) }, farTrees: { value: new THREE.Vector3(...cfg.farTrees) }, lowerMeters: { value: new THREE.Vector2(...cfg.lowerMeters) },
-        typeShape: { value: typeShape }, forceType: { value: eco.types.findIndex(t => t.name === cfg.onlyType) }, skyFloor: { value: terrain.config.skyFloor ?? 0 },
+        typeShape: { value: typeShape }, typeMate: { value: typeMate }, kindColor: { value: kindColor }, kindMix: { value: new THREE.Vector2(...cfg.kindMix) }, forceType: { value: eco.types.findIndex(t => t.name === cfg.onlyType) }, skyFloor: { value: terrain.config.skyFloor ?? 0 },
         nearCut: { value: new THREE.Vector2(...cfg.nearMeters) },
         mains: { value: cfg.mains }, subs: { value: cfg.subs }, clump: { value: cfg.clump },
         forkHeight: { value: new THREE.Vector2(...cfg.forkHeight) },
@@ -1278,24 +1317,30 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
         terrain.addGroundShading({
             key: 'forest-shadows',
             uniforms: { ...shared, shRing: { value: shRing }, shFade: { value: shFade }, shSun: { value: sunDir },
-                shStrength: { value: cfg.shadow }, shSoft: { value: cfg.shadowSoftness } },
+                shStrength: { value: cfg.shadow }, shEnd: { value: new THREE.Vector2(...cfg.shadowMeters) }, shSoft: { value: cfg.shadowSoftness } },
             pars: SHADOW_PARS,
             // the sun only: sky light still reaches the ground beside a crown
             lights: 'reflectedLight.directDiffuse *= 1.0 - crownShadow(vWorldXZ, vWorldY, cameraPosition.xz);',
         });
     }
 
+    // level 1, nearest the viewer: the generator's trees (stand.js), where ring 0 says trees stand
+    const stand = cfg.angular && cfg.stand ? createStand({
+        renderer, shared, crownCommon: CROWN_COMMON, ring: { spacing: rings[0].spacing, salt: rings[0].params.y }, sunDir,
+        kinds: eco.types.map(t => t.layer === 'tree' ? t.name : null), nearMeters: cfg.standMeters, group, overrides: cfg.stand === true ? {} : cfg.stand,
+    }) : null;
     // the programs compiled in the background before the first frame that draws them (no frame waits on a compile)
     await renderer.compileAsync(group, new THREE.PerspectiveCamera(), scene);
     scene.add(group);
 
     return {
-        update() {},   // everything happens on the GPU, per frame (onBeforeRender)
+        update(camera) { if (stand && camera) stand.update(camera); },   // (the rest happens on the GPU, per frame: onBeforeRender)
+        stand,
         top, group, layers,
         // what the machine affords (main.js, budget.js): without the close-up trees the cards stand in up to the viewer;
         // the last ring shown fades out where the canopy skin takes over (terrain.js skinMeters)
         setQuality(lv) {
-            shared.nearCut.value.set(...(lv.trees && !cfg.angular ? cfg.nearMeters : [0, 0]));
+            shared.nearCut.value.set(...(cfg.angular ? (stand ? cfg.standMeters : [0, 0]) : lv.trees ? cfg.nearMeters : [0, 0]));
             if (cfg.angular) for (const m of layers.trees) m.visible = false;   // (the triangle crowns are the trees at every range)
         },
         uniforms: shared,   // for tuning from the console (e.g. __world.forest.uniforms.lodMode.value = 0)

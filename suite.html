@@ -41,10 +41,22 @@ function makeMaterial(kind) {
     return material;
 }
 const kinds = only ? [only] : F.KINDS, trees = [];
+// ?plot=laurel[,heath]&n=5&spacing=6&crowd=1&level=t3&view=above|inside : a stand of them (home/flora.js stand())
+const plot = q.get('plot'), crowd = +(q.get('crowd') || 0);
+if (plot) {
+    const n = +(q.get('n') || 5), spacing = +(q.get('spacing') || 6), cache = new Map(); let tris = 0;
+    for (const o of F.stand(plot.split(','), n, spacing, +(q.get('seed') || 1))) {
+        const t = F.build(o.kind, o.seed, { level: q.get('level') || 't3', crowd, size: o.size });
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(t.positions, 3)); g.setAttribute('color', new THREE.BufferAttribute(t.colors.map((v) => Math.pow(v, 2.2)), 3));
+        const mesh = new THREE.Mesh(g, makeMaterial(o.kind)); mesh.position.set(o.x, 0, o.z); mesh.rotation.y = o.yaw; scene.add(mesh); tris += t.positions.length / 9;
+    }
+    window.__plot = { trees: n * n, triangles: tris, span: n * spacing };
+}
 let x = 0;
 const lin = (v) => Math.pow(v, 2.2);
-for (const kind of kinds) {
-    const t = F.build(kind, +(q.get('seed') || 42), { leaves: mode, level: q.get('level') || 'literal' });
+for (const kind of plot ? [] : kinds) {
+    const t = F.build(kind, +(q.get('seed') || 42), { leaves: mode, level: q.get('level') || 'literal', crowd, size: +(q.get('size') || 1) });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(t.positions, 3));
     g.setAttribute('color', new THREE.BufferAttribute(t.colors.map(lin), 3));
@@ -60,7 +72,12 @@ for (const kind of kinds) {
 }
 const ground = new THREE.Mesh(new THREE.CircleGeometry(400, 48), new THREE.MeshLambertMaterial({ color: 0x77705a })); ground.rotation.x = -Math.PI / 2; scene.add(ground);
 const target = new THREE.Vector3(), sph = { r: 60, th: 0.35, ph: 1.42 };
-if (view === 'leaf' || view === 'crown') {
+if (plot) {
+    const span = window.__plot.span;
+    if (view === 'inside') { target.set(0, 6, 0); sph.r = span * 0.3; sph.th = 0.6; sph.ph = 2.0; camera.fov = 70; camera.updateProjectionMatrix(); }
+    else if (view === 'above') { target.set(0, 8, 0); sph.r = span * 1.5; sph.th = 0.5; sph.ph = 0.7; }
+    else { target.set(0, 9, 0); sph.r = span * 1.9; sph.th = 0.3; sph.ph = 1.45; }
+} else if (view === 'leaf' || view === 'crown') {
     const T = trees[0], f = T.t.focus, d = T.t.close * (view === 'crown' ? 6 : 1);
     target.set(T.x + f[0] - 0.25 * d, f[1] - 0.05 * d, f[2]); sph.r = d; sph.th = 0.5; sph.ph = 1.3;
 } else {

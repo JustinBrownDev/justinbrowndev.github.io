@@ -52,6 +52,7 @@ export const SPECIES = {
             { from: 0.3, to: 0.97, every: 0.75, per: 1, turn: 137.5, angle: [58, 35], ratio: 0.5, env: 'dome', thick: 0.6, seg: 0.35, tip: 0.2, up: 0.1, wander: 0.14 },
             { from: 0.25, to: 0.97, every: 0.42, per: 1, turn: 137.5, angle: [50, 40], ratio: 0.45, env: 'cone', thick: 0.55, seg: 0.25, tip: 0.3, up: 0.06, wander: 0.2 },
             { from: 0.2, to: 0.98, every: 0.2, per: 1, turn: 137.5, angle: [48, 40], ratio: 0.42, env: 'flat', thick: 0.6, seg: 0.12, tip: 0.5, up: 0.05, wander: 0.3 },
+            { from: 0.15, to: 0.98, every: 0.11, per: 1, turn: 137.5, angle: [50, 40], ratio: 0.45, env: 'flat', thick: 0.6, seg: 0.08, tip: 0.6, up: 0.05, wander: 0.35 },
         ],
         // alternate, 2/5 spiral; lance-elliptic, leathery, 8-12 x 3-4 cm, crowded toward the shoot's end
         leaves: { span: 0.45, every: 0.022, per: 1, turn: 144, angle: 55, droop: 0.15, shape: 'blade', len: 0.1, wid: 0.036, wideAt: 0.45, fold: 0.12 },
@@ -87,9 +88,10 @@ export const SPECIES = {
         name: 'Olea cerasiformis', height: 8, radius: 0.3, stems: 1, lean: [3, 10], stemLen: [1, 1], bark: '6b6156', leaf: '56653a',
         orders: [
             { seg: 0.35, tip: 0.1, up: 0.02, wander: 0.3 },
-            { from: 0.2, to: 0.95, every: 0.5, per: 1, turn: 137.5, angle: [68, 40], ratio: 0.7, env: 'dome', thick: 0.62, seg: 0.3, tip: 0.2, up: 0.05, wander: 0.25 },
+            { from: 0.2, to: 0.95, every: 0.5, per: 1, turn: 137.5, angle: [68, 40], ratio: 0.55, env: 'dome', thick: 0.62, seg: 0.3, tip: 0.2, up: 0.05, wander: 0.25 },
             { from: 0.25, to: 0.97, every: 0.36, per: 1, turn: 137.5, angle: [55, 45], ratio: 0.45, env: 'cone', thick: 0.55, seg: 0.2, tip: 0.3, up: 0.04, wander: 0.3 },
             { from: 0.15, to: 0.98, every: 0.17, per: 2, turn: 90, angle: [50, 42], ratio: 0.4, env: 'flat', thick: 0.6, seg: 0.1, tip: 0.5, up: 0.02, wander: 0.35 },
+            { from: 0.2, to: 0.98, every: 0.16, per: 2, turn: 90, angle: [50, 42], ratio: 0.45, env: 'flat', thick: 0.6, seg: 0.06, tip: 0.6, up: 0.02, wander: 0.35 },
         ],
         // opposite pairs, each pair at right angles to the last; narrow lance leaves 5-8 x 1-1.5 cm
         leaves: { span: 0.4, every: 0.02, per: 2, turn: 90, angle: 45, droop: 0.05, shape: 'blade', len: 0.065, wid: 0.013, wideAt: 0.5, fold: 0.1 },
@@ -109,6 +111,7 @@ export const SPECIES = {
             { from: 0.2, to: 0.97, every: 0.34, per: 1, turn: 137.5, angle: [45, 35], ratio: 0.5, env: 'cone', thick: 0.5, seg: 0.2, tip: 0.3, up: -0.02, wander: 0.22 },
             // long whippy shoots that arch over under their own leaves
             { from: 0.15, to: 0.98, every: 0.16, per: 1, turn: 137.5, angle: [40, 32], ratio: 0.6, env: 'flat', thick: 0.55, seg: 0.1, tip: 0.5, up: -0.22, wander: 0.25 },
+            { from: 0.1, to: 0.9, every: 0.14, per: 1, turn: 137.5, angle: [40, 32], ratio: 0.5, env: 'flat', thick: 0.55, seg: 0.08, tip: 0.6, up: -0.3, wander: 0.3 },
         ],
         leaves: { span: 0.7, every: 0.026, per: 1, turn: 144, angle: 48, droop: 0.35, shape: 'blade', len: 0.105, wid: 0.022, wideAt: 0.4, fold: 0.1 },
         close: 0.9,
@@ -121,10 +124,10 @@ export const SPECIES = {
             { seg: 0.3, tip: 0.12, up: 0.04, wander: 0.2 },
             { from: 0.36, to: 0.95, every: 0.45, per: 1, turn: 137.5, angle: [72, 45], ratio: 0.62, env: 'dome', thick: 0.6, seg: 0.25, tip: 0.2, up: 0.05, wander: 0.2 },
             { from: 0.25, to: 0.97, every: 0.34, per: 2, turn: 90, angle: [55, 45], ratio: 0.45, env: 'cone', thick: 0.55, seg: 0.18, tip: 0.3, up: 0.05, wander: 0.25 },
-            { from: 0.2, to: 0.98, every: 0.2, per: 2, turn: 90, angle: [50, 42], ratio: 0.4, env: 'flat', thick: 0.6, seg: 0.1, tip: 0.5, up: 0.08, wander: 0.3 },
+            { from: 0.2, to: 0.98, every: 0.09, per: 2, turn: 90, angle: [50, 42], ratio: 0.4, env: 'flat', thick: 0.6, seg: 0.1, tip: 0.5, up: 0.08, wander: 0.3 },
         ],
         // opposite, elliptic, thick, 8-15 x 4-6 cm, a rosette of a few pairs at each twig's end only
-        leaves: { span: 0.14, every: 0.02, per: 2, turn: 90, angle: 50, droop: 0.05, shape: 'blade', len: 0.115, wid: 0.052, wideAt: 0.5, fold: 0.08 },
+        leaves: { span: 0.16, every: 0.016, per: 2, turn: 90, angle: 50, droop: 0.05, shape: 'blade', len: 0.115, wid: 0.052, wideAt: 0.5, fold: 0.08 },
         close: 1.0,
     },
 };
@@ -140,14 +143,15 @@ export const KINDS = Object.keys(SPECIES);
 //   bundle   one wedge drawn for this many needle bundles (as long, wider by the count: the needle area is kept)
 //   needle   the same for single needles; brush: needles under a centimetre are not drawn one by one at all: the
 //            shoot they clothe is drawn as their outline (two crossed strips as wide as the needles stand out)
+//   drop     a shoot thinner than this whose whole length is in leaf gets no wood drawn (its leaves hide it)
 //   leafTris triangles a blade (4: folded along the midrib; 2: flat)
 //   frondSegs, pairStride   a palm frond's pieces; one leaflet pair drawn for this many
 export const LEVELS = {
     literal: { seg: 1, sides: [0.012, 0.05, 0.14], ribbon: 0, blade: 1, bundle: 1, needle: 1, brush: false, leafTris: 4, frondSegs: 14, pairStride: 1 },
     t1: { seg: 2, sides: [0.02, 0.07, 0.2], ribbon: 0, blade: 2, bundle: 2, needle: 3, brush: false, leafTris: 2, frondSegs: 10, pairStride: 1 },
-    t2: { seg: 3, sides: [0.03, 0.09, 0.25], ribbon: 0.006, blade: 4, bundle: 6, needle: 8, brush: false, leafTris: 2, frondSegs: 8, pairStride: 2 },
-    t3: { seg: 4, sides: [0.05, 0.12, 0.3], ribbon: 0.012, blade: 8, bundle: 16, needle: 8, brush: true, leafTris: 2, frondSegs: 6, pairStride: 2 },
-    t4: { seg: 5, sides: [0.06, 0.16, 0.4], ribbon: 0.02, blade: 14, bundle: 40, needle: 8, brush: true, leafTris: 2, frondSegs: 5, pairStride: 3 },
+    t2: { seg: 3, sides: [0.03, 0.09, 0.25], ribbon: 0.006, drop: 0.004, blade: 4, bundle: 6, needle: 8, brush: true, leafTris: 2, frondSegs: 8, pairStride: 2 },
+    t3: { seg: 4, sides: [0.05, 0.12, 0.3], ribbon: 0.012, drop: 0.006, blade: 8, bundle: 16, needle: 8, brush: true, leafTris: 2, frondSegs: 6, pairStride: 2 },
+    t4: { seg: 5, sides: [0.06, 0.16, 0.4], ribbon: 0.02, drop: 0.008, blade: 14, bundle: 40, needle: 8, brush: true, leafTris: 2, frondSegs: 5, pairStride: 3 },
 };
 function thin(pts, lv, curved) {   // the points of an axis a level keeps
     const n = pts.length - 1, pieces = Math.min(n, pts[0].r < lv.ribbon ? (curved ? 3 : 1) : Math.max(1, Math.ceil(n / lv.seg))), out = [];
@@ -157,7 +161,7 @@ function thin(pts, lv, curved) {   // the points of an axis a level keeps
 
 // ---------- the mesh ----------
 function mesh() {
-    const m = { pos: [], col: [], leaf: [], card: [], wood: 0, leaves: 0, leafTris: 0, axes: [0, 0, 0, 0, 0] };
+    const m = { pos: [], col: [], leaf: [], card: [], wood: 0, leaves: 0, leafTris: 0, axes: [0, 0, 0, 0, 0, 0] };
     const none = [0, 0, 0, 0];
     m.tri = (a, b, c, color, isLeaf, ca = none, cb = none, cc = none) => {
         m.pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
@@ -351,7 +355,8 @@ function shoot(m, S, o, rnd, st) {
     }
     const bark = jitter(st.bark, 0.9 + 0.2 * rnd());
     // (a shoot wholly clothed in needles that are drawn as its outline needs no wood drawn under them)
-    if (!(st.lv.brush && st.mode !== 'spray' && S.leaves.shape === 'needle' && o.order >= 1 && o.len <= S.leaves.span + 0.03)) tube(m, thin(pts, st.lv, Math.abs(A.up) > 0.15), bark, st.lv);
+    const leafy = o.order >= 1 && o.len <= S.leaves.span + 0.03;
+    if (!(leafy && st.mode !== 'spray' && ((st.lv.brush && S.leaves.shape === 'needle') || o.r < (st.lv.drop || 0)))) tube(m, thin(pts, st.lv, Math.abs(A.up) > 0.15), bark, st.lv);
     m.axes[o.order]++;
     if (o.order === 0) st.top = Math.max(st.top, p[1]);
     const C = S.orders[o.order + 1];
@@ -384,7 +389,7 @@ function props(m, S, rnd, st, lean) {
             const t = i / n, x = reach * Math.pow(t, 0.75), y = from[1] * (1 - Math.pow(t, 1.9)) + 0.12 * Math.sin(Math.PI * t) * reach;
             pts.push({ p: [from[0] + out[0] * x, Math.max(y, -0.15) * (i === n ? 0 : 1) - (i === n ? 0.15 : 0), from[2] + out[2] * x], r: r * (1 - 0.45 * t) });
         }
-        tube(m, thin(pts, st.lv, true), jitter(st.bark, 0.85 + 0.25 * rnd()), st.lv); m.axes[4]++;
+        tube(m, thin(pts, st.lv, true), jitter(st.bark, 0.85 + 0.25 * rnd()), st.lv); m.axes[5]++;
         if (fork && rnd() < P.fork) { const k = 4 + Math.floor(rnd() * 3); root(pts[k].p, az + (rnd() < 0.5 ? -1 : 1) * (0.5 + 0.5 * rnd()), reach * 0.45 * (0.7 + 0.6 * rnd()), pts[k].r * 0.75, false); }
     };
     let phi = rnd() * 6.283;
@@ -445,8 +450,24 @@ function palm(m, S, rnd, st) {
     st.top = S.trunk + S.frondLen * 0.9;
 }
 
+// A tree's own size and how it grew. size: its age and vigour (1: the species' full size). crowd: 0 grown in the
+// open .. 1 grown in closed forest: taller for its girth, the lower limbs shed (a clear stem), the limbs that remain
+// shorter and more upright (a narrower, higher crown), fewer stems from the base. Each tree also has its own
+// height of the species' (0.85 .. 1.15, by its seed).
+function habit(S, crowd, size, own) {
+    if (S.palm) return { ...S, trunk: S.trunk * size * own * (1 + 0.3 * crowd), frondLen: S.frondLen * Math.sqrt(size) };
+    const orders = S.orders.map((o) => ({ ...o }));
+    const from = orders[1].from + (Math.max(0.62, orders[1].from) - orders[1].from) * crowd;
+    orders[1].every *= (orders[1].to - from) / (orders[1].to - orders[1].from);   // (as many limbs, on the stem's upper part)
+    orders[1].from = from;
+    orders[1].ratio *= 1 - 0.3 * crowd;
+    orders[1].angle = orders[1].angle.map((a) => a - 12 * crowd);
+    return { ...S, orders, height: S.height * size * own * (1 + 0.35 * crowd), radius: S.radius * size * own * (1 - 0.15 * crowd), stems: Math.max(1, Math.round(S.stems * (1 - 0.6 * crowd))),
+        lean: S.lean.map((a) => a * (1 - 0.7 * crowd)) };   // (in a stand the stems go straight up for the light)
+}
 export function build(kind, seed = 42, opts = {}) {
-    const S = SPECIES[kind], rnd = counter(seed * 7919 + KINDS.indexOf(kind) * 104729 + 1), m = mesh();
+    const rnd0 = counter(seed * 7919 + KINDS.indexOf(kind) * 104729 + 1);
+    const S = habit(SPECIES[kind], opts.crowd || 0, opts.size || 1, 0.85 + 0.3 * rnd0()), rnd = rnd0, m = mesh();
     const st = { bark: hex(S.bark), leaf: hex(S.leaf), tips: [], top: 0, mode: opts.leaves || 'literal', lv: LEVELS[opts.level || 'literal'] };
     if (S.palm) palm(m, S, rnd, st);
     else {
@@ -462,7 +483,7 @@ export function build(kind, seed = 42, opts = {}) {
         }
         if (S.props) for (let i = 0; i < S.props.drops; i++) {   // aerial roots let down from the limbs
             const t = st.tips[Math.floor(rnd() * st.tips.length)];
-            if (t[1] > 1.5 && t[1] < S.height * 0.6) { tube(m, [{ p: t, r: 0.012 }, { p: [t[0] + 0.1 * (rnd() - 0.5), t[1] * 0.5, t[2] + 0.1 * (rnd() - 0.5)], r: 0.01 }, { p: [t[0], -0.1, t[2]], r: 0.008 }], st.bark); m.axes[4]++; }
+            if (t[1] > 1.5 && t[1] < S.height * 0.6) { tube(m, [{ p: t, r: 0.012 }, { p: [t[0] + 0.1 * (rnd() - 0.5), t[1] * 0.5, t[2] + 0.1 * (rnd() - 0.5)], r: 0.01 }, { p: [t[0], -0.1, t[2]], r: 0.008 }], st.bark); m.axes[5]++; }
         }
     }
     // a leafy shoot's end on the tree's +x side at mid height: where to stand to look at the leaves
@@ -471,4 +492,12 @@ export function build(kind, seed = 42, opts = {}) {
     return { kind, name: S.name, positions: new Float32Array(m.pos), colors: new Float32Array(m.col), leaf: new Float32Array(m.leaf), card: new Float32Array(m.card), height: st.top, focus, close: S.close,
         stats: { leaves: m.leaves, leafTriangles: m.leafTris, woodTriangles: m.wood, axes: m.axes.slice() } };
 }
-export default { SPECIES, KINDS, LEVELS, build, sprayUniforms, LEAF_SPRAY_GLSL };
+// A stand: n x n trees of a kind (or kinds, turn about by their own numbers) about `spacing` m apart, each off its
+// lattice point by up to 0.35 of the spacing, each its own seed and size. -> [{ kind, seed, x, z, size, yaw }]
+export function stand(kinds, n, spacing, seed = 1) {
+    const rnd = counter(seed * 2654435761 + 17), out = [];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) out.push({ kind: kinds[Math.floor(rnd() * kinds.length)], seed: 1 + Math.floor(rnd() * 1e6),
+        x: (i - (n - 1) / 2 + 0.7 * (rnd() - 0.5)) * spacing, z: (j - (n - 1) / 2 + 0.7 * (rnd() - 0.5)) * spacing, size: 0.8 + 0.35 * rnd(), yaw: rnd() * 2 * Math.PI });
+    return out;
+}
+export default { SPECIES, KINDS, LEVELS, build, stand, sprayUniforms, LEAF_SPRAY_GLSL };

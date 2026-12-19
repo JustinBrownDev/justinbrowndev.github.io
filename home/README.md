@@ -245,5 +245,9 @@ A river is a ribbon of water along its course (`rivers.json`: x, z, surface, hal
   stood over water lying 1-3 m above its bed. The ribbon is drawn higher by 1.5 times the
   tolerance the ground may have at its distance (`terrain.js` `riverFarLift`; nothing near).
 
+- **Trees stood in the rivers.** The forest's top view marked water only where it showed above the
+  level-2 ground, which covered it. The water is now marked wherever a water mesh is (`forest.js`
+  `renderTopView`).
+
 Not done: the water is one flat colour with a hard edge (no bed seen through it, no bank, no
-falls); trees stand in it; under the surface nothing is drawn; lakes were not looked at.
+falls); under the surface nothing is drawn; lakes were not looked at.

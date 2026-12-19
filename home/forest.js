@@ -289,8 +289,13 @@ async function renderTopView(renderer, meshes, man, cfg) {
         draw(tL, batch.map(m => [m, mats[2 + (m.userData.water ? 1 : 0)]]), false);
         await nextFrame();
     }
-    // rivers narrower than a texel: their water meshes once more as lines, so every texel a ribbon crosses is wet
-    draw(tL, meshes.filter(m => m.userData.water).map(m => [m, wire]), false);
+    // the water once more, over whatever the ground of this level does (simplified, it stands above a river lying a metre
+    // or two over its bed, and trees stood in the rivers): wet wherever a water mesh is, seen from above. And as lines,
+    // for rivers narrower than a texel: every texel a ribbon crosses is wet
+    const wet = mat(TOP_LIGHT_FRAG, true);
+    wet.depthTest = false; wire.depthTest = false;
+    draw(tL, meshes.filter(m => m.userData.water).flatMap(m => [[m, wet], [m, wire]]), false);
+    wet.dispose();
     wire.dispose();
     mats.forEach(m => m.dispose());
     return { height: tH.texture, light: tL.texture, size: new THREE.Vector2(W, H), extent, hasSurf };

@@ -49,6 +49,9 @@ export const FOREST_DEFAULTS = Object.freeze({
     sizeJitter: 0.5,        // height varies by this share around the stand's
     shadeJitter: 0.25,      // brightness varies by this share, per crown
     tuftShade: 0.18,        // and per tuft
+    angular: true,          // leaves as triangles: a clump is one flat triangle (crown cards: one per clump, cut in the shader; close
+                            // trees: each tuft's own triangle, whole). false: the round lobes. Address: ?round
+    angularTuft: 0.6,       // angular: a tuft's triangle against the one the round tuft was drawn inside (which it only half filled)
     tuftRelief: 0.65,       // how much each tuft's own dome shows in the lighting (0: the crown as one ball)
     underShade: 0.22,       // the crown's underside and inside are darker by up to this
     hotspot: 0.45,          // looking down-sun the canopy is brighter (no shadows seen: the hotspot)
@@ -448,6 +451,20 @@ float crownShadow(vec2 p, float py, vec2 viewer) {
 }
 `;
 
+export const PIXEL_GLSL = `
+// Foliage in pixels (main.js foliagePixels): past pixelAt.x metres the leaves are drawn in blocks 2 picture pixels wide,
+// past .y in 4, past .z in 8. Every pixel of a block takes the pattern's place of the block's middle (its own, moved
+// there along the surface it is on), so shapes cut in the shader come out in squares. No extra drawing: the ground,
+// trunks' and the rest of the picture stay at full resolution.
+uniform vec3 pixelAt;
+float pixelN = 1.0;   // the block's width in pixels, once pixelOffset has run
+vec2 pixelOffset() {
+    float d = 1.0 / gl_FragCoord.w;
+    float n = d < pixelAt.x ? 1.0 : d < pixelAt.y ? 2.0 : d < pixelAt.z ? 4.0 : 8.0;
+    pixelN = n;
+    return (floor(gl_FragCoord.xy / n) + 0.5) * n - gl_FragCoord.xy;
+}
+`;
 const CROWN_FRAG_PARS = `
 uniform float tuftShade, tuftRelief, underShade, translucency, hotspot, skyFloor;
 uniform vec3 sunDir, sunTint, trunkColor;
@@ -461,9 +478,11 @@ varying vec4 vB0, vB1, vB2, vB3, vFork;
 // blows up into per-pixel noise (a speckled fringe); snap it to a grid first
 float tRand(float s, float k) { s = floor(s * 4096.0 + 0.5) / 4096.0; return fract(sin(s * 91.7 + k * 47.3) * 43758.5453); }
 float segDist(vec2 p, vec2 a, vec2 b) { vec2 ab = b - a; float h = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0); return length(p - a - ab * h); }
-`;
+` + PIXEL_GLSL;
 // each blob a clump of lobes; the nearest-to-viewer lobe wins for the normal
 const CROWN_COLOR = `
+vec2 po = pixelOffset();
+vec2 pQ = vQ + dFdx(vQ) * po.x + dFdy(vQ) * po.y;
 vec4 B[4] = vec4[4](vB0, vB1, vB2, vB3);
 float edge = -1e9, best = -1e9, tj = 0.0, ao = 1.0;
 vec3 tn = vec3(0.0, 0.0, 1.0);
@@ -471,16 +490,31 @@ for (int i = 0; i < 4; i++) {
     vec4 b = B[i];
     if (b.z <= 0.0) continue;
     float s = vSeed * 7.0 + float(i) * 1.37;
-    vec2 d = (vQ - b.xy) / b.zw;
+    vec2 d = (pQ - b.xy) / b.zw;
+#ifdef ANGULAR
+    // a clump of leaves is one triangle: inside three edges at uneven angles and distances from its middle
+    float e = 1e9;
+    for (int l = 0; l < 3; l++) {
+        float fl = float(l);
+        float a = 6.2832 * (fl / 3.0 + 0.22 * (tRand(s, fl) - 0.5) + tRand(s, 3.0));
+        e = min(e, 0.3 + 0.16 * tRand(s, fl + 5.0) - dot(d, vec2(cos(a), sin(a))));
+    }
+#else
     float e = 0.6 - length(d);
     for (int l = 0; l < 3; l++) {
         float fl = float(l);
         float a = 6.2832 * (fl / 3.0 + 0.3 * tRand(s, fl));
         e = max(e, 0.42 + 0.1 * tRand(s, fl + 5.0) - length(d - (0.4 + 0.1 * tRand(s, fl + 9.0)) * vec2(cos(a), sin(a))));
     }
+#endif
     e *= min(b.z, b.w);                     // in metres
     edge = max(edge, e);
     if (e > 0.0) {
+#ifdef ANGULAR
+        // (flat: one facing for the whole triangle, tipped a little its own way)
+        float fa = 6.2832 * tRand(s, 17.0);
+        d = 0.45 * vec2(cos(fa), sin(fa));
+#endif
         float z = sqrt(max(0.0, 1.0 - dot(d, d)));
         float top = z * min(b.z, b.w) + 0.3 * b.y;
         if (top > best) { best = top; tn = normalize(vec3(d, z + 0.2)); tj = tRand(s, 29.0); ao = clamp(0.55 + 0.45 * (0.5 + 0.5 * d.y) + 0.2 * z, 0.0, 1.0); }
@@ -489,12 +523,13 @@ for (int i = 0; i < 4; i++) {
 // single trees: the trunk up to the fork and a limb out to each clump
 float bark = -1e9;
 if (vTrunkW > 0.0) {
-    bark = vTrunkW - segDist(vQ, vFork.zw, vFork.xy);
-    for (int i = 0; i < 4; i++) if (B[i].z > 0.0) bark = max(bark, 0.6 * vTrunkW - segDist(vQ, vFork.xy, B[i].xy));
+    bark = vTrunkW - segDist(pQ, vFork.zw, vFork.xy);
+    for (int i = 0; i < 4; i++) if (B[i].z > 0.0) bark = max(bark, 0.6 * vTrunkW - segDist(pQ, vFork.xy, B[i].xy));
 }
 float aa = max(length(fwidth(vQ)), 1e-4);
 bool trunk = edge <= 0.0 && bark > 0.0;
 float cover = clamp(0.5 + max(edge, bark) / aa, 0.0, 1.0);
+if (po != vec2(0.0)) cover = step(0.5, cover);   // (in blocks: no soft edge)
 if (cover <= 0.0) discard;
 vec3 nLocal = trunk ? vec3(0.0, 0.0, 1.0) : normalize(mix(vec3(tn.xy * 0.6, 1.0), tn, tuftRelief));
 vec3 nWorld = normalize(nLocal.x * vR + nLocal.y * vU + nLocal.z * vF);
@@ -611,7 +646,7 @@ vec3 transformed = vec3(0.0);
         U = cross(toCam, R);
         float a = 6.2832 * fRand(cell, q + 4.0);
         vec2 qq = mat2(cos(a), sin(a), -sin(a), cos(a)) * part.zw;
-        P += (R * qq.x + U * qq.y) * tuftSize * meanR * scale * (0.75 + 0.5 * fRand(cell, q + 1.5));
+        P += (R * qq.x + U * qq.y) * tuftSize * meanR * scale * TUFT_SHRINK * (0.75 + 0.5 * fRand(cell, q + 1.5));
         float rel = length((P - t.C) / t.rad);
         vAO = clamp(0.45 + 0.45 * rel + 0.2 * outw.y, 0.0, 1.0);
         float st = fRand(cell, q + 5.0) * (tuftStyles.x + tuftStyles.y + tuftStyles.z);
@@ -677,8 +712,10 @@ float vNoise(vec2 p) {
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(vHash(i), vHash(i + vec2(1.0, 0.0)), f.x), mix(vHash(i + vec2(0.0, 1.0)), vHash(i + vec2(1.0)), f.x), f.y);
 }
-`;
+` + PIXEL_GLSL;
 const TREE_COLOR = `
+vec2 po = pixelOffset();
+vec2 pQ = vQ + dFdx(vQ) * po.x + dFdy(vQ) * po.y;
 vec3 treeN = normalize(vN);
 float cover = 1.0;
 if (vKind > 2.5) {
@@ -686,25 +723,31 @@ if (vKind > 2.5) {
     float edge = -1.0;
     float aa = max(length(fwidth(vQ)), 1e-4);
     float detail = smoothstep(leafPx.x, leafPx.y, 1.0 / (6.0 * aa));   // single leaves (1/6 of a tuft) only once they are leafPx wide
+#ifdef ANGULAR
+    edge = 1.0;   // a clump of leaves is its triangle, whole
+    if (edge > 0.0) {
+    } else if (vStyle < 1.5) {
+#else
     if (vStyle < 1.5) {
+#endif
         // a few clusters round a middle one
-        edge = 0.5 - length(vQ);
+        edge = 0.5 - length(pQ);
         for (int k = 0; k < 4; k++) {
             float fk = float(k);
             float a = 6.2832 * (fk / 4.0 + 0.2 * tRand(vSeed, fk));
             vec2 c = (0.4 + 0.15 * tRand(vSeed, fk + 4.0)) * vec2(cos(a), sin(a));
-            edge = max(edge, 0.36 + 0.12 * tRand(vSeed, fk + 8.0) - length(vQ - c));
+            edge = max(edge, 0.36 + 0.12 * tRand(vSeed, fk + 8.0) - length(pQ - c));
         }
         if (vStyle < 0.5) {
             // leaves: toward the outline the clusters break up into single round leaves
-            vec2 g = vQ * 6.0 + vSeed * 13.0;
+            vec2 g = pQ * 6.0 + vSeed * 13.0;
             float leaf = 0.45 - length(fract(g) - 0.5) + 0.25 * (vHash(floor(g)) - 0.5);
             edge = mix(edge, edge > 0.18 ? edge : min(edge + 0.2, leaf) - 0.02, detail);
         } else {
             // clumps: the outline ragged at the scale of single leaves (value noise, two octaves)
             // each octave only once its grain is leafPx wide on screen (finer: a dither through alpha-to-coverage)
             float d5 = smoothstep(leafPx.x, leafPx.y, 1.0 / (5.0 * aa)), d11 = smoothstep(leafPx.x, leafPx.y, 1.0 / (11.0 * aa));
-            edge -= 0.2 * (d5 * 0.67 * (vNoise(vQ * 5.0 + vSeed * 31.0) - 0.45) + d11 * 0.33 * (vNoise(vQ * 11.0 + vSeed * 17.0) - 0.45));
+            edge -= 0.2 * (d5 * 0.67 * (vNoise(pQ * 5.0 + vSeed * 31.0) - 0.45) + d11 * 0.33 * (vNoise(pQ * 11.0 + vSeed * 17.0) - 0.45));
         }
     } else {
         // a spray: long leaves fanning out from the middle
@@ -713,14 +756,19 @@ if (vKind > 2.5) {
             float a = 6.2832 * (fk / 7.0 + 0.08 * tRand(vSeed, fk));
             vec2 d = vec2(cos(a), sin(a));
             float L = 0.55 + 0.4 * tRand(vSeed, fk + 3.0), W = 0.13 + 0.06 * tRand(vSeed, fk + 6.0);
-            vec2 e = vec2((dot(vQ, d) - 0.5 * L) / (0.5 * L), dot(vQ, vec2(-d.y, d.x)) / W);
+            vec2 e = vec2((dot(pQ, d) - 0.5 * L) / (0.5 * L), dot(pQ, vec2(-d.y, d.x)) / W);
             edge = max(edge, (1.0 - length(e)) * W);
         }
     }
     cover = clamp(0.5 + edge / aa, 0.0, 1.0);
+    if (po != vec2(0.0)) cover = step(0.5, cover);
     if (cover <= 0.0) discard;
-    vec3 dome = vR * vQ.x + vU * vQ.y + vF * sqrt(max(0.0, 1.0 - 0.8 * dot(vQ, vQ)));
+#ifndef ANGULAR
+    vec3 dome = vR * pQ.x + vU * pQ.y + vF * sqrt(max(0.0, 1.0 - 0.8 * dot(pQ, pQ)));
     treeN = normalize(mix(treeN, normalize(dome), tuftRelief * 0.6));
+#else
+    treeN = normalize(treeN + 0.5 * (vR * (tRand(vSeed, 21.0) - 0.5) + vU * (tRand(vSeed, 22.0) - 0.5)));
+#endif
     diffuseColor.rgb = vTint * mix(1.0 - 2.0 * underShade, 1.0, clamp(vAO, 0.0, 1.0)) * (1.0 + tuftShade * (vSeed - 0.5));
 } else {
     diffuseColor.rgb = trunkColor * (0.85 + 0.3 * vSeed);
@@ -770,6 +818,7 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
     geo.instanceCount = N * N;
 
     const shared = {
+        pixelAt: terrain.uniforms.pixelAt,
         topH: { value: top.height }, topL: { value: top.light }, fTrees: { value: fTrees }, fCover: { value: fCover },
         topSize: { value: top.size }, topExtent: { value: top.extent },
         fEcoSize: { value: new THREE.Vector2(...tex.size) }, fEcoMeters: { value: tex.metersPerPixel },
@@ -811,7 +860,7 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
                 .replace('#include <common>', '#include <common>\n' + CROWN_VERT_PARS)
                 .replace('#include <begin_vertex>', CROWN_BEGIN_VERTEX);
             sh.fragmentShader = sh.fragmentShader
-                .replace('#include <common>', '#include <common>\n' + CROWN_FRAG_PARS)
+                .replace('#include <common>', '#include <common>\n' + (cfg.angular ? '#define ANGULAR\n' : '') + CROWN_FRAG_PARS)
                 .replace('#include <color_fragment>', '#include <color_fragment>\n' + CROWN_COLOR)
                 .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(crownN);')
                 // baked light where the crown stands; sun through the leaves at the edge when looking toward it
@@ -877,10 +926,10 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
         material.onBeforeCompile = (sh) => {
             Object.assign(sh.uniforms, uniforms);
             sh.vertexShader = sh.vertexShader
-                .replace('#include <common>', '#include <common>\n' + TREE_VERT_PARS)
+                .replace('#include <common>', `#include <common>\n#define TUFT_SHRINK ${cfg.angular ? cfg.angularTuft.toFixed(3) : '1.0'}\n` + TREE_VERT_PARS)
                 .replace('#include <begin_vertex>', TREE_BEGIN_VERTEX);
             sh.fragmentShader = sh.fragmentShader
-                .replace('#include <common>', '#include <common>\n' + TREE_FRAG_PARS)
+                .replace('#include <common>', '#include <common>\n' + (cfg.angular ? '#define ANGULAR\n' : '') + TREE_FRAG_PARS)
                 .replace('#include <color_fragment>', '#include <color_fragment>\n' + TREE_COLOR)
                 .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(treeN, 0.0)).xyz);')
                 .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' +

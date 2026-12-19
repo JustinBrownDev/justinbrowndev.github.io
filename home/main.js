@@ -1,7 +1,7 @@
 // jweb.dev homepage: the island. Architecture: see home/README.md.
 //
 // Keys: click = capture mouse · WASD = walk · Shift = sprint · Space = jump
-//       F = fly (Space up, Shift down, P fast on/off) · T = back to spawn · X = pixel size (1, 2, 3, 4)
+//       F = fly (Space up, Shift down, P fast on/off) · T = back to spawn · X = pixel size (1, 2, 3, 4) · H = leaves in pixels, on/off (?leaf=0 off, ?leafAt=200,1500,12000 where the 2, 4, 8 pixel blocks start)
 // Address: ?pixel=N draws the picture in pixels N screen pixels wide (kept sharp-edged: a look, and N x N fewer pixels to shade) · ?quality=0..4 fixes what is drawn (home/budget.js; default: what the machine holds) · ?stats shows the frame's numbers
 import * as THREE from 'three';
 import { createBudget } from './budget.js';
@@ -154,7 +154,7 @@ for (const k of ['seaMask', 'seaMaskSize', 'seaMaskMeters', 'seaMaskOn']) sea.ma
 const vegetation = createVegetation({ scene, terrain });
 // the forest draws itself once the island's top view exists (forest.js); until then there is the ground and its canopy skin
 let forest = { update() {}, stats: {} };
-createForest({ scene, renderer, terrain }).then(f => { forest = f; window.__world.forest = f; applyQuality(); });
+createForest({ scene, renderer, terrain, overrides: { angular: !new URLSearchParams(location.search).has('round') } }).then(f => { forest = f; window.__world.forest = f; applyQuality(); });
 deep.material.uniforms.seaAbsorb.value.set(...terrain.config.seaAbsorb);   // the same water as over the meshed bed
 deep.material.uniforms.seaScatter.value.set(terrain.config.seaScatter);
 for (const k of ['seaDepth', 'seaDepthSize', 'seaDepthMeters', 'seaDepthOn']) deep.material.uniforms[k].value = terrain.seaDepth[k].value;
@@ -181,7 +181,7 @@ terrain.prime(spawnX, spawnZ).then(() => { toSpawn(); ready = true; });
 // What is drawn beyond the base, by what the machine holds (budget.js): applied to whatever exists so far.
 // Pixel size (X, ?pixel=N): the picture drawn in square pixels this many screen pixels wide, shown sharp-edged.
 // A look of its own (it suits the far ground and the haze), and the cheapest thing there is: N x N fewer pixels shaded.
-let pixelSize = Math.max(1, Math.min(8, Math.round(+(new URLSearchParams(location.search).get('pixel') ?? (() => { try { return localStorage.getItem('island.pixel'); } catch { return null; } })() ?? 1)) || 1));
+let pixelSize = Math.max(1, Math.min(8, Math.round(+(new URLSearchParams(location.search).get('pixel') ?? (() => { try { return localStorage.getItem('island.pixelSize'); } catch { return null; } })() ?? 1)) || 1));
 let quality = null, pictureScale = 1, pixelRatio = 0;
 function applyQuality(lv = quality, renderScale = pictureScale) {
     if (!lv) return;
@@ -204,6 +204,12 @@ function applyQuality(lv = quality, renderScale = pictureScale) {
 }
 const budget = createBudget({ apply: applyQuality, softwareRenderer });
 
+// Leaves in pixels (terrain.js foliagePixelMeters): H, ?leaf=0, ?leafAt=a,b,c
+const leafAt = terrain.uniforms.pixelAt.value.clone(), leafOff = new THREE.Vector3(1e9, 1e9, 1e9);
+(new URLSearchParams(location.search).get('leafAt') || '').split(',').forEach((v, k) => { if (k < 3 && +v > 0) leafAt.setComponent(k, +v); });
+let leafPixels = new URLSearchParams(location.search).get('leaf') !== '0';
+terrain.uniforms.pixelAt.value.copy(leafPixels ? leafAt : leafOff);
+
 // One frame of simulation + streaming (also driven directly by tests).
 function tick(dt) {
     // (a walker waits for the baked ground to load under them; flying needs none)
@@ -220,7 +226,8 @@ window.__world = { player, camera, renderer, scene, collision, terrain, vegetati
 document.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     if (e.code === 'KeyT' && ready) toSpawn();
-    if (e.code === 'KeyX') { pixelSize = pixelSize % 4 + 1; try { localStorage.setItem('island.pixel', pixelSize); } catch { /* fine */ } applyQuality(); }
+    if (e.code === 'KeyH') { leafPixels = !leafPixels; terrain.uniforms.pixelAt.value.copy(leafPixels ? leafAt : leafOff); }
+    if (e.code === 'KeyX') { pixelSize = pixelSize % 4 + 1; try { localStorage.setItem('island.pixelSize', pixelSize); } catch { /* fine */ } applyQuality(); }
 });
 
 window.addEventListener('resize', () => {

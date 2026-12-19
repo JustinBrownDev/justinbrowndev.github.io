@@ -249,5 +249,15 @@ A river is a ribbon of water along its course (`rivers.json`: x, z, surface, hal
   level-2 ground, which covered it. The water is now marked wherever a water mesh is (`forest.js`
   `renderTopView`).
 
-Not done: the water is one flat colour with a hard edge (no bed seen through it, no bank, no
-falls); under the surface nothing is drawn; lakes were not looked at.
+- **The water was one flat blue with a hard edge.** The ribbon now reaches out to its banks (where
+  the ground first stands above the water's level) and carries the ground under each of its
+  points (`water.bin` kind 3), so the page knows the depth. `terrain.js` draws the bed through it
+  as the sea's bed is drawn (`riverAbsorb`, `riverScatter`), the sky reflected at grazing angles;
+  the shallows are clear and the edge is the ground's own. In the middle the depth is no less
+  than 0.04 x the course's width (`lod.json` `rivers.depthPerWidth`): the mesh cannot hold a bed
+  under the sills it draws, and without it the water vanished over them from the air.
+
+Not done: falls and white water; from under the surface the water is only its underside; the
+river's colour is drawn by one opacity over an assumed bed colour (`riverBed`), not the bed's own;
+30 km of edge have no bank within 25 m (a hard edge there); lakes were not looked at; the ribbon
+is 140 k triangles (was 70 k), not measured on the base (no graphics card) level.

@@ -17,5 +17,5 @@
   "shoreHoldMeters": 64,
   "skirtMeters": [0.5, 3],
   "topLevel": 2,
-  "rivers": { "_": "The rivers' water laid on the packaged ground (riverdrape.py): liftMeters over the lowest ground across the middle `across` of the channel; a bed more than maxRaiseMeters over the course's surface is left under the ground and counted.", "liftMeters": 0.3, "maxRaiseMeters": 4, "gridMeters": 1, "across": 0.8, "samples": 17, "bankMeters": 25 }
+  "rivers": { "_": "The rivers' water laid on the packaged ground (riverdrape.py): liftMeters over the lowest ground across the middle `across` of the channel; a bed more than maxRaiseMeters over the course's surface is left under the ground and counted. The ribbon reaches out to the bank (where the ground first stands above the level, within bankMeters of the course's half width), edgeMeters into it. The depth the page shades by: the mesh's, in the middle no less than depthPerWidth x the course's width.", "liftMeters": 0.3, "maxRaiseMeters": 4, "gridMeters": 1, "across": 0.8, "samples": 17, "bankMeters": 25, "edgeMeters": 1.5, "depthMaxMeters": 20, "depthPerWidth": 0.04 }
 }

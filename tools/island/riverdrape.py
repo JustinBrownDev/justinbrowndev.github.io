@@ -10,8 +10,11 @@ on the packaged ground itself:
   level    the course's surface (rivers.json), or the bed + liftMeters where that is higher; then, from the
            mouth upstream, never lower than the water below it (water stands behind a sill; it does not
            run uphill)
-  ribbon   flat across at that level, the course's full width: where a bank or a bar stands above the
-           level, the ground shows through it
+  ribbon   flat across at that level, out to the banks: where the ground first stands above the level, going
+           outward from the course's half width (the bake's carve is wider than the course). Where a bar
+           stands above the level the ground shows through. With it goes the ground under each of its
+           points (kind 3 in water.bin: the same points, y the ground's), so the page knows the water's depth;
+           in the middle no less than depthPerWidth x the course's width
 
 Where the bed stands more than maxRaiseMeters above the course's surface the two bakes disagree by more
 than a sill (a roof over the stream, a wall of the volume across it): the water is left where the course
@@ -33,8 +36,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import groundfile  # noqa: E402
 import numba as nb  # noqa: E402
+from scipy import ndimage as nd  # noqa: E402
 
-DEFAULTS = {'liftMeters': 0.3, 'maxRaiseMeters': 4.0, 'gridMeters': 1.0, 'across': 0.8, 'samples': 17, 'bankMeters': 25.0}
+DEFAULTS = {'liftMeters': 0.3, 'maxRaiseMeters': 4.0, 'gridMeters': 1.0, 'across': 0.8, 'samples': 17, 'bankMeters': 25.0, 'edgeMeters': 1.5, 'depthMaxMeters': 20.0, 'depthPerWidth': 0.04}
 
 
 @nb.njit(cache=True)
@@ -66,7 +70,7 @@ def raster_top(pos, tris, x0, z0, h, nx, nz):
 
 
 def drape(pos, tris, rivers, cfg=None, log=print):
-    """-> ([(pos (n, 3) float64, tris (m, 3) int32)] one ribbon a river, report rows)."""
+    """-> ([(pos (n, 3) float64, tris (m, 3) int32, bed (n, 3): the ground under each point)] one ribbon a river, report rows)."""
     cfg = {**DEFAULTS, **(cfg or {})}
     h, lift, cap = cfg['gridMeters'], cfg['liftMeters'], cfg['maxRaiseMeters']
     tx, tz = pos[tris, 0], pos[tris, 2]
@@ -100,11 +104,32 @@ def drape(pos, tris, rivers, cfg=None, log=print):
         level = np.where(left | sea, surf, np.maximum(surf, need))
         level = np.maximum.accumulate(level[::-1])[::-1]    # from the mouth upstream: never lower than the water below
         level = np.where(sea, surf, level)
-        v = np.empty((2 * len(p), 3))
-        for s, sign in enumerate((1, -1)):
-            v[s::2] = np.c_[p[:, 0] + n[:, 0] * p[:, 3] * sign, level, p[:, 1] + n[:, 1] * p[:, 3] * sign]
-        k = np.arange(len(p) - 1) * 2
-        out.append((v, np.r_[np.c_[k, k + 2, k + 1], np.c_[k + 1, k + 2, k + 3]].astype(np.int32)))
+        # The ribbon: three points across (an edge, the middle, an edge). An edge lies where the ground first stands above
+        # the level going outward from the course's half width (the bake's carve is wider than the course: the water
+        # reaches the bank), edgeMeters into the bank; with no bank within bankMeters (a low side), at the half width
+        # (`open`). With each point goes the ground under it (the middle: the bed), so the page knows the water's depth.
+        bank = int(round(cfg['bankMeters'] / h))
+        v, bedv, open_ = np.empty((3 * len(p), 3)), np.empty((3 * len(p), 3)), np.zeros(len(p), bool)
+        for s, sign in ((0, 1), (2, -1)):
+            Gk = np.array([ground(sign, sign * k * h) for k in range(bank + 1)])
+            over = Gk >= level
+            found = over.any(0) & ~sea
+            off = np.where(found, over.argmax(0) * h + cfg['edgeMeters'], 0.0)
+            off = nd.maximum_filter1d(off, 3, mode='nearest')    # (a point's bank found a step late does not notch the edge)
+            open_ |= ~found & ~sea
+            xy = p[:, :2] + n * (p[:, 3:4] + off[:, None]) * sign
+            ge = G[np.clip(np.round((xy[:, 1] - z0) / h).astype(int), 0, nz - 1), np.clip(np.round((xy[:, 0] - x0) / h).astype(int), 0, nx - 1)]
+            v[s::3] = np.c_[xy[:, 0], level, xy[:, 1]]
+            bedv[s::3] = np.c_[xy[:, 0], np.where(np.isfinite(ge), ge, level), xy[:, 1]]
+        v[1::3] = np.c_[p[:, 0], level, p[:, 1]]
+        # the middle's depth: the mesh's, or what a river of this width has where that is more (depth goes with width:
+        # hydraulic geometry; the mesh cannot hold a bed a metre under a sill it draws 0.3 m under the water)
+        deep = np.maximum(np.where(np.isfinite(bed), level - bed, 0.0), cfg['depthPerWidth'] * 2 * p[:, 3])
+        bedv[1::3] = np.c_[p[:, 0], level - deep, p[:, 1]]
+        bedv[:, 1] = np.clip(bedv[:, 1], v[:, 1] - cfg['depthMaxMeters'], v[:, 1] + 2.0)
+        k = np.arange(len(p) - 1) * 3
+        tri = np.r_[np.c_[k, k + 3, k + 1], np.c_[k + 1, k + 3, k + 4], np.c_[k + 1, k + 4, k + 2], np.c_[k + 2, k + 4, k + 5]].astype(np.int32)
+        out.append((v, tri, bedv))
         seg = np.r_[np.linalg.norm(np.diff(p[:, :2], axis=0), axis=1), 0] / 1000
         land = ~sea
         under = (bed > level) & land                # the whole middle of the channel under the ground, as drawn now
@@ -116,11 +141,11 @@ def drape(pos, tris, rivers, cfg=None, log=print):
         rows.append({'river': ri, 'km': round(float(seg.sum()), 2), 'wasUnder_km': round(float(seg[was].sum()), 2), 'under_km': round(float(seg[under].sum()), 2),
                      'left_km': round(float(seg[left & land].sum()), 2), 'raised_km': round(float(seg[(level > surf + 0.01)].sum()), 2),
                      'raise_p50_p90_max': [round(float(x), 2) for x in np.percentile((level - surf)[level > surf + 0.01], [50, 90, 100])] if (level > surf + 0.01).any() else None,
-                     'hover_over1m_km': round(float(seg[(hover > 1) & land].sum()), 2), 'hover_max': round(float(hover[land].max()) if land.any() else 0, 2),
+                     'openEdge_km': round(float(seg[open_ & land].sum()), 2), 'hover_over1m_km': round(float(seg[(hover > 1) & land].sum()), 2), 'hover_max': round(float(hover[land].max()) if land.any() else 0, 2),
                      'leftWorst': None if not (left & land).any() else (lambda j: {'x': round(p[j, 0]), 'z': round(p[j, 1]), 'bedOverSurface': round(float((bed - surf)[j]), 1)})(int(np.argmax(np.where(left & land, bed - surf, -1))))})
     tot = lambda key: sum(r[key] for r in rows)
     log(f"rivers: {len(rows)}, {tot('km'):.1f} km; the channel's middle under the ground: was {tot('wasUnder_km'):.1f} km, now {tot('under_km'):.1f} km "
-        f"(left, over {cap} m: {tot('left_km'):.1f} km); raised {tot('raised_km'):.1f} km; water over 1 m above its lower bank {tot('hover_over1m_km'):.1f} km")
+        f"(left, over {cap} m: {tot('left_km'):.1f} km); raised {tot('raised_km'):.1f} km; an edge with no bank {tot('openEdge_km'):.1f} km; water over 1 m above its lower bank {tot('hover_over1m_km'):.1f} km")
     return out, rows
 
 
@@ -145,7 +170,9 @@ def water_meshes(g, assets, cfg=None, log=print):
     """The packaged water with the rivers laid again: [(kind, pos, tris)], report rows."""
     rivers = json.load(open(os.path.join(assets, 'rivers.json')))
     ribbons, rows = drape(g['pos'].astype(np.float64), g['tris'], rivers, cfg, log)
-    return [(k, p, t) for k, p, t in g['water'] if k != 2] + [(2, p, t) for p, t in ribbons], rows
+    # a river is two meshes: its ribbon (kind 2), then the ground under each of its points (kind 3, no triangles)
+    none = np.zeros((0, 3), np.int32)
+    return [(k, p, t) for k, p, t in g['water'] if k == 1] + [m for p, t, b in ribbons for m in ((2, p, t), (3, b, none))], rows
 
 
 def main():

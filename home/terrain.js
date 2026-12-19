@@ -27,8 +27,17 @@ export const TERRAIN_DEFAULTS = Object.freeze({
                             // (the largest first dropped) and leaves out the canopy skin's crown-sized relief
     shadowLevels: 2,        // crown shadows (forest.js) are drawn on the ground's levels up to this one (each level reaches
                             // twice as far; the shadows are the costliest part of the ground's shading), when quality.shadows
-    waterColor: 0x3a86c8,   // rivers (lakes take the sea's surface, `lakeSurface`; the sea is a plane in main.js)
-    waterOpacity: 0.85,
+    // A river's water (lakes take the sea's surface, `lakeSurface`; the sea is a plane in main.js): the bed is seen
+    // through it as the sea's bed is (light down to the bed and back up to the eye, each colour fading at its own
+    // rate a metre: riverAbsorb; the water's own colour scattered back as the bed fades: riverScatter), from the
+    // depth the ribbon carries (riverdrape.py), and the sky reflected as the view grazes it (riverSky). Drawn by
+    // one opacity, so the bed's change of colour under the water is worked out for a bed of riverBed's colour.
+    // A stream carries more than the sea does: it fades faster and greener.
+    riverAbsorb: [0.9, 0.3, 0.4],
+    riverScatter: 0x1a5258,
+    riverBed: 0x6b6450,
+    riverSky: 0xbfd3e6,
+    riverDepth: 1.5,        // the depth taken where the water's file carries none (a file from before riverdrape.py's beds)
     // Far off, the ground is drawn simplified (ground.js: a level's tolerance is at most pixelError pixels on screen) and
     // would stand over a river lying a metre or two above its bed: a river's water is drawn higher by this many times
     // the tolerance the ground may have at its distance (nothing where the baked ground is drawn; 0: off)
@@ -769,15 +778,54 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
     }
     const materialFor = (node) => quality.light ? groundMaterial(node.lake, false, true)
         : groundMaterial(node.lake, quality.shadows && nearReady && node.L <= cfg.shadowLevels);
-    const waterMaterial = new THREE.MeshLambertMaterial({ color: cfg.waterColor, transparent: true, opacity: cfg.waterOpacity });
     // farLift: the ground's tolerance per metre of distance (set every frame: update()), cfg.riverFarLift, the first simplified level's tolerance, the last's
     const riverFarLift = { value: new THREE.Vector4(0, cfg.riverFarLift, 1, 32) };
-    waterMaterial.onBeforeCompile = (shader) => {
-        shader.uniforms.farLift = riverFarLift;
-        shader.vertexShader = 'uniform vec4 farLift;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-            { float e = distance((modelMatrix * vec4(transformed, 1.0)).xyz, cameraPosition) * farLift.x;
-              transformed.y += farLift.y * smoothstep(0.5 * farLift.z, farLift.z, e) * min(e, farLift.w); }`);
-    };
+    const waterMaterial = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
+        uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+            absorb: { value: new THREE.Vector3(...cfg.riverAbsorb) }, scatter: { value: new THREE.Color(cfg.riverScatter) },
+            bedColor: { value: new THREE.Color(cfg.riverBed) }, skyColor: { value: new THREE.Color(cfg.riverSky) } }]),
+        vertexShader: `
+            #include <common>
+            #include <fog_pars_vertex>
+            #include <logdepthbuf_pars_vertex>
+            uniform vec4 farLift;
+            attribute float depth;
+            varying vec3 vWorld;
+            varying float vDepth;
+            void main() {
+                vec3 p = (modelMatrix * vec4(position, 1.0)).xyz;
+                vDepth = depth;
+                float e = distance(p, cameraPosition) * farLift.x;
+                p.y += farLift.y * smoothstep(0.5 * farLift.z, farLift.z, e) * min(e, farLift.w);
+                vWorld = p;
+                vec4 mvPosition = viewMatrix * vec4(p, 1.0);
+                gl_Position = projectionMatrix * mvPosition;
+                #include <logdepthbuf_vertex>
+                #include <fog_vertex>
+            }`,
+        fragmentShader: `
+            #include <common>
+            #include <fog_pars_fragment>
+            #include <logdepthbuf_pars_fragment>
+            uniform vec3 absorb, scatter, bedColor, skyColor;
+            varying vec3 vWorld;
+            varying float vDepth;
+            void main() {
+                #include <logdepthbuf_fragment>
+                float wd = max(vDepth, 0.0);
+                vec3 v = normalize(cameraPosition - vWorld);
+                float up = wd / max(abs(v.y), 0.05);
+                vec3 tUp = exp(-absorb * up), T = exp(-absorb * wd) * tUp;
+                float clear = (T.r + T.g + T.b) / 3.0, a = 1.0 - clear;
+                // what reaches the eye is bed x T + scatter x (1 - tUp); one opacity gives bed x clear, so the rest of the bed's part is added
+                vec3 c = (scatter * (1.0 - tUp) + bedColor * (T - clear)) / max(a, 1e-3);
+                float fr = (0.02 + 0.98 * pow(1.0 - clamp(abs(v.y), 0.0, 1.0), 5.0)) * smoothstep(0.0, 0.15, wd);
+                gl_FragColor = vec4(mix(max(c, 0.0), skyColor, fr), mix(a, 1.0, fr));
+                #include <colorspace_fragment>
+                #include <fog_fragment>
+            }`,
+    });
     const group = new THREE.Group();
     scene.add(group);
 
@@ -811,7 +859,18 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
             g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
             const idx = ib === 2 ? new Uint16Array(buf.slice(o, o + nt * 6)) : new Uint32Array(buf.slice(o, o + nt * 12));
             o += pad(nt * 3 * ib);
+            // kind 3: the ground under each point of the river before it (riverdrape.py): that river's depth
+            if (kind === 3) {
+                const river = waterMeshes[waterMeshes.length - 1], rp = river && river.geometry.attributes.position;
+                if (rp && rp.count === nv && !river.geometry.userData.bed) {
+                    const d = river.geometry.attributes.depth.array;
+                    for (let i = 0; i < nv; i++) d[i] = rp.array[i * 3 + 1] - pos[i * 3 + 1];
+                    river.geometry.userData.bed = true;
+                }
+                continue;
+            }
             g.setIndex(new THREE.BufferAttribute(idx, 1));
+            if (kind === 2) g.setAttribute('depth', new THREE.BufferAttribute(new Float32Array(nv).fill(cfg.riverDepth), 1));
             g.computeVertexNormals();
             g.computeBoundingSphere();
             // lakes (kind 1) are drawn as the sea is, see-through over their bed; rivers (2) as ribbons

@@ -33,7 +33,9 @@ export const STAND_DEFAULTS = Object.freeze({
     // kind, its height, its seed by its spot, forest-grown by the cover there). swap: a tree is only replaced by one this much nearer
     // (no flicker between two at like distance); keep: grown trees kept ready; tris: the level's budget (0: its own).
     // sun, sky, ground: the scene's lights (main.js), which this material works out at the points, not the pixels.
-    close: { count: 2, meters: 40, level: 'close', tris: 0, swap: 0.8, keep: 8, sun: [0xfff0da, 1.7], sky: [0xdde8ff, 1.4], ground: 0x5a5444 },
+    // fade: with the suite's trees a close tree comes and goes over this many seconds, on a growing share of the pixels,
+    // the spot's tree of the stand's level on the rest (woods.js SHARE_GLSL: one whole tree throughout)
+    close: { count: 2, meters: 40, level: 'close', tris: 0, swap: 0.8, keep: 8, fade: 0.6, sun: [0xfff0da, 1.7], sky: [0xdde8ff, 1.4], ground: 0x5a5444 },
     // The suite's trees for the whole stand (flora.js by its budget rule: FLORA.md "Down the ladder"), in place of the
     // generator's: tris: the triangle budget at each of nearMeters' bands, nearest first; seeds: trees grown per kind
     // and band (each spot takes one, scaled to its height); crowd: how forest-grown they are. null: the generator's.
@@ -301,7 +303,7 @@ void main() {
     const band = flora ? flora.band ?? 0 : 0, perRadU = { value: 1000 };   // (band: woods.js's, which forest.js hands on)
     const closeMaterial = close || flora ? new THREE.ShaderMaterial({
         side: THREE.DoubleSide, fog: true,
-        uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tint: { value: new THREE.Vector3(1, 1, 1) }, light: { value: new THREE.Vector3(1, 1, 0) }, crown: { value: new THREE.Vector4(1, 1, 1, 0) }, treeTop: { value: 1 }, standShade: { value: cfg.standShade }, skyFloor: { value: 0 }, stepPx: { value: new THREE.Vector2(0, 1e9) }, band: { value: 0 }, pxPerRad: { value: 1000 },
+        uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tint: { value: new THREE.Vector3(1, 1, 1) }, light: { value: new THREE.Vector3(1, 1, 0) }, crown: { value: new THREE.Vector4(1, 1, 1, 0) }, treeTop: { value: 1 }, standShade: { value: cfg.standShade }, skyFloor: { value: 0 }, stepPx: { value: new THREE.Vector2(0, 1e9) }, band: { value: 0 }, pxPerRad: { value: 1000 }, closeShare: { value: 1 },
             sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(lit.sun[0]).multiplyScalar(lit.sun[1]) },
             skyCol: { value: new THREE.Color(lit.sky[0]).multiplyScalar(lit.sky[1]) }, groundCol: { value: new THREE.Color(lit.ground).multiplyScalar(lit.sky[1]) } }]),
         // The forest's rule of colour and light, at the points: the bake's colour of the kind at the spot times the
@@ -316,13 +318,13 @@ void main() {
             attribute vec3 aPt, aPn;
             uniform vec3 tint, sunDir, sunCol, skyCol, groundCol, light;
             uniform vec4 crown;
-            uniform float skyFloor, treeTop, standShade, band, pxPerRad;
+            uniform float skyFloor, treeTop, standShade, band, pxPerRad, closeShare;
             uniform vec2 stepPx;   // this level's trees: from this height in pixels up to that
             varying vec3 vLit;
             varying vec3 vShare;   // drawn on the pixels whose number is from x up to y; z: the tree's own number (woods.js)
             #ifdef USE_INSTANCING
             attribute vec3 aTint, aLight;
-            attribute vec2 aOwn;   // the spot's tree's height (m) and its own number
+            attribute vec2 aOwn;   // the spot's tree's height (m); its own number, plus 1 for each hundredth of the tree that the spot's close tree has taken
             #endif
             ${PIECE_GLSL} ${SUN_GLSL}
             void main() {
@@ -332,15 +334,18 @@ void main() {
                 // its level, by its height in the picture at its own point in the step (the same lines as woods.js: each
                 // frame, so between two levels it is both, each on its share of the pixels; refresh() puts a tree in
                 // every level it may be at before the next refresh)
-                vShare = vec3(0.0, 1.0, aOwn.y);
+                float own = fract(aOwn.y);
+                vShare = vec3(0.0, 1.0, own);
                 if (band > 0.0) {
-                    float tall = aOwn.x * pxPerRad / max(distance(toWorld[3].xz, cameraPosition.xz), 1.0) * (0.8 + 0.4 * aOwn.y);
+                    float tall = aOwn.x * pxPerRad / max(distance(toWorld[3].xz, cameraPosition.xz), 1.0) * (0.8 + 0.4 * own);
                     if (tall < stepPx.x || tall >= stepPx.y * (1.0 + band)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vLit = vec3(0.0); return; }
                     if (tall >= stepPx.y) vShare.x = clamp((tall / stepPx.y - 1.0) / band, 0.0, 1.0);
                     else vShare.y = clamp((tall / stepPx.x - 1.0) / band, 0.0, 1.0);
                 }
+                vShare.x = max(vShare.x, floor(aOwn.y) / 100.0);   // (the close tree's share)
+                if (vShare.x >= vShare.y) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vLit = vec3(0.0); return; }
                 #else
-                vShare = vec3(0.0, 1.0, 0.0);
+                vShare = vec3(0.0, closeShare, 0.0);
                 mat4 toWorld = modelMatrix; vec3 tintHere = tint, lightHere = light;
                 #endif
                 // the eye and the sun in the tree's own space; a piece is turned to the eye (flora.js)
@@ -431,7 +436,7 @@ void main() {
         if (flora) {
             // the spot's individual: the same pick, the same seed and the same growing as the stand's and the woods' levels
             const q = Math.floor(fRand(c.ci, c.cj, salt + 41) * flora.seeds) % flora.seeds, key = c.name + ' ' + q;
-            const g = { spot: c, mesh: null, triangles: 0, shape: key };
+            const g = { spot: c, mesh: null, triangles: 0, shape: key, fade: 0, inst: [] };
             grown.set(c.key, g);
             let shape = shapes.get(key);
             if (shape) { shape.spots.add(c.key); if (shape.data) place(g, shape.data, shape.geo); return; }
@@ -454,7 +459,7 @@ void main() {
         for (const o of ranked) if (!grown.has(o.c.key) && jobs < 2) grow(o.c);
         const keep = Math.max(close.keep, close.count + 4);
         if (grown.size > keep) for (const [key, g] of grown) {   // (the oldest grown that is not wanted goes)
-            if (wanted.includes(key) || !g.mesh) continue;
+            if (wanted.includes(key) || !g.mesh || g.fade > 0) continue;
             group.remove(g.mesh); g.mesh.material.dispose(); grown.delete(key);
             const shape = g.shape ? shapes.get(g.shape) : null;   // (an individual's shape goes with the last spot that has it)
             if (shape) { shape.spots.delete(key); if (!shape.spots.size) { shape.geo.dispose(); shapes.delete(g.shape); } } else g.mesh.geometry.dispose();
@@ -486,7 +491,7 @@ void main() {
         const [A, B, C] = buf;
         const closeNow = new Set(drawn ? drawn.split(' ') : []);
         near = [];
-        for (const [key, g] of grown) if (g.mesh) g.mesh.visible = closeNow.has(key);
+        for (const [key, g] of grown) { if (g.mesh) g.mesh.visible = flora ? g.fade > 0 : closeNow.has(key); g.inst = []; }
         for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
             const o = (j * G + i) * 4;
             if (!(B[o] > 0)) continue;
@@ -498,7 +503,7 @@ void main() {
             const h = fRand(cellI, cellJ, salt + 7), dist = Math.hypot(x - camera.position.x, z - camera.position.z);
             // (in closed forest the canopy units take over early: forest.js units)
             if (closed && !flora && C[o + 3] >= closed.cover && dist >= closed.meters[0] + (closed.meters[1] - closed.meters[0]) * h) continue;
-            let L = 0, L1 = 0;
+            let L = 0, L1 = 0, closeG = null;
             if (flora) {   // (by its height in the picture, at its own point in the step: woods.js, the same lines)
                 // (every level it may be at until the next refresh, the viewer up to `reach` nearer or further: the level's
                 // shader draws it or not, and on which share of the pixels, each frame)
@@ -515,7 +520,8 @@ void main() {
                 const key = cellI + ',' + cellJ, jit = 1 + 0.25 * (fRand(cellI, cellJ, salt + 5) - 0.5);
                 near.push({ key, ci: cellI, cj: cellJ, name: kinds[Math.round(B[o + 1])], x, z, base: A[o + 2], height: A[o + 3], cover: C[o + 3], yaw: 6.2832 * fRand(cellI, cellJ, salt + 42),
                     tint: [Math.pow(C[o], 2.2) * jit, Math.pow(C[o + 1], 2.2) * jit, Math.pow(C[o + 2], 2.2) * jit], light: [B[o + 2], B[o + 3]] });
-                if (closeNow.has(key)) continue;   // (this spot's tree is drawn in full)
+                if (!flora && closeNow.has(key)) continue;   // (this spot's tree is drawn in full)
+                closeG = flora ? grown.get(key) : null;   // (the suite's: both, each on its share of the pixels: fadeClose)
             }
             for (let l = L; l <= (flora ? L1 : L); l++) {
             const list = flora ? byLevel[l].filter((u) => u.ready) : byLevel[l];
@@ -529,7 +535,7 @@ void main() {
             v.mesh.setMatrixAt(n, mat);
             const jit = 1 + 0.25 * (fRand(cellI, cellJ, salt + 5) - 0.5);
             v.tint.setXYZ(n, Math.pow(C[o], 2.2) * jit, Math.pow(C[o + 1], 2.2) * jit, Math.pow(C[o + 2], 2.2) * jit);
-            if (flora) { v.light.setXYZ(n, B[o + 2], B[o + 3], C[o + 3]); v.own.setXY(n, A[o + 3], h); } else v.light.setXY(n, B[o + 2], B[o + 3]);
+            if (flora) { v.light.setXYZ(n, B[o + 2], B[o + 3], C[o + 3]); v.own.setXY(n, A[o + 3], h + (closeG ? Math.floor(closeG.fade * 100) : 0)); if (closeG) closeG.inst.push({ v, n, h }); } else v.light.setXY(n, B[o + 2], B[o + 3]);
             v.mesh.count = n + 1;
             trees++; triangles += v.triangles;
             }
@@ -538,9 +544,24 @@ void main() {
             v.mesh.instanceMatrix.needsUpdate = true; v.tint.needsUpdate = true; v.light.needsUpdate = true; if (v.own) v.own.needsUpdate = true;
         }
     }
+    // the close trees coming and going: each toward all of its pixels while it is one of the drawn, toward none after
+    let fadeAt = 0;
+    function fadeClose() {
+        const now = performance.now(), dt = Math.min((now - fadeAt) / 1000, 0.1), on = new Set(drawn ? drawn.split(' ') : []);
+        fadeAt = now;
+        for (const [key, g] of grown) {
+            if (!g.mesh) continue;
+            const to = on.has(key) ? 1 : 0;
+            if (g.fade === to) continue;
+            g.fade = to > g.fade ? Math.min(1, g.fade + dt / close.fade) : Math.max(0, g.fade - dt / close.fade);
+            g.mesh.visible = g.fade > 0; g.mesh.material.uniforms.closeShare.value = g.fade;
+            for (const { v, n, h } of g.inst) { v.own.setY(n, h + Math.floor(g.fade * 100)); v.own.needsUpdate = true; }
+        }
+    }
     return {
         // (before the frame is drawn: the crowns' picture is its own small drawing)
         update(camera) {
+            if (close && flora) fadeClose();
             // a refresh when the viewer has moved a quarter of the handover band (trees switch level at their own distance)
             const step = flora ? flora.every ?? s : Math.max(s, (nearMeters[0][1] - nearMeters[0][0]) / 4);
             const qi = Math.floor(camera.position.x / step), qj = Math.floor(camera.position.z / step);

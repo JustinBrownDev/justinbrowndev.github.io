@@ -87,7 +87,7 @@ void main() {
             '  vPix = depthV < leafFull ? 1.0 : depthV < pixelAt.y ? 2.0 : depthV < pixelAt.z ? 4.0 : 8.0;   // (leaves: 2 pixels from leafFull m on)\n' +
             '  if (vPix > 1.5) {\n' +
             '    float inPx = aMid.w * length(instanceMatrix[0].xyz) * pxPerRad / depthV;\n' +
-            '    float sc = min(1.0 + 0.75 * vPix / max(inPx, 0.25), 4.0);\n' +
+            '    float sc = min(1.0 + 0.5 * vPix / max(inPx, 0.5), 2.0);\n' +
             '    transformed = aMid.xyz + sc * (transformed - aMid.xyz);\n' +
             '    vBary = vec3(1.0 / 3.0) + sc * (vBary - 1.0 / 3.0);\n' +
             '  }\n}');

@@ -831,7 +831,7 @@ const UNIT_TONE = `
 {
     vec2 po = (floor(gl_FragCoord.xy / vPix) + 0.5) * vPix - gl_FragCoord.xy;
     vec3 wp = vWp + dFdx(vWp) * po.x + dFdy(vWp) * po.y;
-    float m = exp2(ceil(log2(clamp(vPix / (gl_FragCoord.w * pxPerRad), 0.05, 2048.0))));
+    float m = exp2(floor(log2(clamp(vPix / (gl_FragCoord.w * pxPerRad), 0.05, 2048.0))));
     diffuseColor.rgb *= canopyTone(wp.xz, m, 1.0 - abs(vF.y));
 }
 `;

@@ -156,13 +156,15 @@ void blockAt(vec2 xz) {
     blockRand = -1.0; blockTone = 0.0;
     if (pixelN < BLOCK_FOLIAGE) return;
     // (ground seen edge-on has no pixel size to speak of: it takes the coarsest blocks, not infinity)
-    float m = exp2(ceil(log2(clamp(groundPx * pixelN, 1e-3, 2048.0))));
+    // (the ground cell a block stands for is never larger than the block on the screen: its size by the footprint's narrow way,
+    // rounded down; rounded up and by the long way, cells showed as squares several blocks across)
+    float m = exp2(floor(log2(clamp((groundPxMin > 0.0 ? groundPxMin : groundPx) * pixelN, 1e-3, 2048.0))));
     if (!(m > 0.0)) m = 2048.0;
     blockRand = ecoHash2(ivec2(floor(xz / m)) + ivec2(int(m))).x;
     blockCover = zoneCover(xz, m);
     // (the tone at the block's narrow size: at a low angle crowns still show across the view, as in photographs of canopy
     // from a tower or a ridge; averaged over the pixel's long footprint the canopy would go flat)
-    float mt = exp2(ceil(log2(clamp(groundPxMin * pixelN, 1e-3, 2048.0))));
+    float mt = m;
     blockTone = (canopyTone(xz, mt > 0.0 ? mt : m, 1.0 - clamp(groundPxMin / max(groundPxMax, 1e-4), 0.0, 1.0)) - 1.0) / (0.6 * blockShade);   // (low view: a pixel's footprint long and narrow)   // (canopyAt gives blockShade x this; the skin's colour x (1 + 0.6 x that) = the tone)
 }
 vec2 ecoHash2(ivec2 c) {

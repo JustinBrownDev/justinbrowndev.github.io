@@ -257,7 +257,22 @@ A river is a ribbon of water along its course (`rivers.json`: x, z, surface, hal
   than 0.04 x the course's width (`lod.json` `rivers.depthPerWidth`): the mesh cannot hold a bed
   under the sills it draws, and without it the water vanished over them from the air.
 
+- **Lakes lay under the ground too** (a third of their area; the bake's level stood from 10 m under
+  to 3 m over the lip of the basin the drawn ground has there). `riverdrape.lakes`: each basin of
+  the packaged ground that one of the bake's lakes touches is a lake at its spill level (18 lakes
+  -> 23 basins, 269 ha). A river's ribbon has no depth inside a lake (it is the lake's water).
+
+Hydrology of full-g3, from the office (2026-12-19; data on branch `island-hydro-data`,
+`assets/island-hydro/`: `falls.json`, `watertable.png`, `seeps.png`): the rivers are surface
+runoff over a deep water table, not fed by it. Depth to the table over land p50 346 m; it seeps
+out on 0.08 % of the land; it lies more than 2 m under the river on 95 % of the rivers' length;
+2 of 174 river heads are within 150 m of a seep. Perched water (what feeds real island streams
+above the basal lens) is off in the bake (`groundwater.perched`). The 20 km of river left under
+the ground are rock of the volume standing where the 2D model cut the channel (three of four
+points looked at are in the densest dikes), nothing to do with the water table. 518 falls are in
+the bake (`falls.npy`: drops p50 40 m, max 352 m), none drawn yet.
+
 Not done: falls and white water; from under the surface the water is only its underside; the
 river's colour is drawn by one opacity over an assumed bed colour (`riverBed`), not the bed's own;
-30 km of edge have no bank within 25 m (a hard edge there); lakes were not looked at; the ribbon
+30 km of edge have no bank within 25 m (a hard edge there); lakes far off are not lifted over the simplified ground as rivers are; the ribbon
 is 140 k triangles (was 70 k), not measured on the base (no graphics card) level.

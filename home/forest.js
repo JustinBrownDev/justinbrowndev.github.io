@@ -294,7 +294,7 @@ async function renderTopView(renderer, meshes, man, cfg) {
     // for rivers narrower than a texel: every texel a ribbon crosses is wet
     const wet = mat(TOP_LIGHT_FRAG, true);
     wet.depthTest = false; wire.depthTest = false;
-    draw(tL, meshes.filter(m => m.userData.water).flatMap(m => [[m, wet], [m, wire]]), false);
+    draw(tL, meshes.filter(m => m.userData.river).flatMap(m => [[m, wet], [m, wire]]), false);   // (a lake's mesh reaches a square past its shore: the ground cuts it)
     wet.dispose();
     wire.dispose();
     mats.forEach(m => m.dispose());

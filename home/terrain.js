@@ -877,7 +877,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
             const mesh = new THREE.Mesh(g, (kind === 1 && lakeSurface) ? lakeSurface : waterMaterial);
             if (kind === 1) lakeMeshes.push(mesh);
             mesh.matrixAutoUpdate = false;
-            mesh.userData.water = true;
+            mesh.userData.water = true; mesh.userData.river = kind === 2;
             group.add(mesh);
             waterMeshes.push(mesh);
         }

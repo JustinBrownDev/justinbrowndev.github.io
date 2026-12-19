@@ -47,6 +47,14 @@ const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerH
 // terrain.js: seaAbsorb, seaScatter), the sky reflected as the view grazes it (Fresnel). Under it, past
 // the baked ground, an opaque floor of the deep water's colour (terrain.js seaScatter), so the ocean
 // beyond the island never shows the sky through it.
+// The planes reach past the far plane, where they are cut a hair under the horizon. With antialiasing a pixel on
+// that cut edge is shaded at its middle, which can lie past the horizon: there the plane's depth is worked out
+// from behind the eye (a negative number, whose logarithm is nothing), the depth test passes, and one line of
+// sea was drawn at eye level over everything, trees in front of the viewer too. Such a pixel is not drawn.
+const BEHIND_EYE_GLSL = `
+#ifdef USE_LOGDEPTHBUF
+                if (!(vFragDepth > 1.0)) discard;
+#endif`;
 const SEA_NADIR_ALPHA = 0.12;
 const sea = new THREE.Mesh(
     new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE),
@@ -78,6 +86,7 @@ const sea = new THREE.Mesh(
             varying vec3 vWorld;
             ${SEA_MASK_GLSL}
             void main() {
+                ${BEHIND_EYE_GLSL}
                 #include <logdepthbuf_fragment>
                 if (!seaAt(vWorld.xz)) discard;   // ground below 0 m behind a rim: land or a lake, not sea
                 vec3 v = normalize(cameraPosition - vWorld);
@@ -126,6 +135,7 @@ const deep = new THREE.Mesh(
             uniform float seaDepthMeters, seaDepthOn;
             varying vec3 vWorld;
             void main() {
+                ${BEHIND_EYE_GLSL}
                 #include <logdepthbuf_fragment>
                 float wd = 1000.0;   // off the map: the open ocean
                 vec2 uv = vWorld.xz / (seaDepthMeters * seaDepthSize);

@@ -778,7 +778,17 @@ export function pieceAttributes(t) {
     }
     return { aPc, aPs, aPt, aPn };
 }
+// A leaf lets light through. The face of a blade turned from the sun is lit by what passes through the blade:
+// LEAF_THROUGH of what the sunlit face gives back (a green leaf sends back about a tenth of the green light on it and
+// lets nearly as much through). The same for the sky's light and the ground's on its two faces. Without it a leaf seen
+// from under, or against the sun, had no sun at all: black crowns up a slope and toward the sun.
+export const LEAF_THROUGH = 0.6, PIECE_TURN = 0.35;
 export const PIECE_GLSL = `
+// the light on the face n of a leaf (the face the eye sees), as a share of full sun (x) and of open sky and ground (y: 1 the sky, 0 the ground)
+vec2 faceLight(vec3 n, vec3 s) {
+    float d = dot(n, s);
+    return vec2(d > 0.0 ? d : ${(-LEAF_THROUGH).toFixed(3)} * d, 0.5 + ${(0.5 * (1 - LEAF_THROUGH) / (1 + LEAF_THROUGH)).toFixed(4)} * n.y);
+}
 // a piece's point as the eye sees it (flora.js piece()): pc, ps, pt: pieceAttributes(); eye: in the tree's own space
 vec3 pieceAt(vec4 pc, vec4 ps, vec3 pt, vec3 eye) {
     vec3 f = normalize(eye - pc.xyz);
@@ -801,11 +811,15 @@ vec3 pieceFront(vec4 pc, vec4 ps, vec3 pt, vec3 eye) {
 // The light on a piece, as a share of full sun (x) and of open sky and ground (y: 1 the sky, 0 the ground): its
 // leaves' mean facing pn (turned to the eye, as a blade's is) as far as they face one way (pn's length), and for the
 // rest leaves facing every way the eye can see: sun (1 + eye.sun) / 4, sky from a little above level.
+// (As far as they face one way: the eye sees the lit faces of some and the far faces of the others, by where it is
+// against that facing: half and half from the side, over PIECE_TURN each way. Not one face or the other outright:
+// that put every crown above the eye's own height on its unlit side at once, a dark band across a slope from eye
+// level up.)
 vec2 pieceLight(vec3 pn, vec3 f, vec3 s) {
     float one = min(length(pn), 1.0);
     vec3 n = pn / max(length(pn), 1e-5);
-    if (dot(n, f) < 0.0) n = -n;
-    return mix(vec2(0.25 * (1.0 + dot(f, s)), 0.5 + 0.25 * f.y), vec2(max(dot(n, s), 0.0), 0.5 + 0.5 * n.y), one);
+    vec2 faced = mix(faceLight(-n, s), faceLight(n, s), smoothstep(${(-PIECE_TURN).toFixed(3)}, ${PIECE_TURN.toFixed(3)}, dot(n, f)));
+    return mix(vec2(0.25 * (1.0 + dot(f, s)), 0.5 + 0.25 * f.y), faced, one);
 }
 `;
 // The sun in the crown. The crown's own shade (crownLight) is the sky's light, the same under any sun; the sun's is by

@@ -238,7 +238,7 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
             float sun = crownSun(isPiece ? pieceFront(t0, t1, t2.xyz, eyeL) : p, sunL, crown, vec2(0.97 * meta.x, standShade * crown.w * C.a));
             vec2 pl;
             if (isPiece) pl = pieceLight(t3.xyz, normalize(eyeL - t0.xyz), sunL);
-            else { vec3 n = t1.xyz; if (dot(n, eyeL - p) < 0.0) n = -n; pl = vec2(max(dot(n, sunL), 0.0), 0.5 * n.y + 0.5); }
+            else { vec3 n = t1.xyz; if (dot(n, eyeL - p) < 0.0) n = -n; pl = t4.a > 0.5 ? faceLight(n, sunL) : vec2(max(dot(n, sunL), 0.0), 0.5 * n.y + 0.5); }   // (a leaf lets light through, wood does not)
             vLit.a = from > 0.0 ? -from : to;
             vLit.rgb = (t4.a > 0.5 ? tint * t4.rgb : t4.rgb) * (mix(groundCol, skyCol, pl.y) * max(B.z, skyFloor) + sunCol * sun * pl.x * B.w) * 0.31831;
             vec4 mvPosition = viewMatrix * vec4(world, 1.0);

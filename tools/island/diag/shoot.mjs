@@ -1,4 +1,4 @@
-// usage: node shoot.mjs views.json outdir
+// usage: node shoot.mjs views.json outdir   (env: SHOOT_GPU=1, SHOOT_QUERY=?quality=4, SHOOT_WAIT=40, SHOOT_PNG=1)
 // views: [{name, x, y, z, lx, ly, lz, fov?, aboveGround?, pre?, post?}]  (y omitted / aboveGround => terrain height + aboveGround)
 // pre / post: JS run (with W = window.__world) just before the render and after it, e.g. to hide the sea for a diagnostic shot
 import { spawn } from 'node:child_process';
@@ -36,7 +36,7 @@ const ev = async (expr) => { const r = await send('Runtime.evaluate', { expressi
 await send('Runtime.enable');
 await send('Page.navigate', { url: `http://127.0.0.1:${process.env.ISLAND_PORT || 8123}/${process.env.SHOOT_QUERY || ''}` });   // SHOOT_QUERY: e.g. ?quality=0
 for (let i = 0; i < 600; i++) { await delay(1000); try { if (await ev('!!(window.__world && window.__world.terrain)')) break; } catch {} }
-await delay(3000);
+await delay(3000 + 1000 * +(process.env.SHOOT_WAIT || 0));   // SHOOT_WAIT: seconds more (the trees are grown by workers after the page starts)
 console.log('loaded');
 for (const v of views) {
   const res = await ev(`(async () => {
@@ -58,11 +58,11 @@ for (const v of views) {
     if (v.pre) eval(v.pre);
     if (W.forest.update) W.forest.update(c);
     W.renderer.render(W.scene, c);
-    const url = W.renderer.domElement.toDataURL('image/jpeg', 0.85);
+    const url = W.renderer.domElement.toDataURL(${process.env.SHOOT_PNG ? "'image/png'" : "'image/jpeg', 0.85"});   // SHOOT_PNG=1: exact pixels
     if (v.post) eval(v.post);
     return { g, lg, url, info: window.__shotInfo };
   })()`);
-  writeFileSync(`${outDir}/${v.name}.jpg`, Buffer.from(res.url.split(',')[1], 'base64'));
+  writeFileSync(`${outDir}/${v.name}.${process.env.SHOOT_PNG ? 'png' : 'jpg'}`, Buffer.from(res.url.split(',')[1], 'base64'));
   console.log(v.name, 'ground', res.g?.toFixed?.(1), 'target ground', res.lg?.toFixed?.(1));
   if (res.info) console.log(JSON.stringify(res.info));
 }

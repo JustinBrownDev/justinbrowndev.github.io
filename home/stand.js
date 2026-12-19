@@ -359,7 +359,7 @@ void main() {
                 float sun = crownSun(isPiece ? pieceFront(aPc, aPs, aPt, eyeL) : position, sunL, crown, vec2(0.97 * treeTop, standShade * crown.w * lightHere.z));
                 vec2 pl;
                 if (isPiece) pl = pieceLight(aPn, normalize(eyeL - aPc.xyz), sunL);
-                else { vec3 n = normal; if (dot(n, eyeL - position) < 0.0) n = -n; pl = vec2(max(dot(n, sunL), 0.0), 0.5 * n.y + 0.5); }
+                else { vec3 n = normal; if (dot(n, eyeL - position) < 0.0) n = -n; pl = aCol.a > 0.5 ? faceLight(n, sunL) : vec2(max(dot(n, sunL), 0.0), 0.5 * n.y + 0.5); }   // (a leaf lets light through, wood does not)
                 vLit = c * (mix(groundCol, skyCol, pl.y) * max(lightHere.x, skyFloor) + sunCol * sun * pl.x * lightHere.y) * 0.31831;
                 vec4 mvPosition = viewMatrix * world;
                 gl_Position = projectionMatrix * mvPosition;

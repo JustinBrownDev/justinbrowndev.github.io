@@ -53,6 +53,9 @@ export const FOREST_DEFAULTS = Object.freeze({
     tuftShade: 0.18,        // and per tuft
     angular: true,          // leaves as triangles: a clump is one flat triangle (crown cards: one per clump, cut in the shader; close
                             // trees: each tuft's own triangle, whole). false: the round lobes. Address: ?round
+    lowerMeters: [220, 420],  // a tree's lower triangles (trunk, skirt, lower tiers) are dropped past here, each tree at its own distance between
+    farTrees: [0.5, 2.5, 0.12],   // the far rings' standing pixel-trees are drawn where the tree cover is under [0], or on an edge:
+                            // the ground [1] ring cells behind the tree lies under the sight line over its top by [2] of its height
     fringe: null,           // (was [0.9, 0.55]: held, it thinned the trees)
     fringe_: [0.9, 0.55],    // angular: leaves along a triangle's edges: how deep they cut (m) and how far apart their points are (m);
                             // null: straight edges. Address: ?fringe=0 off, ?fringe=depth,apart
@@ -239,7 +242,7 @@ float topHeight(vec2 xz) {
     float d = texelFetch(topH, clamp(i + ivec2(1, 1), ivec2(0), mx), 0).r;
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
-struct Crown { vec2 xz; float base, height, halfW, halfD, grow, leader, form, wide; vec4 light, tint; };
+struct Crown { vec2 xz; float base, height, halfW, halfD, grow, leader, form, wide, cover; vec4 light, tint; };
 // ring: spacing, salt, ground (0: single trees .. 1: patches down to the ground), scale; fade: in0, in1, out0, out1
 Crown crownAt(vec2 cell, vec4 ring, vec4 fade, vec2 viewer) {
     Crown c;
@@ -256,6 +259,7 @@ Crown crownAt(vec2 cell, vec4 ring, vec4 fade, vec2 viewer) {
     if (c.light.a < 0.5) c.grow = 0.0;   // not on water
     vec4 cov = texture2D(fCover, (c.xz + 0.5 * fEcoMeters) / (fEcoSize * fEcoMeters));
     float trees = useTopTrees > 0.5 ? c.light.r : cov.g;
+    c.cover = trees;
     // single trees: one per spot, as often as the cover says; patches: every wooded spot, its area the cover
     bool isPatch = ring.z > 0.0;
     if (trees < minTrees || (!isPatch && fRand(cell, ring.y + 3.0) >= trees)) c.grow = 0.0;
@@ -486,6 +490,8 @@ varying vec3 vTint, vF, vNw;
 varying vec2 vLight;
 varying float vKind;
 uniform vec2 fringe, fringePx, viewPx;
+uniform vec3 farTrees;
+uniform vec2 lowerMeters;
 uniform float fringeShare;
 uniform vec3 pixelAt;
 varying float vPix;
@@ -521,6 +527,7 @@ vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
     float r1 = fRand(cell, salt), r2 = fRand(cell, salt + 1.0), r3 = fRand(cell, salt + 2.0), r4 = fRand(cell, salt + 3.0);
     vec3 A, B, C, N;
     float shade = 1.0;
+    bool lower = false;
     int form = int(c.form + 0.5);
     if (single && k < 0.5) {
         // the trunk: from the ground to inside the crown, across the view
@@ -528,7 +535,7 @@ vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
         vec3 foot = vec3(c.xz.x, c.base, c.xz.y);
         A = foot - Rh * w; B = foot + Rh * w;
         C = form == 1 ? top - vec3(0.0, 0.3 * c.halfD, 0.0) : form == 2 ? center + vec3(0.0, 0.6 * c.halfD, 0.0) : center;
-        N = Fh; vKind = 1.0;
+        N = Fh; vKind = 1.0; lower = true;
     } else if (form == 2) {
         // a frond: a long narrow triangle from the trunk's top, out and over, its tip drooping
         vec3 hub = center + vec3(0.0, 0.6 * c.halfD, 0.0);
@@ -551,6 +558,7 @@ vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
         C = mid + R0 * (0.75 + 0.5 * r4) * vec3(cos(a0 + 4.1888 + (r3 - 0.5)), 0.0, sin(a0 + 4.1888 + (r3 - 0.5))) + vec3(0.0, (r2 - 0.5) * 0.3 * c.halfD, 0.0);
         N = normalize(cross(B - A, C - A)); if (N.y < 0.0) N = -N;
         shade = mix(1.0 - 2.0 * underShade, 1.0, 0.3 + 0.7 * f);
+        lower = f < 0.45;
     } else if (form == 5) {
         // a flame: a narrow triangle on end, its foot somewhere in the crown's lower half, side by side with the others
         float phi = 6.2832 * (seed + i * 0.381966);
@@ -573,6 +581,7 @@ vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
         A = foot - Rh * w; B = foot + Rh * w; C = foot + up * min(h, top.y + 0.15 * c.halfD - y0) + Rh * (r1 - 0.5) * 0.25 * w;
         N = normalize(Fh + Rh * (r2 - 0.5) * 1.2 + vec3(0.0, 0.55, 0.0));
         shade = mix(1.0 - 2.0 * underShade, 1.0, 0.35 + 0.65 * f);
+        lower = f < 0.45;
     } else {
         bool weep = form == 3;   // (weeping: a small cap, and the skirt's triangles long, narrow and down past the crown's foot)
         float caps = weep ? 2.0 : ceil(n * 0.5), skirts = n - caps;
@@ -591,10 +600,15 @@ vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
             C = onCrown(center, rad, 1.45 + 0.5 * r4, phi + d);
             if (weep) { B.y = center.y - c.halfD * (0.5 + 0.6 * r1); C.y = B.y - c.halfD * 0.25 * (r4 - 0.5); }   // (a strip: its hem near level)
             shade = 1.0 - 1.2 * underShade;
+            lower = true;
         }
         N = normalize(cross(B - A, C - A));
         if (dot(N, (A + B + C) / 3.0 - center) < 0.0) N = -N;
     }
+    // The tree's lower triangles (lower: the trunk, the skirt, the lower tiers and layers) go before its top: each
+    // tree at its own distance between lowerMeters' two values. The canopy skin, rising round the trees from about
+    // there (terrain.js skinMeters), takes their place: from afar a tree is its top standing out of the canopy.
+    if (lower && dist > mix(lowerMeters.x, lowerMeters.y, fRand(cell, ringParams.y + 31.0))) grow = 0.0;
     vec3 P = position.x < 0.5 ? A : position.x < 1.5 ? B : C;
     // where each pixel is in its triangle (vBary), in metres (vAlt: each corner's height over the edge across from
     // it; vLen: that edge's length)
@@ -640,7 +654,15 @@ vec4 blockClip = vec4(0.0, 0.0, 2.0, 1.0);   // (nowhere)
     vec4 cc = projectionMatrix * viewMatrix * vec4(mid, 1.0);
     transformed = mid;   // (the haze and the light are worked out from here; the corners are set after: blockClip)
     vec3 F = normalize(cameraPosition - mid);
-    if (c.grow > 0.0 && cc.w > 1.0 && position.y < 1.5) {
+    // Only where a tree shows as a tree: in open stands (cover under farTrees.x), and on edges: where the ground
+    // a little way behind it (farTrees.y cells on, with trees as tall on it) is below the line from the eye over its
+    // top: a ridge, a brow, the rim of a stand above a drop. Inside closed canopy facing the eye the canopy's own
+    // blocks carry it (terrain.js blockAt) and no tree is drawn.
+    float D0 = max(distance(c.xz, cameraPosition.xz), 1.0), topY = c.base + c.height;
+    float back = farTrees.y * ringParams.x;
+    float sight = cameraPosition.y + (topY - cameraPosition.y) * (D0 + back) / D0;
+    bool edge = topHeight(c.xz + (c.xz - cameraPosition.xz) / D0 * back) + c.height < sight - farTrees.z * c.height;
+    if (c.grow > 0.0 && cc.w > 1.0 && position.y < 1.5 && (c.cover < farTrees.x || edge)) {
         float n = cc.w < pixelAt.x ? 1.0 : cc.w < pixelAt.y ? 2.0 : cc.w < pixelAt.z ? 4.0 : 8.0;
         vec2 want = vec2(c.wide, 2.0 * c.halfD) * pxPerRad / cc.w;
         vec2 sz = max(floor(want / n + 0.5), vec2(1.0)) * n;
@@ -1084,7 +1106,7 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
         sink: { value: cfg.sink }, fill: { value: cfg.fill }, maxAspect: { value: cfg.maxAspect }, trunkWidth: { value: cfg.trunkWidth },
         hotspot: { value: cfg.hotspot }, trunkColor: { value: new THREE.Color(cfg.trunkColor) }, sizeJitter: { value: cfg.sizeJitter }, shadeJitter: { value: cfg.shadeJitter },
         fringe: { value: new THREE.Vector2(...(cfg.fringe || [0, 1])) }, fringePx: { value: new THREE.Vector2(...cfg.fringePx) }, fringeShare: { value: cfg.fringeShare },
-        viewPx: { value: new THREE.Vector2(1, 1) },
+        viewPx: { value: new THREE.Vector2(1, 1) }, farTrees: { value: new THREE.Vector3(...cfg.farTrees) }, lowerMeters: { value: new THREE.Vector2(...cfg.lowerMeters) },
         typeShape: { value: typeShape }, forceType: { value: eco.types.findIndex(t => t.name === cfg.onlyType) }, skyFloor: { value: terrain.config.skyFloor ?? 0 },
         nearCut: { value: new THREE.Vector2(...cfg.nearMeters) },
         mains: { value: cfg.mains }, subs: { value: cfg.subs }, clump: { value: cfg.clump },

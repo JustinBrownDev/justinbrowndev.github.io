@@ -20,11 +20,11 @@ export const BUDGET_DEFAULTS = Object.freeze({
     // of the forest's rings of crown cards; trees, shrubs: the close-up plants; shadows: the crowns' on the ground;
     // skinMeters: where the canopy skin takes over from the crowns (terrain.js); light: the ground's light shading (terrain.js quality.light)
     levels: [
-        { name: 'base', light: true, renderScale: 0.75, maxPixelRatio: 1, pixelError: 3, crowns: 4, trees: false, shrubs: false, shadows: false, skinMeters: [420, 620] },
-        { name: 'base, full picture', light: true, renderScale: 1, maxPixelRatio: 1, pixelError: 2.5, crowns: 4, trees: false, shrubs: false, shadows: false, skinMeters: [420, 620] },
-        { name: 'crowns', renderScale: 1, maxPixelRatio: 1, pixelError: 2, crowns: 4, trees: false, shrubs: false, shadows: false, skinMeters: [420, 620] },
-        { name: 'trees', renderScale: 1, maxPixelRatio: 1.5, pixelError: 2, crowns: 4, trees: true, shrubs: true, shadows: false, skinMeters: [420, 620] },
-        { name: 'everything', renderScale: 1, maxPixelRatio: 2, pixelError: 2, crowns: 4, trees: true, shrubs: true, shadows: true, skinMeters: [420, 620] },
+        { name: 'base', light: true, renderScale: 0.75, maxPixelRatio: 1, pixelError: 3, crowns: 4, trees: false, shrubs: false, shadows: false, skinMeters: [180, 520] },
+        { name: 'base, full picture', light: true, renderScale: 1, maxPixelRatio: 1, pixelError: 2.5, crowns: 4, trees: false, shrubs: false, shadows: false, skinMeters: [180, 520] },
+        { name: 'crowns', renderScale: 1, maxPixelRatio: 1, pixelError: 2, crowns: 4, trees: false, shrubs: false, shadows: false, skinMeters: [180, 520] },
+        { name: 'trees', renderScale: 1, maxPixelRatio: 1.5, pixelError: 2, crowns: 4, trees: true, shrubs: true, shadows: false, skinMeters: [180, 520] },
+        { name: 'everything', renderScale: 1, maxPixelRatio: 2, pixelError: 2, crowns: 4, trees: true, shrubs: true, shadows: true, skinMeters: [180, 520] },
     ],
     windowFrames: 40,       // frames looked at together
     slowShare: 0.25,        // down, when this share of them were slow

@@ -33,7 +33,8 @@ export const TERRAIN_DEFAULTS = Object.freeze({
                             // these distances (forest.js PIXEL_GLSL); [1e9, 1e9, 1e9]: off. Address: ?leafAt=200,1500,12000, ?leaf=0
     blockFoliagePixels: 2,  // where the leaves' blocks are this wide or wider the wooded ground is its density alone: each block
                             // leaf or the ground behind, by the cover (no crowns worked out: a block is a crown wide). 99: never
-    blockShade: 0.5,        // how much the blocks of leaf differ in brightness
+    blockShade: 0.42,        // one step of tone of the canopy's blocks (sunward +1, far side -1, gaps -2)
+    blockCrown: 9,          // m: a crown's width in that pattern
     anisotropy: 4,          // of the plant images (1: cheapest; set before they load)
     plantColor: 1,          // how fully the plants' colour (from the ecology) covers the ground they hide
     // Canopy in the ground's shading, at three scales (crowns, groves, stands): one
@@ -123,12 +124,30 @@ float groundPx = 0.0;   // metres of ground across a pixel here (set first thing
 // same from every pixel of the block and from frame to frame: the block's place on a grid of the block's size in
 // metres) in place of the crowns' lattice (27 cells looked at): a block is leaf where the number is under the cover.
 float blockRand = -1.0;   // < 0: not in blocks
+// The canopy's texture from afar, in the same blocks (blockTone, in steps of blockShade): crowns as a pattern of
+// pixels. The ground is cells a crown wide (blockCrown m; a block's width where that is wider), each with a crown
+// somewhere in it: blocks on the crown's sunward side are a step lighter, on its far side a step darker, between
+// crowns two steps darker (the gaps: shade), and every crown a level of its own. A few fixed tones, no gradients.
+float blockTone = 0.0;
+uniform vec2 blockSun;
+uniform float blockCrown;
 vec2 ecoHash2(ivec2 c);
+vec3 crownNear(vec2 p);
 void blockAt(vec2 xz) {
-    blockRand = -1.0;
+    blockRand = -1.0; blockTone = 0.0;
     if (pixelN < BLOCK_FOLIAGE) return;
-    float m = exp2(ceil(log2(max(groundPx * pixelN, 1e-3))));
+    // (ground seen edge-on has no pixel size to speak of: it takes the coarsest blocks, not infinity)
+    float m = exp2(ceil(log2(clamp(groundPx * pixelN, 1e-3, 2048.0))));
+    if (!(m > 0.0)) m = 2048.0;
     blockRand = ecoHash2(ivec2(floor(xz / m)) + ivec2(int(m))).x;
+    float D = max(blockCrown, m);
+    // the nearest crown of a jittered lattice (not the cell's own: cells show as a grid)
+    vec3 cr = crownNear(xz / D + float(int(D)) * 0.37);
+    vec2 f = -cr.xy;                                          // from the crown's middle, in crowns
+    float own = ecoHash2(ivec2(floor(xz / D + f * -1.0 + 0.5)) + ivec2(11, int(D))).y;   // the crown's own level
+    float lit = 2.2 * dot(f, blockSun) + 1.1 * (own - 0.5);
+    blockTone = lit > 0.3 ? 1.0 : lit < -0.3 ? -1.0 : 0.0;
+    if (D > m * 1.5 && cr.z > 0.2) blockTone = -2.0;          // (a gap only where a crown is several blocks)
 }
 vec2 ecoHash2(ivec2 c) {
     uvec2 q = uvec2(c) * uvec2(1597334673u, 3812015801u);
@@ -156,7 +175,7 @@ vec3 crownNear(vec2 p) {            // the nearest crown of the jittered lattice
 float crownField(vec2 p) { return smoothstep(0.05, 0.55, crownNear(p).z); }   // 0 at a crown's middle .. 1 in the gaps
 float canopyValue = 0.0;           // canopy() of this pixel, worked out once (canopyAt) and used by the ground and the skin
 float canopyAt(vec2 xz) {          // 0 on average; lumps at three scales (CANOPY_SCALES: fewer on the light variant)
-    if (blockRand >= 0.0) return blockShade * (blockRand - 0.5);
+    if (blockRand >= 0.0) return blockShade * blockTone;
     float px = groundPx, s = 0.0;
     for (int k = 0; k < CANOPY_SCALES; k++) {
         float m = canopyMeters[k];
@@ -368,7 +387,8 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
             litter: { value: cfg.litter }, litterColor: { value: new THREE.Color(cfg.litterColor) },
             carpetMeters: { value: new THREE.Vector2(...cfg.carpetMeters) },
             contactSharp: { value: cfg.contactSharp }, contactMeters: { value: new THREE.Vector3(...cfg.contactMeters) },
-            pixelAt: { value: new THREE.Vector3(...cfg.foliagePixelMeters) }, blockShade: { value: cfg.blockShade },
+            pixelAt: { value: new THREE.Vector3(...cfg.foliagePixelMeters) }, blockShade: { value: cfg.blockShade }, blockCrown: { value: cfg.blockCrown },
+            blockSun: { value: (() => { const d = man.lighting?.sunDirection ?? [-0.5, 0.6, -0.4]; return new THREE.Vector2(d[0], d[2]).normalize(); })() },
             skinMeters: { value: new THREE.Vector2(...cfg.skinMeters) }, skinDepth: { value: cfg.skinDepth }, skinClump: { value: cfg.skinClump },
             skinCrown: { value: cfg.skinCrown }, skinBump: { value: cfg.skinBump }, skinWall: { value: cfg.skinWall },
             ecoHeight: { value: ecoTex.heightMeters ?? 32 },

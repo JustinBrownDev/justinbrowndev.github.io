@@ -154,16 +154,17 @@ for (const k of ['seaMask', 'seaMaskSize', 'seaMaskMeters', 'seaMaskOn']) sea.ma
 const vegetation = createVegetation({ scene, terrain });
 // the forest draws itself once the island's top view exists (forest.js); until then there is the ground and its canopy skin
 let forest = { update() {}, stats: {} };
-// ?flora=0: the old generator's trees near the viewer (default: the suite's trees, flora.js, where there is a graphics card; ?flora=1 forces them) · ?floraTris=4800,1500,480,150: their triangles by distance band
+// ?flora=0: the old generator's trees near the viewer (default: the suite's trees, flora.js, where there is a graphics card; ?flora=1 forces them)
 // ?close=N: how many of the nearest trees are drawn in full (flora.js; 0: none) · ?closeTris=N: their triangle budget · ?closeMeters=N: within how far · ?only=close: no other forest layer
 const closeQ = new URLSearchParams(location.search);
 const floraOn = closeQ.has('flora') ? closeQ.get('flora') !== '0' : !softwareRenderer;
-const floraTris = (closeQ.get('floraTris') || '4800,1500,480,150').split(',').map(Number);
+// ?floraPx=300,110,60,25,12,6: the heights in pixels at which a tree steps down (4800, 1500 triangles: stand.js; 480, 150, 48, 12, 3: woods.js) · ?woods=0: no trees past the stand's · ?floraDetail=0.7: as if the picture were that much coarser (1: a 1080-pixel picture's distances, which a finer picture keeps)
+const floraPx = (closeQ.get('floraPx') || '300,110,60,25,12,6').split(',').map(Number);
 createForest({ scene, renderer, terrain, overrides: { stand: {
     close: { ...(closeQ.has('close') ? { count: +closeQ.get('close') } : {}), ...(closeQ.has('closeTris') ? { tris: +closeQ.get('closeTris') } : {}), ...(closeQ.has('closeMeters') ? { meters: +closeQ.get('closeMeters') } : {}) },
-    ...(floraOn ? { flora: { tris: floraTris, seeds: 4, crowd: 0.5, perMesh: [80, 400, 2200, 5000].slice(0, floraTris.length) } } : {}) },
+    ...(floraOn ? { flora: { tris: [4800, 1500], px: floraPx.slice(0, 2), perRadMax: 900 * +(closeQ.get('floraDetail') || 1), seeds: 4, crowd: 0.5, perMesh: [200, 1200], woods: closeQ.get('woods') === '0' ? null : { px: floraPx } } } : {}) },
     // (the bands the stand's trees hand over in, nearest first: one a budget)
-    ...(floraOn ? { standMeters: [[30, 45], [90, 130], [240, 320], [540, 620]].slice(4 - floraTris.length) } : {}), angular: !new URLSearchParams(location.search).has('round'), onlyType: new URLSearchParams(location.search).get('tree'),
+    angular: !new URLSearchParams(location.search).has('round'), onlyType: new URLSearchParams(location.search).get('tree'),
     ...(new URLSearchParams(location.search).has('fringe') ? { fringe: new URLSearchParams(location.search).get('fringe') === '0' ? null : new URLSearchParams(location.search).get('fringe').split(',').map(Number) } : {}) } }).then(f => { forest = f; window.__world.forest = f; applyQuality(); });
 deep.material.uniforms.seaAbsorb.value.set(...terrain.config.seaAbsorb);   // the same water as over the meshed bed
 deep.material.uniforms.seaScatter.value.set(terrain.config.seaScatter);

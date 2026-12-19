@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import T from './treegen.js';
 import F from './flora.js';
+const { PIECE_GLSL, SUN_GLSL } = F;
 
 export const STAND_DEFAULTS = Object.freeze({
     cells: 164,             // the picture of crowns is cells x cells of forest.js's ring 0 (8 m: 1312 m across: past the last level's reach)
@@ -33,7 +34,10 @@ export const STAND_DEFAULTS = Object.freeze({
     // The suite's trees for the whole stand (flora.js by its budget rule: FLORA.md "Down the ladder"), in place of the
     // generator's: tris: the triangle budget at each of nearMeters' bands, nearest first; seeds: trees grown per kind
     // and band (each spot takes one, scaled to its height); crowd: how forest-grown they are. null: the generator's.
-    flora: null,   // e.g. { tris: [4800, 1500, 480, 150], seeds: 4, crowd: 0.5, perMesh: [80, 400, 2200, 5000] }
+    // px: a tree steps down a band where its height in the picture falls under these (pixels; each tree a little sooner
+    // or later by its own number), in place of nearMeters; past the last band's the tree is woods.js's.
+    flora: null,   // e.g. { tris: [4800, 1500], px: [300, 110], seeds: 4, crowd: 0.5, perMesh: [150, 900] }
+    standShade: 0.6,        // in a stand the neighbours shade a tree's sides (woods.js standShade)
     leafSize: { laurel: 1.0, heath: 0.6, pine: 0.5, thermophile: 0.9, palm: 1.8, willow: 0.7, mangrove: 1.0 },   // the kinds' leaves and clumps, x those sizes
 });
 
@@ -206,7 +210,7 @@ void main() {
                 mesh.count = 0; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.userData.close = true;
                 const v = { mesh, height: 1, tint: null, light: null, triangles: 0, per, ready: false };
                 variants[typeIndex][L][q] = v;
-                floraWork.push({ v, L, kind: name, seed: cfg.firstSeed + q + 100 * L, tris });
+                floraWork.push({ v, L, kind: name, seed: cfg.firstSeed + q, tris });   // (the same individuals at every band: a tree keeps its shape as it steps down)
             } });
             return;
         }
@@ -275,39 +279,50 @@ void main() {
     const close = cfg.close && cfg.close.count > 0 && typeof Worker !== 'undefined' ? cfg.close : null;
     let near = [], wanted = [], drawn = '', worker = null, jobs = 0;
     const grown = new Map();
+    const lit = cfg.close || STAND_DEFAULTS.close;   // (the scene's lights)
     const closeMaterial = close || flora ? new THREE.ShaderMaterial({
         side: THREE.DoubleSide, fog: true,
-        uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tint: { value: new THREE.Vector3(1, 1, 1) }, light: { value: new THREE.Vector2(1, 1) }, skyFloor: { value: 0 },
-            sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(close.sun[0]).multiplyScalar(close.sun[1]) },
-            skyCol: { value: new THREE.Color(close.sky[0]).multiplyScalar(close.sky[1]) }, groundCol: { value: new THREE.Color(close.ground).multiplyScalar(close.sky[1]) } }]),
+        uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tint: { value: new THREE.Vector3(1, 1, 1) }, light: { value: new THREE.Vector3(1, 1, 0) }, crown: { value: new THREE.Vector4(1, 1, 1, 0) }, treeTop: { value: 1 }, standShade: { value: cfg.standShade }, skyFloor: { value: 0 },
+            sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(lit.sun[0]).multiplyScalar(lit.sun[1]) },
+            skyCol: { value: new THREE.Color(lit.sky[0]).multiplyScalar(lit.sky[1]) }, groundCol: { value: new THREE.Color(lit.ground).multiplyScalar(lit.sky[1]) } }]),
         // The forest's rule of colour and light, at the points: the bake's colour of the kind at the spot times the
-        // leaf's own level (its shade in the crown, its own tone); the scene's sun and sky on the triangle's facing
-        // (turned to the eye), times the bake's sun and sky light at the spot.
+        // leaf's own level (its shade in the crown, its own tone); the scene's sky on the triangle's facing (turned to
+        // the eye) and its sun on it, as much as comes through the crown (flora.js SUN_GLSL), times the bake's sun
+        // and sky light at the spot. A piece (flora.js) is turned to the eye and lit as its leaves are.
         vertexShader: `
             #include <common>
             #include <fog_pars_vertex>
             #include <logdepthbuf_pars_vertex>
-            attribute vec4 aCol;
-            uniform vec3 tint, sunDir, sunCol, skyCol, groundCol;
-            uniform vec2 light;
-            uniform float skyFloor;
+            attribute vec4 aCol, aPc, aPs;
+            attribute vec3 aPt, aPn;
+            uniform vec3 tint, sunDir, sunCol, skyCol, groundCol, light;
+            uniform vec4 crown;
+            uniform float skyFloor, treeTop, standShade;
             varying vec3 vLit;
             #ifdef USE_INSTANCING
-            attribute vec3 aTint;
-            attribute vec2 aLight;
+            attribute vec3 aTint, aLight;
             #endif
+            ${PIECE_GLSL} ${SUN_GLSL}
             void main() {
                 // (a tree of its own: its spot's colour and light are the mesh's; one of many: each tree's own)
                 #ifdef USE_INSTANCING
-                mat4 toWorld = modelMatrix * instanceMatrix; vec3 tintHere = aTint; vec2 lightHere = aLight;
+                mat4 toWorld = modelMatrix * instanceMatrix; vec3 tintHere = aTint, lightHere = aLight;
                 #else
-                mat4 toWorld = modelMatrix; vec3 tintHere = tint; vec2 lightHere = light;
+                mat4 toWorld = modelMatrix; vec3 tintHere = tint, lightHere = light;
                 #endif
-                vec4 world = toWorld * vec4(position, 1.0);
-                vec3 n = normalize(mat3(toWorld) * normal);
-                if (dot(n, cameraPosition - world.xyz) < 0.0) n = -n;
+                // the eye and the sun in the tree's own space; a piece is turned to the eye (flora.js)
+                mat3 m3 = mat3(toWorld);
+                vec3 eyeL = (cameraPosition - toWorld[3].xyz) * m3 / dot(m3[0], m3[0]), sunL = normalize(sunDir * m3);
+                bool isPiece = aPc.w > -0.5;
+                vec3 p = isPiece ? pieceAt(aPc, aPs, aPt, eyeL) : position;
+                vec4 world = toWorld * vec4(p, 1.0);
                 vec3 c = aCol.a > 0.5 ? tintHere * aCol.rgb : aCol.rgb;
-                vLit = c * (mix(groundCol, skyCol, 0.5 * n.y + 0.5) * max(lightHere.x, skyFloor) + sunCol * max(dot(n, sunDir), 0.0) * lightHere.y) * 0.31831;
+                // the sun: what comes through the crown, and in a stand through the neighbours (by the tree cover at the spot)
+                float sun = crownSun(isPiece ? pieceFront(aPc, aPs, aPt, eyeL) : position, sunL, crown, vec2(0.97 * treeTop, standShade * crown.w * lightHere.z));
+                vec2 pl;
+                if (isPiece) pl = pieceLight(aPn, normalize(eyeL - aPc.xyz), sunL);
+                else { vec3 n = normal; if (dot(n, eyeL - position) < 0.0) n = -n; pl = vec2(max(dot(n, sunL), 0.0), 0.5 * n.y + 0.5); }
+                vLit = c * (mix(groundCol, skyCol, pl.y) * max(lightHere.x, skyFloor) + sunCol * sun * pl.x * lightHere.y) * 0.31831;
                 vec4 mvPosition = viewMatrix * world;
                 gl_Position = projectionMatrix * mvPosition;
                 #include <logdepthbuf_vertex>
@@ -325,21 +340,31 @@ void main() {
                 #include <fog_fragment>
             }`,
     }) : null;
+    const treeGeometry = (d) => {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(d.positions, 3));
+        geo.setAttribute('normal', new THREE.BufferAttribute(d.normals, 3));
+        geo.setAttribute('aCol', new THREE.BufferAttribute(d.colors, 4));
+        geo.setAttribute('aPc', new THREE.BufferAttribute(d.aPc, 4)); geo.setAttribute('aPs', new THREE.BufferAttribute(d.aPs, 4));
+        geo.setAttribute('aPt', new THREE.BufferAttribute(d.aPt, 3)); geo.setAttribute('aPn', new THREE.BufferAttribute(d.aPn, 3));
+        return geo;
+    };
+    const treeMaterial = (d) => {   // (each grown tree its own crown's numbers)
+        const material = closeMaterial.clone();
+        material.uniforms.sunDir.value.copy(sunDir); material.uniforms.skyFloor.value = shared.skyFloor.value;
+        material.uniforms.crown.value.set(...d.crown); material.uniforms.treeTop.value = d.height;
+        return material;
+    };
     // the stand's trees, grown one after another by a worker of their own; each joins the picture when it is ready
     if (flora) {
-        const floraMaterial = closeMaterial.clone();
-        floraMaterial.uniforms.sunDir.value.copy(sunDir); floraMaterial.uniforms.skyFloor.value = shared.skyFloor.value;
         floraWork.sort((a, b) => a.L - b.L);
         const grower = new Worker(new URL('./flora-worker.js', import.meta.url), { type: 'module' });
         grower.onerror = (e) => console.warn('[stand] the trees\' worker failed:', e.message);
         grower.onmessage = (e) => {
-            const { v } = floraWork[e.data.id], geo = new THREE.BufferGeometry();
-            geo.setAttribute('position', new THREE.BufferAttribute(e.data.positions, 3));
-            geo.setAttribute('normal', new THREE.BufferAttribute(e.data.normals, 3));
-            geo.setAttribute('aCol', new THREE.BufferAttribute(e.data.colors, 4));
-            v.tint = new THREE.InstancedBufferAttribute(new Float32Array(v.per * 3), 3); v.light = new THREE.InstancedBufferAttribute(new Float32Array(v.per * 2), 2);
+            const { v } = floraWork[e.data.id], geo = treeGeometry(e.data);
+            v.tint = new THREE.InstancedBufferAttribute(new Float32Array(v.per * 3), 3); v.light = new THREE.InstancedBufferAttribute(new Float32Array(v.per * 3), 3);
             geo.setAttribute('aTint', v.tint); geo.setAttribute('aLight', v.light);
-            v.mesh.geometry = geo; v.mesh.material = floraMaterial; v.mesh.visible = true;
+            v.mesh.geometry = geo; v.mesh.material = treeMaterial(e.data); v.mesh.visible = true;
             v.height = e.data.height; v.triangles = e.data.triangles; v.ready = true;
             group.add(v.mesh);
             lastI = null;   // (place it: the next update refreshes)
@@ -354,13 +379,8 @@ void main() {
                 const g = grown.get(e.data.id);
                 jobs--;
                 if (!g) return;
-                const geo = new THREE.BufferGeometry();
-                geo.setAttribute('position', new THREE.BufferAttribute(e.data.positions, 3));
-                geo.setAttribute('normal', new THREE.BufferAttribute(e.data.normals, 3));
-                geo.setAttribute('aCol', new THREE.BufferAttribute(e.data.colors, 4));
-                const material = closeMaterial.clone();
-                material.uniforms.sunDir.value.copy(sunDir); material.uniforms.skyFloor.value = shared.skyFloor.value;
-                material.uniforms.tint.value.set(...g.spot.tint); material.uniforms.light.value.set(...g.spot.light);
+                const geo = treeGeometry(e.data), material = treeMaterial(e.data);
+                material.uniforms.tint.value.set(...g.spot.tint); material.uniforms.light.value.set(...g.spot.light, g.spot.cover);
                 const mesh = new THREE.Mesh(geo, material);
                 // (grown to the spot's height as near as its seed's own height allows: the rest is a few per cent of scale)
                 const sc = g.spot.height / e.data.height;
@@ -396,7 +416,10 @@ void main() {
         return true;
     }
     const mat = new THREE.Matrix4(), quat = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos3 = new THREE.Vector3(), scl = new THREE.Vector3();
+    const bufSize = new THREE.Vector2();
     function refresh(ci, cj, camera) {
+        renderer.getDrawingBufferSize(bufSize);
+        const perRad = Math.min(bufSize.y / (camera.fov * Math.PI / 180), flora?.perRadMax ?? 1e9);
         passUniforms.cellOrigin.value.set(ci, cj);
         const keep = renderer.getRenderTarget();
         for (let k = 0; k < 3; k++) {
@@ -422,10 +445,16 @@ void main() {
             // its level: by its distance, each band's handover at the tree's own point in it (one hash for all bands)
             const h = fRand(cellI, cellJ, salt + 7), dist = Math.hypot(x - camera.position.x, z - camera.position.z);
             // (in closed forest the canopy units take over early: forest.js units)
-            if (closed && C[o + 3] >= closed.cover && dist >= closed.meters[0] + (closed.meters[1] - closed.meters[0]) * h) continue;
+            if (closed && !flora && C[o + 3] >= closed.cover && dist >= closed.meters[0] + (closed.meters[1] - closed.meters[0]) * h) continue;
             let L = 0;
-            while (L < nearMeters.length && dist >= nearMeters[L][0] + (nearMeters[L][1] - nearMeters[L][0]) * h) L++;
-            if (L >= nearMeters.length) continue;
+            if (flora) {   // (by its height in the picture, at its own point in the step: woods.js, the same lines)
+                const tall = A[o + 3] * perRad / Math.max(dist, 1) * (0.8 + 0.4 * h);
+                while (L < flora.px.length && tall < flora.px[L]) L++;
+                if (L >= flora.tris.length) continue;   // (woods.js's)
+            } else {
+                while (L < nearMeters.length && dist >= nearMeters[L][0] + (nearMeters[L][1] - nearMeters[L][0]) * h) L++;
+                if (L >= nearMeters.length) continue;
+            }
             if (close && dist < close.meters + 3 * s && F.SPECIES[kinds[Math.round(B[o + 1])]]) {
                 const key = cellI + ',' + cellJ, jit = 1 + 0.25 * (fRand(cellI, cellJ, salt + 5) - 0.5);
                 near.push({ key, ci: cellI, cj: cellJ, name: kinds[Math.round(B[o + 1])], x, z, base: A[o + 2], height: A[o + 3], cover: C[o + 3], yaw: 6.2832 * fRand(cellI, cellJ, salt + 42),
@@ -443,7 +472,7 @@ void main() {
             v.mesh.setMatrixAt(n, mat);
             const jit = 1 + 0.25 * (fRand(cellI, cellJ, salt + 5) - 0.5);
             v.tint.setXYZ(n, Math.pow(C[o], 2.2) * jit, Math.pow(C[o + 1], 2.2) * jit, Math.pow(C[o + 2], 2.2) * jit);
-            v.light.setXY(n, B[o + 2], B[o + 3]);
+            if (flora) v.light.setXYZ(n, B[o + 2], B[o + 3], C[o + 3]); else v.light.setXY(n, B[o + 2], B[o + 3]);
             v.mesh.count = n + 1;
             trees++; triangles += v.triangles;
         }
@@ -455,7 +484,7 @@ void main() {
         // (before the frame is drawn: the crowns' picture is its own small drawing)
         update(camera) {
             // a refresh when the viewer has moved a quarter of the handover band (trees switch level at their own distance)
-            const step = Math.max(s, (nearMeters[0][1] - nearMeters[0][0]) / 4);
+            const step = flora ? s : Math.max(s, (nearMeters[0][1] - nearMeters[0][0]) / 4);
             const qi = Math.floor(camera.position.x / step), qj = Math.floor(camera.position.z / step);
             const turn = close ? pickClose(camera) : false;
             if (qi === lastI && qj === lastJ && !turn) return;

@@ -27,7 +27,8 @@
 // its edge the tufts' outline. Lit by the scene's sun and sky, times the light
 // baked where it stands (terrain shadows, hidden sky).
 import * as THREE from 'three';
-import { createStand, LEAF_GLSL } from './stand.js';
+import { createStand, LEAF_GLSL, STAND_DEFAULTS } from './stand.js';
+import { createWoods } from './woods.js';
 
 // angular crowns: how a kind of tree's triangles are laid (types[].form; ANG_BEGIN_VERTEX)
 const FORMS = ['dome', 'tiers', 'fronds', 'weeping', 'layers', 'flames'];
@@ -1512,22 +1513,31 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
         kinds: eco.types.map(t => t.layer === 'tree' ? t.name : null), nearMeters: cfg.standMeters, group,
         closed: cfg.units ? { cover: cfg.units.cover, meters: cfg.units.meters } : null, overrides: cfg.stand === true ? {} : cfg.stand,
     }) : null;
+    // past them, where the stand's trees are the suite's (flora.js): every tree out to a few pixels (woods.js), in place of
+    // the crown rings, the canopy units and the far trees as blocks
+    const fl = cfg.stand && cfg.stand !== true ? cfg.stand.flora : null;
+    const woods = stand && fl && fl.woods ? createWoods({
+        renderer, shared, crownCommon: CROWN_COMMON, ring: { spacing: rings[0].spacing, salt: rings[0].params.y }, sunDir,
+        kinds: eco.types.filter(t => t.layer === 'tree').map(t => t.name), group, px: fl.woods.px, first: fl.tris.length, perRadMax: fl.perRadMax,
+        lights: { ...STAND_DEFAULTS.close, ...(cfg.stand.close || {}) }, overrides: fl.woods.overrides || {},
+    }) : null;
     // the programs compiled in the background before the first frame that draws them (no frame waits on a compile)
     await renderer.compileAsync(group, new THREE.PerspectiveCamera(), scene);
     scene.add(group);
 
     return {
-        update(camera) { if (stand && camera) stand.update(camera); },   // (the rest happens on the GPU, per frame: onBeforeRender)
-        stand,
+        update(camera) { if (stand && camera) stand.update(camera); if (woods && camera) woods.update(camera, [Math.max(man.minHeight, -5), man.maxHeight]); },   // (the rest happens on the GPU, per frame: onBeforeRender)
+        stand, woods,
         top, group, layers,
         // what the machine affords (main.js, budget.js): without the close-up trees the cards stand in up to the viewer;
         // the last ring shown fades out where the canopy skin takes over (terrain.js skinMeters)
         setQuality(lv) {
             shared.nearCut.value.set(...(cfg.angular ? (stand ? cfg.standMeters[cfg.standMeters.length - 1] : [0, 0]) : lv.trees ? cfg.nearMeters : [0, 0]));
             if (cfg.angular) for (const m of layers.trees) m.visible = false;   // (the triangle crowns are the trees at every range)
+            if (woods) for (const m of layers.crowns) m.visible = false;   // (the woods are the trees past the stand's)
         },
         // only the close trees (flora.js) of all the forest's layers: to see and time them alone (main.js ?only=close)
-        onlyClose() { for (const m of group.children) if (!m.userData.close) m.visible = false; },
+        onlyClose() { for (const m of group.children) if (!m.userData.close && !m.userData.woods) m.visible = false; },
         uniforms: shared,   // for tuning from the console (e.g. __world.forest.uniforms.lodMode.value = 0)
         get stats() { return { rings: rings.length, instances: rings.length * N * N, maxTriangles: rings.length * N * N * 2, plants: plantStats }; },
     };

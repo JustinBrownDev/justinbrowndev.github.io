@@ -51,6 +51,7 @@ for (const q of queries) {
             const want = W.forest.stand.stats.close;
             let worst = 0;
             for (let i = 0; i < 200; i++) { worst = Math.max(worst, frame()); await sleep(50); const c = W.forest.stand.stats.close; if (i > 6 && c.trees >= c.wanted) break; }
+            if (W.forest.woods) for (let i = 0; i < 1200; i++) { frame(); await sleep(100); const g = W.forest.woods.stats; if (g.grown.every((n) => n >= g.of)) break; }   // (the woods' trees grown)
             for (let i = 0; i < 5; i++) frame();
             const t = []; for (let i = 0; i < ${+(process.env.FRAMES || 25)}; i++) t.push(frame());
             t.sort((a, b) => a - b);
@@ -67,7 +68,7 @@ for (const q of queries) {
             frame();
             const dbg = gl.getExtension('WEBGL_debug_renderer_info');
             return { ms: +t[t.length >> 1].toFixed(1), best: +t[0].toFixed(1), turning: +turn[10].toFixed(1), turnWorst: +turn[19].toFixed(1), whileGrowing: +worst.toFixed(1), triangles: R.info.render.triangles, calls: R.info.render.calls, parts,
-                close: W.forest.stand.stats.close, standTrees: W.forest.stand.stats.trees, quality: W.budget.name, size: [gl.drawingBufferWidth, gl.drawingBufferHeight], renderer: (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '?').slice(0, 40) };
+                close: W.forest.stand.stats.close, standTrees: W.forest.stand.stats.trees, woods: W.forest.woods ? W.forest.woods.stats : null, quality: W.budget.name, size: [gl.drawingBufferWidth, gl.drawingBufferHeight], renderer: (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '?').slice(0, 40) };
         })()`);
         const shot = await send('Page.captureScreenshot', { format: 'png' });
         fs.writeFileSync(`${out}/${v.name}-${q.replace(/[&=]/g, '-')}-${how}.png`, Buffer.from(shot.result.data, 'base64'));

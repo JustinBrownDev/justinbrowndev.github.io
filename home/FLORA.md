@@ -313,6 +313,40 @@ What is not right yet in the island: a close tree appears and goes at once (no f
 replaces); among the old trees it is hidden by their large crown triangles and looks slight beside them; the
 crowns' shadows on the ground and the far canopy skin are still the old forest's; no sun through the leaves.
 
+## To a tree of a few pixels: pieces, the sheet, the woods (2026-12-19, later session)
+
+**Pieces.** Under about 1,500 triangles a tree's leaves are *pieces*: a pad is a kite turned to the eye
+(`flora.js` `PIECE_GLSL` `pieceAt`), shaped from its leaf cloud's spread (covariance), its area the cloud's
+outline times the share of it the leaves cover (Beer-Lambert). Its colour is the mean of its leaves weighted by
+how open each is to the sky (the leaves seen from outside); its light is from the mean facing of its leaves
+(`pieceLight`), with the sun's dying through the crown as an ellipsoid of even leaf density and through the stand
+(`SUN_GLSL` `crownSun`). So a piece answers the sun from any side. Under 100 triangles the wood is counted
+exactly (stems as blades); budgets land: 48, 12 and 3 triangles are real trees (3 = one piece and a stem).
+
+**The measure.** `ladder.html` (`tools/island/diag/flora-ladder.mjs <outDir> "kind=laurel&n=7&sun=90,40"`):
+columns are budgets, rows the tree's height in pixels (160 to 2.5); the truth is the full tree drawn large and
+averaged down. Laurel stand 7x7, suns from behind, the side and in front: every budget from 4,790 to 3 within
+0.89 to 1.18 of the truth's brightness (back-lit runs 7-18% bright). By the sheet a tree needs about 1,500
+triangles at 40-80 px, 480 at 20-40, 150 at ~20, 48 at ~10, 12 at ~5, 3 at ~2.5. Only the laurel was run.
+
+**In the island.** A tree's level is by its height in the picture (`?floraPx=300,110,60,25,12,6`, each tree a
+little sooner or later by its own number): 4,800 and 1,500 triangles in `stand.js` (as before, now with the
+pieces' and the sun's rule), 480, 150, 48, 12 and 3 in `home/woods.js`, to 4.3-5 km; past that the ground's
+canopy skin is the layer. The same four individuals a kind at every level. `woods.js`: `crownAt()` for a
+1280 x 1280 square of 8 m cells into three pictures (again when the viewer has gone 32 cells), the trees' points
+in a picture a level, drawn in chunks of cells; a chunk is drawn only if in view and its trees (lowest, tallest,
+from the sheet summed in 16-cell blocks) could be at the level. With the woods on, the crown rings, canopy units
+and block trees are off. `?woods=0` is without; `?floraDetail=0.7` steps the trees down sooner (the one knob;
+`budget.js` does not turn it yet). The distances are a 1080-pixel picture's at the most.
+
+**Speed** (GTX 1060, `close-bench.mjs`, quality 4): 960 x 540: 11-15 ms; 1920 x 1080: 18-21 ms (without the
+woods 10-13; the old forest 10-19). 12-16 million triangles are sent, most of them trees a chunk holds that are
+not at its level (thrown out at the point): that is where the time is.
+
+**Wrong or not done.** No popping work (steps are hard). Sparse far slopes speckle (trees of 2-5 pixels dark
+on light ground). The hand-over to the skin at 5 km is not matched in colour or checked. Shrubs past the stand
+are not drawn. Only the laurel's ladder is measured; `suite.html` draws pieces unturned. No software-renderer path.
+
 ## What was measured about speed
 
 GTX 1060, one tree filling a 900 px view: 0.5 to 0.9 ms at t2 and below, 0.8 to 1.4 ms literal (5.2 ms for the

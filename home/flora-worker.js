@@ -1,7 +1,8 @@
 // Grows a tree of the suite (flora.js) off the page's own thread: a close tree takes 0.1 to 0.3 s to build, which
 // no frame should wait for. In: { id, kind, seed, opts }. Out: { id, positions, normals (each triangle's own),
 // colors (rgb linear, a: 1 leaf / 0 wood; a leaf's is its colour as a share of its species' leaf colour, for the
-// island to tint by the bake's colour of the kind at the spot), height, triangles }.
+// island to tint by the bake's colour of the kind at the spot), aPc, aPs, aPt, aPn (the pieces' numbers per point:
+// flora.js pieceAttributes()), crown (flora.js SUN_GLSL), height, triangles }.
 import F from './flora.js';
 
 const lin = (v) => Math.pow(v, 2.2);
@@ -23,5 +24,6 @@ onmessage = (e) => {
             colors[v * 4 + 3] = isLeaf;
         }
     }
-    postMessage({ id, positions: P, normals, colors, height: t.height, triangles: n / 3 }, [P.buffer, normals.buffer, colors.buffer]);
+    const A = F.pieceAttributes(t);
+    postMessage({ id, positions: P, normals, colors, ...A, crown: t.crown, height: t.height, triangles: n / 3 }, [P.buffer, normals.buffer, colors.buffer, A.aPc.buffer, A.aPs.buffer, A.aPt.buffer, A.aPn.buffer]);
 };

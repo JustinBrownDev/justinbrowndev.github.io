@@ -1617,7 +1617,32 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
     const lodTo = terrain.uniforms && terrain.uniforms.lodTrees ? terrain.uniforms : null;
     if (lodTo && cfg.layers) {
         lodTo.kindWarpBy.value.set(...cfg.kindWarp);
-        eco.types.forEach((t, i) => { const lc = cfg.layers[t.layer]; if (lc && i < 32) lodTo.typeLeast.value[i] = lc.least[t.name] ?? lc.least.default; });
+        eco.types.forEach((t, i) => { const lc = cfg.layers[t.layer]; if (lc && i < 32) { lodTo.typeLeast.value[i] = lc.least[t.name] ?? lc.least.default; lodTo.typeAcross.value[i] = cfg.spread[t.name] ?? 1; } });
+        if (cfg.layers.shrub) lodTo.lodSpacing.value.x = cfg.layers.shrub.spacing;
+        if (cfg.layers.ground) lodTo.lodSpacing.value.y = cfg.layers.ground.spacing;
+        const lit = { ...STAND_DEFAULTS.close, ...(cfg.stand.close || {}) };
+        lodTo.lodSunDir.value.copy(sunDir); lodTo.lodSunCol.value.set(lit.sun[0]).multiplyScalar(lit.sun[1]); lodTo.lodSkyCol.value.set(lit.sky[0]).multiplyScalar(lit.sky[1]); lodTo.lodGroundCol.value.set(lit.ground).multiplyScalar(lit.sky[1]);
+        lodTo.lodTreeShade.value = cfg.shrubs ? cfg.shrubs.treeShade : 0.75; lodTo.lodStandShade.value = WOODS_DEFAULTS.standShade;
+        lodTo.lodBands.value.set(cfg.band ?? WOODS_DEFAULTS.band, (cfg.band ?? 1) > 0.01 ? WOODS_DEFAULTS.endBand : 0.001);
+        // Each kind's whole plant as one piece, for the ground's colour where its plants are no longer drawn (terrain.js
+        // plantLook): the same individuals the layers draw, grown at the budget rule's last step, their numbers averaged,
+        // the plant's top as 1 (a piece's middle and spread, its leaves' mean facing: level and up, its crown)
+        if (typeof Worker !== 'undefined') {
+            const grower = new Worker(new URL('./flora-worker.js', import.meta.url), { type: 'module' }), jobs = [], sums = new Map();
+            eco.types.forEach((t, i) => { const lc = cfg.layers[t.layer]; if (lc && i < 32 && F.SPECIES[t.name]) for (let q = 0; q < WOODS_DEFAULTS.seeds; q++) jobs.push({ i, kind: t.name, seed: WOODS_DEFAULTS.firstSeed + q, crowd: lc.crowd }); });
+            grower.onmessage = (e) => {
+                const { i } = jobs[e.data.id], w = e.data.whole;
+                if (w) {
+                    const T = w.top, a = sums.get(i) || sums.set(i, { n: 0, v: new Float64Array(13) }).get(i);
+                    [w.c[1] / T, 0.5 * (w.cov[0] + w.cov[2]) / (T * T), w.cov[1] / (T * T), w.area / (T * T), Math.hypot(w.facing[0], w.facing[2]), w.facing[1], w.crown[0] / T, w.crown[1] / T, w.crown[2] / T, w.crown[3] * T, ...w.color].forEach((x, k) => { a.v[k] += x; });
+                    a.n++;
+                    const m = Array.from(a.v, (x) => x / a.n);
+                    lodTo.kindPiece.value[i].set(m[0], m[1], m[2], m[3]); lodTo.kindFace.value[i].set(m[4], m[5], 0, 1); lodTo.kindCrown.value[i].set(m[6], m[7], m[8], m[9]); lodTo.kindLeaf.value[i].set(m[10], m[11], m[12]);
+                }
+                if (e.data.id === jobs.length - 1) grower.terminate();
+            };
+            jobs.forEach((j, id) => grower.postMessage({ id, whole: true, kind: j.kind, seed: j.seed, opts: { level: 'close', crowd: j.crowd } }));
+        }
     }
     const tellGround = () => {
         if (!lodTo) return;
@@ -1627,7 +1652,7 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
         // (a layer that is not drawn is in the ground's colour everywhere)
         for (const [layer, u] of [['shrub', lodTo.lodShrubs], ['ground', lodTo.lodGroundL]]) {
             const l = layerWoods[layer];
-            if (l) u.value.set(l.lod[0], l.lod[1], ...cfg.layers[layer].fill); else u.value.set(-2, -1, 1e9, 1e8);
+            if (l) u.value.set(l.lod[0], l.lod[1], l.lod[2], 0); else u.value.set(-2, -1, 1e9, 0);
         }
     };
     // the programs compiled in the background before the first frame that draws them (no frame waits on a compile)

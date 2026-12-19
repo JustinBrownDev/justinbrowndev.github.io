@@ -12,6 +12,8 @@
 import * as THREE from 'three';
 import { createGround } from './ground.js';
 import { PIXEL_GLSL, CANOPY_TONE_GLSL, KIND_WARP_GLSL } from './forest.js';
+import { PLANT_END_GLSL } from './woods.js';
+import F from './flora.js';
 
 export const TERRAIN_DEFAULTS = Object.freeze({
     baseUrl: 'assets/island/',
@@ -122,6 +124,13 @@ export const TERRAIN_DEFAULTS = Object.freeze({
     // colour comes as the canopy skin, which rises by the same share (in place of skinMeters).
     // (which kind's colour: read as the plants' kinds are, forest.js kindWarp and layers.*.least, which forest.js sets here)
     lodGround: false,
+    // ... the shrubs' and the ground layer's colour is the plants' own, by the plants' own rule (flora.js: a kind's
+    // whole plant as one piece, lit as woods.js lights it, the same lines), on the share of the ground those plants
+    // hide from where the eye is (as many as stand there, each its piece's area, through the slant of the ground),
+    // times the share of them that have ended (woods.js plantOn: the same lines). So what is handed over is what was drawn.
+    // lodThatch: under the ground layer the soil carries that layer's dead leaves: this share of its cover, the
+    // kind's colour times this (a tussock's thatch, a fern's old fronds). A placed number: the bake has no litter of the ground layer.
+    lodThatch: [0.8, 0.7],
 });
 
 // How far a layer's colour is in the ground at distance d, for plants H tall: by the plants' own measure (woods.js:
@@ -154,7 +163,39 @@ uniform vec4 lodShrubs, lodGroundL;
 uniform vec3 typeColorLin[32];
 uniform float typeLeast[32], shrubHeightM, groundHeightM;
 uniform vec2 kindWarpBy;
-` + LOD_GLSL + KIND_WARP_GLSL + `
+uniform vec4 kindPiece[32], kindFace[32], kindCrown[32];   // a kind's whole plant as one piece, its top 1 (forest.js): its middle's height, its spread level and upright, its leaf area; its leaves' mean facing (level, up) and whether it is known; its crown (flora.js SUN_GLSL)
+uniform vec3 kindLeaf[32];
+uniform float typeAcross[32], lodTreeShade, lodStandShade;
+uniform vec2 lodSpacing, lodBands, lodThatch;
+uniform vec3 lodSunDir, lodSunCol, lodSkyCol, lodGroundCol;
+vec3 layerDirect = vec3(0.0), layerIndirect = vec3(0.0);   // the plants' own light on the share of the ground they hide (added to the ground's after its lights)
+float groundCos = 1.0;                                     // the view's angle on the ground's face (cosine)
+` + LOD_GLSL + KIND_WARP_GLSL + F.PIECE_GLSL + F.SUN_GLSL + PLANT_END_GLSL + `
+// the share of a layer's plants H tall that have ended at distance d (each ends at its own point: four of them)
+float layerGone(vec4 lod, float H, float d) {
+    float tall = H * lodPerRad / max(d, 1.0), s = 0.0;
+    for (int i = 0; i < 4; i++) { float h = 0.125 + 0.25 * float(i); s += plantOn(tall * (0.8 + 0.4 * h), d, h, lod.xy, lod.z, lodBands); }
+    return 1.0 - 0.25 * s;
+}
+// A kind's plants at P as the eye sees them: -> the share of the ground they hide; their light (direct: the sun's,
+// indirect: the sky's and the ground's; before the bake's shadow and sky, as the ground's own). H: their height;
+// perM2: how many stand on a square metre; cover: the layer's; trees: the tree cover over them.
+float plantLook(int t, vec3 P, float H, float perM2, float cover, float trees, out vec3 direct, out vec3 indirect) {
+    vec4 pc = kindPiece[t], fc = kindFace[t], cr = kindCrown[t];
+    direct = vec3(0.0); indirect = vec3(0.0);
+    if (fc.w < 0.5) return 0.0;
+    vec3 mid = vec3(0.0, pc.x, 0.0), f = normalize((cameraPosition - P) / H - mid);
+    // (the piece as the eye sees it: flora.js pieceAt, for a cloud the same all round)
+    float up2 = f.y * f.y, E = 12.566 * sqrt(max(pc.y * (pc.y * up2 + pc.z * (1.0 - up2)), 1e-10)), A = E * (1.0 - exp(-0.5 * pc.w / E));
+    float hid = 1.0 - exp(-perM2 * A * H * H / max(groundCos, 0.05));
+    float sun = crownSun(mid + f * sqrt(max(pc.y * (1.0 - up2) + pc.z * up2, 0.0)), lodSunDir, cr, vec2(0.97, lodStandShade * cr.w * cover));
+    // (the plants are turned every way: four of them)
+    vec2 pl = 0.25 * (pieceLight(vec3(fc.x, fc.y, 0.0), f, lodSunDir) + pieceLight(vec3(-fc.x, fc.y, 0.0), f, lodSunDir) + pieceLight(vec3(0.0, fc.y, fc.x), f, lodSunDir) + pieceLight(vec3(0.0, fc.y, -fc.x), f, lodSunDir));
+    vec3 leaf = typeColorLin[t] * kindLeaf[t] * 0.31831;
+    direct = leaf * lodSunCol * sun * pl.x * (1.0 - lodTreeShade * trees);
+    indirect = leaf * mix(lodGroundCol, lodSkyCol, pl.y) * (1.0 - 0.5 * lodTreeShade * trees);
+    return hid;
+}
 #endif
 float groundPxMax = 0.0;
 float groundPxMin = 0.0;   // ... and across its narrow way (ground seen at a low angle: a pixel is long along the view, not wide)
@@ -270,9 +311,20 @@ vec3 ecoGround(vec3 base, vec2 xz, float plants, float trees) {
         float S = st < 32 ? (1.0 - trees) * sl.r : 0.0, G = gt < 32 ? (1.0 - trees) * (1.0 - sl.r) * gl.r : 0.0;
         float k = min(p / max(trees + S + G, 0.02), 2.0);
         vec3 c = mix(base, litterColor, litter * trees * sqrt(trees) * min(p / max(trees, 0.02), 1.0));
-        if (gt < 32) c = mix(c, typeColorLin[gt], clamp(G * k / max(1.0 - trees - S, 0.05), 0.0, 1.0) * lodIn(lodGroundL, max(gl.g * groundHeightM, typeLeast[gt]), d));
-        if (st < 32) c = mix(c, typeColorLin[st], clamp(S * k / max(1.0 - trees, 0.05), 0.0, 1.0) * lodIn(lodShrubs, max(sl.g * shrubHeightM, typeLeast[st]), d));
-        return c * (1.0 - trees * (crownGap * nearShade + canopy(xz) + far * carpetShade * (1.0 - 0.5 * trees)));
+        if (gt < 32) c = mix(c, typeColorLin[gt] * lodThatch.y, clamp(G * k / max(1.0 - trees - S, 0.05), 0.0, 1.0) * lodThatch.x);
+        vec3 P = vec3(xz.x, vWorldY, xz.y), dG, iG, dS, iS;
+        float hG = 0.0, hS = 0.0;
+        if (gt < 32) {
+            float H = max(gl.g * groundHeightM, typeLeast[gt]), across = typeAcross[gt] * H;
+            hG = plantLook(gt, P, H, min(gl.r / max(0.785 * across * across, 1e-4), 1.0 / (lodSpacing.y * lodSpacing.y)), gl.r, trees, dG, iG) * layerGone(lodGroundL, H, d);
+        }
+        if (st < 32) {
+            float H = max(sl.g * shrubHeightM, typeLeast[st]), across = typeAcross[st] * H;
+            hS = plantLook(st, P, H, min(sl.r / max(0.785 * across * across, 1e-4), 1.0 / (lodSpacing.x * lodSpacing.x)), sl.r, trees, dS, iS) * layerGone(lodShrubs, H, d);
+        }
+        // (the shrubs stand before the ground layer's plants, and both before the ground)
+        layerDirect = dG * hG * (1.0 - hS) + dS * hS; layerIndirect = iG * hG * (1.0 - hS) + iS * hS;
+        return c * (1.0 - hG) * (1.0 - hS) * (1.0 - trees * (crownGap * nearShade + canopy(xz) + far * carpetShade * (1.0 - 0.5 * trees)));
     }
 #endif
     if (blockRand >= 0.0) return mix(base, col, step(fract(blockRand * 7.31), p));   // the block is plants, or the ground behind them
@@ -334,6 +386,9 @@ uniform sampler2D ecoTrees;
 // the skin's colour where it shows (share): the tree layer's, its shaded share and the crowns' lumps
 vec3 skinColor(vec3 col, vec2 xz, float share) {
     if (share <= 0.0) return col;
+#ifdef LOD_GROUND
+    layerDirect *= 1.0 - share; layerIndirect *= 1.0 - share;   // (the skin is before them)
+#endif
     // (kinds mix, as the trees do: each crown's colour from the bake a little way off: forest.js kindMix)
     vec2 mixOff = (ecoHash2(ivec2(floor(xz / 9.0)) + ivec2(91, 17)) - 0.5) * 2.0 * skinMix;
     vec3 t = texture2D(ecoTrees, (xz + mixOff + ecoOffset) * ecoScale).rgb * (1.0 - skinShadow) * (1.0 + 0.6 * canopy(xz));
@@ -493,6 +548,10 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
                 typeLeast: { value: per(() => 0.25) },
                 // (until forest.js says where the plants end, none has: the ground is bare of their colour)
                 lodTrees: { value: new THREE.Vector4(1e9, 2e9, 0, -1) }, lodShrubs: { value: new THREE.Vector4(1e9, 2e9, 0, -1) }, lodGroundL: { value: new THREE.Vector4(1e9, 2e9, 0, -1) }, lodPerRad: { value: 1000 },
+                // (forest.js sets these: the kinds' plants as it grows them, its layers' numbers, the scene's lights as woods.js has them)
+                kindPiece: { value: per(() => new THREE.Vector4()) }, kindFace: { value: per(() => new THREE.Vector4()) }, kindCrown: { value: per(() => new THREE.Vector4(0.5, 0.5, 0.5, 0)) }, kindLeaf: { value: per(() => new THREE.Vector3(1, 1, 1)) },
+                typeAcross: { value: per(() => 1) }, lodTreeShade: { value: 0.75 }, lodStandShade: { value: 0.6 }, lodSpacing: { value: new THREE.Vector2(1.5, 0.75) }, lodBands: { value: new THREE.Vector2(0.3, 0.08) }, lodThatch: { value: new THREE.Vector2(...cfg.lodThatch) },
+                lodSunDir: { value: new THREE.Vector3(0, 1, 0) }, lodSunCol: { value: new THREE.Color() }, lodSkyCol: { value: new THREE.Color() }, lodGroundCol: { value: new THREE.Color() },
             });
         }
     }
@@ -658,6 +717,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
         // baked light: terrain shadows take the sun, what hides the sky takes the sky's light
         if (surf) sh.fragmentShader = sh.fragmentShader
             .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' +
+                (lodGround && eco ? 'reflectedLight.directDiffuse += layerDirect; reflectedLight.indirectDiffuse += layerIndirect;\n' : '') +
                 'reflectedLight.directDiffuse *= mix(1.0, vSurf.w, sunShadow);\n' +
                 'reflectedLight.indirectDiffuse *= mix(1.0, max(vSurf.z, skyFloor), skyOcclusion);');
         // (each insert goes straight after the include, so the later one here runs first)
@@ -666,7 +726,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
             .replace('#include <color_fragment>', '#include <color_fragment>\n' + (surf
                 // (the skin fills the view's share with plants; the shade between crowns stays the tree cover's)
                 // (where trees stand the ground is foliage, and goes in pixels with it: pixelOffset)
-                ? '{ vec2 po = vSurf.y > 0.02 ? pixelOffset() : vec2(0.0);\n  groundPx = length(fwidth(vWorldXZ)); groundPxMin = min(length(dFdx(vWorldXZ)), length(dFdy(vWorldXZ))); groundPxMax = max(length(dFdx(vWorldXZ)), length(dFdy(vWorldXZ)));\n  pXZ = dFdx(vWorldXZ) * po.x + dFdy(vWorldXZ) * po.y;\n' +
+                ? '{ vec2 po = vSurf.y > 0.02 ? pixelOffset() : vec2(0.0);\n  groundPx = length(fwidth(vWorldXZ));' + (lodGround ? ' { vec3 gf = cross(dFdx(vViewPosition), dFdy(vViewPosition)); groundCos = abs(dot(gf, normalize(vViewPosition))) / max(length(gf), 1e-20); }' : '') + ' groundPxMin = min(length(dFdx(vWorldXZ)), length(dFdy(vWorldXZ))); groundPxMax = max(length(dFdx(vWorldXZ)), length(dFdy(vWorldXZ)));\n  pXZ = dFdx(vWorldXZ) * po.x + dFdy(vWorldXZ) * po.y;\n' +
                   // (on ground seen nearly edge-on a pixel is hundreds of metres: the block's middle would land on another hill,
                   // or in the sea, and values carried that far run out of range (a share of 5 mixes to colours that do not
                   // exist: the cyan and black specks). The move is held to what a block spans on ground tilted 10 to 1.)

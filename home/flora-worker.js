@@ -11,6 +11,13 @@ const tops = new Map();
 const topOf = (kind, seed, opts) => { const key = kind + ' ' + seed + ' ' + (opts.crowd || 0); if (!tops.has(key)) tops.set(key, F.build(kind, seed, { ...opts, tris: 1500 }).top); return tops.get(key); };
 onmessage = (e) => {
     const { id, kind, seed, opts } = e.data;
+    if (e.data.whole) {
+        // the whole plant as one piece (the budget rule's last step: one piece and a stem), for the ground's colour where the
+        // plants are no longer drawn (terrain.js plantLook): its piece's numbers, its colour as a share of the species', its crown, its top
+        const t = F.build(kind, seed, { ...opts, tris: 3 }), P = t.pads, base = [0, 2, 4].map((k) => lin(parseInt(F.SPECIES[kind].leaf.slice(k, k + 2), 16) / 255));
+        postMessage({ id, whole: P.length ? { c: P.slice(1, 4), cov: P.slice(4, 10), area: P[10], facing: P.slice(11, 14), color: [0, 1, 2].map((k) => lin(t.colors[P[0] * 3 + k]) / base[k]), crown: t.crown, top: topOf(kind, seed, opts) } : null });
+        return;
+    }
     const t = F.build(kind, seed, opts), P = t.positions, C = t.colors, n = P.length / 3;
     const base = [0, 2, 4].map((k) => lin(parseInt(F.SPECIES[kind].leaf.slice(k, k + 2), 16) / 255));
     const normals = new Float32Array(n * 3), colors = new Float32Array(n * 4);

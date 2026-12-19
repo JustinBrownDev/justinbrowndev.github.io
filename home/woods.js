@@ -41,6 +41,12 @@ export const WOODS_DEFAULTS = Object.freeze({
     pad: 30,                // a chunk is in view with this much room round it (m: its plants' reach past their feet) and `padUp` over the highest ground
     padUp: 60,
     sum: 16,                // the sheet is summed up in blocks of this many cells (the trees' heights there), for leaving out chunks no tree of which can be at a level
+    // A plant between two levels is drawn as both for a while, each on its share of the pixels (a fixed irregular
+    // pattern of the picture's pixels: where one is drawn the other is not, so together they are one whole plant):
+    // from the height in pixels at which it steps down to `band` times over it, the finer one's share goes from none
+    // to all. The last level's plants go the same way into the ground, which takes their colour by the same share
+    // (terrain.js lodGround: PLANT_END_GLSL), over `band` of the least height and `endBand` of the distance they end at.
+    band: 0.3, endBand: 0.08,
     standShade: 0.6,        // in a stand the neighbours shade a tree's sides: this share of its crown's own dying of light, times the cover
 });
 
@@ -53,11 +59,28 @@ uint wHash(uvec3 v) {
 float wRand(vec2 cell, float salt) { return float(wHash(uvec3(ivec3(ivec2(cell), int(salt))))) / 4294967296.0; }   // (forest.js fRand, bit for bit)
 `;
 
+// How much of a plant of the last level is still drawn (1: all of it; 0: it has ended): tall: its height in the
+// picture at its own point in the step (x 0.8 .. 1.2 by its number h); end: the distances the plants end between
+// (each at its own, by h), the least height in pixels, and the bands (WOODS_DEFAULTS band, endBand) as (band, endBand).
+// The ground reads the same lines for the share of a layer's plants that are gone (terrain.js).
+export const PLANT_END_GLSL = `
+float plantOn(float tall, float dist, float h, vec2 endMeters, float minPx, vec2 bands) {
+    float dEnd = mix(endMeters.x, endMeters.y, h);
+    return min(clamp((tall / minPx - 1.0) / bands.x, 0.0, 1.0), clamp((dEnd - dist) / (bands.y * dEnd), 0.0, 1.0));
+}
+`;
+// which pixels a plant that is partly drawn is drawn on: a number 0..1 a pixel, irregular (interleaved gradient
+// noise), moved by the plant's own number so neighbours do not share a pattern
+export const SHARE_GLSL = `
+float pixelShare(vec2 frag, float own) { return fract(52.9829189 * fract(dot(frag + 61.0 * own, vec2(0.06711056, 0.00583715)))); }
+`;
+
 // px: the heights in pixels at which a tree steps down a level (all levels, the near ones' first); first: the index
 // in them of this file's first level. sun, sky, ground: the scene's lights ([colour, strength]).
+// lens: { perRadMax, detail } (read each frame)
 // sheet: { pars, body, uniforms }: GLSL for a cell's plant in place of the trees' crownAt() (body: from `cell` and
 // `ringP` to oA, oB, oC as below); byTop: a plant is scaled by its top as drawn, not its stems' (flora.js `top`)
-export function createWoods({ renderer, shared, crownCommon, ring, sunDir, kinds, group, px, first, lights, perRadMax = 1e9, overrides = {}, sheet: sheetOf = null, byTop = false }) {
+export function createWoods({ renderer, shared, crownCommon, ring, sunDir, kinds, group, px, first, lights, lens = null, overrides = {}, sheet: sheetOf = null, byTop = false }) {
     const cfg = { ...WOODS_DEFAULTS, ...overrides };
     const M = cfg.cells, s = ring.spacing, nKinds = kinds.length, rows = nKinds * cfg.seeds;
 
@@ -142,7 +165,7 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
     const common = {
         sheetA: { value: sheet.textures[0] }, sheetB: { value: sheet.textures[1] }, sheetC: { value: sheet.textures[2] }, sheetOrigin: { value: sheetOrigin },
         sheetCells: { value: M }, salt: { value: ring.salt }, seeds: { value: cfg.seeds }, nKinds: { value: nKinds }, pxPerRad: { value: 1000 },
-        px: { value: px.concat(Array(8).fill(0)).slice(0, 8) }, nPx: { value: px.length }, endMeters: { value: new THREE.Vector2(...cfg.endMeters) }, minPx: { value: cfg.minPx },
+        px: { value: px.concat(Array(8).fill(0)).slice(0, 8) }, nPx: { value: px.length }, endMeters: { value: new THREE.Vector2(...cfg.endMeters) }, minPx: { value: cfg.minPx }, bands: { value: new THREE.Vector2(cfg.band, cfg.endBand) }, firstLevel: { value: first },   // (firstLevel: the finer levels are another's to draw: stand.js)
         sunDir: { value: sunDir }, sunCol: { value: new THREE.Color(lights.sun[0]).multiplyScalar(lights.sun[1]) }, skyCol: { value: new THREE.Color(lights.sky[0]).multiplyScalar(lights.sky[1]) },
         groundCol: { value: new THREE.Color(lights.ground).multiplyScalar(lights.sky[1]) }, skyFloor: shared.skyFloor, standShade: { value: cfg.standShade },
     };
@@ -155,16 +178,17 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
         attribute vec2 cellAt;
 #endif
         uniform vec2 sheetOrigin;
-        uniform float block, sheetCells, salt, seeds, nKinds, pxPerRad, level, nPx, minPx, skyFloor, standShade;
+        uniform float block, sheetCells, salt, seeds, nKinds, pxPerRad, level, firstLevel, nPx, minPx, skyFloor, standShade;
         uniform int texW, rowsPer;
         uniform float px[8];
-        uniform vec2 endMeters;
+        uniform vec2 endMeters, bands;
         uniform vec3 sunDir, sunCol, skyCol, groundCol;
         varying vec3 vLit;
-        ${HASH_GLSL} ${F.PIECE_GLSL} ${F.SUN_GLSL}
+        varying vec3 vShare;   // the plant is drawn on the pixels whose number is from x up to y; z: its own number
+        ${HASH_GLSL} ${F.PIECE_GLSL} ${F.SUN_GLSL} ${PLANT_END_GLSL}
         void main() {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // (nowhere, until the tree turns out to be this level's)
-            vLit = vec3(0.0);
+            vLit = vec3(0.0); vShare = vec3(0.0, 1.0, 0.0);
 #ifdef EXACT
             vec2 cell = cellAt;   // (a level is one draw: the spots listed for it this frame)
 #else
@@ -182,8 +206,14 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
             float tall = A.w * pxPerRad / max(dist, 1.0) * (0.8 + 0.4 * h);
             int L = 0;
             for (int i = 0; i < int(nPx); i++) if (tall < px[i]) L++;
-            if (L != int(level)) return;
-            if (L == int(nPx) && (tall < minPx || dist > mix(endMeters.x, endMeters.y, h))) return;
+            // (between two levels it is both, each on its share of the pixels; the last level's plants end the same way)
+            int lv = int(level);
+            float from = 0.0, to = 1.0;
+            if (L == lv) to = lv < int(nPx) ? clamp((tall / px[lv] - 1.0) / bands.x, 0.0, 1.0) : plantOn(tall, dist, h, endMeters, minPx, bands);
+            else if (L == lv - 1 && L >= int(firstLevel) && tall < px[L] * (1.0 + bands.x)) from = clamp((tall / px[L] - 1.0) / bands.x, 0.0, 1.0);
+            else return;
+            if (to <= from) return;
+            vShare = vec3(from, to, h);
             int kind = int(B.y * 255.0 + 0.5);
             if (kind >= int(nKinds)) return;
             int row = kind * int(seeds) + int(floor(wRand(cell, salt + 41.0) * seeds)) % int(seeds);
@@ -221,7 +251,10 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
         #include <fog_pars_fragment>
         #include <logdepthbuf_pars_fragment>
         varying vec3 vLit;
+        varying vec3 vShare;
+        ${SHARE_GLSL}
         void main() {
+            if (vShare.y - vShare.x < 1.0) { float n = pixelShare(gl_FragCoord.xy, vShare.z); if (n < vShare.x || n >= vShare.y) discard; }
             #include <logdepthbuf_fragment>
             gl_FragColor = vec4(vLit, 1.0);
             #include <colorspace_fragment>
@@ -280,7 +313,9 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
         // (before the frame is drawn) yRange: the lowest and highest ground there is (m)
         update(camera, yRange) {
             renderer.getDrawingBufferSize(size);
-            const perRad = Math.min(size.y / (camera.fov * Math.PI / 180), perRadMax);   // (on a finer picture than perRadMax's the trees step down at the same distances, not further off)
+            // (on a finer picture than perRadMax's the trees step down at the same distances, not further off; detail: as if the
+            // picture were that much finer or coarser, for the measure of the steps: diag/pop-sweep.mjs)
+            const perRad = Math.min(size.y / (camera.fov * Math.PI / 180), lens?.perRadMax ?? 1e9) * (lens?.detail ?? 1);
             common.pxPerRad.value = perRad;
             const cx = camera.position.x, cz = camera.position.z, snap = cfg.snap;
             const oi = Math.round(cx / s / snap) * snap - M / 2, oj = Math.round(cz / s / snap) * snap - M / 2;
@@ -296,7 +331,7 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
                 const side = []; for (let p = 0; p < 4; p++) { const P = frustum.planes[p]; side.push(P.normal.x, P.normal.y, P.normal.z, P.constant); }   // (the four sides)
                 const [a0, b0, c0, k0, a1, b1, c1, k1, a2, b2, c2, k2, a3, b3, c3, k3] = side;
                 const tops = levels.map((_, L) => px[first + L - 1] ?? 1e9), bots = levels.map((_, L) => px[first + L] ?? 0);   // (level L: a height from bots[L] up to tops[L])
-                const lists = levels.map((lv) => lv.list), on = levels.map((lv) => lv.ready > 0 ? 0 : cap);
+                const lists = levels.map((lv) => lv.list), on = levels.map((lv) => lv.ready > 0 ? 0 : cap), up = 1 + cfg.band;
                 for (let q = 0; q < nPresent; q++) {
                     const k = present[q], o = k * 4, x = plants[o], z = plants[o + 1], dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz;
                     if (d2 > end2) continue;
@@ -306,7 +341,7 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
                     if (hi < minPx) continue;
                     const ci = ox + k % M, cj = oj + (k / M | 0);
                     for (let L = 0; L < n; L++) {
-                        if (lo >= tops[L] || hi < bots[L]) continue;
+                        if (lo >= tops[L] * up || hi < bots[L]) continue;   // (up: a plant of the next finer level, while it is both)
                         const c = on[L];
                         if (c < cap) { const l = lists[L]; l[c * 2] = ci; l[c * 2 + 1] = cj; on[L] = c + 1; }
                     }
@@ -330,7 +365,7 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
                     let on = lv.ready > 0;
                     if (on) {   // (a tree is at this level between these distances at the most: the tallest and the lowest tree of the chunk)
                         const [hLo, hHi, n] = treesIn((bi + c.i) * lv.block, (bj + c.j) * lv.block, lv.block);
-                        on = n > 0 && Math.hypot(dx, dz) < Math.min(hHi * 1.2 * perRad / lo, last ? cfg.endMeters[1] : 1e9) && Math.hypot(fx, fz) > hLo * 0.8 * perRad / hi;
+                        on = n > 0 && Math.hypot(dx, dz) < Math.min(hHi * 1.2 * perRad / lo, last ? cfg.endMeters[1] : 1e9) && Math.hypot(fx, fz) > hLo * 0.8 * perRad / (hi * (1 + cfg.band));
                     }
                     if (on) { box.min.set(x0 - cfg.pad, yRange[0], z0 - cfg.pad); box.max.set(x0 + w + cfg.pad, yRange[1] + cfg.padUp, z0 + w + cfg.pad); on = frustum.intersectsBox(box); }
                     if (on) { lv.list[lv.on * 4] = (bi + c.i) * lv.block; lv.list[lv.on * 4 + 1] = (bj + c.j) * lv.block; drawn++; lv.on++; cells += lv.block * lv.block; }
@@ -343,5 +378,6 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
         uniforms: common,
         // where these plants end: from, to (m: each plant at its own distance between), the least height in pixels; pixels a radian
         get lod() { return [cfg.endMeters[0], cfg.endMeters[1], cfg.minPx, common.pxPerRad.value]; },
+        bands: [cfg.band, cfg.endBand],
     };
 }

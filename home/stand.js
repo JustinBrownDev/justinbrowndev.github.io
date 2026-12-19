@@ -446,7 +446,7 @@ void main() {
     const bufSize = new THREE.Vector2();
     function refresh(ci, cj, camera) {
         renderer.getDrawingBufferSize(bufSize);
-        const perRad = Math.min(bufSize.y / (camera.fov * Math.PI / 180), flora?.perRadMax ?? 1e9);
+        const perRad = Math.min(bufSize.y / (camera.fov * Math.PI / 180), flora?.perRadMax ?? 1e9) * (flora?.detail ?? 1);
         passUniforms.cellOrigin.value.set(ci, cj);
         const keep = renderer.getRenderTarget();
         for (let k = 0; k < 3; k++) {
@@ -518,6 +518,7 @@ void main() {
             lastI = qi; lastJ = qj;
             refresh(Math.floor(camera.position.x / s) - G / 2, Math.floor(camera.position.z / s) - G / 2, camera);
         },
+        stale() { lastI = 1e9; },   // (the next update places the trees again)
         get stats() { let n = 0, t = 0; for (const g of grown.values()) if (g.mesh?.visible) { n++; t += g.triangles; } return { trees, triangles, close: { trees: n, triangles: t, grown: grown.size, wanted: wanted.length } }; },
         meshes: all.map(v => v.mesh),
     };

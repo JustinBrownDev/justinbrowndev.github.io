@@ -28,7 +28,7 @@
 // baked where it stands (terrain shadows, hidden sky).
 import * as THREE from 'three';
 import { createStand, LEAF_GLSL, STAND_DEFAULTS } from './stand.js';
-import { createWoods } from './woods.js';
+import { createWoods, WOODS_DEFAULTS } from './woods.js';
 import F from './flora.js';
 
 // angular crowns: how a kind of tree's triangles are laid (types[].form; ANG_BEGIN_VERTEX)
@@ -1592,8 +1592,8 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
     const fl = cfg.stand && cfg.stand !== true ? cfg.stand.flora : null;
     const woods = stand && fl && fl.woods ? createWoods({
         renderer, shared, crownCommon: CROWN_COMMON, ring: { spacing: rings[0].spacing, salt: rings[0].params.y }, sunDir,
-        kinds: eco.types.filter(t => t.layer === 'tree').map(t => t.name), group, px: fl.woods.px, first: fl.tris.length, perRadMax: fl.perRadMax,
-        lights: { ...STAND_DEFAULTS.close, ...(cfg.stand.close || {}) }, overrides: fl.woods.overrides || {},
+        kinds: eco.types.filter(t => t.layer === 'tree').map(t => t.name), group, px: fl.woods.px, first: fl.tris.length, lens: fl,
+        lights: { ...STAND_DEFAULTS.close, ...(cfg.stand.close || {}) }, overrides: { ...(cfg.band != null ? { band: cfg.band, endBand: cfg.band > 0.01 ? WOODS_DEFAULTS.endBand : 0.001 } : {}), ...(fl.woods.overrides || {}) },
     }) : null;
     // the shrubs and the ground layer's plants: the same machinery, each layer from its own image
     const layerWoods = {};
@@ -1603,9 +1603,9 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
         if (!image || !names.length || !lc) continue;
         const per = (f) => Array.from({ length: 32 }, (_, i) => f(eco.types[i]));
         layerWoods[layer] = createWoods({
-            renderer, shared, crownCommon: CROWN_COMMON, ring: { spacing: lc.spacing, salt: lc.salt }, sunDir, kinds: names, group, px: lc.px, first: 0, perRadMax: fl.perRadMax, byTop: true,
+            renderer, shared, crownCommon: CROWN_COMMON, ring: { spacing: lc.spacing, salt: lc.salt }, sunDir, kinds: names, group, px: lc.px, first: 0, lens: fl, byTop: true,
             lights: { ...STAND_DEFAULTS.close, ...(cfg.stand.close || {}) },
-            overrides: { cells: lc.cells, snap: lc.snap, sum: 4, exact: true, pad: lc.pad, padUp: 10, levels: lc.levels, endMeters: lc.endMeters, minPx: lc.minPx, crowd: lc.crowd },
+            overrides: { ...(cfg.band != null ? { band: cfg.band, endBand: cfg.band > 0.01 ? WOODS_DEFAULTS.endBand : 0.001 } : {}), cells: lc.cells, snap: lc.snap, sum: 4, exact: true, pad: lc.pad, padUp: 10, levels: lc.levels, endMeters: lc.endMeters, minPx: lc.minPx, crowd: lc.crowd },
             sheet: { ...LAYER_SHEET, uniforms: {
                 layerTex: { value: load(image) }, layerHeight: { value: (layer === 'shrub' ? tex.shrubHeightMeters : tex[layer + 'HeightMeters']) ?? 8 }, treeShade: { value: cfg.shrubs ? cfg.shrubs.treeShade : 0.75 },
                 typeColor: { value: per(t => new THREE.Vector3(...[0, 2, 4].map(k => parseInt((t?.color ?? '808080').slice(k, k + 2), 16) / 255))) },
@@ -1640,6 +1640,9 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
             if (woods && camera) { const ys = [Math.max(man.minHeight, -5), man.maxHeight]; woods.update(camera, ys); for (const w of Object.values(layerWoods)) w.update(camera, ys); tellGround(); }
         },
         stand, woods, layerWoods,
+        // as if the picture were k times finer: every plant steps down its ladder k times further off, and the ground's
+        // colour with them (the measure of the steps holds the view and turns this: diag/pop-sweep.mjs)
+        setDetail(k) { if (fl) { fl.detail = k; if (stand.stale) stand.stale(); } },
         top, group, layers,
         // what the machine affords (main.js, budget.js): without the close-up trees the cards stand in up to the viewer;
         // the last ring shown fades out where the canopy skin takes over (terrain.js skinMeters)

@@ -1,0 +1,11 @@
+[
+ {"name": "grass", "x": 81210, "z": 50400, "yaw": 0.6, "pitch": -0.12, "above": 1.7},
+ {"name": "fern", "x": 39270, "z": 75810, "yaw": 0.6, "pitch": -0.12, "above": 1.7},
+ {"name": "spurge", "x": 56010, "z": 59970, "yaw": 0.6, "pitch": -0.12, "above": 1.7},
+ {"name": "cistus", "x": 35610, "z": 53580, "yaw": 0.6, "pitch": -0.12, "above": 1.7},
+ {"name": "broom", "x": 69570, "z": 42180, "yaw": 0.6, "pitch": -0.12, "above": 1.7},
+ {"name": "laurel", "x": 46770, "z": 70620, "yaw": 0.6, "pitch": 0.1, "above": 1.7},
+ {"name": "olive", "x": 53820, "z": 60780, "yaw": 0.6, "pitch": 0.05, "above": 1.7},
+ {"name": "over-olive", "x": 53820, "z": 60780, "yaw": 0.6, "pitch": -0.35, "above": 150},
+ {"name": "out-400", "x": 52000, "z": 60000, "yaw": 0.8, "pitch": -0.2, "above": 400}
+]

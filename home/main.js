@@ -167,6 +167,8 @@ createForest({ scene, renderer, terrain, overrides: { stand: {
     ...(floraOn ? { flora: { tris: [4800, 1500], px: floraPx.slice(0, 2), perRadMax: 900 * +(closeQ.get('floraDetail') || 1), seeds: 4, crowd: 0.5, perMesh: [200, 1200], woods: closeQ.get('woods') === '0' ? null : { px: floraPx } } } : {}) },
     // (the bands the stand's trees hand over in, nearest first: one a budget)
     // ?layers=0: no shrubs or ground plants drawn (the ground carries their colour) · ?layers=shrub or ground: that layer alone
+    // ?band=0.3: how far over a step a plant is drawn as both levels (woods.js band; 0.001: no blending, as before)
+    ...(closeQ.has('band') ? { band: +closeQ.get('band') } : {}),
     ...(closeQ.get('layers') === '0' ? { layers: null } : closeQ.has('layers') ? { layers: Object.fromEntries(Object.entries(FOREST_DEFAULTS.layers).filter(([k]) => k === closeQ.get('layers'))) } : {}),
     angular: !new URLSearchParams(location.search).has('round'), onlyType: new URLSearchParams(location.search).get('tree'),
     ...(new URLSearchParams(location.search).has('fringe') ? { fringe: new URLSearchParams(location.search).get('fringe') === '0' ? null : new URLSearchParams(location.search).get('fringe').split(',').map(Number) } : {}) } }).then(f => { forest = f; window.__world.forest = f; applyQuality(); });

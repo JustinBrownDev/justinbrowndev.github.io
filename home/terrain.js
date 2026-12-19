@@ -74,6 +74,7 @@ export const TERRAIN_DEFAULTS = Object.freeze({
     skinBump: 0.9,
     skinWall: 0.45,
     skinShadow: 0,      // (was 0.25)
+    skinMix: 40,        // the canopy's colour is taken from up to this many m away, per crown (kinds mix: forest.js kindMix)
     skinShadow_: 0.25,   // the canopy's colour: the tree layer's (eco-trees), less the shadowed share of a canopy seen from afar
                         // (0.25 +- 0.12 in tropical forest, VHR imagery: Asner & Warner 2003)
     // The ground under the sea (below 0 m) is seen through the water: light goes down to the bed and back
@@ -263,12 +264,14 @@ vec3 canopySkin(vec3 p, vec3 n, float trees) {
 `;
 // The canopy skin's surface (fragment): crown-sized domes lit by the sun, fading where a pixel outgrows them.
 const SKIN_FRAG_GLSL = `
-uniform float skinCrown, skinBump, skinWall, skinShadow;
+uniform float skinCrown, skinBump, skinWall, skinShadow, skinMix;
 uniform sampler2D ecoTrees;
 // the skin's colour where it shows (share): the tree layer's, its shaded share and the crowns' lumps
 vec3 skinColor(vec3 col, vec2 xz, float share) {
     if (share <= 0.0) return col;
-    vec3 t = texture2D(ecoTrees, (xz + ecoOffset) * ecoScale).rgb * (1.0 - skinShadow) * (1.0 + 0.6 * canopy(xz));
+    // (kinds mix, as the trees do: each crown's colour from the bake a little way off: forest.js kindMix)
+    vec2 mixOff = (ecoHash2(ivec2(floor(xz / 9.0)) + ivec2(91, 17)) - 0.5) * 2.0 * skinMix;
+    vec3 t = texture2D(ecoTrees, (xz + mixOff + ecoOffset) * ecoScale).rgb * (1.0 - skinShadow) * (1.0 + 0.6 * canopy(xz));
     if (blockRand >= 0.0) return fract(blockRand * 3.77) < share ? t : col;   // leaf, or what is behind it
     return mix(col, t, share);
 }
@@ -413,7 +416,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
             skinMeters: { value: new THREE.Vector2(...cfg.skinMeters) }, skinDepth: { value: cfg.skinDepth }, skinClump: { value: cfg.skinClump },
             skinCrown: { value: cfg.skinCrown }, skinBump: { value: cfg.skinBump }, skinWall: { value: cfg.skinWall },
             ecoHeight: { value: ecoTex.heightMeters ?? 32 },
-            ecoTrees: { value: ecoTex.trees ? load(ecoTex.trees, true) : null }, skinShadow: { value: cfg.skinShadow },
+            ecoTrees: { value: ecoTex.trees ? load(ecoTex.trees, true) : null }, skinShadow: { value: cfg.skinShadow }, skinMix: { value: cfg.skinMix },
         });
     }
     // The 3D surface's plants and light, per vertex (surface.py; attribute surf =

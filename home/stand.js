@@ -27,7 +27,7 @@ function fRand(ci, cj, salt) {
     return (h >>> 0) / 4294967296;
 }
 
-export function createStand({ renderer, shared, crownCommon, ring, sunDir, kinds, nearMeters, group, overrides = {} }) {
+export function createStand({ renderer, shared, crownCommon, ring, sunDir, kinds, nearMeters, group, closed = null, overrides = {} }) {
     const cfg = { ...STAND_DEFAULTS, ...overrides };
     const G = cfg.cells, s = ring.spacing, salt = ring.salt;
 
@@ -46,7 +46,7 @@ uniform int sel;
 void main() {
     vec2 cell = cellOrigin + floor(gl_FragCoord.xy);
     Crown c = crownAt(cell, ringP, vec4(-2.0, -1.0, 1e9, 2e9), vec2(0.0));
-    gl_FragColor = sel == 0 ? vec4(c.xz, c.base, c.height) : sel == 1 ? vec4(c.grow, c.kind, c.light.g, c.light.b) : vec4(c.tint.rgb, c.halfW);
+    gl_FragColor = sel == 0 ? vec4(c.xz, c.base, c.height) : sel == 1 ? vec4(c.grow, c.kind, c.light.g, c.light.b) : vec4(c.tint.rgb, c.cover);
 }`,
     });
     const passScene = new THREE.Scene(), passCam = new THREE.Camera();
@@ -198,6 +198,8 @@ void main() {
             // (the far shape of this tree is cut inside the same distance: forest.js nearCut)
             // its level: by its distance, each band's handover at the tree's own point in it (one hash for all bands)
             const h = fRand(cellI, cellJ, salt + 7), dist = Math.hypot(x - camera.position.x, z - camera.position.z);
+            // (in closed forest the canopy units take over early: forest.js units)
+            if (closed && C[o + 3] >= closed.cover && dist >= closed.meters[0] + (closed.meters[1] - closed.meters[0]) * h) continue;
             let L = 0;
             while (L < nearMeters.length && dist >= nearMeters[L][0] + (nearMeters[L][1] - nearMeters[L][0]) * h) L++;
             if (L >= nearMeters.length) continue;

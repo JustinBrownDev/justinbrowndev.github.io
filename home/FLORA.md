@@ -1,6 +1,6 @@
 # Flora: the tree suite
 
-State on 2026-12-19. This is the starting point of the foliage work: trees built the way the plants are built,
+State on 2026-12-19 (second pass the same day: individuals, crown light, the close tree). This is the starting point of the foliage work: trees built the way the plants are built,
 then reduced step by step, to end at one pixel = one grove. The island's page does not use these trees yet; they
 live in a sandbox (`/suite.html`). The older forest (`forest.js`, `stand.js`, `treegen.js`) is still what the
 island draws.
@@ -20,10 +20,13 @@ woodland, leaves in front of the player's face, groves at the far distance, no s
 
 ## Files
 
-- `home/flora.js`: the generator. `SPECIES` (the numbers), `LEVELS` (the reductions), `build(kind, seed, opts)`,
-  `stand(kinds, n, spacing, seed, under)`. No dependencies; runs in the browser and in Node.
-- `suite.html`: the sandbox. `?kind=pine`, `&level=t2`, `&crowd=1`, `&size=0.8`, `&seed=43`, `&view=leaf|crown`;
-  a stand: `?plot=laurel&n=5&spacing=5.5&crowd=1&level=t3&under=heath&view=above|inside`; `&bench=40` times frames.
+- `home/flora.js`: the generator. `SPECIES` (the numbers), `VARY` and `traits(kind, seed)` (one tree among its
+  kind), `LEVELS` (the reductions), `build(kind, seed, opts)`, `stand(kinds, n, spacing, seed, under)`. No
+  dependencies; runs in the browser and in Node.
+- `suite.html`: the sandbox. `?kind=pine`, `&level=t2|close`, `&crowd=1`, `&size=0.8`, `&seed=43`,
+  `&view=leaf|crown`; `&row=6`: six individuals of the kind (seeds seed..seed+5); `&tris=60000`: a budget by
+  hand; a stand: `?plot=laurel&n=5&spacing=5.5&crowd=1&level=t3&under=heath&view=above|inside`; `&bench=40`
+  times frames; `&aa=0` no antialiasing (as the island draws with no graphics card); `&mat=lambert|basic`.
 - `tools/island/diag/suite-bench.mjs`: frame times and screenshots in headless Chrome, with the graphics card or
   without (`gpu` / `cpu`).
 - `tools/island/diag/flora-measure.mjs`: a tree's height, crown width, clear stem, leaf area, leaf area index.
@@ -45,11 +48,55 @@ The thermophile is a wild olive by choice; the dragon tree is the other candidat
 
 ## A tree's own size and habit
 
-- `seed`: every branch's place, angle and length, and the tree's own height (0.85 to 1.15 of the species').
+- `seed`: every branch's place, angle and length, the tree's own height (0.85 to 1.15 of the species'), and its
+  traits (below).
 - `size`: age and vigour; scales the tree.
 - `crowd`, 0 open-grown to 1 forest-grown: taller by up to 30%, a clear stem to half its height (as many limbs,
   on the upper stem), limbs shorter and more upright, fewer stems from the base, standing straighter.
-- The crown's own shade: a leaf deep in the crown is drawn darker (`CROWN_SHADE`), a property of the tree.
+- The crown's own shade: see "The light in the crown".
+
+## One tree among its kind (2026-12-19)
+
+No two trees of a species are alike. Each tree draws its own traits by its seed from ranges (`VARY`; a species
+may set its own in `vary`); `traits(kind, seed)` returns them and `build(..., { traits: {...} })` sets any by hand.
+
+| Trait | What it is | Range |
+|---|---|---|
+| stems | stems from the base | laurel 1-5, heath 3-9, willow 1-5, olive 1-2 |
+| girth, lean | the stem's thickness for its height; how far the stems lean | 0.85-1.2; 0.6-1.4 of the species' |
+| reach, angle | limb length for the stem; limbs more level or more upright | 0.85-1.18; -8 to +8 degrees |
+| clear | where the crown begins on the stem | -0.1 to +0.1 of the stem (pine 0.15) |
+| dense, leafy | how closely twigs are set; how much of a shoot is in leaf | 0.94-1.07; 0.88-1.1 |
+| side | limbs longer toward the tree's open side, shorter away | 0 to 0.55, mostly small |
+| dead | share of limbs and boughs that died: bare, bleached, twigs gone; the lowest twice as likely | 0 to 0.25, mostly small (pine to 0.35) |
+| hue, tone, flush | leaves yellower or bluer, lighter or darker; this year's leaves at the shoot ends lighter | |
+
+A tree with fewer stems than its kind's usual has thicker stems with more limbs each, so about as much leaf in
+all. The traits have their own numbers, apart from the growth's: changing one does not reshuffle the tree.
+
+What it gives, six seeds a species, open-grown: laurel 14.5-19 m tall, crown 10-17 m, LAI 1.3-4.2; heath
+5.6-7.6 m; pine 21.5-26.6 m, LAI 1.4-2.7; olive crown 7-12 m; willow 9.6-14.5 m, crown 8-18 m. That spread in
+leaf area is wide because every order of axis is longer on a larger tree and bears more: leaf area goes with
+about the fourth power of size. The ranges are my judgement, not from a source.
+
+## The light in the crown (2026-12-19)
+
+The crown's own shade used to be a guess (darker toward the leaves' middle). It is now worked out
+(`crownLight`): every leafy shoot's leaf area goes into a grid of cells about 1/36 of the crown across; from each
+shoot 13 rays go to the sky (the zenith, six at 50 degrees, six at 15, the low ones half the weight), and each
+loses light to the leaf area it crosses (Beer-Lambert, half the area in a ray's way). In a closed stand (`crowd`)
+the neighbours shut the low rays (90% of the 15 degree ones, 40% of the 50 degree ones). Three things use it:
+
+- **Shade**: a leaf's colour by its shoot's light (`CROWN_SHADE` 0.42 in full shade; a sun leaf, `SUN` 0.6 of the
+  light at the tree's top or more, is unshaded). Bark on stems and limbs is shaded point by point.
+- **Starved shoots**: under the species' `shadeLimit` (laurel 0.08, mangrove 0.12, olive 0.14, heath 0.15, pine
+  0.18, willow 0.2 of open sky: my figures, in the order of the species' shade tolerance) a shoot keeps no leaves
+  and a twig that is only its leaves is shed. Open-grown this takes 0 to 7% of shoots; forest-grown 15% of the
+  laurel's, 33% of the pine's, 41% of the mangrove's, 59% of the willow's (the lower and inner crown goes bare,
+  which is what happens; a willow does not grow in closed forest).
+- **Sun and shade leaves** at the close level (below).
+
+It is the tree's own shade only. It does not know the neighbours' actual crowns, only `crowd`.
 
 ## Leaf area: how thick a crown must be
 
@@ -59,9 +106,7 @@ deeper leaves are hidden. The broadleaves got a fifth order of short shoots, whe
 its leaves. The reference values here are from memory of the literature and have not been checked against a
 source.
 
-Open-grown, three seeds, measured: laurel 15 m tall, crown 11-12 m, LAI 2.1-2.6; heath 5-6 m, crown 3-4 m; pine
-20-24 m, crown 9-12 m, LAI 2.2-2.7; olive 7-10 m, crown 6-10 m, LAI 1.1-1.8; palm 15-17 m, crown 8 m; willow
-10-12 m, LAI 2.4-2.5; mangrove 8-10 m, LAI 2.6-3.0.
+Open-grown sizes and leaf area by individual are under "One tree among its kind".
 
 ## Canopy
 
@@ -70,10 +115,13 @@ crowns, not larger or different trees. A 5 x 5 stand measured from above (level 
 
 | Stand | Cover | Stand LAI |
 |---|---|---|
-| forest-grown laurel at 5.5 m (331 a hectare) | 89% | 7.1 |
-| the same over heath at 2.5 m | 92% | 8.6 |
-| forest-grown pine at 7 m (204 a hectare) | 93% | 7.2 |
-| olive, lightly crowded, at 6 m | 41% | 1.3 |
+| forest-grown laurel at 5.5 m (331 a hectare) | 95% | 7.3 |
+| the same over heath at 2.5 m | 96% | 8.6 |
+| forest-grown pine at 7 m (204 a hectare) | 89% | 4.2 |
+| olive, lightly crowded, at 6 m | 44% | 1.3 |
+
+(Measured again 2026-12-19. The pine stand lost leaf area, 7.2 to 4.2: a third of a forest pine's shoots are
+now starved of light and bare.)
 
 Kinds of different stature are layered (`under`), not mixed on one lattice: heath on the laurels' lattice sat
 under them and the stand measured 26% cover.
@@ -90,27 +138,65 @@ decides what gets a triangle (`LEVELS` in `flora.js` documents each field).
 | t2 | a third; twigs under 6 mm are ribbons; leafy shoots under 4 mm get no wood | 1 blade in 4; 1 wedge for 6 needle bundles; heath needles as the shoot's outline plus 1 bristle in 30 |
 | t3 | a quarter; under 12 mm ribbons | 1 blade in 8; 1 wedge for 16 bundles; heath as outline only |
 | t4 | a fifth; under 20 mm ribbons | 1 blade in 14; 1 wedge for 40 bundles |
+| close | a third; under 9 mm ribbons; then by budget | by budget: see "The close tree" |
 
 Rules that keep it honest: a blade that stands for several is drawn larger by the square root, so leaf area is
 kept; a level's blade count is for a laurel-sized leaf, and a smaller-leaved species folds more of its leaves
 into each drawn blade, so a drawn blade carries the same area in every species; which leaves are kept is decided
 by each leaf's own number, not every n-th (every n-th of a spiral all face one way).
 
-Triangles, seed 42, open-grown (forest-grown in brackets where measured):
+Triangles, seed 42, open-grown (forest-grown in brackets), measured again 2026-12-19 after the traits (seed 42
+is a different individual now, and one seed is one tree: a large laurel is 205k at t2, a small one 51k):
 
 | Tree | t2 | t3 | t4 |
 |---|---|---|---|
-| laurel | 88k (64k) | 46k (33k) | 29k (21k) |
-| heath | 81k (46k) | 55k (32k) | 55k (32k) |
-| pine | 48k (70k) | 20k (30k) | 12k (17k) |
-| olive | 65k (57k) | 25k (25k) | 14k (14k) |
-| palm | 15k | 12k | 9k |
-| willow | 54k (29k) | 31k (17k) | 21k (12k) |
-| mangrove | 61k (82k) | 33k (45k) | 22k (29k) |
+| laurel | 86k (64k) | 46k (35k) | 30k (23k) |
+| heath | 51k (37k) | 34k (26k) | 34k (25k) |
+| pine | 35k (49k) | 16k (22k) | 10k (14k) |
+| olive | 50k (31k) | 24k (16k) | 15k (10k) |
+| palm | 17k | 14k | 10k |
+| willow | 35k (17k) | 20k (10k) | 14k (7k) |
+| mangrove | 70k (44k) | 38k (25k) | 25k (18k) |
+
+Ribbon twigs used to lie level and vanished seen from the side; each is now turned about its twig by its own
+number.
 
 How they read: t1 and t2 are hard to tell from literal at whole-tree distance; close to the crown t2's leaves
 are fewer and larger but still that species' leaves on its twigs. At t3 broadleaves look sparse and the pine's
 wedges stop reading as needles. t4 is broken close up. The close tree is t2.
+
+## The close tree (2026-12-19)
+
+`close` is the tree one or two of which stand next to the player with no graphics card. It has a **budget**
+(`tris`, 48,000; `woodShare` 0.3 of it): the same rules as the other levels, made finer or coarser by as much as
+this tree needs to come in on the budget, whatever its size.
+
+- **Wood**: limbs stay tubes while tubes fit in half the wood's share (else thinner limbs become ribbons too);
+  of the twig ribbons one is drawn for as many as it takes, by the twig's own number (1 to 3 here).
+- **Leaves** get all the rest. A blade's count (how many leaves it stands for, leaf area kept) is solved so the
+  tree lands on the budget: a small tree or a small-leaved one is drawn finer than t2 (down to every leaf its
+  own), a large one coarser.
+- **Sun and shade leaves**: a leaf in full shade stands for 3 times as many as a sun leaf (`shade`). Shade
+  leaves are the larger and fewer on the plant too, and they are seen dark behind the sun leaves.
+- **One triangle a blade** where the blade is 3.5 times longer than wide (olive, willow) or in deep shade (`one`).
+- The palm is under the budget drawn in full (every leaflet pair): 22-25k.
+
+Against t2 on the same trees: a mid laurel (seed 2) 80k -> 48k, a large one (seed 5) 205k -> 48k, with blades
+about twice t2's size on the large one; the pine is hard to tell from t2 at any distance.
+
+**Cost with no graphics card** (Chrome's software renderer, 960 x 540, no antialiasing, one tree filling the
+view; the empty scene is 3.5 ms of each figure): close 10 to 14 ms (pine 10, laurel 12-13, heath 12, olive 13,
+willow 14, mangrove 14, palm 8); the large laurel at t2 27 ms, literal 203 ms. By budget on a large laurel: 24k
+8-10 ms, 36k 10, 48k 12, 60k 12.5, 90k 16.6. So a tree costs about 0.085 ms per 1,000 triangles plus 3 to 4 ms
+for its pixels, which no trimming removes (a blade that stands for several covers their area). The island's base
+with no card is about 66 ms a frame, so one close tree adds 10-15% and two that share the view a little more
+than one. Timings wander by about 1 ms between runs.
+
+Three things found on the way: antialiasing costs 3.5 times under the software renderer (a t2 laurel 57 ms with,
+16 without; the island already turns it off there); sharing points between triangles saves nothing; lighting at
+the points instead of the pixels (`suite.html`'s default material now, the same picture) saves about a tenth.
+
+Building one takes 0.1 to 0.3 s in Node on this machine.
 
 ## What was measured about speed
 
@@ -129,17 +215,20 @@ as textures.
 
 ## What is wrong
 
-- **Budget.** A closed crown costs triangles: a close laurel is 64-88k at t2, and the island's whole frame is
-  budgeted at 300k. One or two close trees fit; the stand around them cannot be at t3 (a million triangles for
-  25). The next checkpoint is the level between t3 and the island's present 50-triangle trees.
+- **Budget.** The close tree is settled at 48k (above). The stand around it cannot be at t3 (a million
+  triangles for 25). The next checkpoint is the level between t3 and the island's present 50-triangle trees;
+  the budget rule (`tris`) is the tool for it.
+- **A large tree at the close level has large blades** (a large laurel: one blade for about 9 leaves in the
+  sun). The lever is `tris`: 90k draws it like t2 for 4 ms more.
+- **Individuals of the pine and the palm still look alike** next to the laurel's, olive's and willow's: one
+  stem leaves only crown depth, limb reach and dead limbs to vary. No broken or forked leaders yet.
+- **The pine's crown is see-through** (LAI 1.4 to 2.7 by individual, bare inside).
 - **Heath close up** is a bristled outline at t2 and plain green rods at t3.
-- **The olive** is steadier than it was but still varies from LAI 1.1 to 1.8 between seeds, and olive stands are
-  open (41% cover).
-- **The pine** has a rounded crown now but no dead lower stubs, no cones, and a perfectly regular whorl spacing.
+- **The olive** is thin: LAI 1.0 to 1.2 across six seeds, and olive stands are open (44% cover).
+- **The pine** has dead limbs now (the trait) but no stubs below the crown and no cones.
 - **Forest-grown heath and mangrove** come out narrow and over-dense (LAI 5 to 9); `crowd` = 1 is tuned for the
   tall trees.
 - **Wood is plain**: tapered tubes, no bark relief, no buttresses but a flare at the foot.
-- **Ribbon twigs lie level**, so they thin out seen edge-on.
 - **No fruit, flowers, dead wood, epiphytes or moss**, and no wind.
 - **The sandbox's light is flat**: sun and sky with no cast shadows; the crown's own shade is baked into leaf
   colour only.

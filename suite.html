@@ -19,16 +19,34 @@ html, body { margin: 0; height: 100%; background: #c4d6e2; overflow: hidden; fon
 import * as THREE from 'three';
 import F from './home/flora.js';
 const q = new URLSearchParams(location.search), only = q.get('kind'), view = q.get('view') || 'side';
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGLRenderer({ antialias: q.get('aa') !== '0', preserveDrawingBuffer: true });
 renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight);
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0xc4d6e2);
-scene.add(new THREE.HemisphereLight(0xdfeaf2, 0x4a4234, 1.25));
+const hemi = new THREE.HemisphereLight(0xdfeaf2, 0x4a4234, 1.25); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff2dc, 2.2); sun.position.set(-0.58, 0.57, 0.58); scene.add(sun);
 const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.02, 800);
 const mode = q.get('leaves') || 'literal';   // literal: a triangle or four per leaf; spray: leaves drawn on ribbons by the shader
 function makeMaterial(kind) {
-    const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true });
+    // The light is worked out at the points, not at the pixels: each triangle's own normal (turned to face the eye),
+    // sky and sun as below. The same picture as three's flat Lambert material (?mat=lambert), which works it out at
+    // every pixel: with no graphics card that is about a tenth off a tree's cost.
+    const mat = q.get('mat') || (mode === 'spray' ? 'lambert' : 'lean');   // (basic: no light at all, the floor)
+    if (mat === 'basic') return new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    if (mat === 'lean') return new THREE.ShaderMaterial({ side: THREE.DoubleSide,
+        uniforms: { sunDir: { value: sun.position.clone().normalize() }, sunCol: { value: sun.color.clone().multiplyScalar(sun.intensity) }, skyCol: { value: hemi.color.clone().multiplyScalar(hemi.intensity) }, groundCol: { value: hemi.groundColor.clone().multiplyScalar(hemi.intensity) } },
+        vertexShader: `attribute vec3 color; uniform vec3 sunDir, sunCol, skyCol, groundCol; varying vec3 vLit;
+            void main() {
+                vec4 world = modelMatrix * vec4(position, 1.0);
+                vec3 n = normalize(mat3(modelMatrix) * normal);
+                if (dot(n, cameraPosition - world.xyz) < 0.0) n = -n;
+                vLit = color * (mix(groundCol, skyCol, 0.5 * n.y + 0.5) + sunCol * max(dot(n, sunDir), 0.0)) * 0.31831;
+                gl_Position = projectionMatrix * viewMatrix * world;
+            }`,
+        fragmentShader: `varying vec3 vLit; void main() { gl_FragColor = vec4(vLit, 1.0);
+            #include <colorspace_fragment>
+            }` });
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: mat !== 'smooth' });
     if (mode !== 'spray') return material;
     const u = F.sprayUniforms(kind);
     material.onBeforeCompile = (sh) => {
@@ -40,7 +58,8 @@ function makeMaterial(kind) {
     material.customProgramCacheKey = () => 'suite-spray';
     return material;
 }
-const kinds = only ? [only] : F.KINDS, trees = [];
+// ?kind=laurel&row=6 : six trees of the kind, seeds seed..seed+5 (one species, its individuals)
+const row = +(q.get('row') || 0), kinds = only ? (row ? Array(row).fill(only) : [only]) : F.KINDS, trees = [];
 // ?plot=laurel[,heath]&n=5&spacing=6&crowd=1&level=t3&view=above|inside : a stand of them (home/flora.js stand())
 const plot = q.get('plot'), crowd = +(q.get('crowd') || 0);
 if (plot) {
@@ -49,26 +68,31 @@ if (plot) {
     for (const o of F.stand(plot.split(','), n, spacing, +(q.get('seed') || 1), under)) {
         const t = F.build(o.kind, o.seed, { level: q.get('level') || 't3', crowd: o.under ? 0.5 : crowd, size: o.size });
         const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(t.positions, 3)); g.setAttribute('color', new THREE.BufferAttribute(t.colors.map((v) => Math.pow(v, 2.2)), 3));
+        g.setAttribute('position', new THREE.BufferAttribute(t.positions, 3)); g.setAttribute('color', new THREE.BufferAttribute(t.colors.map((v) => Math.pow(v, 2.2)), 3)); g.computeVertexNormals();
         const mesh = new THREE.Mesh(g, makeMaterial(o.kind)); mesh.position.set(o.x, 0, o.z); mesh.rotation.y = o.yaw; scene.add(mesh); tris += t.positions.length / 9;
     }
     window.__plot = { trees: n * n, triangles: tris, span: n * spacing };
 }
 let x = 0;
 const lin = (v) => Math.pow(v, 2.2);
+let nth = 0;
 for (const kind of plot ? [] : kinds) {
-    const t = F.build(kind, +(q.get('seed') || 42), { leaves: mode, level: q.get('level') || 'literal', crowd, size: +(q.get('size') || 1) });
+    const t = F.build(kind, +(q.get('seed') || 42) + (row ? nth++ : 0), { leaves: mode, level: q.get('level') || 'literal', crowd, size: +(q.get('size') || 1), tris: +(q.get('tris') || 0) });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(t.positions, 3));
     g.setAttribute('color', new THREE.BufferAttribute(t.colors.map(lin), 3));
     g.setAttribute('aCard', new THREE.BufferAttribute(t.card, 4));
+    g.computeVertexNormals();   // (points are not shared: each triangle's own normal)
     let w = 0; for (let i = 0; i < t.positions.length; i += 3) w = Math.max(w, Math.abs(t.positions[i]), Math.abs(t.positions[i + 2]));
+    if (row) w = Math.min(w, 0.42 * t.height);
     x += w; const mesh = new THREE.Mesh(g, makeMaterial(kind)); mesh.position.x = x; scene.add(mesh);
     trees.push({ t, x, w }); x += w + 1.5;
     // a figure 1.8 m tall beside each tree
     const fig = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.8, 0.25), new THREE.MeshLambertMaterial({ color: 0xb8442e })); fig.position.set(trees.at(-1).x + Math.min(w * 0.5, 2.2), 0.9, w * 0.5 + 0.8); scene.add(fig);
     const s = t.stats, tag = document.createElement('div'); tag.className = 'tag';
-    tag.innerHTML = `<b>${kind}</b><i>${t.name}</i><br>${t.height.toFixed(1)} m &middot; ${s.leaves.toLocaleString()} leaves<br>${s.axes.slice(0, 4).join(' / ')} axes by order<br>${(s.leafTriangles + s.woodTriangles).toLocaleString()} triangles`;
+    const tr = t.traits;
+    tag.innerHTML = row ? `<b>seed ${+(q.get('seed') || 42) + nth - 1}</b>${t.height.toFixed(1)} m &middot; ${tr.stems} stem${tr.stems > 1 ? 's' : ''}<br>reach ${tr.reach.toFixed(2)} &middot; dead ${(100 * tr.dead).toFixed(0)}%<br>${(s.leafTriangles + s.woodTriangles).toLocaleString()} triangles`
+        : `<b>${kind}</b><i>${t.name}</i><br>${t.height.toFixed(1)} m &middot; ${s.leaves.toLocaleString()} leaves<br>${s.axes.slice(0, 4).join(' / ')} axes by order<br>${(s.leafTriangles + s.woodTriangles).toLocaleString()} triangles`;
     document.body.appendChild(tag); trees.at(-1).tag = tag;
 }
 const ground = new THREE.Mesh(new THREE.CircleGeometry(400, 48), new THREE.MeshLambertMaterial({ color: 0x77705a })); ground.rotation.x = -Math.PI / 2; scene.add(ground);

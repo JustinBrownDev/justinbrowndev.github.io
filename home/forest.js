@@ -27,7 +27,7 @@
 // its edge the tufts' outline. Lit by the scene's sun and sky, times the light
 // baked where it stands (terrain shadows, hidden sky).
 import * as THREE from 'three';
-import { createStand, LEAF_GLSL } from './stand.js';
+import { createStand, FIELD_GLSL } from './stand.js';
 
 // angular crowns: how a kind of tree's triangles are laid (types[].form; ANG_BEGIN_VERTEX)
 const FORMS = ['dome', 'tiers', 'fronds', 'weeping', 'layers', 'flames'];
@@ -660,7 +660,7 @@ vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
     // wide, then 4, then 8: a block is leaf if its middle is in the triangle. The triangle is drawn a block's half
     // larger all round (about its middle), so the blocks on its edge are whole.
     float depthV = max(-(viewMatrix * vec4(center, 1.0)).z, 1.0);
-    vPix = depthV < pixelAt.x ? 1.0 : depthV < pixelAt.y ? pixelPx.x : depthV < pixelAt.z ? pixelPx.y : pixelPx.z;
+    vPix = vKind > 0.5 || depthV < pixelAt.x ? 1.0 : depthV < pixelAt.y ? pixelPx.x : depthV < pixelAt.z ? pixelPx.y : pixelPx.z;
     if (vPix > 1.5) {
         float inPx = area2 / max(vLen.x + vLen.y + vLen.z, 1e-4) * pxPerRad / depthV;   // the circle inside it, pixels
         float sc = min(1.0 + 0.75 * vPix / max(inPx, 0.25), 4.0);
@@ -668,6 +668,7 @@ vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
         vBary = vec3(1.0 / 3.0) + sc * (vBary - 1.0 / 3.0);
     }
     transformed = grow > 0.0 && k < triCount ? P : vec3(0.0);
+    vWp = P;
     // the fringe (ANG_FRINGE): how deep the leaves cut, none where a leaf is under fringePx
     // (never deeper than a share of the triangle's own narrowest width: a frond or a small tree keeps its body)
     float cut = min(fringe.x, fringeShare * min(vAlt.x, min(vAlt.y, vAlt.z)));
@@ -772,74 +773,12 @@ vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
 `;
 
 // (terrain.js uses it for the far canopy's blocks, the canopy units here for their triangles: one tone for both)
-export const CANOPY_TONE_GLSL = `
-// The far canopy in one function: the tone (x the canopy's colour) of a block of pixels, from its size on the ground
-// and where it is. Fitted to a photograph of laurel canopy from above (Garajonay, La Gomera) cut into blocks
-// (tools: S:/island-lod/study; LABS): the spread of block brightness about the mean falls with block size s (in
-// crowns) as 0.13 s^-0.37 up to one crown and 0.13 s^-1.6 past it; a fifth of small blocks are dark seams between
-// crowns, none once a block is half a crown. Built of what makes that: each crown its own level (nearest point of
-// a jittered lattice), each lobe of a crown its own, dark seams where crowns and lobes meet, and block-by-block
-// leaves for the rest of the measured spread; each part fades as blocks grow past it. In steps (canopyLook.w).
-uniform float blockCrown;
-uniform vec4 canopyLook;    // lobe size (crowns), a crown's level, a lobe's level (spreads), tone step
-uniform vec2 canopySeam;    // seam width (crowns), darkness
-uniform vec3 canopyCalm;    // the spread falls from the first distance to the second, to this share of itself
-vec2 canopyVor(vec2 p, int salt) {   // x: the nearest point's own number 0..1; y: how far inside its border (0: on it)
-    vec2 c = floor(p);
-    float f1 = 9.0, f2 = 9.0, own = 0.0;
-    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-        ivec2 q = ivec2(c) + ivec2(i, j);
-        vec2 h = ecoHash2(q + ivec2(salt, 7 * salt));
-        float d = distance(p, vec2(q) + 0.15 + 0.7 * h);
-        if (d < f1) { f2 = f1; f1 = d; own = fract(h.x * 17.31 + h.y * 5.71); } else f2 = min(f2, d);
-    }
-    return vec2(own, f2 - f1);
-}
-// low: how low the view is over the canopy (0: straight down; 1: along it). Seen from above in flat light the spread is
-// the Garajonay photograph's; seen at an angle in sun (photographs of rainforest from a tower, of spruce from a drone,
-// of a sunlit crown) it is two to three times that at every block size (0.30 s^-0.42 to one crown, s^-0.8 past it), and
-// lopsided: most blocks a little under the mean, a sixth of them sunlit at 1.5 to 2.5 times it: the tone is the
-// exponential of the sum, which gives that shape.
-float canopyTone(vec2 xz, float m, float low, float dist) {
-    float s = m / blockCrown;
-    float calm = mix(1.0, canopyCalm.z, smoothstep(canopyCalm.x, canopyCalm.y, dist));   // (far off the air evens the canopy out)
-    vec2 x = (floor(xz / m) + 0.5) * m / blockCrown;
-    vec2 cr = canopyVor(x, 11), lb = canopyVor(x / canopyLook.x, 23);
-    float A = mix(0.13, 0.30, low) * calm;
-    float sig = s <= 1.0 ? min(A * pow(s, -mix(0.37, 0.42, low)), mix(0.56, 0.9, low)) : A * pow(s, -mix(1.6, 0.8, low));
-    float k = A / 0.13;
-    float wc = canopyLook.y * k * min(1.0, pow(s, -mix(1.5, 0.8, low))), wl = canopyLook.z * k * min(1.0, canopyLook.x / s);
-    float fine = sqrt(max(sig * sig - wc * wc - wl * wl, 0.0));
-    float leaf = ecoHash2(ivec2(floor(xz / m)) + ivec2(3 * int(m) + 5, 91)).x;
-    float g = 3.46 * (wc * (cr.x - 0.5) + wl * (lb.x - 0.5) + fine * (leaf - 0.5));
-    float sl = sqrt(log(1.0 + sig * sig));
-    float v = exp(g * sl / max(sig, 1e-4) - 0.5 * sl * sl);
-    float dark = canopySeam.y * (1.0 - 0.5 * low) * calm;
-    float seam = clamp(1.0 - cr.y / (canopySeam.x + 0.6 * s), 0.0, 1.0) * clamp(1.0 - s / 0.5, 0.0, 1.0);
-    float lseam = clamp(1.0 - lb.y / ((0.6 * canopySeam.x + 0.6 * s) / canopyLook.x), 0.0, 1.0) * clamp(1.0 - s / 0.15, 0.0, 1.0);
-    v *= (1.0 - dark * seam) * (1.0 - 0.5 * dark * lseam);
-    return max(floor(v / canopyLook.w + 0.5) * canopyLook.w, 0.05);
-}
-`;
-
-// The units' triangles take the far canopy's tone (CANOPY_TONE_GLSL), block by block as the canopy behind them does:
-// the unit gives the outline, the tone the crowns, lobes and seams on it.
-const UNIT_TONE_PARS = `
-uniform float pxPerRad;
-vec2 ecoHash2(ivec2 c) {
-    uvec2 q = uvec2(c) * uvec2(1597334673u, 3812015801u);
-    uint n = (q.x ^ q.y) * 1597334673u;
-    uvec2 r = uvec2(n, n * 3812015801u);
-    return vec2(r) * (1.0 / 4294967295.0);
-}
-` + CANOPY_TONE_GLSL + LEAF_GLSL;
+export const CANOPY_TONE_GLSL = FIELD_GLSL;
+const UNIT_TONE_PARS = 'uniform float pxPerRad;\n' + CANOPY_TONE_GLSL;
 const UNIT_TONE = `
 {
-    vec2 po = (floor(gl_FragCoord.xy / vPix) + 0.5) * vPix - gl_FragCoord.xy;
-    vec3 wp = vWp + dFdx(vWp) * po.x + dFdy(vWp) * po.y;
-    float m = exp2(floor(log2(clamp(vPix / (gl_FragCoord.w * pxPerRad), 0.05, 2048.0))));
-    diffuseColor.rgb *= canopyTone(wp.xz, m, 1.0 - abs(vF.y), 1.0 / gl_FragCoord.w);
-    diffuseColor.rgb *= leafField(vWp, 1.0 / (gl_FragCoord.w * pxPerRad), 1.0).x;   // (the leaf clumps of the near trees, as far as they show)
+    float m = clamp(vPix/max(gl_FragCoord.w*pxPerRad,1e-6),0.001,2048.0);
+    if (vKind < 0.5) diffuseColor.rgb *= canopyTone(vWp.xz,m,1.0-abs(vF.y),1.0/gl_FragCoord.w);
 }
 `;
 
@@ -854,6 +793,7 @@ vec4 blockClip = vec4(0.0, 0.0, 2.0, 1.0);   // (nowhere)
     vec2 cell = ringOrigin + cellIJ;
     Crown c = crownAt(cell, ringParams, ringFade, cameraPosition.xz);
     vec3 mid = vec3(c.xz.x, c.base + c.height - c.halfD, c.xz.y);
+    vWp = mid;
     vec4 cc = projectionMatrix * viewMatrix * vec4(mid, 1.0);
     transformed = mid;   // (the haze and the light are worked out from here; the corners are set after: blockClip)
     vec3 F = normalize(cameraPosition - mid);
@@ -876,6 +816,9 @@ vec4 blockClip = vec4(0.0, 0.0, 2.0, 1.0);   // (nowhere)
         vec2 lo = floor((at - 0.5 * sz) / n + 0.5) * n;
         vec2 uv = position.y < 0.5 ? (position.x < 0.5 ? vec2(0.0) : position.x < 1.5 ? vec2(1.0, 0.0) : vec2(1.0))
                                    : (position.x < 0.5 ? vec2(0.0) : position.x < 1.5 ? vec2(1.0) : vec2(0.0, 1.0));
+        // Reconstruct horizontal world offsets on the distant crown card.
+        // Fixed card UVs keep the patch stable as the camera orbits.
+        vWp.xz += (uv-0.5)*c.wide;
         blockClip = vec4(((lo + uv * sz) / viewPx * 2.0 - 1.0) * cc.w, cc.z, cc.w);
     }
     float seed = fRand(cell, ringParams.y + 6.0);
@@ -1367,8 +1310,8 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
                 .replace('#include <begin_vertex>', blocks ? BLOCK_BEGIN_VERTEX : units ? UNIT_BEGIN_VERTEX : ANG_BEGIN_VERTEX);
             if (blocks) sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position = blockClip;');
             sh.fragmentShader = sh.fragmentShader
-                .replace('#include <common>', '#include <common>\n' + ANG_FRAG_PARS + (units ? UNIT_TONE_PARS : ''))
-                .replace('#include <color_fragment>', '#include <color_fragment>\n' + (blocks ? '' : ANG_PIXELS + (cfg.fringe ? ANG_FRINGE : '')) + 'diffuseColor.rgb = vKind > 0.5 ? trunkColor : vTint;' + (units ? UNIT_TONE : ''))
+                .replace('#include <common>', '#include <common>\n' + ANG_FRAG_PARS + UNIT_TONE_PARS)
+                .replace('#include <color_fragment>', '#include <color_fragment>\n' + (blocks ? '' : ANG_PIXELS + (cfg.fringe ? ANG_FRINGE : '')) + 'diffuseColor.rgb = vKind > 0.5 ? trunkColor : vTint;' + UNIT_TONE)
                 .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(vNw, 0.0)).xyz);')
                 .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' +
                     'reflectedLight.directDiffuse *= vLight.y * (1.0 + hotspot * pow(max(0.0, dot(vF, sunDir)), 6.0));\n' +
@@ -1391,7 +1334,7 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
                     'reflectedLight.directDiffuse += diffuseColor.rgb * sunTint * translucency * vLight.y *\n' +
                     '    pow(max(0.0, dot(-vF, sunDir)), 4.0) * (1.0 - clamp(dot(nWorld, vF), 0.0, 1.0));');
         };
-        material.customProgramCacheKey = () => cfg.angular ? (blocks ? 'forest-crowns-blocks' : units ? 'forest-crowns-units' : 'forest-crowns-angular') : 'forest-crowns';
+        material.customProgramCacheKey = () => cfg.angular ? (blocks ? 'forest-crowns-blocks-pixel3' : units ? 'forest-crowns-units-pixel3' : 'forest-crowns-angular-pixel3') : 'forest-crowns';
         const mesh = new THREE.Mesh(cfg.angular ? angGeo(blocks ? 2 : units ? 6 : K) : geo, material);
         mesh.frustumCulled = false;
         mesh.matrixAutoUpdate = false;

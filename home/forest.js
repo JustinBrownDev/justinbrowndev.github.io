@@ -27,7 +27,7 @@
 // its edge the tufts' outline. Lit by the scene's sun and sky, times the light
 // baked where it stands (terrain shadows, hidden sky).
 import * as THREE from 'three';
-import { createStand } from './stand.js';
+import { createStand, LEAF_GLSL } from './stand.js';
 
 // angular crowns: how a kind of tree's triangles are laid (types[].form; ANG_BEGIN_VERTEX)
 const FORMS = ['dome', 'tiers', 'fronds', 'weeping', 'layers', 'flames'];
@@ -832,13 +832,14 @@ vec2 ecoHash2(ivec2 c) {
     uvec2 r = uvec2(n, n * 3812015801u);
     return vec2(r) * (1.0 / 4294967295.0);
 }
-` + CANOPY_TONE_GLSL;
+` + CANOPY_TONE_GLSL + LEAF_GLSL;
 const UNIT_TONE = `
 {
     vec2 po = (floor(gl_FragCoord.xy / vPix) + 0.5) * vPix - gl_FragCoord.xy;
     vec3 wp = vWp + dFdx(vWp) * po.x + dFdy(vWp) * po.y;
     float m = exp2(floor(log2(clamp(vPix / (gl_FragCoord.w * pxPerRad), 0.05, 2048.0))));
     diffuseColor.rgb *= canopyTone(wp.xz, m, 1.0 - abs(vF.y), 1.0 / gl_FragCoord.w);
+    diffuseColor.rgb *= leafField(vWp, 1.0 / (gl_FragCoord.w * pxPerRad), 1.0).x;   // (the leaf clumps of the near trees, as far as they show)
 }
 `;
 

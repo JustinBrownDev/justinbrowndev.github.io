@@ -19,7 +19,65 @@ export const STAND_DEFAULTS = Object.freeze({
     perMesh: [260, 1800, 4500],   // most trees of one mesh at once, per level
     leafFullMeters: 60,     // leaves nearer than this are drawn at full resolution; past it in blocks of 2 pixels (then 4, 8: terrain.js foliagePixelMeters)
     shadeRange: [0.45, 1.3], // the generator's corner shading from .. to: the forest's underside .. top (forest.js underShade)
+    // The leaves (LEAF_GLSL): a crown's triangles carry a field of leaf clumps and leaves in space, not flat colour.
+    leafLook: [0.9, 0.22, 0.55, 0.7],   // a clump's size (m), a leaf's (m), how far the tone goes either way, how far a clump's facing turns from its triangle's
+    leafCut: [1.3, 0.4],    // the crown's outline is cut ragged: by this many leaves, and by this share of a clump
+    leafGap: 0.6,           // the dark between clumps (the look into the crown), as a share of the tone
+    leafSize: { laurel: 1.0, heath: 0.6, pine: 0.5, thermophile: 0.9, palm: 1.8, willow: 0.7, mangrove: 1.0 },   // the kinds' leaves and clumps, x those sizes
 });
+
+// The leaves, as a shader, with no pixels: leaf clumps and leaves are the cells of two irregular lattices in space
+// (each cell's point placed by a hash; the nearest point owns the place). A clump has its own tone and its own
+// facing to the light (so a flat triangle is lit as a broken surface), the seams between clumps are dark (the look
+// into the crown), and the leaves do the same at their size. Each lattice is drawn only as far as its cells are
+// wider than a pixel (full at 3 pixels, gone at 1: what a pixel would average to, so nothing sparkles or steps with
+// distance). The same field serves any foliage surface: tree triangles, canopy units.
+const D = STAND_DEFAULTS;
+export const LEAF_GLSL = `
+const vec4 leafLook = vec4(${D.leafLook.map((v) => v.toFixed(4)).join(', ')});
+const vec2 leafCut = vec2(${D.leafCut.map((v) => v.toFixed(4)).join(', ')});
+const float leafGap = ${D.leafGap.toFixed(4)};
+vec3 leafTilt = vec3(0.0);
+vec3 leafHash(ivec3 c) {
+    uvec3 q = uvec3(c) * uvec3(1597334673u, 3812015801u, 2798796415u);
+    uint n = (q.x ^ q.y ^ q.z) * 1597334673u;
+    return vec3(uvec3(n, n * 3812015801u, n * 2798796415u)) * (1.0 / 4294967295.0);
+}
+// the nearest point of the lattice: xyz its own three numbers, w how far inside its cell's border (0 on it, in cells)
+vec4 leafVor(vec3 p) {
+    ivec3 b = ivec3(floor(p - 0.5));
+    float d1 = 1e9, d2 = 1e9; vec3 own = vec3(0.5);
+    for (int k = 0; k < 8; k++) {
+        ivec3 c = b + ivec3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+        vec3 h = leafHash(c);
+        vec3 d = vec3(c) + 0.2 + 0.6 * h - p;
+        float dd = dot(d, d);
+        if (dd < d1) { d2 = d1; d1 = dd; own = h; } else if (dd < d2) d2 = dd;
+    }
+    return vec4(own, sqrt(d2) - sqrt(d1));
+}
+// at wp, a pixel there px metres wide, the kind's leaves size x the common: x the tone (x colour), y how far the
+// outline is cut back here (m); sets leafTilt (to add to the facing)
+vec2 leafField(vec3 wp, float px, float size) {
+    float cs = leafLook.x * size, ls = leafLook.y * size;
+    float wc = clamp((cs / px - 1.0) * 0.5, 0.0, 1.0), wl = clamp((ls / px - 1.0) * 0.5, 0.0, 1.0);
+    float tone = 1.0, cut = 0.0;
+    leafTilt = vec3(0.0);
+    if (wc > 0.0) {
+        vec4 c = leafVor(wp / cs);
+        tone += wc * leafLook.z * ((c.x - 0.5) * 1.2 - leafGap * (1.0 - smoothstep(0.0, 0.3, c.w)) + 0.2 * leafGap);
+        leafTilt += wc * leafLook.w * (c.xyz - 0.5) * 2.0;
+        cut += wc * leafCut.y * cs * c.y;
+    }
+    if (wl > 0.0) {
+        vec4 l = leafVor(wp / ls + 17.0);
+        tone += wl * leafLook.z * 0.6 * ((l.x - 0.5) * 1.2 - leafGap * (1.0 - smoothstep(0.0, 0.25, l.w)) + 0.2 * leafGap);
+        leafTilt += wl * leafLook.w * 0.6 * (l.xyz - 0.5) * 2.0;
+        cut += wl * leafCut.x * ls * l.y;
+    }
+    return vec2(max(tone, 0.1), cut);
+}
+`;
 
 // forest.js's fHash / fRand, bit for bit
 function fRand(ci, cj, salt) {
@@ -68,7 +126,7 @@ void main() {
     material.onBeforeCompile = (sh) => {
         Object.assign(sh.uniforms, uniforms);
         sh.vertexShader = sh.vertexShader
-            .replace('#include <common>', '#include <common>\nattribute float wood, card;\nattribute vec4 aMid;\nattribute vec3 aBary;\nuniform vec3 pixelAt, pixelPx;\nuniform float leafFull;\nuniform vec2 lowerMeters;\nuniform float pxPerRad;\nvarying vec3 vBary;\nvarying float vPix;\nattribute vec3 aTint;\nattribute vec2 aLight;\n' +
+            .replace('#include <common>', '#include <common>\nattribute float wood, card, aLeaf;\nvarying vec3 vWpL;\nvarying float vLeaf, vInR;\nattribute vec4 aMid;\nattribute vec3 aBary;\nuniform vec3 pixelAt, pixelPx;\nuniform float leafFull;\nuniform vec2 lowerMeters;\nuniform float pxPerRad;\nvarying vec3 vBary;\nvarying float vPix;\nattribute vec3 aTint;\nattribute vec2 aLight;\n' +
                 'uniform vec3 trunkColor;\nuniform float underShade;\nuniform vec2 standShade;\nvarying vec3 vNw, vF;\nvarying vec2 vLight;\nvarying float vKind;\n')
             .replace('#include <color_vertex>', '#include <color_vertex>\n' +
                 '{ float f = clamp((color.r - standShade.x) / (standShade.y - standShade.x), 0.0, 1.0);\n' +
@@ -81,7 +139,7 @@ void main() {
         // blocks of 2, 4, 8 pixels (a block is in if its middle is), and grown about its middle by about a block so a
         // small triangle keeps its share of the picture and does not thin out.
         sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' +
-            'vBary = aBary; vPix = 1.0;\n' +
+            'vBary = aBary; vPix = 1.0; vLeaf = aLeaf; vInR = aMid.w * length(instanceMatrix[0].xyz);\n' +
             'if (wood < 0.5) {\n' +
             '  float depthV = distance(cameraPosition, instanceMatrix[3].xyz);\n' +
             '  vPix = depthV < leafFull ? 1.0 : depthV < pixelAt.y ? pixelPx.x : depthV < pixelAt.z ? pixelPx.y : pixelPx.z;   // (leaves: 2 pixels from leafFull m on)\n' +
@@ -90,7 +148,7 @@ void main() {
             '    float sc = min(1.0 + 0.5 * vPix / max(inPx, 0.5), 2.0);\n' +
             '    transformed = aMid.xyz + sc * (transformed - aMid.xyz);\n' +
             '    vBary = vec3(1.0 / 3.0) + sc * (vBary - 1.0 / 3.0);\n' +
-            '  }\n}');
+            '  }\n}\nvWpL = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;');
         // the trunk of the coarser levels is a card (the generator's: its first two triangles) turned to the viewer
         sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' +
             'if (card > 0.5) {\n' +
@@ -102,20 +160,25 @@ void main() {
             '  float hT = fract(dot(instanceMatrix[3].xz, vec2(0.3183, 0.7071)) * 43.7);\n' +
             '  if (distance(cameraPosition.xz, instanceMatrix[3].xz) > mix(lowerMeters.x, lowerMeters.y, hT)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n}');
         sh.fragmentShader = sh.fragmentShader
-            .replace('#include <common>', '#include <common>\nuniform float translucency, hotspot, skyFloor;\nuniform vec3 sunDir, sunTint;\nvarying vec3 vNw, vF, vBary;\nvarying vec2 vLight;\nvarying float vKind, vPix;\n')
+            .replace('#include <common>', '#include <common>\nuniform float translucency, hotspot, skyFloor;\nuniform vec3 sunDir, sunTint;\nvarying vec3 vNw, vF, vBary, vWpL;\nvarying vec2 vLight;\nvarying float vKind, vPix, vLeaf, vInR;\n' + LEAF_GLSL)
             .replace('#include <color_fragment>', '#include <color_fragment>\n' +
                 'if (vPix > 1.5) {\n' +
                 '  vec2 po = (floor(gl_FragCoord.xy / vPix) + 0.5) * vPix - gl_FragCoord.xy;\n' +
                 '  vec3 pb = vBary + dFdx(vBary) * po.x + dFdy(vBary) * po.y;\n' +
-                '  if (min(pb.x, min(pb.y, pb.z)) < 0.0) discard;\n}')
-            .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(vNw, 0.0)).xyz);')
+                '  if (min(pb.x, min(pb.y, pb.z)) < 0.0) discard;\n}\n' +
+                // the leaves: tone and facing by the clump and the leaf here; the triangle's edge cut back raggedly by them
+                'if (vKind < 0.5) {\n' +
+                '  vec2 lf = leafField(vWpL, max(length(dFdx(vWpL)), length(dFdy(vWpL))), vLeaf);\n' +
+                '  if (min(vBary.x, min(vBary.y, vBary.z)) * 3.0 * vInR < lf.y) discard;\n' +
+                '  diffuseColor.rgb *= lf.x;\n}')
+            .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(normalize(vNw) + leafTilt, 0.0)).xyz);')
             .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' +
                 'reflectedLight.directDiffuse *= vLight.y * (1.0 + hotspot * pow(max(0.0, dot(vF, sunDir)), 6.0));\n' +
                 'reflectedLight.indirectDiffuse *= max(vLight.x, skyFloor);\n' +
                 'if (vKind < 0.5) reflectedLight.directDiffuse += diffuseColor.rgb * sunTint * translucency * vLight.y *\n' +
                 '    pow(max(0.0, dot(-vF, sunDir)), 4.0) * (1.0 - clamp(dot(normalize(vNw), vF), 0.0, 1.0));');
     };
-    material.customProgramCacheKey = () => 'forest-stand';
+    material.customProgramCacheKey = () => 'forest-stand-leaf';
 
     const lin = (v) => Math.pow(v / 255, 2.2);
     const variants = [];   // [kind index in the bake's types][level][seed] -> { mesh, height, tint, light }
@@ -160,6 +223,7 @@ void main() {
             g.setAttribute('color', new THREE.BufferAttribute(col, 3));
             g.setAttribute('wood', new THREE.BufferAttribute(wood, 1));
             g.setAttribute('card', new THREE.BufferAttribute(card, 1));
+            g.setAttribute('aLeaf', new THREE.BufferAttribute(new Float32Array(n).fill(cfg.leafSize[name] || 1), 1));
             g.setAttribute('aMid', new THREE.BufferAttribute(mid, 4));
             g.setAttribute('aBary', new THREE.BufferAttribute(bary, 3));
             const tint = new THREE.InstancedBufferAttribute(new Float32Array(per * 3), 3);

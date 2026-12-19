@@ -1,7 +1,7 @@
 # Flora: the tree suite
 
-State on 2026-12-19 (third pass the same day: the ladder down to a tree of a few pixels, in the island; pushed to
-the live site). Trees are built the way the plants are built (`home/flora.js`), then reduced step by step through
+State on 2026-12-19 (fourth pass the same day: a tree is the same tree at every level, "One tree down the ladder";
+not pushed. Third pass: the ladder down to a tree of a few pixels, in the island; pushed to the live site). Trees are built the way the plants are built (`home/flora.js`), then reduced step by step through
 the generator. The island's page draws them at every distance out to about 5 km; past that the ground's canopy
 skin is the layer. The sandbox is `/suite.html`; the measure of the ladder is `/ladder.html`.
 
@@ -44,7 +44,10 @@ card, the lower quality levels, flying fast (the sheet is drawn again every 256 
    nearer the ground's mix (or the skin sooner where cover is thin).
 4. *Only the laurel's ladder is measured* (within 0.89-1.18 of the truth's brightness at every budget, three
    suns; back-lit 7-18% bright). The other kinds, a high sun, and single trees after the last change are not.
-5. *Popping* between levels: left alone until the levels are settled (Justin, 2026-12-19).
+5. *Popping* between levels: started 2026-12-19 (fourth session) on Justin's word: first that a tree is the same
+   tree at every level. Done for the wood and for the close tree ("One tree down the ladder" below). Not done:
+   the leaves' step (blades to pads at 48,000 > 4,800; pads halving below), any fade or blend between levels, the
+   palm's strips (they cover 3.5 times its leaflets' area), the hand-over to the skin.
 6. *Shrubs* are not drawn past `stand.js`'s reach; *a level's tree is a palette tree scaled to the spot's
    height* (its leaves scale too), all grown half-crowded whatever the cover.
 7. `suite.html` draws pieces unturned (it has no piece shader); there is no path with no graphics card.
@@ -177,6 +180,44 @@ now starved of light and bare.)
 Kinds of different stature are layered (`under`), not mixed on one lattice: heath on the laurels' lattice sat
 under them and the stand measured 26% cover.
 
+## One tree down the ladder (2026-12-19, fourth session)
+
+Justin: the whole tree must not be rolled again at each level; the trunk stays the same and the branches and
+leaves get more or less detail. What was found and changed:
+
+- **The skeleton was already one tree** at every budget (the same growth; a level only chooses what is drawn),
+  and the island already gave a spot the same individual, turn and scale from 4,800 triangles down to 3.
+- **The close tree was a different tree.** The nearest spots' 48,000-triangle trees were grown by the spot's
+  own seed, size and crowding, so stepping to 4,800 swapped the whole tree. Now (`stand.js`) a close tree is
+  the spot's individual of its kind's four, grown the same and scaled the same, drawn with more; one grown
+  shape serves every spot that has that individual. Lost for now: the close tree's own crowding by the cover
+  at the spot (every level is half forest-grown).
+- **A stem keeps its path.** An axis gives up its points in one order at every level (`weigh()`: the point
+  that stands furthest off the line through the points already taken is the next kept), so a coarser stem's
+  points are among a finer one's. Before, each level took evenly spaced points of its own.
+- **A stem keeps its thickness.** Whatever stands for an axis shows as wide as the round axis does on average
+  over every side: a tube of few sides is drawn a little over its radius, a kept point is as thick as the
+  stretch it stands for (the flared foot no longer thickens half a thinned stem), and under 200 triangles a
+  stem is a strip through its kept points (`stemStrip()`, in place of a straight blade from foot to tip), with
+  one more point where the stem's bend is wider than the stem.
+- **Limbs go largest last.** Of the wood drawn as ribbons, the largest (thickness x length) are kept, as many
+  as there is room for; before it was one in so many by the twig's own number, so a thick limb could go while
+  a twig stayed, and a limb could come back at a coarser level. A limb inside a run's pad is wood like any
+  other. Ribbons that do not all fit are straightened first (more limbs before bent ones).
+
+**The measure**: `node tools/island/diag/flora-steps.mjs [kinds]`. The island's four individuals a kind at
+every budget; each level against the next finer one, in pixels of the picture at the size where the step is
+taken (400 px for the close tree's, then `floraPx`). All seven kinds, before > after: a stem's middle line
+moves 0.11 > 0.08 px on average, worst 1.18 > 0.49 px (now the olive at 480 > 150); a stem's thickness changes
+by at most 1.32 > 0.33 px (was the palm's column at 4,800 > 1,500); limbs drawn at a coarser level and not at
+the finer one: 333 > 0 of 15,000. Stems are lost only at 12 > 3 (one stem is left). Building a tree takes as
+long as before. In the page (`close-bench.mjs`, 1600 x 900, laurel and olive views) frames are 17-18 ms with
+or without the close trees, as before.
+
+What it does not cover: the leaves. A level's pads are still its own cut of the crown (nearly nested: the pad
+of most leaf area is split first, whatever the budget; the last split, in runs, is not), and nothing eases
+the step from one level's leaves to the next.
+
 ## Trimming down
 
 Every level draws the same tree: the skeleton and each leaf's numbers are grown identically, and a level only
@@ -223,7 +264,8 @@ wedges stop reading as needles. t4 is broken close up. The close tree is t2.
 this tree needs to come in on the budget, whatever its size.
 
 - **Wood**: limbs stay tubes while tubes fit in half the wood's share (else thinner limbs become ribbons too);
-  of the twig ribbons one is drawn for as many as it takes, by the twig's own number (1 to 3 here).
+  of the twig ribbons the largest are drawn, as many as there is room for (since the fourth session; before:
+  one for as many as it takes, by the twig's own number).
 - **Leaves** get all the rest. A blade's count (how many leaves it stands for, leaf area kept) is solved so the
   tree lands on the budget: a small tree or a small-leaved one is drawn finer than t2 (down to every leaf its
   own), a large one coarser.
@@ -288,7 +330,8 @@ a budget by distance.
 The close trees are drawn by the island's page (`home/stand.js`, `close` in its settings; `home/flora-worker.js`
 grows them off the page's thread). The `count` (2) spots nearest the viewer within `meters` (40) that the forest
 says hold a tree get that spot's own tree: its kind, its height, a seed by its spot, forest-grown by the tree
-cover there; the ~50-triangle tree at the spot is left out while it stands. Colour and light follow the forest's
+cover there; the ~50-triangle tree at the spot is left out while it stands. (With the suite's trees at every
+level, the default since the woods, it is the spot's individual instead: "One tree down the ladder".) Colour and light follow the forest's
 rule, worked out at the points: the bake's colour of the kind at the spot times the leaf's own level, the scene's
 sun and sky times the bake's light at the spot. A tree is replaced only by one a fifth nearer.
 

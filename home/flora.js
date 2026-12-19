@@ -9,7 +9,8 @@
 //
 // One world, no randomness: every number a tree needs beyond its species comes from a seeded counter hash.
 //
-//   build(kind, seed) -> { positions, colors (sRGB 0..1), leaf (per vertex: 1 leaf, 0 wood), height, stats, focus }
+//   build(kind, seed) -> { positions, colors (sRGB 0..1), leaf (per vertex: 1 leaf, 0 wood), height, stats, focus,
+//                          axisOf (per triangle: the axis it is drawn for, -1 none), axes ([order, radius, length, prop root] each) }
 //
 // The species (Macaronesian, as the island's types; two waterside analogues):
 //   laurel       Laurus novocanariensis   several stems, ascending limbs, alternate glossy lance-elliptic leaves
@@ -185,26 +186,64 @@ export const LEVELS = {
     t3: { seg: 4, sides: [0.05, 0.12, 0.3], ribbon: 0.012, drop: 0.006, blade: 8, bundle: 16, needle: 8, brush: true, leafTris: 2, frondSegs: 6, pairStride: 2 },
     t4: { seg: 5, sides: [0.06, 0.16, 0.4], ribbon: 0.02, drop: 0.008, blade: 14, bundle: 40, needle: 8, brush: true, leafTris: 2, frondSegs: 5, pairStride: 3 },
 };
-function thin(pts, lv, curved) {   // the points of an axis a level keeps
-    const n = pts.length - 1, pieces = Math.min(n, pts[0].r < lv.ribbon ? (curved ? 3 : 1) : Math.max(1, Math.ceil(n / lv.seg))), out = [];
-    for (let i = 0; i <= pieces; i++) out.push(pts[Math.round(i * n / pieces)]);
-    return out;
+// An axis keeps its path as it is drawn with fewer points: its points are given up in one order whatever the level
+// (weigh()), so a coarser drawing's points are all among a finer one's. The order: the two ends stay; of the rest,
+// first the point that stands furthest off the line through the points already taken (a bend), and so on. Where nothing stands off (a straight column) the longest gap is halved.
+// -> [{ i, off }]: the points between the ends, the weightiest first; off: how far it stood off (m)
+function weigh(pts) {
+    if (pts.weight) return pts.weight;
+    const n = pts.length - 1, kept = [0, n], out = [];
+    while (kept.length <= n) {
+        let best = -1, off = -1, at = 0;
+        for (let g = 0; g + 1 < kept.length; g++) {
+            const a = pts[kept[g]], b = pts[kept[g + 1]], ab = sub(b.p, a.p), ll = dot(ab, ab) || 1e-12;
+            for (let i = kept[g] + 1; i < kept[g + 1]; i++) {
+                const t = Math.min(Math.max(dot(sub(pts[i].p, a.p), ab) / ll, 0), 1), d = len(sub(pts[i].p, add(a.p, mul(ab, t))));
+                if (d > off) { off = d; best = i; at = g; }
+            }
+        }
+        if (off < 1e-4) {   // (nothing stands off: the middle of the longest gap)
+            let wide = 0;
+            for (let g = 0; g + 1 < kept.length; g++) if (kept[g + 1] - kept[g] > wide) { wide = kept[g + 1] - kept[g]; at = g; }
+            best = (kept[at] + kept[at + 1]) >> 1;
+        }
+        kept.splice(at + 1, 0, best); out.push({ i: best, off: Math.max(off, 0) });
+    }
+    return (pts.weight = out);
+}
+function thin(pts, lv, curved, pieces = 0) {   // the points of an axis a level keeps (pieces: so many, whatever the level)
+    const n = pts.length - 1;
+    pieces = Math.min(n, pieces || (pts[0].r < lv.ribbon ? (curved && !lv.straight ? 3 : 1) : Math.max(1, Math.ceil(n / lv.seg))));
+    if (pieces >= n) return pts.slice();
+    const keep = [0, ...weigh(pts).slice(0, pieces - 1).map((w) => w.i).sort((a, b) => a - b), n];
+    // (a kept point is as thick as the stretch it stands for, half way to its neighbours, is on average: the axis
+    // shows as thick with few points as with all of them; else a stem's flared foot would thicken half its length)
+    return keep.map((i, k) => {
+        const a = k ? (keep[k - 1] + i) / 2 : 0, b = k + 1 < keep.length ? (i + keep[k + 1]) / 2 : n; let sum = 0, w = 0;
+        for (let j = Math.floor(a); j <= Math.ceil(b); j++) { const share = Math.min(j + 0.5, b) - Math.max(j - 0.5, a); if (share > 0) { sum += share * pts[j].r; w += share; } }
+        return { ...pts[i], r: w > 0 ? sum / w : pts[i].r };
+    });
 }
 
 // ---------- the mesh ----------
 function mesh() {
-    const m = { pos: [], col: [], leaf: [], card: [], pads: [], wood: 0, leaves: 0, leafTris: 0, axes: [0, 0, 0, 0, 0, 0] };
+    const m = { pos: [], col: [], leaf: [], card: [], pads: [], own: [], cur: -1, wood: 0, leaves: 0, leafTris: 0, axes: [0, 0, 0, 0, 0, 0] };   // (cur: the axis being drawn; own: each triangle's)
     const none = [0, 0, 0, 0];
     m.tri = (a, b, c, color, isLeaf, ca = none, cb = none, cc = none) => {
         m.pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
         m.card.push(ca[0], ca[1], ca[2], ca[3], cb[0], cb[1], cb[2], cb[3], cc[0], cc[1], cc[2], cc[3]);
         for (let i = 0; i < 3; i++) { m.col.push(color[0], color[1], color[2]); m.leaf.push(isLeaf); }
         if (isLeaf) m.leafTris++; else m.wood++;
+        m.own.push(m.cur);
     };
     return m;
 }
 // a tapering tube along points [{ p, r }]: as many sides as its thickness needs (a twig is three)
 // (a point may carry its own tone: the light that reaches the bark there)
+// Whatever stands for an axis shows as wide as the round axis does, taken over every side it may be seen from: a
+// tube of few sides is drawn a little wider than its radius (a three-sided one shows 1.65 radii wide on average, a
+// round one 2), a flat ribbon 1.5 times (it shows 2/pi of its width), two crossed strips 1.11 times. So an axis
+// keeps its thickness in the picture as it steps down.
 function tube(m, pts, color, lv = LEVELS.literal, roll = 0) {
     const r0 = pts[0].r, sides = r0 < lv.sides[0] ? 3 : r0 < lv.sides[1] ? 4 : r0 < lv.sides[2] ? 6 : 9;
     const toned = (i) => pts[i].tone === undefined ? color : jitter(color, 0.5 * (pts[i].tone + pts[i - 1].tone));
@@ -222,13 +261,14 @@ function tube(m, pts, color, lv = LEVELS.literal, roll = 0) {
         return;
     }
     let u = perp(norm(sub(pts[1].p, pts[0].p))), prev = null;
+    const wide = Math.PI / sides / Math.sin(Math.PI / sides);
     for (let i = 0; i < pts.length; i++) {
         const d = norm(sub(pts[Math.min(i + 1, pts.length - 1)].p, pts[Math.max(i - 1, 0)].p));
         u = norm(sub(u, mul(d, dot(u, d))));
         const v = cross(d, u), ring = [];
         for (let k = 0; k < sides; k++) {
             const a = k / sides * 2 * Math.PI;
-            ring.push(add(pts[i].p, add(mul(u, Math.cos(a) * pts[i].r), mul(v, Math.sin(a) * pts[i].r))));
+            ring.push(add(pts[i].p, add(mul(u, Math.cos(a) * pts[i].r * wide), mul(v, Math.sin(a) * pts[i].r * wide))));
         }
         if (prev) for (let k = 0, c = toned(i); k < sides; k++) {
             const k2 = (k + 1) % sides;
@@ -237,12 +277,24 @@ function tube(m, pts, color, lv = LEVELS.literal, roll = 0) {
         prev = ring;
     }
 }
-// a stem with no room for a tube: a tapering blade from its foot to its tip, as wide as the stem shows on average;
-// two of them crossed (seen from any side), or one (turned by the stem's own number)
-function blade(m, ax, color, crossed) {
-    const p0 = ax.pts[0].p, tip = ax.pts[ax.pts.length - 1].p, d = norm(sub(tip, p0)), roll = Math.abs(p0[0] * 73.1 + p0[2] * 41.3 + ax.bark * 17) % 3.1416;
+// A stem with no room for a tube: a flat strip through the points it keeps (thin(): the same path as its tube's),
+// as wide at each as the stem shows on average, ending in a point at its tip; two of them crossed (seen from any
+// side), or one (turned by the stem's own number). Of one piece it is a triangle from the foot to the tip, as wide
+// at the foot as gives it the stem's mean width (meanR: the stem's mean radius).
+const meanRadius = (pts) => { let a = 0, l = 0; for (let i = 1; i < pts.length; i++) { const d = len(sub(pts[i].p, pts[i - 1].p)); a += d * 0.5 * (pts[i].r + pts[i - 1].r); l += d; } return a / Math.max(l, 1e-9); };
+function stemStrip(m, pts, meanR, bark, color, crossed) {
+    const n = pts.length - 1, p0 = pts[0].p, tip = pts[n].p, d = norm(sub(tip, p0)), roll = Math.abs(p0[0] * 73.1 + p0[2] * 41.3 + bark * 17) % 3.1416;
     let s = cross(d, [Math.cos(roll), 0, Math.sin(roll)]); s = len(s) < 0.05 ? perp(d) : norm(s);
-    for (const side of crossed ? [s, cross(d, s)] : [s]) { const w = mul(side, 1.1 * ax.r); m.tri(sub(p0, w), add(p0, w), tip, color, 0); }
+    const k = crossed ? 1.11 : 1.57;
+    for (const side of crossed ? [s, cross(d, s)] : [s]) {
+        let prev = null;
+        for (let i = 0; i < n; i++) {
+            const w = mul(side, k * (n === 1 ? 2 * meanR : pts[i].r)), cur = [sub(pts[i].p, w), add(pts[i].p, w)];
+            if (prev) { m.tri(prev[0], prev[1], cur[1], color, 0); m.tri(prev[0], cur[1], cur[0], color, 0); }
+            prev = cur;
+        }
+        m.tri(prev[0], prev[1], tip, color, 0);
+    }
 }
 // where an axis is at arc length s: its point, its direction, its radius
 function along(pts, s) {
@@ -585,9 +637,11 @@ function draw(m, S, st, crowd) {
     }
     // (a dead limb keeps its own wood and its main forks; the twigs are gone)
     // (a shoot wholly clothed in needles that are drawn as its outline needs no wood drawn under them)
-    // (twig: one twig that is drawn as a ribbon for this many, by the twig's own number)
-    const wooden = (ax, lv, twig = 1) => !ax.hidden && !(ax.dead > 2 || ((ax.dead || ax.starved) && ax.leafy)) && !(ax.leafy && st.mode !== 'spray' && ((lv.brush && needles) || ax.r < (lv.drop || 0)))
-        && !(twig > 1 && ax.order >= 1 && ax.pts[0].r < lv.ribbon && (ax.prop ? (ax.bark - 0.85) * 4 : (ax.bark - 0.9) * 5) * twig >= 1);
+    // (cut: of the axes drawn as ribbons, only those this large or larger, by what they show: thickness x length. The
+    // largest wood is the last to go, at every budget: a limb drawn at one level is drawn at every finer one)
+    const showing = (ax) => ax.r * ax.len;
+    const wooden = (ax, lv, cut = 0) => !ax.hidden && !(ax.dead > 2 || ((ax.dead || ax.starved) && ax.leafy)) && !(ax.leafy && st.mode !== 'spray' && ((lv.brush && needles) || ax.r < (lv.drop || 0)))
+        && !(cut > 0 && ax.order >= 1 && ax.pts[0].r < lv.ribbon && showing(ax) < cut);
     const stemLv = (lv) => ({ ...lv, ribbon: 0 });   // (a stem is never a ribbon)
     const tone = (sun) => CROWN_SHADE + (1 - CROWN_SHADE) * Math.pow(sun, 0.75);
     let lv = st.lv;
@@ -657,28 +711,40 @@ function draw(m, S, st, crowd) {
             }
             st.pads = pads;
             const hideUnder = (ax) => { for (const k of ax.kids) { k.hidden = true; hideUnder(k); } };
-            for (const pad of pads) for (const k of pad.whole || []) { if (k !== pad.ax && k.order > 0) k.hidden = true; hideUnder(k); }
+            // (what an axis a pad stands for bears is inside the pad; the axis itself, a limb of a run too, is wood like
+            // any other: drawn if it is among the largest there is room for, whichever way the pads fell)
+            for (const pad of pads) for (const k of pad.whole || []) hideUnder(k);
             padTris = st.pads.length * 2;
         }
         // Wood: what the leaves leave (at least the wood's share). Limbs stay tubes while tubes fit in half of it (else
-        // thinner limbs turn ribbons too, tubes get fewer sides and pieces); then of the ribbons, one is drawn for as
-        // many as it takes.
+        // thinner limbs turn ribbons too, tubes get fewer sides and pieces); then, where the ribbons are more than
+        // there is room for, each is one straight piece (a bent limb too: more limbs before bent ones), and the
+        // largest are drawn, as many as there is room for.
         const woodOf = (lv) => { let tubes = 0, ribbons = 0; for (const ax of st.axes) if (wooden(ax, lv)) { const l = ax.order === 0 ? stemLv(lv) : lv, n = tubeTris(thin(ax.pts, l, ax.curved), l); if (ax.order >= 1 && ax.pts[0].r < lv.ribbon) ribbons += n; else tubes += n; } return [tubes, ribbons]; };
         const share = st.pads ? Math.max(lv.tris * lv.woodShare, lv.tris - padTris) : lv.tris * lv.woodShare;
         let [tubes, ribbons] = woodOf(lv);
         for (let f = 1.25; tubes > 0.5 * share && f < 300; f *= 1.25) { lv = { ...st.lv, ribbon: st.lv.ribbon * f, drop: st.lv.drop * Math.sqrt(f), sides: st.lv.sides.map((v) => v * Math.sqrt(f)), seg: Math.round(st.lv.seg * Math.max(1, Math.sqrt(f) / 1.5)) }; [tubes, ribbons] = woodOf(lv); }
-        st.twig = Math.max(1, ribbons / Math.max(share - tubes, 0.2 * share));
-        // Under 100 triangles the wood is counted out exactly: the stems as tapering blades (two crossed while that
-        // takes no more than six tenths of the wood's triangles, else one; the thickest first), then what is left on
-        // the limbs that still show, the largest first, each one flat piece.
-        if (st.pads && lv.tris < 100) {
+        const ribbonRoom = Math.max(share - tubes, 0.2 * share);
+        st.twig = Math.max(1, ribbons / ribbonRoom);
+        if (ribbons > ribbonRoom) { lv = { ...lv, straight: true }; [tubes, ribbons] = woodOf(lv); }
+        if (ribbons > ribbonRoom) {
+            let got = 0;
+            for (const ax of st.axes.filter((ax) => ax.order >= 1 && ax.pts[0].r < lv.ribbon && wooden(ax, lv)).sort((a, b) => showing(b) - showing(a))) { got += tubeTris(thin(ax.pts, lv, ax.curved), lv); if (got > ribbonRoom) break; st.cut = showing(ax); }
+            st.cut = st.cut || Infinity;
+        }
+        // Under 200 triangles the wood is counted out exactly: the stems as strips (strip(): two crossed while that
+        // takes no more than six tenths of the wood's triangles, else one; the thickest first); then a stem's bend,
+        // where it is wider than the stem itself (one more of its points: the same path as its tube's); then what is
+        // left on the limbs that still show, the largest first, each one flat piece.
+        if (st.pads && lv.tris < 200) {
             let room = Math.max(Math.round(share), 0);
             const stems = st.axes.filter((ax) => ax.order === 0 && wooden(ax, lv)).sort((a, b) => b.r - a.r);
             st.stemAs = stems.length * 2 <= 0.6 * room ? 2 : 1;
-            for (const ax of stems) if (room >= st.stemAs) { ax.keep = true; room -= st.stemAs; }
-            for (const ax of st.axes.filter((ax) => ax.order >= 1 && wooden(ax, st.lv)).sort((a, b) => b.r * b.len - a.r * a.len)) if (room >= 2) { ax.keep = true; room -= 2; }
+            for (const ax of stems) if (room >= st.stemAs) { ax.keep = 1; room -= st.stemAs; }
+            for (const ax of stems) if (ax.keep && room >= 2 * st.stemAs && ax.pts.length > 2 && weigh(ax.pts)[0].off > 2 * meanRadius(ax.pts)) { ax.keep = 2; room -= 2 * st.stemAs; }
+            for (const ax of st.axes.filter((ax) => ax.order >= 1 && wooden(ax, st.lv)).sort((a, b) => showing(b) - showing(a))) if (room >= 2) { ax.keep = 1; room -= 2; }
         }
-        const wood = tubes + ribbons / st.twig;
+        const wood = tubes + Math.min(ribbons, ribbonRoom);   // (ribbonRoom: as it was before the ribbons were straightened; the tubes are the same)
         if (!st.pads) {
         const base = brushed ? lv.bristle : L.shape === 'blade' ? Math.max(1, lv.blade * 0.0036 / (L.len * L.wid)) : L.shape === 'bundle' ? lv.bundle : lv.needle;
         // Leaves: what the wood leaves of the budget, all of it: a small tree, or one of few leaves, is drawn with
@@ -696,11 +762,13 @@ function draw(m, S, st, crowd) {
         }
     }
     st.used = lv;
-    for (const ax of st.axes) {
+    for (let id = 0; id < st.axes.length; id++) {
+        const ax = st.axes[id];
+        m.cur = id;
         if (st.stemAs) {
-            if (ax.keep && ax.order === 0) blade(m, ax, jitter(st.bark, ax.bark * 0.8), st.stemAs === 2);
+            if (ax.keep && ax.order === 0) stemStrip(m, thin(ax.pts, lv, false, ax.keep), meanRadius(ax.pts), ax.bark, jitter(st.bark, ax.bark * 0.8), st.stemAs === 2);
             else if (ax.keep) tube(m, [ax.pts[0], ax.pts[ax.pts.length - 1]], ax.dead ? jitter(dead, ax.bark) : jitter(st.bark, ax.bark * 0.8), { ...lv, ribbon: Infinity }, Math.abs(ax.pts[0].p[0] * 73.1 + ax.pts[0].p[1] * 19.7) % 6.2832);
-        } else if (wooden(ax, lv, st.twig)) {
+        } else if (wooden(ax, lv, st.cut)) {
             const l = ax.order === 0 ? stemLv(lv) : lv, pts = thin(ax.pts, l, ax.curved);
             // (the stems and limbs: the light at each point: the bark under the crown is in its shade)
             if (ax.order <= 1 && !ax.dead && !ax.prop) for (let i = 0; i < pts.length; i++) pts[i] = { ...pts[i], tone: 0.55 + 0.45 * Math.min(lightAt(pts[i].p) / (SUN * st.open), 1) };
@@ -711,6 +779,7 @@ function draw(m, S, st, crowd) {
     }
     const r0 = Math.pow(Math.max(0.5 * L.len * Math.sin(L.angle * DEG), 0.03), 2);   // (a leaf's own reach, in every direction)
     for (const { ax, M } of st.pads || []) {
+        m.cur = st.axes.indexOf(ax);
         const [c, cov] = covOf(M, r0);
         // its colour: its leaves' as they are seen from outside: each shoot's by how open it is to the sky (the leaves
         // deep in the cloud are behind the others), with the share of this year's lighter leaves the blades have
@@ -771,9 +840,10 @@ function palm(m, S, rnd, st) {
             if (!strip) { strip = 11; frondOne = F * 2 / Math.max(room, 2); }
         }
     } else lv = { ...lv, seg: Math.min(lv.seg, 3) };
-    if (colAs) blade(m, { pts, bark: 1, r: 1.6 * S.radius }, jitter(st.bark, 0.8), colAs === 2);
+    m.cur = 0;
+    if (colAs) stemStrip(m, [pts[0], pts[n]], meanRadius(pts), 1, jitter(st.bark, 0.8), colAs === 2);
     else tube(m, thin(pts, { ribbon: 0, seg: lv.seg }), st.bark, { ...lv, ribbon: 0 });
-    m.axes[0]++;
+    m.axes[0]++; m.cur = -1;
     const top = mul(lean, S.trunk);
     let phi = rnd() * 6.283;
     for (let i = 0; i < S.bases; i++) {   // cut leaf bases: the "pineapple" below the crown
@@ -907,7 +977,7 @@ export function build(kind, seed = 42, opts = {}) {
     // a leafy shoot's end on the tree's +x side at mid height: where to stand to look at the leaves
     let focus = st.tips[0], best = -1e9;
     for (const t of st.tips) { const v = t[0] - 0.5 * Math.abs(t[1] - 0.55 * st.top) - 0.3 * Math.abs(t[2]); if (v > best) { best = v; focus = t; } }
-    return { kind, name: S.name, positions: new Float32Array(m.pos), colors: new Float32Array(m.col), pads: m.pads, crown: st.crown || [0.6 * st.top, 0.3 * st.top, 0.3 * st.top, 0], leaf: new Float32Array(m.leaf), card: new Float32Array(m.card), height: st.top, focus, close: S.close, radius: S.radius,
+    return { kind, name: S.name, positions: new Float32Array(m.pos), colors: new Float32Array(m.col), pads: m.pads, crown: st.crown || [0.6 * st.top, 0.3 * st.top, 0.3 * st.top, 0], leaf: new Float32Array(m.leaf), card: new Float32Array(m.card), axisOf: new Int32Array(m.own), axes: st.axes.map((a) => [a.order, a.r, a.len, a.prop ? 1 : 0]), height: st.top, focus, close: S.close, radius: S.radius,
         traits: tr, stats: { leaves: m.leaves, leafTriangles: m.leafTris, woodTriangles: m.wood, axes: m.axes.slice(), starved: st.starved, coarser: st.coarser || 1, pads: st.pads ? st.pads.length : 0, ribbon: st.used ? st.used.ribbon : 0, twig: st.twig || 1, lights: st.axes.filter((a) => a.leafSeed !== null).map((a) => a.light) } };
 }
 // A stand: n x n trees of a kind (or kinds, turn about by their own numbers) about `spacing` m apart, each off its

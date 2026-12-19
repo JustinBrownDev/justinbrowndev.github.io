@@ -26,8 +26,10 @@ export const STAND_DEFAULTS = Object.freeze({
     leafCut: [1.3, 0.4],    // the crown's outline is cut ragged: by this many leaves, and by this share of a clump
     leafGap: 0.6,           // the dark between clumps (the look into the crown), as a share of the tone
     // The close trees (flora.js, level `close`: FLORA.md "The close tree"): the `count` trees nearest the viewer within
-    // `meters` are that spot's own tree grown in full (its kind, its height, its seed by its spot, forest-grown by the
-    // cover there), in place of the generator's ~50 triangles. swap: a tree is only replaced by one this much nearer
+    // `meters` are drawn in full. With the suite's trees (`flora` below) a close tree is the SAME tree the spot has at
+    // every other level (its individual of the kind's few, turned and scaled the same), only drawn with more: nothing
+    // of it moves when it steps up or down. With the generator's ~50-triangle trees it is the spot's own tree (its
+    // kind, its height, its seed by its spot, forest-grown by the cover there). swap: a tree is only replaced by one this much nearer
     // (no flicker between two at like distance); keep: grown trees kept ready; tris: the level's budget (0: its own).
     // sun, sky, ground: the scene's lights (main.js), which this material works out at the points, not the pixels.
     close: { count: 2, meters: 40, level: 'close', tris: 0, swap: 0.8, keep: 8, sun: [0xfff0da, 1.7], sky: [0xdde8ff, 1.4], ground: 0x5a5444 },
@@ -279,6 +281,21 @@ void main() {
     const close = cfg.close && cfg.close.count > 0 && typeof Worker !== 'undefined' ? cfg.close : null;
     let near = [], wanted = [], drawn = '', worker = null, jobs = 0;
     const grown = new Map();
+    // shapes: with the suite's trees, a kind's individual grown in full, shared by every spot that has it (shape key ->
+    // { data: the worker's answer or null while it grows, spots: the spots waiting or drawn with it })
+    const shapes = new Map();
+    const place = (g, data, geo) => {
+        const material = treeMaterial(data);
+        material.uniforms.tint.value.set(...g.spot.tint); material.uniforms.light.value.set(...g.spot.light, g.spot.cover);
+        const mesh = new THREE.Mesh(geo, material);
+        // (scaled to the spot's height: the same scale as the spot's tree at every other level)
+        const sc = g.spot.height / data.height;
+        mesh.position.set(g.spot.x, g.spot.base, g.spot.z); mesh.rotation.y = g.spot.yaw; mesh.scale.setScalar(sc);
+        mesh.visible = false; mesh.updateMatrixWorld(); mesh.userData.close = true;
+        if (!geo.boundingSphere) geo.computeBoundingSphere();
+        group.add(mesh);
+        g.mesh = mesh; g.triangles = data.triangles;
+    };
     const lit = cfg.close || STAND_DEFAULTS.close;   // (the scene's lights)
     const closeMaterial = close || flora ? new THREE.ShaderMaterial({
         side: THREE.DoubleSide, fog: true,
@@ -376,22 +393,30 @@ void main() {
             worker = new Worker(new URL('./flora-worker.js', import.meta.url), { type: 'module' });
             worker.onerror = (e) => console.warn('[stand] the close trees\' worker failed:', e.message);
             worker.onmessage = (e) => {
-                const g = grown.get(e.data.id);
                 jobs--;
-                if (!g) return;
-                const geo = treeGeometry(e.data), material = treeMaterial(e.data);
-                material.uniforms.tint.value.set(...g.spot.tint); material.uniforms.light.value.set(...g.spot.light, g.spot.cover);
-                const mesh = new THREE.Mesh(geo, material);
-                // (grown to the spot's height as near as its seed's own height allows: the rest is a few per cent of scale)
-                const sc = g.spot.height / e.data.height;
-                mesh.position.set(g.spot.x, g.spot.base, g.spot.z); mesh.rotation.y = g.spot.yaw; mesh.scale.setScalar(sc);
-                mesh.visible = false; mesh.updateMatrixWorld(); mesh.userData.close = true;
-                geo.computeBoundingSphere();
-                group.add(mesh);
-                g.mesh = mesh; g.triangles = e.data.triangles;
+                const shape = shapes.get(e.data.id);
+                if (shape) {   // (an individual: every spot waiting for it)
+                    shape.data = e.data; shape.geo = treeGeometry(e.data);
+                    for (const key of shape.spots) { const g = grown.get(key); if (g && !g.mesh) place(g, shape.data, shape.geo); }
+                    return;
+                }
+                const g = grown.get(e.data.id);
+                if (g) place(g, e.data, treeGeometry(e.data));
             };
         }
         const S = F.SPECIES[c.name], crowd = Math.min(Math.max((c.cover - 0.3) / 0.5, 0), 1);
+        if (flora) {
+            // the spot's individual: the same pick, the same seed and the same growing as the stand's and the woods' levels
+            const q = Math.floor(fRand(c.ci, c.cj, salt + 41) * flora.seeds) % flora.seeds, key = c.name + ' ' + q;
+            const g = { spot: c, mesh: null, triangles: 0, shape: key };
+            grown.set(c.key, g);
+            let shape = shapes.get(key);
+            if (shape) { shape.spots.add(c.key); if (shape.data) place(g, shape.data, shape.geo); return; }
+            shapes.set(key, shape = { data: null, geo: null, spots: new Set([c.key]) });
+            jobs++;
+            worker.postMessage({ id: key, kind: c.name, seed: cfg.firstSeed + q, opts: { level: close.level, tris: close.tris || undefined, crowd: flora.crowd } });
+            return;
+        }
         grown.set(c.key, { spot: c, mesh: null, triangles: 0 });
         jobs++;
         worker.postMessage({ id: c.key, kind: c.name, seed: 1 + Math.floor(fRand(c.ci, c.cj, salt + 43) * 1e6),
@@ -407,7 +432,9 @@ void main() {
         const keep = Math.max(close.keep, close.count + 4);
         if (grown.size > keep) for (const [key, g] of grown) {   // (the oldest grown that is not wanted goes)
             if (wanted.includes(key) || !g.mesh) continue;
-            group.remove(g.mesh); g.mesh.geometry.dispose(); g.mesh.material.dispose(); grown.delete(key);
+            group.remove(g.mesh); g.mesh.material.dispose(); grown.delete(key);
+            const shape = g.shape ? shapes.get(g.shape) : null;   // (an individual's shape goes with the last spot that has it)
+            if (shape) { shape.spots.delete(key); if (!shape.spots.size) { shape.geo.dispose(); shapes.delete(g.shape); } } else g.mesh.geometry.dispose();
             if (grown.size <= keep) break;
         }
         const now = wanted.filter((k) => grown.get(k)?.mesh).sort().join(' ');

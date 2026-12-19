@@ -28,6 +28,8 @@
 // baked where it stands (terrain shadows, hidden sky).
 import * as THREE from 'three';
 
+// angular crowns: how a kind of tree's triangles are laid (types[].form; ANG_BEGIN_VERTEX)
+const FORMS = ['dome', 'tiers', 'fronds', 'weeping', 'layers', 'flames'];
 export const FOREST_DEFAULTS = Object.freeze({
     topMeters: 20,          // resolution of the top view (ground height, tree cover, light)
     topMeshesPerFrame: 6,   // the top view is drawn this many of the ground's cells a frame
@@ -51,6 +53,7 @@ export const FOREST_DEFAULTS = Object.freeze({
     tuftShade: 0.18,        // and per tuft
     angular: true,          // leaves as triangles: a clump is one flat triangle (crown cards: one per clump, cut in the shader; close
                             // trees: each tuft's own triangle, whole). false: the round lobes. Address: ?round
+    onlyType: null,         // every tree drawn as this type (a look at one kind; address: ?tree=palm)
     crownTriangles: [7, 6, 5, 4],   // angular: triangles a crown is made of, by ring (single trees: one of them the trunk)
     angularTuft: 0.6,       // angular: a tuft's triangle against the one the round tuft was drawn inside (which it only half filled)
     tuftRelief: 0.65,       // how much each tuft's own dome shows in the lighting (0: the crown as one ball)
@@ -66,13 +69,18 @@ export const FOREST_DEFAULTS = Object.freeze({
     // up through the crown (side branches in uneven tiers along it, shorter toward the top) instead of forking
     // (laurel: 18 m tall, ~9 m wide, crown down to ~5 m; pine: narrow, high crown on a clear trunk)
     types: {
-        laurel:      { width: 0.5, depth: 0.72 },
-        heath:       { width: 0.55, depth: 0.75 },
-        pine:        { width: 0.36, depth: 0.5, leader: true },   // leader: the trunk runs up through the crown
-        thermophile: { width: 0.9, depth: 0.6 },
-        palm:        { width: 0.55, depth: 0.22 },
-        willow:      { width: 0.7, depth: 0.75 },
-        mangrove:    { width: 0.95, depth: 0.65 },  // low, wide, closed canopy on tidal mud
+        // form (angular crowns): dome: a cap of long triangles across the top and a skirt down the sides (laurel forest's
+        //   closed, rounded crowns); tiers: triangles on end stacked up the trunk (pine: the sawtooth); fronds: long narrow
+        //   triangles arching out from the trunk's top and drooping (palm); weeping: a small cap and long narrow triangles
+        //   hanging to below the crown (willow); layers: wide, nearly level triangles one above another (the flat, spreading
+        //   crowns of dry woodland and mangrove); flames: narrow triangles standing side by side, uneven tops (tree heath)
+        laurel:      { width: 0.5, depth: 0.72, form: 'dome' },
+        heath:       { width: 0.55, depth: 0.75, form: 'flames' },
+        pine:        { width: 0.36, depth: 0.5, leader: true, form: 'tiers' },   // leader: the trunk runs up through the crown
+        thermophile: { width: 0.9, depth: 0.6, form: 'layers' },
+        palm:        { width: 0.55, depth: 0.22, form: 'fronds' },
+        willow:      { width: 0.7, depth: 0.75, form: 'weeping' },
+        mangrove:    { width: 0.95, depth: 0.65, form: 'layers' },  // low, wide, closed canopy on tidal mud
     },
     defaultType: { width: 0.5, depth: 0.7 },
     // Close up (ring 0, within `nearMeters`): the same crowns as trees that branch. The trunk is only
@@ -209,6 +217,7 @@ uniform vec2 topSize, topExtent, fEcoSize;
 uniform float fEcoMeters, fEcoHeight, useTopTrees;
 uniform float minTrees, sink, sizeJitter, fill;
 uniform vec4 typeShape[${MAX_TYPES}];
+uniform float forceType;   // >= 0: every tree is of this type (a look at one kind: ?tree=palm)
 uint fHash(uvec3 v) {
     uint h = v.x * 0x9E3779B1u ^ v.y * 0x85EBCA77u ^ v.z * 0xC2B2AE3Du;
     h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15;
@@ -225,7 +234,7 @@ float topHeight(vec2 xz) {
     float d = texelFetch(topH, clamp(i + ivec2(1, 1), ivec2(0), mx), 0).r;
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
-struct Crown { vec2 xz; float base, height, halfW, halfD, grow, leader; vec4 light, tint; };
+struct Crown { vec2 xz; float base, height, halfW, halfD, grow, leader, form; vec4 light, tint; };
 // ring: spacing, salt, ground (0: single trees .. 1: patches down to the ground), scale; fade: in0, in1, out0, out1
 Crown crownAt(vec2 cell, vec4 ring, vec4 fade, vec2 viewer) {
     Crown c;
@@ -248,9 +257,10 @@ Crown crownAt(vec2 cell, vec4 ring, vec4 fade, vec2 viewer) {
     float height = cov.b * fEcoHeight * (1.0 + sizeJitter * (fRand(cell, ring.y + 4.0) - 0.5));
     if (height < 1.0) c.grow = 0.0;
     c.tint = texelFetch(fTrees, clamp(ivec2(floor(c.xz / fEcoMeters + 0.5)), ivec2(0), ivec2(fEcoSize) - 1), 0);
-    int type = int(c.tint.a * 255.0 + 0.5);
+    int type = forceType >= 0.0 ? int(forceType) : int(c.tint.a * 255.0 + 0.5);
     vec4 shape = typeShape[type >= ${MAX_TYPES} ? 0 : type];
     c.leader = shape.z;
+    c.form = shape.w;
     // crowns spread into the room they have: in a dense stand they fill the gaps (as real crowns do),
     // in an open one they keep their own shape
     c.halfW = 0.5 * (isPatch ? max(shape.x * height, fill * ring.x) * sqrt(trees) : max(shape.x * height, fill * ring.x * sqrt(trees)));
@@ -499,13 +509,48 @@ vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
     float r1 = fRand(cell, salt), r2 = fRand(cell, salt + 1.0), r3 = fRand(cell, salt + 2.0), r4 = fRand(cell, salt + 3.0);
     vec3 A, B, C, N;
     float shade = 1.0;
+    int form = int(c.form + 0.5);
     if (single && k < 0.5) {
         // the trunk: from the ground to inside the crown, across the view
         float w = 0.5 * trunkWidth * c.height;
         vec3 foot = vec3(c.xz.x, c.base, c.xz.y);
-        A = foot - Rh * w; B = foot + Rh * w; C = c.leader > 0.5 ? top - vec3(0.0, 0.3 * c.halfD, 0.0) : center;
+        A = foot - Rh * w; B = foot + Rh * w;
+        C = form == 1 ? top - vec3(0.0, 0.3 * c.halfD, 0.0) : form == 2 ? center + vec3(0.0, 0.6 * c.halfD, 0.0) : center;
         N = Fh; vKind = 1.0;
-    } else if (c.leader > 0.5) {
+    } else if (form == 2) {
+        // a frond: a long narrow triangle from the trunk's top, out and over, its tip drooping
+        vec3 hub = center + vec3(0.0, 0.6 * c.halfD, 0.0);
+        float phi = 6.2832 * (seed + (i + 0.6 * (r1 - 0.5)) / n);
+        vec3 out_ = vec3(cos(phi), 0.0, sin(phi)), side = vec3(-out_.z, 0.0, out_.x);
+        float w = c.halfW * (0.16 + 0.08 * r2);
+        A = hub - side * w + out_ * 0.1 * c.halfW; B = hub + side * w + out_ * 0.1 * c.halfW;
+        C = hub + out_ * c.halfW * (0.85 + 0.35 * r3) + vec3(0.0, c.halfD * (0.7 - 2.4 * r4), 0.0);
+        A.y += 0.35 * c.halfD; B.y += 0.35 * c.halfD;   // (it rises from the hub before it falls)
+        N = normalize(cross(B - A, C - A)); if (N.y < 0.0) N = -N;
+        shade = 1.0 - 0.8 * underShade * r4;
+    } else if (form == 4) {
+        // a layer: a wide, nearly level triangle, each higher than the last and off to its own side
+        float f = (i + 0.5) / n;
+        float phi = 6.2832 * (seed + i * 0.381966 + 0.2 * (r1 - 0.5));
+        vec3 mid = center + vec3(cos(phi), 0.0, sin(phi)) * c.halfW * 0.38 * (1.0 - 0.6 * f) + vec3(0.0, c.halfD * (-0.15 + 1.0 * f), 0.0);
+        float R0 = c.halfW * (0.95 - 0.35 * f) * (0.8 + 0.4 * r2), a0 = 6.2832 * r3;
+        A = mid + R0 * vec3(cos(a0), 0.0, sin(a0)) + vec3(0.0, (r4 - 0.5) * 0.3 * c.halfD, 0.0);
+        B = mid + R0 * (0.75 + 0.5 * r1) * vec3(cos(a0 + 2.0944 + (r2 - 0.5)), 0.0, sin(a0 + 2.0944 + (r2 - 0.5))) + vec3(0.0, (r1 - 0.5) * 0.3 * c.halfD, 0.0);
+        C = mid + R0 * (0.75 + 0.5 * r4) * vec3(cos(a0 + 4.1888 + (r3 - 0.5)), 0.0, sin(a0 + 4.1888 + (r3 - 0.5))) + vec3(0.0, (r2 - 0.5) * 0.3 * c.halfD, 0.0);
+        N = normalize(cross(B - A, C - A)); if (N.y < 0.0) N = -N;
+        shade = mix(1.0 - 2.0 * underShade, 1.0, 0.3 + 0.7 * f);
+    } else if (form == 5) {
+        // a flame: a narrow triangle on end, its foot somewhere in the crown's lower half, side by side with the others
+        float phi = 6.2832 * (seed + i * 0.381966);
+        float off = (i < 0.5 ? 0.0 : 0.3 + 0.35 * r1);
+        vec3 foot = center + vec3(cos(phi), 0.0, sin(phi)) * c.halfW * off - vec3(0.0, c.halfD * (0.55 + 0.4 * r2), 0.0);
+        float w = c.halfW * (0.3 + 0.2 * r3);
+        float h = c.halfD * (1.55 + 0.45 * r4) * (1.0 - 0.45 * off) + (center.y - c.halfD * 0.0 - foot.y) * 0.0;
+        vec3 up = normalize(mix(vec3(0.0, 1.0, 0.0), cross(F, Rh), F.y * F.y));
+        A = foot - Rh * w; B = foot + Rh * w; C = foot + up * h + Rh * (r1 - 0.5) * 0.5 * w;
+        N = normalize(Fh + Rh * (r2 - 0.5) * 1.4 + vec3(0.0, 0.4, 0.0));
+        shade = 1.0 - 1.2 * underShade * (1.0 - r4);
+    } else if (form == 1) {
         // a tier: its foot f of the way up the crown, wide below and narrow above, its point well into the next
         float f = (i + 0.6 * r1) / n;
         float y0 = top.y - 2.0 * c.halfD * (1.0 - 0.9 * f);
@@ -517,7 +562,8 @@ vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
         N = normalize(Fh + Rh * (r2 - 0.5) * 1.2 + vec3(0.0, 0.55, 0.0));
         shade = mix(1.0 - 2.0 * underShade, 1.0, 0.35 + 0.65 * f);
     } else {
-        float caps = ceil(n * 0.5), skirts = n - caps;
+        bool weep = form == 3;   // (weeping: a small cap, and the skirt's triangles long, narrow and down past the crown's foot)
+        float caps = weep ? 2.0 : ceil(n * 0.5), skirts = n - caps;
         if (i < caps) {
             // the cap: from a little past the top on the far side, down to the shoulders on this one
             float phi = 6.2832 * (seed + (i + 0.5 * (r1 - 0.5)) / caps), d = 3.1416 / caps * (0.9 + 0.5 * r2);
@@ -527,10 +573,11 @@ vNw = vec3(0.0, 1.0, 0.0); vKind = 0.0;
         } else {
             // the skirt: hung from under the cap down the side
             float j = i - caps;
-            float phi = 6.2832 * (seed + 0.37 + (j + 0.5 * (r1 - 0.5)) / max(skirts, 1.0)), d = 3.1416 / max(skirts, 1.0) * (0.85 + 0.5 * r2);
+            float phi = 6.2832 * (seed + 0.37 + (j + 0.5 * (r1 - 0.5)) / max(skirts, 1.0)), d = 3.1416 / max(skirts, 1.0) * (0.85 + 0.5 * r2) * (weep ? 0.55 : 1.0);
             A = onCrown(center, rad, 0.45 + 0.3 * r3, phi + (r4 - 0.5) * 0.6);
             B = onCrown(center, rad, 1.45 + 0.5 * r1, phi - d);
             C = onCrown(center, rad, 1.45 + 0.5 * r4, phi + d);
+            if (weep) { B.y = center.y - c.halfD * (1.0 + 0.5 * r1); C.y = center.y - c.halfD * (1.0 + 0.5 * r4); }
             shade = 1.0 - 1.2 * underShade;
         }
         N = normalize(cross(B - A, C - A));
@@ -902,7 +949,7 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
         const t = eco.types[i];
         if (t && t.layer === 'tree' && !cfg.types[t.name]) console.warn(`forest: no crown shape for plant type ${t.name}: the default`);
         const s = (t && cfg.types[t.name]) ?? cfg.defaultType;
-        return new THREE.Vector4(s.width, s.depth, s.leader ? 1 : 0, 0);
+        return new THREE.Vector4(s.width, s.depth, s.leader ? 1 : 0, Math.max(0, FORMS.indexOf(s.form ?? (s.leader ? 'tiers' : 'dome'))));
     });
     const sunDir = new THREE.Vector3(...(man.lighting?.sunDirection ?? [-0.5, 0.6, -0.4])).normalize();
 
@@ -939,7 +986,7 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
         pxPerRad: { value: 1000 }, minPx: { value: cfg.minPixels }, minTrees: { value: cfg.minTrees },
         sink: { value: cfg.sink }, fill: { value: cfg.fill }, maxAspect: { value: cfg.maxAspect }, trunkWidth: { value: cfg.trunkWidth },
         hotspot: { value: cfg.hotspot }, trunkColor: { value: new THREE.Color(cfg.trunkColor) }, sizeJitter: { value: cfg.sizeJitter }, shadeJitter: { value: cfg.shadeJitter },
-        typeShape: { value: typeShape }, skyFloor: { value: terrain.config.skyFloor ?? 0 },
+        typeShape: { value: typeShape }, forceType: { value: eco.types.findIndex(t => t.name === cfg.onlyType) }, skyFloor: { value: terrain.config.skyFloor ?? 0 },
         nearCut: { value: new THREE.Vector2(...cfg.nearMeters) },
         mains: { value: cfg.mains }, subs: { value: cfg.subs }, clump: { value: cfg.clump },
         forkHeight: { value: new THREE.Vector2(...cfg.forkHeight) },
@@ -1123,7 +1170,8 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
         // what the machine affords (main.js, budget.js): without the close-up trees the cards stand in up to the viewer;
         // the last ring shown fades out where the canopy skin takes over (terrain.js skinMeters)
         setQuality(lv) {
-            shared.nearCut.value.set(...(lv.trees ? cfg.nearMeters : [0, 0]));
+            shared.nearCut.value.set(...(lv.trees && !cfg.angular ? cfg.nearMeters : [0, 0]));
+            if (cfg.angular) for (const m of layers.trees) m.visible = false;   // (the triangle crowns are the trees at every range)
         },
         uniforms: shared,   // for tuning from the console (e.g. __world.forest.uniforms.lodMode.value = 0)
         get stats() { return { rings: rings.length, instances: rings.length * N * N, maxTriangles: rings.length * N * N * 2, plants: plantStats }; },

@@ -125,6 +125,7 @@ uniform vec3 contactMeters;
 uniform vec3 litterColor;
 uniform vec2 carpetMeters;
 uniform vec3 canopyMeters, canopyShade;
+float groundPxMax = 0.0;
 float groundPxMin = 0.0;   // ... and across its narrow way (ground seen at a low angle: a pixel is long along the view, not wide)
 float groundPx = 0.0;   // metres of ground across a pixel here (set first thing: the block-snapped place has no slope of its own)
 // Where the leaves are in blocks of 4 pixels or more (BLOCK_FOLIAGE; forest.js PIXEL_GLSL), a block is as wide as a
@@ -162,7 +163,7 @@ void blockAt(vec2 xz) {
     // (the tone at the block's narrow size: at a low angle crowns still show across the view, as in photographs of canopy
     // from a tower or a ridge; averaged over the pixel's long footprint the canopy would go flat)
     float mt = exp2(ceil(log2(clamp(groundPxMin * pixelN, 1e-3, 2048.0))));
-    blockTone = (canopyTone(xz, mt > 0.0 ? mt : m) - 1.0) / (0.6 * blockShade);   // (canopyAt gives blockShade x this; the skin's colour x (1 + 0.6 x that) = the tone)
+    blockTone = (canopyTone(xz, mt > 0.0 ? mt : m, 1.0 - clamp(groundPxMin / max(groundPxMax, 1e-4), 0.0, 1.0)) - 1.0) / (0.6 * blockShade);   // (low view: a pixel's footprint long and narrow)   // (canopyAt gives blockShade x this; the skin's colour x (1 + 0.6 x that) = the tone)
 }
 vec2 ecoHash2(ivec2 c) {
     uvec2 q = uvec2(c) * uvec2(1597334673u, 3812015801u);
@@ -588,7 +589,7 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
             .replace('#include <color_fragment>', '#include <color_fragment>\n' + (surf
                 // (the skin fills the view's share with plants; the shade between crowns stays the tree cover's)
                 // (where trees stand the ground is foliage, and goes in pixels with it: pixelOffset)
-                ? '{ vec2 po = vSurf.y > 0.02 ? pixelOffset() : vec2(0.0);\n  groundPx = length(fwidth(vWorldXZ)); groundPxMin = min(length(dFdx(vWorldXZ)), length(dFdy(vWorldXZ)));\n  pXZ = dFdx(vWorldXZ) * po.x + dFdy(vWorldXZ) * po.y;\n' +
+                ? '{ vec2 po = vSurf.y > 0.02 ? pixelOffset() : vec2(0.0);\n  groundPx = length(fwidth(vWorldXZ)); groundPxMin = min(length(dFdx(vWorldXZ)), length(dFdy(vWorldXZ))); groundPxMax = max(length(dFdx(vWorldXZ)), length(dFdy(vWorldXZ)));\n  pXZ = dFdx(vWorldXZ) * po.x + dFdy(vWorldXZ) * po.y;\n' +
                   // (on ground seen nearly edge-on a pixel is hundreds of metres: the block's middle would land on another hill,
                   // or in the sea, and values carried that far run out of range (a share of 5 mixes to colours that do not
                   // exist: the cyan and black specks). The move is held to what a block spans on ground tilted 10 to 1.)

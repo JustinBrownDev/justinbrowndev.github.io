@@ -790,18 +790,28 @@ vec2 canopyVor(vec2 p, int salt) {   // x: the nearest point's own number 0..1; 
     }
     return vec2(own, f2 - f1);
 }
-float canopyTone(vec2 xz, float m) {
+// low: how low the view is over the canopy (0: straight down; 1: along it). Seen from above in flat light the spread is
+// the Garajonay photograph's; seen at an angle in sun (photographs of rainforest from a tower, of spruce from a drone,
+// of a sunlit crown) it is two to three times that at every block size (0.30 s^-0.42 to one crown, s^-0.8 past it), and
+// lopsided: most blocks a little under the mean, a sixth of them sunlit at 1.5 to 2.5 times it: the tone is the
+// exponential of the sum, which gives that shape.
+float canopyTone(vec2 xz, float m, float low) {
     float s = m / blockCrown;
     vec2 x = (floor(xz / m) + 0.5) * m / blockCrown;
     vec2 cr = canopyVor(x, 11), lb = canopyVor(x / canopyLook.x, 23);
-    float sig = s <= 1.0 ? min(0.13 * pow(s, -0.37), 0.56) : 0.13 * pow(s, -1.6);
-    float wc = canopyLook.y * min(1.0, pow(s, -1.5)), wl = canopyLook.z * min(1.0, canopyLook.x / s);
+    float A = mix(0.13, 0.30, low);
+    float sig = s <= 1.0 ? min(A * pow(s, -mix(0.37, 0.42, low)), mix(0.56, 0.9, low)) : A * pow(s, -mix(1.6, 0.8, low));
+    float k = A / 0.13;
+    float wc = canopyLook.y * k * min(1.0, pow(s, -mix(1.5, 0.8, low))), wl = canopyLook.z * k * min(1.0, canopyLook.x / s);
     float fine = sqrt(max(sig * sig - wc * wc - wl * wl, 0.0));
     float leaf = ecoHash2(ivec2(floor(xz / m)) + ivec2(3 * int(m) + 5, 91)).x;
-    float v = 1.0 + 3.46 * (wc * (cr.x - 0.5) + wl * (lb.x - 0.5) + fine * (leaf - 0.5));
+    float g = 3.46 * (wc * (cr.x - 0.5) + wl * (lb.x - 0.5) + fine * (leaf - 0.5));
+    float sl = sqrt(log(1.0 + sig * sig));
+    float v = exp(g * sl / max(sig, 1e-4) - 0.5 * sl * sl);
+    float dark = canopySeam.y * (1.0 - 0.5 * low);
     float seam = clamp(1.0 - cr.y / (canopySeam.x + 0.6 * s), 0.0, 1.0) * clamp(1.0 - s / 0.5, 0.0, 1.0);
     float lseam = clamp(1.0 - lb.y / ((0.6 * canopySeam.x + 0.6 * s) / canopyLook.x), 0.0, 1.0) * clamp(1.0 - s / 0.15, 0.0, 1.0);
-    v *= (1.0 - canopySeam.y * seam) * (1.0 - 0.5 * canopySeam.y * lseam);
+    v *= (1.0 - dark * seam) * (1.0 - 0.5 * dark * lseam);
     return max(floor(v / canopyLook.w + 0.5) * canopyLook.w, 0.05);
 }
 `;
@@ -822,7 +832,7 @@ const UNIT_TONE = `
     vec2 po = (floor(gl_FragCoord.xy / vPix) + 0.5) * vPix - gl_FragCoord.xy;
     vec3 wp = vWp + dFdx(vWp) * po.x + dFdy(vWp) * po.y;
     float m = exp2(ceil(log2(clamp(vPix / (gl_FragCoord.w * pxPerRad), 0.05, 2048.0))));
-    diffuseColor.rgb *= canopyTone(wp.xz, m);
+    diffuseColor.rgb *= canopyTone(wp.xz, m, 1.0 - abs(vF.y));
 }
 `;
 

@@ -693,9 +693,12 @@ vec4 blockClip = vec4(0.0, 0.0, 2.0, 1.0);   // (nowhere)
     float sight = cameraPosition.y + (topY - cameraPosition.y) * (D0 + back) / D0;
     bool edge = topHeight(c.xz + (c.xz - cameraPosition.xz) / D0 * back) + c.height < sight - farTrees.z * c.height;
     if (c.grow > 0.0 && cc.w > 1.0 && position.y < 1.5 && (c.cover < farTrees.x || edge)) {
-        float n = cc.w < pixelAt.x ? 1.0 : cc.w < pixelAt.y ? 2.0 : cc.w < pixelAt.z ? 4.0 : 8.0;
+        float n = cc.w < pixelAt.y ? 2.0 : cc.w < pixelAt.z ? 4.0 : 8.0;
         vec2 want = vec2(c.wide, 2.0 * c.halfD) * pxPerRad / cc.w;
         vec2 sz = max(floor(want / n + 0.5), vec2(1.0)) * n;
+        // (a tree smaller than a block is not every time a whole block: as often as its share of one, so open
+        // stands do not fill up with distance)
+        if (fRand(cell, ringParams.y + 60.0) >= (want.x * want.y) / (sz.x * sz.y)) sz = vec2(0.0);
         vec2 at = (cc.xy / cc.w * 0.5 + 0.5) * viewPx;
         vec2 lo = floor((at - 0.5 * sz) / n + 0.5) * n;
         vec2 uv = position.y < 0.5 ? (position.x < 0.5 ? vec2(0.0) : position.x < 1.5 ? vec2(1.0, 0.0) : vec2(1.0))

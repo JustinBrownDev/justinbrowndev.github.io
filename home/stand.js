@@ -83,7 +83,7 @@ void main() {
             'vBary = aBary; vPix = 1.0;\n' +
             'if (wood < 0.5) {\n' +
             '  float depthV = distance(cameraPosition, instanceMatrix[3].xyz);\n' +
-            '  vPix = depthV < pixelAt.x ? 1.0 : depthV < pixelAt.y ? 2.0 : depthV < pixelAt.z ? 4.0 : 8.0;\n' +
+            '  vPix = depthV < pixelAt.y ? 2.0 : depthV < pixelAt.z ? 4.0 : 8.0;   // (leaves: never finer than 2 pixels)\n' +
             '  if (vPix > 1.5) {\n' +
             '    float inPx = aMid.w * length(instanceMatrix[0].xyz) * pxPerRad / depthV;\n' +
             '    float sc = min(1.0 + 0.75 * vPix / max(inPx, 0.25), 4.0);\n' +

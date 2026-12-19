@@ -136,6 +136,16 @@ uniform vec2 blockSun;
 uniform float blockCrown;
 vec2 ecoHash2(ivec2 c);
 vec3 crownNear(vec2 p);
+// Foliage density by area. The cover picture (eco-cover: R plants, G trees) is kept as a pyramid: each level the
+// mean of the four cells under it (its mipmaps), so a zone's density is one lookup at the level of the zone's size,
+// and a quarter of the zone is the same lookup one level down at the quarter's middle: the four quarters average to
+// the zone. A block of pixels asks for the density of the ground it covers, at its own size, never finer.
+vec4 zoneCover(vec2 xz, float size) {
+    float cell = 1.0 / (ecoScale.x * float(textureSize(ecoCover, 0).x));
+    vec2 mid = (floor(xz / size) + 0.5) * size;
+    return textureLod(ecoCover, (mid + ecoOffset) * ecoScale, log2(max(size / cell, 1.0)));
+}
+vec4 blockCover = vec4(0.0);
 void blockAt(vec2 xz) {
     blockRand = -1.0; blockTone = 0.0;
     if (pixelN < BLOCK_FOLIAGE) return;
@@ -143,6 +153,7 @@ void blockAt(vec2 xz) {
     float m = exp2(ceil(log2(clamp(groundPx * pixelN, 1e-3, 2048.0))));
     if (!(m > 0.0)) m = 2048.0;
     blockRand = ecoHash2(ivec2(floor(xz / m)) + ivec2(int(m))).x;
+    blockCover = zoneCover(xz, m);
     float D = max(blockCrown, m);
     // the nearest crown of a jittered lattice (not the cell's own: cells show as a grid)
     vec3 cr = crownNear(xz / D + float(int(D)) * 0.37);
@@ -197,6 +208,11 @@ vec3 ecoGround(vec3 base, vec2 xz, float plants, float trees) {
     // (multisampling shades edge pixels a little outside the triangle, where vertex values extrapolate
     // below 0: sqrt or pow of that is NaN, a black dot no fog hides: the dots along ridges from afar)
     plants = clamp(plants, 0.0, 1.0); trees = clamp(trees, 0.0, 1.0);
+    if (blockRand >= 0.0) {   // a block: the density of the zone it covers (not of the point at its middle)
+        float here = max(texture2D(ecoCover, (xz + ecoOffset) * ecoScale).r, 0.02);
+        plants = blockCover.r * clamp(plants / here, 0.0, 1.0);
+        trees = blockCover.g;
+    }
     canopyValue = trees > 0.004 ? canopyAt(xz) : 0.0;
     vec3 col = texture2D(ecoColor, (xz + ecoOffset) * ecoScale).rgb;
     col = mix(col, litterColor, litter * trees * sqrt(trees));

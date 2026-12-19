@@ -915,8 +915,11 @@ export async function createTerrain({ scene, collision, renderer = null, lakeSur
         renderer.setRenderTarget(prevTarget);
         renderer.setClearColor(prevColor, prevAlpha);
         mat.dispose();
-        Object.assign(lakeUniforms, { lakeMap: { value: target.texture }, lakeSize: { value: new THREE.Vector2(W, H) },
-            lakeExtent: { value: extent }, lakeBase: { value: base } });
+        // (the values set in place: the ground's far and light variants are compiled before this map is drawn and hold these
+        // very objects. New objects here left them with no map: past the near levels, and at the light quality, a lake's bed
+        // was drawn dry)
+        lakeUniforms.lakeMap.value = target.texture; lakeUniforms.lakeSize.value.set(W, H);
+        lakeUniforms.lakeExtent.value.copy(extent); lakeUniforms.lakeBase.value = base;
     }
     // The highest ground under (x, z) (the top of any overhang), or null: from the finest level loaded there
     // (the baked mesh near the viewer; further off a simplified level, within its tolerance).

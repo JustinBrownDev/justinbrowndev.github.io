@@ -213,7 +213,8 @@ def drape(pos, tris, rivers, cfg=None, log=print, lks=()):
             xy = p[:, :2] + n * (p[:, 3:4] + off[:, None]) * sign
             ge = G[np.clip(np.round((xy[:, 1] - z0) / h).astype(int), 0, nz - 1), np.clip(np.round((xy[:, 0] - x0) / h).astype(int), 0, nx - 1)]
             v[s::3] = np.c_[xy[:, 0], level, xy[:, 1]]
-            bedv[s::3] = np.c_[xy[:, 0], np.where(np.isfinite(ge), ge, level), xy[:, 1]]
+            # (with no bank the water has no edge to stand against: it thins out to nothing there, as on a flat it would spread)
+            bedv[s::3] = np.c_[xy[:, 0], np.where(np.isfinite(ge) & found, ge, level), xy[:, 1]]
         v[1::3] = np.c_[p[:, 0], level, p[:, 1]]
         # the middle's depth: the mesh's, or what a river of this width has where that is more (depth goes with width:
         # hydraulic geometry; the mesh cannot hold a bed a metre under a sill it draws 0.3 m under the water)

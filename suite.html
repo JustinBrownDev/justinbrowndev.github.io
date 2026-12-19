@@ -44,7 +44,7 @@ const kinds = only ? [only] : F.KINDS, trees = [];
 let x = 0;
 const lin = (v) => Math.pow(v, 2.2);
 for (const kind of kinds) {
-    const t = F.build(kind, +(q.get('seed') || 42), { leaves: mode });
+    const t = F.build(kind, +(q.get('seed') || 42), { leaves: mode, level: q.get('level') || 'literal' });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(t.positions, 3));
     g.setAttribute('color', new THREE.BufferAttribute(t.colors.map(lin), 3));

@@ -130,6 +130,31 @@ export const SPECIES = {
 };
 export const KINDS = Object.keys(SPECIES);
 
+// ---------- trimming down ----------
+// The literal tree is the truth; each level below it gives something up, by rule, on the SAME tree (the skeleton
+// and every leaf's numbers are grown the same at every level; a level only decides what gets a triangle):
+//   seg      an axis keeps one point in this many (straighter limbs)
+//   sides    a tube's sides by its radius: under [0] three, under [1] four, under [2] six, else nine
+//   ribbon   an axis thinner than this (m) is a flat tapering ribbon, not a tube (one piece; three where it bends)
+//   blade    one leaf blade drawn for this many (each drawn one larger by the square root: the leaf area is kept)
+//   bundle   one wedge drawn for this many needle bundles (as long, wider by the count: the needle area is kept)
+//   needle   the same for single needles; brush: needles under a centimetre are not drawn one by one at all: the
+//            shoot they clothe is drawn as their outline (two crossed strips as wide as the needles stand out)
+//   leafTris triangles a blade (4: folded along the midrib; 2: flat)
+//   frondSegs, pairStride   a palm frond's pieces; one leaflet pair drawn for this many
+export const LEVELS = {
+    literal: { seg: 1, sides: [0.012, 0.05, 0.14], ribbon: 0, blade: 1, bundle: 1, needle: 1, brush: false, leafTris: 4, frondSegs: 14, pairStride: 1 },
+    t1: { seg: 2, sides: [0.02, 0.07, 0.2], ribbon: 0, blade: 2, bundle: 2, needle: 3, brush: false, leafTris: 2, frondSegs: 10, pairStride: 1 },
+    t2: { seg: 3, sides: [0.03, 0.09, 0.25], ribbon: 0.006, blade: 4, bundle: 6, needle: 8, brush: false, leafTris: 2, frondSegs: 8, pairStride: 2 },
+    t3: { seg: 4, sides: [0.05, 0.12, 0.3], ribbon: 0.012, blade: 8, bundle: 16, needle: 8, brush: true, leafTris: 2, frondSegs: 6, pairStride: 2 },
+    t4: { seg: 5, sides: [0.06, 0.16, 0.4], ribbon: 0.02, blade: 14, bundle: 40, needle: 8, brush: true, leafTris: 2, frondSegs: 5, pairStride: 3 },
+};
+function thin(pts, lv, curved) {   // the points of an axis a level keeps
+    const n = pts.length - 1, pieces = Math.min(n, pts[0].r < lv.ribbon ? (curved ? 3 : 1) : Math.max(1, Math.ceil(n / lv.seg))), out = [];
+    for (let i = 0; i <= pieces; i++) out.push(pts[Math.round(i * n / pieces)]);
+    return out;
+}
+
 // ---------- the mesh ----------
 function mesh() {
     const m = { pos: [], col: [], leaf: [], card: [], wood: 0, leaves: 0, leafTris: 0, axes: [0, 0, 0, 0, 0] };
@@ -143,8 +168,19 @@ function mesh() {
     return m;
 }
 // a tapering tube along points [{ p, r }]: as many sides as its thickness needs (a twig is three)
-function tube(m, pts, color) {
-    const r0 = pts[0].r, sides = r0 < 0.012 ? 3 : r0 < 0.05 ? 4 : r0 < 0.14 ? 6 : 9;
+function tube(m, pts, color, lv = LEVELS.literal) {
+    const r0 = pts[0].r, sides = r0 < lv.sides[0] ? 3 : r0 < lv.sides[1] ? 4 : r0 < lv.sides[2] ? 6 : 9;
+    if (r0 < lv.ribbon) {   // a ribbon: as wide as the twig shows on average, lying level
+        let prev = null;
+        for (let i = 0; i < pts.length; i++) {
+            const d = norm(sub(pts[Math.min(i + 1, pts.length - 1)].p, pts[Math.max(i - 1, 0)].p));
+            let s = cross(d, UP); s = mul(len(s) < 0.05 ? perp(d) : norm(s), pts[i].r * 1.5);
+            const cur = [sub(pts[i].p, s), add(pts[i].p, s)];
+            if (prev) { m.tri(prev[0], prev[1], cur[1], color, 0); m.tri(prev[0], cur[1], cur[0], color, 0); }
+            prev = cur;
+        }
+        return;
+    }
     let u = perp(norm(sub(pts[1].p, pts[0].p))), prev = null;
     for (let i = 0; i < pts.length; i++) {
         const d = norm(sub(pts[Math.min(i + 1, pts.length - 1)].p, pts[Math.max(i - 1, 0)].p));
@@ -170,30 +206,51 @@ function along(pts, s) {
 }
 const jitter = (c, f) => [c[0] * f, c[1] * f, c[2] * f];
 
-// a leaf: the literal outline, from its base B out along d, its blade across `side`, its face `nrm`
-function leaf(m, B, d, side, nrm, L, rnd, color) {
+// a leaf: the literal outline, from its base B out along d, its blade across `side`, its face `nrm`.
+// k: how many leaves this one stands for (1: itself); emit: whether it is drawn at all (its numbers are used up either way)
+function leaf(m, B, d, side, nrm, L, rnd, color, k, emit, lv) {
     const c = jitter(color, 0.82 + 0.36 * rnd());
-    const l = L.len * (0.8 + 0.4 * rnd());
-    if (L.shape === 'needle') { const w = mul(side, L.wid / 2); m.tri(sub(B, w), add(B, w), add(B, mul(d, l)), c, 1); m.leaves++; return; }
-    if (L.shape === 'bundle') {   // three needles from one sheath, a few degrees apart
-        for (let k = 0; k < 3; k++) {
-            const a = k / 3 * 2 * Math.PI, dk = norm(add(d, add(mul(side, 0.1 * Math.cos(a)), mul(nrm, 0.1 * Math.sin(a)))));
+    let l = L.len * (0.8 + 0.4 * rnd());
+    const wr = rnd();
+    if (!emit) return;
+    m.leaves++;
+    if (L.shape === 'needle') { const w = mul(side, L.wid * k / 2); m.tri(sub(B, w), add(B, w), add(B, mul(d, l)), c, 1); return; }
+    if (L.shape === 'bundle') {
+        if (k > 1) { const w = mul(side, L.wid * 3 * k / 2); m.tri(sub(B, w), add(B, w), add(add(B, mul(d, l)), [0, -L.droop * 0.25 * l, 0]), c, 1); return; }
+        for (let q = 0; q < 3; q++) {   // three needles from one sheath, a few degrees apart
+            const a = q / 3 * 2 * Math.PI, dk = norm(add(d, add(mul(side, 0.1 * Math.cos(a)), mul(nrm, 0.1 * Math.sin(a)))));
             const w = mul(side, L.wid / 2), tip = add(add(B, mul(dk, l)), [0, -L.droop * 0.25 * l, 0]);
             m.tri(sub(B, w), add(B, w), tip, c, 1);
         }
-        m.leaves += 3; return;
+        return;
     }
     // a blade: base, widest at wideAt, tip; folded a little along the midrib (two halves, four triangles)
-    const w = L.wid * (0.85 + 0.3 * rnd()) / 2, at = add(B, mul(d, L.wideAt * l));
-    const mid = sub(at, mul(nrm, L.fold * w * 2)), lf = sub(at, mul(side, w)), rt = add(at, mul(side, w));
-    const tip = add(add(B, mul(d, l)), mul(nrm, -L.droop * 0.3 * l));
+    const sc = Math.sqrt(k); l *= sc;
+    const w = L.wid * (0.85 + 0.3 * wr) / 2 * sc, at = add(B, mul(d, L.wideAt * l));
+    const lf = sub(at, mul(side, w)), rt = add(at, mul(side, w)), tip = add(add(B, mul(d, l)), mul(nrm, -L.droop * 0.3 * l));
+    if (lv.leafTris === 2) { m.tri(B, tip, lf, c, 1); m.tri(B, rt, tip, c, 1); return; }
+    const mid = sub(at, mul(nrm, L.fold * w * 2));
     m.tri(B, mid, lf, c, 1); m.tri(B, rt, mid, c, 1); m.tri(lf, mid, tip, c, 1); m.tri(mid, rt, tip, c, 1);
+}
+// needles too small to draw: the shoot they clothe, as their outline
+function brush(m, pts, total, L, color, rnd) {
+    const s0 = Math.max(total - L.span, 0.02), a = along(pts, s0), b = along(pts, total), c = jitter(color, 0.82 + 0.36 * rnd());
+    const hw = L.len * Math.sin(L.angle * DEG);
+    let s = cross(a.d, UP); s = len(s) < 0.05 ? perp(a.d) : norm(s);
+    for (const side of [s, cross(a.d, s)]) {
+        const wa = mul(side, hw + a.r), wb = mul(side, hw * 0.7 + b.r), tip = add(b.p, mul(b.d, L.len));
+        m.tri(sub(a.p, wa), add(a.p, wa), add(tip, wb), c, 1); m.tri(sub(a.p, wa), add(tip, wb), sub(tip, wb), c, 1);
+    }
     m.leaves++;
 }
 // the leaves of an axis: on its last `span` metres, node after node, in the species' arrangement
 function leavesAlong(m, pts, total, L, rndAxis, color, st) {
     const rnd = counter(Math.floor(rndAxis() * 4294967296));   // (the leaves' own numbers: the wood is the same however the leaves are drawn)
-    if (st.mode === 'spray') { spray(m, pts, total, L, rnd, color); st.tips.push(pts[pts.length - 1].p); return; }
+    const lv = st.lv;
+    st.tips.push(pts[pts.length - 1].p);
+    if (st.mode === 'spray') { spray(m, pts, total, L, rnd, color); return; }
+    if (L.shape === 'needle' && lv.brush) { brush(m, pts, total, L, color, rnd); return; }
+    const k = L.shape === 'blade' ? lv.blade : L.shape === 'bundle' ? lv.bundle : lv.needle;
     let phi = rnd() * 2 * Math.PI;
     for (let s = Math.max(total - L.span, 0.02); s < total; s += L.every) {
         const q = along(pts, s), u = perp(q.d), v = cross(q.d, u);
@@ -206,10 +263,10 @@ function leavesAlong(m, pts, total, L, rndAxis, color, st) {
             let side = cross(d, UP);
             side = len(side) < 0.05 ? cross(d, radial) : side;
             side = norm(side);
-            leaf(m, add(q.p, mul(radial, q.r)), d, side, cross(side, d), L, rnd, color);
+            // (which leaves are kept is by their own numbers, not every k-th: every k-th of a spiral all face one way)
+            leaf(m, add(q.p, mul(radial, q.r)), d, side, cross(side, d), L, rnd, color, k, rnd() * k < 1, lv);
         }
     }
-    st.tips.push(pts[pts.length - 1].p);
 }
 
 // Step 1 down from the literal tree: the leaves of a shoot without a triangle for each leaf. The wood stays as it
@@ -292,7 +349,9 @@ function shoot(m, S, o, rnd, st) {
         const flare = o.order === 0 ? 1 + 0.7 * Math.exp(-t * o.len / 0.35) : 1;   // the stem's foot spreads into the roots
         pts.push({ p, r: Math.max(o.r * (1 - (1 - A.tip) * Math.pow(t, 0.85)) * flare, 0.0025), s: t * o.len });
     }
-    tube(m, pts, jitter(st.bark, 0.9 + 0.2 * rnd()));
+    const bark = jitter(st.bark, 0.9 + 0.2 * rnd());
+    // (a shoot wholly clothed in needles that are drawn as its outline needs no wood drawn under them)
+    if (!(st.lv.brush && st.mode !== 'spray' && S.leaves.shape === 'needle' && o.order >= 1 && o.len <= S.leaves.span + 0.03)) tube(m, thin(pts, st.lv, Math.abs(A.up) > 0.15), bark, st.lv);
     m.axes[o.order]++;
     if (o.order === 0) st.top = Math.max(st.top, p[1]);
     const C = S.orders[o.order + 1];
@@ -325,7 +384,7 @@ function props(m, S, rnd, st, lean) {
             const t = i / n, x = reach * Math.pow(t, 0.75), y = from[1] * (1 - Math.pow(t, 1.9)) + 0.12 * Math.sin(Math.PI * t) * reach;
             pts.push({ p: [from[0] + out[0] * x, Math.max(y, -0.15) * (i === n ? 0 : 1) - (i === n ? 0.15 : 0), from[2] + out[2] * x], r: r * (1 - 0.45 * t) });
         }
-        tube(m, pts, jitter(st.bark, 0.85 + 0.25 * rnd())); m.axes[4]++;
+        tube(m, thin(pts, st.lv, true), jitter(st.bark, 0.85 + 0.25 * rnd()), st.lv); m.axes[4]++;
         if (fork && rnd() < P.fork) { const k = 4 + Math.floor(rnd() * 3); root(pts[k].p, az + (rnd() < 0.5 ? -1 : 1) * (0.5 + 0.5 * rnd()), reach * 0.45 * (0.7 + 0.6 * rnd()), pts[k].r * 0.75, false); }
     };
     let phi = rnd() * 6.283;
@@ -345,7 +404,7 @@ function palm(m, S, rnd, st) {
         const t = i / n, ring = i % 2 ? 1.0 : 0.93;   // the rings of leaf scars
         pts.push({ p: mul(lean, t * S.trunk), r: S.radius * ring * (1 + 0.35 * Math.exp(-t * S.trunk / 0.5) + 0.12 * Math.max(0, t - 0.85) / 0.15) });
     }
-    tube(m, pts, st.bark); m.axes[0]++;
+    tube(m, thin(pts, { ribbon: 0, seg: Math.min(st.lv.seg, 3) }), st.bark, st.lv); m.axes[0]++;
     const top = mul(lean, S.trunk);
     let phi = rnd() * 6.283;
     for (let i = 0; i < S.bases; i++) {   // cut leaf bases: the "pineapple" below the crown
@@ -366,17 +425,18 @@ function palm(m, S, rnd, st) {
             d = norm(add(d, [0, -0.085 * (0.4 + age) * (k / segs + 0.3), 0]));   // the rachis arches under its own weight
             p = add(p, mul(d, L / segs));
         }
-        tube(m, R, jitter(st.leaf, 0.7)); m.axes[1]++;
+        { const keep = []; for (let k = 0; k <= st.lv.frondSegs; k++) keep.push(R[Math.round(k * segs / st.lv.frondSegs)]); tube(m, keep, jitter(st.leaf, 0.7), st.lv); } m.axes[1]++;
         const color = jitter(st.leaf, (0.8 + 0.3 * rnd()) * (1 - 0.25 * Math.max(0, age - 0.8) / 0.2));
         for (let k = 0; k < S.pairs; k++) {
             const t = 0.06 + 0.94 * (k + 0.5) / S.pairs, q = along(R, t * L);
             let side = cross(q.d, UP); side = norm(len(side) < 0.05 ? cross(q.d, out) : side);
             const upv = cross(side, q.d), spine = t < S.spines;
             const ll = spine ? 0.14 : S.leaflet[0] * (0.55 + 0.45 * Math.sin(Math.PI * Math.min((t - S.spines) / (1 - S.spines) * 0.9 + 0.1, 1))) * (0.85 + 0.3 * rnd());
+            if (k % st.lv.pairStride) continue;
             for (const sg of [-1, 1]) {
                 // a leaflet leaves the rachis forward and a little upward (the frond is a shallow V), and droops at its end
                 const ld = norm(add(add(mul(q.d, 0.62), mul(side, sg * 0.78)), mul(upv, 0.32 + 0.2 * rnd())));
-                const w = mul(q.d, (spine ? 0.006 : S.leaflet[1]) / 2), tip = add(add(q.p, mul(ld, ll)), [0, spine ? 0 : -0.22 * ll, 0]);
+                const w = mul(q.d, (spine ? 0.006 : S.leaflet[1]) * st.lv.pairStride / 2), tip = add(add(q.p, mul(ld, ll)), [0, spine ? 0 : -0.22 * ll, 0]);
                 m.tri(sub(q.p, w), add(q.p, w), tip, color, 1); m.leaves++;
             }
         }
@@ -387,7 +447,7 @@ function palm(m, S, rnd, st) {
 
 export function build(kind, seed = 42, opts = {}) {
     const S = SPECIES[kind], rnd = counter(seed * 7919 + KINDS.indexOf(kind) * 104729 + 1), m = mesh();
-    const st = { bark: hex(S.bark), leaf: hex(S.leaf), tips: [], top: 0, mode: opts.leaves || 'literal' };
+    const st = { bark: hex(S.bark), leaf: hex(S.leaf), tips: [], top: 0, mode: opts.leaves || 'literal', lv: LEVELS[opts.level || 'literal'] };
     if (S.palm) palm(m, S, rnd, st);
     else {
         let phi = rnd() * 6.283;
@@ -411,4 +471,4 @@ export function build(kind, seed = 42, opts = {}) {
     return { kind, name: S.name, positions: new Float32Array(m.pos), colors: new Float32Array(m.col), leaf: new Float32Array(m.leaf), card: new Float32Array(m.card), height: st.top, focus, close: S.close,
         stats: { leaves: m.leaves, leafTriangles: m.leafTris, woodTriangles: m.wood, axes: m.axes.slice() } };
 }
-export default { SPECIES, KINDS, build, sprayUniforms, LEAF_SPRAY_GLSL };
+export default { SPECIES, KINDS, LEVELS, build, sprayUniforms, LEAF_SPRAY_GLSL };

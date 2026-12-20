@@ -1,0 +1,552 @@
+{
+ "cellMeters": 15,
+ "samples": [
+  6650,
+  8000
+ ],
+ "axes": "landtype.png pixel (col j, row i) is the cell at x = j * cellMeters, z = i * cellMeters; x east, z south",
+ "decode": "value < 250: cover = value // 16, rock = value % 16; 250 lake; 255 sea",
+ "coverdepth": "coverdepth.png: metres of loose cover over sound rock (soil + saprolite) = value * 0.1; 255 = 25.5 m or more, and the sea",
+ "landKm2": 2294.6,
+ "rock": [
+  {
+   "id": 1,
+   "key": "basalt",
+   "name": "massive basalt (flow cores)",
+   "is": "The pile's hard beds: thick lava flow interiors. Dense, dark, hard to work; the island's hardest common stone (the nearest thing to whinstone).",
+   "km2": 392.51
+  },
+  {
+   "id": 2,
+   "key": "rubble",
+   "name": "rubbly basalt and ash beds",
+   "is": "The pile's soft beds: clinker, scoria, ash and tuff between the flows. Easily dug; cinder and tuff (light walling stone, road metal, a pozzolan for mortar).",
+   "km2": 1046.24
+  },
+  {
+   "id": 3,
+   "key": "core",
+   "name": "crystalline core",
+   "is": "The intrusion under the old volcanoes, unroofed by erosion: coarse-grained gabbro and dolerite with sheeting joints. The island's stand-in for granite: big sound blocks, millstones.",
+   "km2": 25.48
+  },
+  {
+   "id": 4,
+   "key": "lava",
+   "name": "young lava",
+   "is": "Flows of the volcanism still under way: bare, glassy, little weathered. Fresh basalt, scoria, pumice, volcanic glass; sulphur and alum near vents are not modelled.",
+   "km2": 0.0
+  },
+  {
+   "id": 5,
+   "key": "limestone",
+   "name": "reef limestone",
+   "is": "Coral reef rock, raised or at the shore: soluble (karst, caves). Lime for burning, soft white building stone. No chalk, so no flint.",
+   "km2": 0.19
+  },
+  {
+   "id": 6,
+   "key": "beachrock",
+   "name": "beachrock",
+   "is": "Beach sand cemented by carbonate in the tide zone: slabs at the shore. Flagstone, lime.",
+   "km2": 0.04
+  },
+  {
+   "id": 7,
+   "key": "eolianite",
+   "name": "eolianite",
+   "is": "Old carbonate dunes cemented to a soft sandy limestone. Cut with a saw, hardens in air (Bermuda's building stone); the island's only sandstone.",
+   "km2": 6.24
+  },
+  {
+   "id": 8,
+   "key": "duricrust",
+   "name": "laterite crust",
+   "is": "Iron and aluminium crust hardened on deeply rotted basalt on old stable ground. Iron ore (poor to fair), red and yellow ochre, cut laterite blocks.",
+   "km2": 823.9
+  }
+ ],
+ "cover": [
+  {
+   "id": 0,
+   "key": "bare",
+   "name": "bare rock",
+   "is": "Less than soilMinMeters of loose cover: the rock is at the surface (quarry ground).",
+   "km2": 516.97
+  },
+  {
+   "id": 1,
+   "key": "soil",
+   "name": "soil on rock",
+   "is": "Soil formed in place on the rock under it; under residualMinMeters of rotted rock.",
+   "km2": 58.52
+  },
+  {
+   "id": 2,
+   "key": "residual",
+   "name": "residual clay",
+   "is": "Soil on deeply rotted rock (saprolite): red and brown clay weathered from basalt in place. Potter's and brick clay (iron-rich, fires red), ochre, daub.",
+   "km2": 1325.07
+  },
+  {
+   "id": 3,
+   "key": "talus",
+   "name": "talus and blocks",
+   "is": "Coarse debris: scree under walls, landslide and debris-flow deposits, boulder beds. Loose stone for the picking.",
+   "km2": 53.53
+  },
+  {
+   "id": 4,
+   "key": "alluvium",
+   "name": "alluvium",
+   "is": "Silt, clay and fine sand laid by rivers and lakes: floodplains, deltas, lake fills. Alluvial clay (brick earth), the best ploughland.",
+   "km2": 322.64
+  },
+  {
+   "id": 5,
+   "key": "sandCarbonate",
+   "name": "shell and coral sand",
+   "is": "Beach and dune sand that is mostly carbonate. Lime, glass sand of a poor kind, marl for fields.",
+   "km2": 1.44
+  },
+  {
+   "id": 6,
+   "key": "sandVolcanic",
+   "name": "volcanic sand",
+   "is": "Beach and dune sand of basalt grains: black sand, with magnetite and olivine sorted by the waves. Iron sand.",
+   "km2": 8.16
+  },
+  {
+   "id": 7,
+   "key": "waterlogged",
+   "name": "waterlogged ground",
+   "is": "The water table at the surface on gentle ground: fen, marsh, bog. Where peat would lie: the model grows no upland peat, so this is a reading, not a deposit. Reed, rush, bog iron.",
+   "km2": 0.0
+  },
+  {
+   "id": 8,
+   "key": "tidal",
+   "name": "tidal flat",
+   "is": "Mud and sand between the tides, not held by mangrove. Salt (boiling, pans where the climate is dry), shellfish beds.",
+   "km2": 7.77
+  },
+  {
+   "id": 9,
+   "key": "peat",
+   "name": "mangrove peat",
+   "is": "Peat built by mangrove roots and litter in still tidal water; it lies where it grew. Salty peat: fuel after drying, salt from its ash.",
+   "km2": 0.51
+  }
+ ],
+ "classes": [
+  {
+   "value": 255,
+   "name": "sea",
+   "km2": 9673.05,
+   "color": "20405c"
+  },
+  {
+   "value": 34,
+   "name": "residual clay on rubbly basalt and ash beds",
+   "km2": 578.08,
+   "color": "b5562f"
+  },
+  {
+   "value": 40,
+   "name": "residual clay on laterite crust",
+   "km2": 534.33,
+   "color": "b5562f"
+  },
+  {
+   "value": 2,
+   "name": "rubbly basalt and ash beds, bare",
+   "km2": 359.61,
+   "color": "8a7a6a"
+  },
+  {
+   "value": 72,
+   "name": "alluvium on laterite crust",
+   "km2": 274.63,
+   "color": "c8b46a"
+  },
+  {
+   "value": 33,
+   "name": "residual clay on massive basalt (flow cores)",
+   "km2": 204.41,
+   "color": "b5562f"
+  },
+  {
+   "value": 1,
+   "name": "massive basalt (flow cores), bare",
+   "km2": 142.99,
+   "color": "5a5a60"
+  },
+  {
+   "value": 18,
+   "name": "soil on rubbly basalt and ash beds",
+   "km2": 38.45,
+   "color": "90926c"
+  },
+  {
+   "value": 50,
+   "name": "talus and blocks on rubbly basalt and ash beds",
+   "km2": 34.52,
+   "color": "9c9c94"
+  },
+  {
+   "value": 66,
+   "name": "alluvium on rubbly basalt and ash beds",
+   "km2": 29.47,
+   "color": "c8b46a"
+  },
+  {
+   "value": 17,
+   "name": "soil on massive basalt (flow cores)",
+   "km2": 17.5,
+   "color": "788267"
+  },
+  {
+   "value": 49,
+   "name": "talus and blocks on massive basalt (flow cores)",
+   "km2": 14.18,
+   "color": "9c9c94"
+  },
+  {
+   "value": 3,
+   "name": "crystalline core, bare",
+   "km2": 11.59,
+   "color": "b08aa0"
+  },
+  {
+   "value": 65,
+   "name": "alluvium on massive basalt (flow cores)",
+   "km2": 11.45,
+   "color": "c8b46a"
+  },
+  {
+   "value": 35,
+   "name": "residual clay on crystalline core",
+   "km2": 6.27,
+   "color": "b5562f"
+  },
+  {
+   "value": 104,
+   "name": "volcanic sand on laterite crust",
+   "km2": 5.3,
+   "color": "4a4a55"
+  },
+  {
+   "value": 130,
+   "name": "tidal flat on rubbly basalt and ash beds",
+   "km2": 3.64,
+   "color": "8f8a78"
+  },
+  {
+   "value": 71,
+   "name": "alluvium on eolianite",
+   "km2": 3.59,
+   "color": "c8b46a"
+  },
+  {
+   "value": 56,
+   "name": "talus and blocks on laterite crust",
+   "km2": 3.52,
+   "color": "9c9c94"
+  },
+  {
+   "value": 67,
+   "name": "alluvium on crystalline core",
+   "km2": 3.48,
+   "color": "c8b46a"
+  },
+  {
+   "value": 8,
+   "name": "laterite crust, bare",
+   "km2": 2.75,
+   "color": "8a3b22"
+  },
+  {
+   "value": 19,
+   "name": "soil on crystalline core",
+   "km2": 2.55,
+   "color": "a39a87"
+  },
+  {
+   "value": 136,
+   "name": "tidal flat on laterite crust",
+   "km2": 2.39,
+   "color": "8f8a78"
+  },
+  {
+   "value": 250,
+   "name": "lake",
+   "km2": 2.34,
+   "color": "4f86b8"
+  },
+  {
+   "value": 98,
+   "name": "volcanic sand on rubbly basalt and ash beds",
+   "km2": 1.94,
+   "color": "4a4a55"
+  },
+  {
+   "value": 39,
+   "name": "residual clay on eolianite",
+   "km2": 1.93,
+   "color": "b5562f"
+  },
+  {
+   "value": 51,
+   "name": "talus and blocks on crystalline core",
+   "km2": 1.29,
+   "color": "9c9c94"
+  },
+  {
+   "value": 129,
+   "name": "tidal flat on massive basalt (flow cores)",
+   "km2": 1.26,
+   "color": "8f8a78"
+  },
+  {
+   "value": 88,
+   "name": "shell and coral sand on laterite crust",
+   "km2": 0.84,
+   "color": "f2e6b0"
+  },
+  {
+   "value": 97,
+   "name": "volcanic sand on massive basalt (flow cores)",
+   "km2": 0.58,
+   "color": "4a4a55"
+  },
+  {
+   "value": 146,
+   "name": "mangrove peat on rubbly basalt and ash beds",
+   "km2": 0.28,
+   "color": "3a2e22"
+  },
+  {
+   "value": 87,
+   "name": "shell and coral sand on eolianite",
+   "km2": 0.28,
+   "color": "f2e6b0"
+  },
+  {
+   "value": 82,
+   "name": "shell and coral sand on rubbly basalt and ash beds",
+   "km2": 0.25,
+   "color": "f2e6b0"
+  },
+  {
+   "value": 135,
+   "name": "tidal flat on eolianite",
+   "km2": 0.21,
+   "color": "8f8a78"
+  },
+  {
+   "value": 103,
+   "name": "volcanic sand on eolianite",
+   "km2": 0.19,
+   "color": "4a4a55"
+  },
+  {
+   "value": 131,
+   "name": "tidal flat on crystalline core",
+   "km2": 0.16,
+   "color": "8f8a78"
+  },
+  {
+   "value": 152,
+   "name": "mangrove peat on laterite crust",
+   "km2": 0.13,
+   "color": "3a2e22"
+  },
+  {
+   "value": 99,
+   "name": "volcanic sand on crystalline core",
+   "km2": 0.13,
+   "color": "4a4a55"
+  },
+  {
+   "value": 133,
+   "name": "tidal flat on reef limestone",
+   "km2": 0.08,
+   "color": "8f8a78"
+  },
+  {
+   "value": 81,
+   "name": "shell and coral sand on massive basalt (flow cores)",
+   "km2": 0.08,
+   "color": "f2e6b0"
+  },
+  {
+   "value": 145,
+   "name": "mangrove peat on massive basalt (flow cores)",
+   "km2": 0.05,
+   "color": "3a2e22"
+  },
+  {
+   "value": 37,
+   "name": "residual clay on reef limestone",
+   "km2": 0.04,
+   "color": "b5562f"
+  },
+  {
+   "value": 149,
+   "name": "mangrove peat on reef limestone",
+   "km2": 0.02,
+   "color": "3a2e22"
+  },
+  {
+   "value": 21,
+   "name": "soil on reef limestone",
+   "km2": 0.02,
+   "color": "b7bd95"
+  },
+  {
+   "value": 134,
+   "name": "tidal flat on beachrock",
+   "km2": 0.02,
+   "color": "8f8a78"
+  },
+  {
+   "value": 7,
+   "name": "eolianite, bare",
+   "km2": 0.02,
+   "color": "e2d2ae"
+  },
+  {
+   "value": 147,
+   "name": "mangrove peat on crystalline core",
+   "km2": 0.01,
+   "color": "3a2e22"
+  },
+  {
+   "value": 101,
+   "name": "volcanic sand on reef limestone",
+   "km2": 0.01,
+   "color": "4a4a55"
+  },
+  {
+   "value": 151,
+   "name": "mangrove peat on eolianite",
+   "km2": 0.01,
+   "color": "3a2e22"
+  },
+  {
+   "value": 55,
+   "name": "talus and blocks on eolianite",
+   "km2": 0.01,
+   "color": "9c9c94"
+  },
+  {
+   "value": 102,
+   "name": "volcanic sand on beachrock",
+   "km2": 0.01,
+   "color": "4a4a55"
+  },
+  {
+   "value": 5,
+   "name": "reef limestone, bare",
+   "km2": 0.01,
+   "color": "d8d0bc"
+  },
+  {
+   "value": 53,
+   "name": "talus and blocks on reef limestone",
+   "km2": 0.01,
+   "color": "9c9c94"
+  },
+  {
+   "value": 69,
+   "name": "alluvium on reef limestone",
+   "km2": 0.01,
+   "color": "c8b46a"
+  },
+  {
+   "value": 70,
+   "name": "alluvium on beachrock",
+   "km2": 0.0,
+   "color": "c8b46a"
+  },
+  {
+   "value": 38,
+   "name": "residual clay on beachrock",
+   "km2": 0.0,
+   "color": "b5562f"
+  },
+  {
+   "value": 23,
+   "name": "soil on eolianite",
+   "km2": 0.0,
+   "color": "bcbe8e"
+  },
+  {
+   "value": 150,
+   "name": "mangrove peat on beachrock",
+   "km2": 0.0,
+   "color": "3a2e22"
+  },
+  {
+   "value": 114,
+   "name": "waterlogged ground on rubbly basalt and ash beds",
+   "km2": 0.0,
+   "color": "5f7f6a"
+  },
+  {
+   "value": 86,
+   "name": "shell and coral sand on beachrock",
+   "km2": 0.0,
+   "color": "f2e6b0"
+  },
+  {
+   "value": 22,
+   "name": "soil on beachrock",
+   "km2": 0.0,
+   "color": "b0b489"
+  },
+  {
+   "value": 113,
+   "name": "waterlogged ground on massive basalt (flow cores)",
+   "km2": 0.0,
+   "color": "5f7f6a"
+  },
+  {
+   "value": 115,
+   "name": "waterlogged ground on crystalline core",
+   "km2": 0.0,
+   "color": "5f7f6a"
+  },
+  {
+   "value": 6,
+   "name": "beachrock, bare",
+   "km2": 0.0,
+   "color": "c9bea4"
+  },
+  {
+   "value": 85,
+   "name": "shell and coral sand on reef limestone",
+   "km2": 0.0,
+   "color": "f2e6b0"
+  }
+ ],
+ "settings": {
+  "rockMinMeters": 0.5,
+  "peatMinMeters": 0.3,
+  "sandMinMeters": 0.5,
+  "alluviumMinMeters": 0.5,
+  "talusMinMeters": 0.5,
+  "talusShare": 0.5,
+  "carbonateSandShare": 0.5,
+  "tidalShare": 0.5,
+  "waterlogged": {
+   "tableMeters": 0.5,
+   "maxSlope": 0.08
+  },
+  "residualMinMeters": 3.0,
+  "soilMinMeters": 0.3,
+  "coreShare": 0.5,
+  "hardBed": 0.5,
+  "depthStepMeters": 0.1
+ }
+}

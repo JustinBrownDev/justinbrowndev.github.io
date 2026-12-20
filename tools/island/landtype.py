@@ -20,6 +20,7 @@ Reads volume.npz, island.meta.json and, when they are there, ecology.npz
                   saprolite) in depthStepMeters steps, 255 = that or more
   legend.json     the classes, how to decode, km2 of each class present
   map.png         the picture: shaded, a 10 km grid, the key
+  map-rock.png    the same with the cover taken off: the rock alone
 """
 import argparse
 import json
@@ -137,7 +138,7 @@ def palette(cfg):
     return pal, names
 
 
-def picture(lt, height, step, wet, pal, cfg, path, wide=1500):
+def picture(lt, height, step, wet, pal, cfg, path, wide=1500, rock_only=False):
     k = max(1, int(np.ceil(lt.shape[1] / wide)))
     a, h, w = lt[::k, ::k], height[::k, ::k].astype(np.float64), wet[::k, ::k]
     gz, gx = np.gradient(h, step * k)
@@ -168,15 +169,16 @@ def picture(lt, height, step, wet, pal, cfg, path, wide=1500):
         dr.text((x, y), text, fill=(0, 0, 0))
         y += 16
 
-    head('ROCK at the surface (bare)')
+    head('ROCK at the rockhead, the cover taken off' if rock_only else 'ROCK at the surface (bare)')
     for r in cfg['rock']:
         row(rgb(r['color']), r['name'])
-    head('the same under SOIL (lighter, greener)')
-    for r in cfg['rock']:
-        row(pal[16 + r['id']], 'soil on ' + r['name'])
-    head('COVER (whatever the rock under it)')
-    for c in cfg['cover'][2:]:
-        row(rgb(c['color']), c['name'])
+    if not rock_only:
+        head('the same under SOIL (lighter, greener)')
+        for r in cfg['rock']:
+            row(pal[16 + r['id']], 'soil on ' + r['name'])
+        head('COVER (whatever the rock under it)')
+        for c in cfg['cover'][2:]:
+            row(rgb(c['color']), c['name'])
     for w_ in cfg['water']:
         row(rgb(w_['color']), w_['name'])
     y += 8
@@ -217,6 +219,7 @@ def main():
     }
     json.dump(legend, open(os.path.join(to, 'legend.json'), 'w'), indent=1)
     picture(lt, height, step, wet, pal, cfg, os.path.join(to, 'map.png'))
+    picture(np.where(lt < 250, lt % 16, lt), height, step, wet, pal, cfg, os.path.join(to, 'map-rock.png'), rock_only=True)
     print(f'land {land:.0f} km2 at {step} m')
     for part in ('rock', 'cover'):
         print(part + ': ' + ', '.join(f"{it['name']} {it['km2']:.1f}" for it in legend[part]))

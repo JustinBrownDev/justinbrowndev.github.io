@@ -12,11 +12,12 @@ Settings and the reasoning: landtype.json 'fertility'. Writes into --to:
       fert, renew        0..1
       rot_depth          m of rotted rock (saprolite)
       surface_age        steps of the run since lava last covered the cell
-      alluvium_share     alluvium's share of the loose cover, 0..1
-      flood, slope       the ecology's fields fert and renew were read with
+      alluvium_share     alluvium's share of the rooting ground, 0..1
+      hand, slope        the ecology's fields renew was read with (m above the nearest drainage; rise / run)
   fert.png    the picture: fert, a 10 km grid
 """
 import argparse
+import warnings
 import json
 import os
 
@@ -30,7 +31,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def mean2(a):
     H, W = a.shape
     a = a[:H - H % 2, :W - W % 2].astype(np.float32)
-    with np.errstate(all='ignore'):
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
         return np.nanmean(a.reshape(a.shape[0] // 2, 2, a.shape[1] // 2, 2), (1, 3))
 
 
@@ -56,24 +58,26 @@ def main():
     if not os.path.exists(ep):
         ep = os.path.join(args.out, 'ecology', 'ecology.npz')
     e = np.load(ep)
-    slope, flood = e['field_slope'].astype(np.float32), e['field_flood'].astype(np.float32)
+    slope, hand = e['field_slope'].astype(np.float32), e['field_hand'].astype(np.float32)
 
-    fresh = np.exp(-rot / fc['rootMeters'])
+    fresh = np.exp(-(loose + rot) / fc['rootMeters'])   # unrotted rock in the roots' reach
     fert = fc['spent'] + (fc['fresh'] - fc['spent']) * fresh
     fert[rock == RID['duricrust']] = fc['crust']
     carb_rock = np.isin(rock, [RID['limestone'], RID['eolianite'], RID['beachrock']])
     fert[carb_rock] = fc['carbonate']
-    share = lambda a: np.clip(a / np.maximum(loose, fc['coverFullMeters']), 0, 1)
-    al, ta = share(alluvium), share(coarse)
-    sa = share(sand)
+    share = lambda a: np.clip(a / fc['coverFullMeters'], 0, 1)   # laid material lies on top
+    al, ta, sa = share(alluvium), share(coarse), share(sand)
+    over = np.maximum(al + ta + sa, 1)
+    al, ta, sa = al / over, ta / over, sa / over
     sand_fert = np.where(cover == CID['sandCarbonate'], fc['carbonate'], fc['sandVolcanic'])
     fert = fert * (1 - al - ta - sa).clip(0, 1) + fc['alluvium'] * al + fc['talus'] * ta + sand_fert * sa
     fert[cover == CID['tidal']] = fc['tidal']
     fert[cover == CID['peat']] = fc['peat']
     s0, s1 = fc['slope']
     t = np.clip((slope - s0) / (s1 - s0), 0, 1)
-    renew = np.maximum(fc['floodRenew'] * flood * al, fc['slopeRenew'] * fresh * t * t * (3 - 2 * t))
-    renew[rock == RID['duricrust']] = np.minimum(renew, fc['floodRenew'] * flood * al)[rock == RID['duricrust']]
+    h0, h1 = fc['floodHandMeters']
+    flood = al * np.clip((h1 - hand) / (h1 - h0), 0, 1)   # alluvium still in the river's reach
+    renew = np.maximum(fc['floodRenew'] * flood, fc['slopeRenew'] * fresh * t * t * (3 - 2 * t))
 
     nan = lambda a: np.where(land, a, np.nan)
     f16 = lambda a: mean2(nan(a)).astype(np.float16)
@@ -82,7 +86,7 @@ def main():
         lt_cover=np.where(land, cover, lt)[::2, ::2][:lt.shape[0] // 2, :lt.shape[1] // 2].astype(np.uint8),
         coverdepth=f16(depth), fert=f16(fert), renew=f16(renew), rot_depth=f16(rot),
         surface_age=f16(f('surfaceAge')) if 'surfaceAge' in d.files else None,
-        alluvium_share=f16(al), flood=f16(flood), slope=f16(slope))
+        alluvium_share=f16(al), hand=f16(hand), slope=f16(slope))
     arrays = {k: v for k, v in arrays.items() if v is not None}
     np.savez_compressed(os.path.join(to, 'land30.npz'), cellMeters=2 * step, **arrays)
 
@@ -109,9 +113,12 @@ def main():
     print(f'land {land.sum() * km2:.0f} km2; fert p10/50/90 {np.percentile(fl, [10, 50, 90]).round(2)}, mean {fl.mean():.2f}')
     print('fert km2: ' + ', '.join(f'{a:.1f}-{b:.1f}: {((fl >= a) & (fl < b + (b == 1))).sum() * km2:.0f}' for a, b in ((0, .2), (.2, .4), (.4, .6), (.6, .8), (.8, 1))))
     print(f'renew: > 0.1 on {(rl > 0.1).sum() * km2:.0f} km2, > 0.5 on {(rl > 0.5).sum() * km2:.0f} km2')
+    am = (cover == CID['alluvium']) & land
+    if am.any():
+        print(f'alluvium class: hand p10/50/90 {np.percentile(hand[am], [10, 50, 90]).round(1)} m, alluvium p50 {np.median(alluvium[am]):.2f} m, loose p50 {np.median(loose[am]):.2f} m')
     for c in cfg['cover']:
         m = (cover == c['id']) & land
-        if m.any():
+        if m.sum() * km2 >= 0.05:
             print(f"  {c['name']}: {m.sum() * km2:.0f} km2, fert {fert[m].mean():.2f}, renew {renew[m].mean():.2f}")
 
 

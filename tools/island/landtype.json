@@ -162,7 +162,7 @@
   }
  ],
  "fertility": {
-  "_doc": "fertility.py: the soil's native base status under wild cover, 0..1 (fert), and what a cell regains a year with no work done, 0..1 (renew). Readings of the bake, no chemistry is simulated. fert of soil formed in place: spent + (fresh - spent) * exp(-rot / rootMeters): rot is the metres of rotted rock (saprolite) under the soil, the model's own sum of weathering against stripping; roots reaching unrotted rock find its calcium, magnesium, potassium and phosphorus, roots in deep rot find none (rootMeters: the depth scale of that reach). A laterite crust at the rockhead is spent ground (crust). Laid material has its own figure, blended in by its share of the loose cover (full at coverFullMeters): alluvium (silt off the catchment), talus (broken rock), sandVolcanic (fresh grains, little clay), carbonate (reef limestone, eolianite, beachrock, shell sand: calcium-rich, phosphorus-poor), peat and tidal (salt is the snapshot's own field, not counted here). renew: floodRenew * the ecology's flood field on alluvium, or slopeRenew * the fresh share (exp(-rot / rootMeters)) on ground steeper than slope[0] (full at slope[1]): stripping keeps unrotted rock in reach. The bake saves no erosion rate; rot depth and slope stand for it.",
+  "_doc": "fertility.py: the soil's native base status under wild cover, 0..1 (fert), and what a cell regains a year with no work done, 0..1 (renew). Readings of the bake, no chemistry is simulated. fert of soil formed in place: spent + (fresh - spent) * exp(-(loose cover + rot) / rootMeters): rot is the metres of rotted rock (saprolite), the model's own sum of weathering against stripping; roots reaching unrotted rock find its calcium, magnesium, potassium and phosphorus, roots in deep cover and rot find none (rootMeters: the depth scale of that reach). A laterite crust at the rockhead is spent ground (crust). Laid material has its own figure and is taken to lie on top (the bake keeps no order within the loose cover), counted in full at coverFullMeters: alluvium (silt off the catchment), talus (broken rock), sandVolcanic (fresh grains, little clay), carbonate (reef limestone, eolianite, beachrock, shell sand: calcium-rich, phosphorus-poor), peat and tidal (salt is the snapshot's own field, not counted here). renew: floodRenew on alluvium still in the river's reach (its height above the nearest drainage under floodHandMeters[0], none above [1]; the ecology's flood field is the channel's own stage only, a few cells wide), or slopeRenew * the fresh share on ground steeper than slope[0] (full at slope[1]): stripping keeps unrotted rock in reach. The bake saves no erosion rate; rot depth and slope stand for it.",
   "rootMeters": 2.0,
   "spent": 0.1,
   "fresh": 0.8,
@@ -179,6 +179,10 @@
   "slope": [
    0.15,
    0.6
+  ],
+  "floodHandMeters": [
+   2,
+   8
   ]
  }
 }

@@ -194,5 +194,132 @@
    5,
    20
   ]
+ },
+ "resources": {
+  "_doc": "resources.py: wood, forage, the sea and the landmasses, read off a bake for the dnd-sim. Readings with stated rules, nothing simulated. npp: dry matter a year the climate allows, the Miami model (Lieth 1975): the lesser of nppMax / (1 + exp(1.315 - 0.119 T)) and nppMax (1 - exp(-0.000664 P)), T the mean temperature in C, P the rain in mm a year (fog drip and soil water are not counted). wood.tonnesPerMeter: standing dry woody mass in t/ha per metre of the tree layer's height at full cover, by type (closed laurel forest at 20 m ~ 240 t/ha; Canary pine at 25 m and 0.7 cover ~ 160); shrubTonnesPerMeter the same for the shrub layer. wood.growthShare: the share of npp that becomes wood under full tree cover. forage (kg dry matter / ha / yr): grassShare of npp under the cover of grass and herb; scrubShare under the shrubs' cover, each by how edible it is; browseShare under the trees' cover (the leaf a beast can reach), by how edible. edible: 0 poisonous or useless to stock, 1 good fodder. The layers each get the whole npp, so the three sum to more than one layer could give: they are separate ceilings, not shares of one. sea: bands of depth in m; reef: limestone at least reefMinMeters thick on the bed in water no deeper than reefMaxDepth; the bed is rock where its sediment is under bedMinMeters, else sand (the beach's sand), gravel or mud by which of coarse and fines is more. landmass: land joined by its cells' edges or corners, lakes counted as land; islets under minCells cells are left out of the list (they keep id 0 in the raster).",
+  "nppMax": 30.0,
+  "wood": {
+   "tonnesPerMeter": {
+    "laurel": 12,
+    "heath": 9,
+    "pine": 9,
+    "thermophile": 7,
+    "palm": 4,
+    "willow": 7,
+    "mangrove": 12,
+    "_other": 8
+   },
+   "shrubTonnesPerMeter": 6,
+   "growthShare": 0.25
+  },
+  "forage": {
+   "grassShare": 0.5,
+   "scrubShare": 0.3,
+   "browseShare": 0.03,
+   "ground": [
+    "grass",
+    "herb"
+   ],
+   "edible": {
+    "spurge": 0,
+    "saltscrub": 0.6,
+    "cistus": 0.3,
+    "broom": 1,
+    "laurel": 0.4,
+    "heath": 0.6,
+    "pine": 0,
+    "thermophile": 0.8,
+    "palm": 0.2,
+    "willow": 1,
+    "mangrove": 0.5,
+    "_other": 0.5
+   }
+  },
+  "sea": {
+   "bands": [
+    0,
+    10,
+    30,
+    100,
+    200
+   ],
+   "reefMinMeters": 0.5,
+   "reefMaxDepth": 30,
+   "bedMinMeters": 0.2,
+   "sandMinMeters": 0.5
+  },
+  "landmass": {
+   "minCells": 4
+  },
+  "plants": {
+   "laurel": {
+    "is": "Evergreen laurel cloud forest (laurisilva): laurel, til, vinhatico, barbusano. Madeira, La Gomera's Garajonay, the Azores.",
+    "uses": "Fine dense cabinet and building timber (til, vinhatico = Madeira mahogany, barbusano = ironwood-hard), bay leaf and laurel-berry oil (lamp oil, salve), firewood, charcoal. Coppices from the stump."
+   },
+   "heath": {
+    "is": "Tree heath and wax myrtle (fayal-brezal): Erica arborea, Morella faya, 4-10 m. The Canaries' and Madeira's ridge and edge woods.",
+    "uses": "The best charcoal on these islands (smiths' charcoal), briar root for pipes and turnery, poles, vine stakes, brooms, faggots, bedding for stock; myrtle berries and wax. Coppices fast."
+   },
+   "pine": {
+    "is": "Canary pine (Pinus canariensis), open, tall, fire-proof bark; dry and high ground. Tenerife's and La Palma's corona forestal.",
+    "uses": "Tea: resin-soaked heartwood that does not rot (beams, balconies, ship timber, water channels), pitch and tar, torches, pine needles for packing and bedding. Resprouts after fire."
+   },
+   "thermophile": {
+    "is": "Open warm woodland: wild olive, juniper (sabina), dragon tree, mastic. The Canaries' lowland belt, mostly cleared in reality for farms.",
+    "uses": "Juniper and olive wood (very hard, scented, lasting: posts, tools, turnery), wild olives, mastic resin, dragon's blood (red dye and varnish, a real export of the Canaries), browse for goats."
+   },
+   "palm": {
+    "is": "Canary palm (Phoenix canariensis) on warm ravine floors with groundwater. La Gomera's palm groves.",
+    "uses": "Palm sap boiled to palm honey (guarapo), leaves for baskets, mats, hats, brooms and thatch, fibre rope, dates as pig feed. Poor timber."
+   },
+   "willow": {
+    "is": "Canary willow (Salix canariensis) on the banks of streams that run all year.",
+    "uses": "Withies for baskets and hurdles, poles, bark for tanning, a sign of year-round water."
+   },
+   "mangrove": {
+    "is": "Red and black mangrove on warm tidal mud in still water. Not Macaronesian: the Caribbean, West Africa, Pohnpei.",
+    "uses": "Bark is the strongest tanbark there is, dense rot-proof poles and boat ribs, first-rate charcoal, nursery of fish, crab and oyster."
+   },
+   "spurge": {
+    "is": "Succulent spurges (tabaibal, cardonal) on hot dry lowland and rock. The Canaries' coastal scrub.",
+    "uses": "Milky sap is caustic: fish poison, bird lime, folk medicine. Not fodder. Light dry stems for kindling."
+   },
+   "saltscrub": {
+    "is": "Salt-tolerant shrubs in the spray zone: sea-blite, saltbush, sea lavender.",
+    "uses": "Ash rich in soda (barilla: for soap and glass, a real Canary export), salty browse for goats and sheep."
+   },
+   "cistus": {
+    "is": "Rockrose and escobon, the pine understorey and scrub on disturbed ground.",
+    "uses": "Labdanum resin (perfume, incense), escobon as cut fodder, kindling, bee forage."
+   },
+   "broom": {
+    "is": "Summit brooms (retama, codeso) above the treeline on cinder and scree. Tenerife's Canadas, La Palma's summits.",
+    "uses": "The classic bee pasture of the Canaries (retama honey), browse for goats, fuel above the forest, nitrogen-fixing."
+   },
+   "grass": {
+    "is": "Grassland: golden in the dry season on the dry side, tussock under the pines.",
+    "uses": "Grazing, hay, thatch."
+   },
+   "herb": {
+    "is": "Moist meadow herbs and forbs, green all year.",
+    "uses": "The best grazing, hay, pot herbs and simples."
+   },
+   "fern": {
+    "is": "Ferns of the laurel forest floor; bracken in wet clearings and on slide scars.",
+    "uses": "Bracken for bedding and litter (then manure), potash from its ash, famine flour from the rhizome (helecho bread, eaten on La Gomera and La Palma). Poisonous to stock as feed."
+   },
+   "reed": {
+    "is": "Reeds and sedges on lake margins and wet river flats.",
+    "uses": "Thatch, mats, baskets, cane for vine props and fences, wildfowl."
+   },
+   "moss": {
+    "is": "Moss in deep shade and cloud, on soil and rock.",
+    "uses": "Caulking, packing, bedding."
+   },
+   "lichen": {
+    "is": "Lichen crusts on bare rock from the cloud belt to the dry coast.",
+    "uses": "Orchil (Roccella): a purple dye gathered from sea cliffs, the Canaries' first export. Other crusts give browns and yellows."
+   }
+  }
  }
 }

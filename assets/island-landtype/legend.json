@@ -79,21 +79,21 @@
    "key": "soil",
    "name": "soil on rock",
    "is": "Soil formed in place on the rock under it; under residualMinMeters of rotted rock.",
-   "km2": 50.32
+   "km2": 51.59
   },
   {
    "id": 2,
    "key": "residual",
    "name": "residual clay",
    "is": "Soil on deeply rotted rock (saprolite), formed in place: red and brown clay weathered from basalt. Potter's and brick clay (iron-rich, fires red), ochre, daub.",
-   "km2": 617.52
+   "km2": 617.89
   },
   {
    "id": 3,
    "key": "talus",
    "name": "talus and blocks",
    "is": "Coarse debris: scree under walls, landslide and debris-flow deposits, boulder beds. Loose stone for the picking.",
-   "km2": 111.24
+   "km2": 38.08
   },
   {
    "id": 4,
@@ -142,7 +142,7 @@
    "key": "colluvium",
    "name": "colluvium (hillwash)",
    "is": "A thick mantle of fine soil moved downslope by creep and wash, filling hollows and foot-slopes; clay of the same spent kind as the ground it came from, deep and stoneless. Clay, daub; deep rooting but poor ground. In this bake it is far thicker (tens of metres) than real hollows hold: read the extent, not the depth.",
-   "km2": 938.26
+   "km2": 1009.78
   }
  ],
  "classes": [
@@ -155,13 +155,13 @@
   {
    "value": 168,
    "name": "colluvium (hillwash) on laterite crust",
-   "km2": 657.23,
-   "color": "a9805a"
+   "km2": 706.9,
+   "color": "7d7a3c"
   },
   {
    "value": 34,
    "name": "residual clay on rubbly basalt and ash beds",
-   "km2": 401.13,
+   "km2": 401.4,
    "color": "b5562f"
   },
   {
@@ -173,8 +173,8 @@
   {
    "value": 162,
    "name": "colluvium (hillwash) on rubbly basalt and ash beds",
-   "km2": 194.92,
-   "color": "a9805a"
+   "km2": 210.02,
+   "color": "7d7a3c"
   },
   {
    "value": 1,
@@ -185,37 +185,25 @@
   {
    "value": 33,
    "name": "residual clay on massive basalt (flow cores)",
-   "km2": 134.78,
-   "color": "b5562f"
-  },
-  {
-   "value": 40,
-   "name": "residual clay on laterite crust",
-   "km2": 77.48,
+   "km2": 134.86,
    "color": "b5562f"
   },
   {
    "value": 161,
    "name": "colluvium (hillwash) on massive basalt (flow cores)",
-   "km2": 77.25,
-   "color": "a9805a"
+   "km2": 81.83,
+   "color": "7d7a3c"
   },
   {
-   "value": 56,
-   "name": "talus and blocks on laterite crust",
-   "km2": 49.86,
-   "color": "9c9c94"
-  },
-  {
-   "value": 50,
-   "name": "talus and blocks on rubbly basalt and ash beds",
-   "km2": 42.41,
-   "color": "9c9c94"
+   "value": 40,
+   "name": "residual clay on laterite crust",
+   "km2": 77.5,
+   "color": "b5562f"
   },
   {
    "value": 18,
    "name": "soil on rubbly basalt and ash beds",
-   "km2": 33.24,
+   "km2": 34.11,
    "color": "90926c"
   },
   {
@@ -225,15 +213,15 @@
    "color": "c8b46a"
   },
   {
-   "value": 49,
-   "name": "talus and blocks on massive basalt (flow cores)",
-   "km2": 15.9,
+   "value": 50,
+   "name": "talus and blocks on rubbly basalt and ash beds",
+   "km2": 26.18,
    "color": "9c9c94"
   },
   {
    "value": 17,
    "name": "soil on massive basalt (flow cores)",
-   "km2": 15.03,
+   "km2": 15.42,
    "color": "788267"
   },
   {
@@ -243,10 +231,22 @@
    "color": "b08aa0"
   },
   {
+   "value": 49,
+   "name": "talus and blocks on massive basalt (flow cores)",
+   "km2": 10.86,
+   "color": "9c9c94"
+  },
+  {
    "value": 66,
    "name": "alluvium on rubbly basalt and ash beds",
    "km2": 8.81,
    "color": "c8b46a"
+  },
+  {
+   "value": 163,
+   "name": "colluvium (hillwash) on crystalline core",
+   "km2": 6.07,
+   "color": "7d7a3c"
   },
   {
    "value": 104,
@@ -257,8 +257,8 @@
   {
    "value": 167,
    "name": "colluvium (hillwash) on eolianite",
-   "km2": 4.84,
-   "color": "a9805a"
+   "km2": 4.94,
+   "color": "7d7a3c"
   },
   {
    "value": 65,
@@ -267,15 +267,9 @@
    "color": "c8b46a"
   },
   {
-   "value": 163,
-   "name": "colluvium (hillwash) on crystalline core",
-   "km2": 4.02,
-   "color": "a9805a"
-  },
-  {
    "value": 35,
    "name": "residual clay on crystalline core",
-   "km2": 3.89,
+   "km2": 3.9,
    "color": "b5562f"
   },
   {
@@ -283,12 +277,6 @@
    "name": "tidal flat on rubbly basalt and ash beds",
    "km2": 3.64,
    "color": "8f8a78"
-  },
-  {
-   "value": 51,
-   "name": "talus and blocks on crystalline core",
-   "km2": 2.95,
-   "color": "9c9c94"
   },
   {
    "value": 8,
@@ -311,7 +299,7 @@
   {
    "value": 19,
    "name": "soil on crystalline core",
-   "km2": 2.03,
+   "km2": 2.05,
    "color": "a39a87"
   },
   {
@@ -325,6 +313,12 @@
    "name": "tidal flat on massive basalt (flow cores)",
    "km2": 1.26,
    "color": "8f8a78"
+  },
+  {
+   "value": 51,
+   "name": "talus and blocks on crystalline core",
+   "km2": 0.87,
+   "color": "9c9c94"
   },
   {
    "value": 88,
@@ -387,6 +381,12 @@
    "color": "4a4a55"
   },
   {
+   "value": 56,
+   "name": "talus and blocks on laterite crust",
+   "km2": 0.17,
+   "color": "9c9c94"
+  },
+  {
    "value": 131,
    "name": "tidal flat on crystalline core",
    "km2": 0.16,
@@ -403,12 +403,6 @@
    "name": "volcanic sand on crystalline core",
    "km2": 0.13,
    "color": "4a4a55"
-  },
-  {
-   "value": 55,
-   "name": "talus and blocks on eolianite",
-   "km2": 0.1,
-   "color": "9c9c94"
   },
   {
    "value": 133,
@@ -462,7 +456,7 @@
    "value": 165,
    "name": "colluvium (hillwash) on reef limestone",
    "km2": 0.02,
-   "color": "a9805a"
+   "color": "7d7a3c"
   },
   {
    "value": 147,
@@ -495,16 +489,16 @@
    "color": "d8d0bc"
   },
   {
-   "value": 53,
-   "name": "talus and blocks on reef limestone",
-   "km2": 0.01,
-   "color": "9c9c94"
-  },
-  {
    "value": 69,
    "name": "alluvium on reef limestone",
    "km2": 0.01,
    "color": "c8b46a"
+  },
+  {
+   "value": 53,
+   "name": "talus and blocks on reef limestone",
+   "km2": 0.0,
+   "color": "9c9c94"
   },
   {
    "value": 70,
@@ -540,7 +534,13 @@
    "value": 166,
    "name": "colluvium (hillwash) on beachrock",
    "km2": 0.0,
-   "color": "a9805a"
+   "color": "7d7a3c"
+  },
+  {
+   "value": 115,
+   "name": "waterlogged ground on crystalline core",
+   "km2": 0.0,
+   "color": "5f7f6a"
   },
   {
    "value": 113,
@@ -555,28 +555,22 @@
    "color": "b0b489"
   },
   {
-   "value": 115,
-   "name": "waterlogged ground on crystalline core",
-   "km2": 0.0,
-   "color": "5f7f6a"
-  },
-  {
    "value": 6,
    "name": "beachrock, bare",
    "km2": 0.0,
    "color": "c9bea4"
   },
   {
-   "value": 85,
-   "name": "shell and coral sand on reef limestone",
-   "km2": 0.0,
-   "color": "f2e6b0"
-  },
-  {
    "value": 114,
    "name": "waterlogged ground on rubbly basalt and ash beds",
    "km2": 0.0,
    "color": "5f7f6a"
+  },
+  {
+   "value": 85,
+   "name": "shell and coral sand on reef limestone",
+   "km2": 0.0,
+   "color": "f2e6b0"
   }
  ],
  "settings": {
@@ -620,8 +614,8 @@
     0.6
    ],
    "floodHandMeters": [
-    2,
-    8
+    5,
+    20
    ]
   }
  }

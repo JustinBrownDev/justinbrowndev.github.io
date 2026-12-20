@@ -398,6 +398,8 @@ void main() {
         return material;
     };
     // the stand's trees, grown one after another by a worker of their own; each joins the picture when it is ready
+    // (flora.top: the finest level drawn; the trees over its step are drawn at it: budget.js treeTop)
+    const stepOf = (L) => [flora.px[L], L > (flora.top ?? 0) ? flora.px[L - 1] : 1e9];
     if (flora) {
         floraWork.sort((a, b) => a.L - b.L);
         const grower = new Worker(new URL('./flora-worker.js', import.meta.url), { type: 'module' });
@@ -409,7 +411,7 @@ void main() {
             geo.setAttribute('aTint', v.tint); geo.setAttribute('aLight', v.light); geo.setAttribute('aOwn', v.own);
             v.mesh.geometry = geo; v.mesh.material = treeMaterial(e.data); v.mesh.visible = true;
             // (the level's own steps; the last level's trees go on as woods.js's first, which draws the other share)
-            v.mesh.material.uniforms.stepPx.value.set(flora.px[L], L > 0 ? flora.px[L - 1] : 1e9); v.mesh.material.uniforms.band.value = band; v.mesh.material.uniforms.pxPerRad = perRadU;
+            v.mesh.material.uniforms.stepPx.value.set(...stepOf(L)); v.mesh.material.uniforms.band.value = band; v.mesh.material.uniforms.pxPerRad = perRadU;
             v.height = e.data.height; v.triangles = e.data.triangles; v.ready = true;
             group.add(v.mesh);
             lastI = null;   // (place it: the next update refreshes)
@@ -510,6 +512,7 @@ void main() {
                 const t = A[o + 3] * perRad * (0.8 + 0.4 * h), most = t / Math.max(dist - reach, 1), least = t / (dist + reach);
                 while (L < flora.px.length && most < flora.px[L]) L++;
                 if (L >= flora.tris.length) continue;   // (woods.js's)
+                L = Math.max(L, Math.min(flora.top ?? 0, flora.tris.length - 1));
                 L1 = L;
                 while (L1 + 1 < flora.tris.length && least < flora.px[L1] * (1 + band)) L1++;
             } else {
@@ -570,7 +573,9 @@ void main() {
             lastI = qi; lastJ = qj;
             refresh(Math.floor(camera.position.x / s) - G / 2, Math.floor(camera.position.z / s) - G / 2, camera);
         },
-        stale() { lastI = 1e9; },   // (the next update places the trees again)
+        stale() { lastI = 1e9; },
+        // (after flora.top changed: each level's step again)
+        restep() { if (flora) for (const w of floraWork) if (w.v.ready) w.v.mesh.material.uniforms.stepPx.value.set(...stepOf(w.L)); lastI = 1e9; },   // (the next update places the trees again)
         get stats() { let n = 0, t = 0, fading = 0; for (const g of grown.values()) { if (g.mesh?.visible) { n++; t += g.triangles; } if (g.fade > 0 && g.fade < 1) fading++; } return { trees, triangles, close: { trees: n, triangles: t, fading, grown: grown.size, wanted: wanted.length } }; },
         meshes: all.map(v => v.mesh),
     };

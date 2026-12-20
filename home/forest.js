@@ -1602,13 +1602,15 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
     }) : null;
     // the shrubs and the ground layer's plants: the same machinery, each layer from its own image
     const layerWoods = {};
+    // (the shrubs and the ground's plants keep their steps at every level of the budget: cheap, and coarser they show as a lattice)
+    const layerLens = fl ? { get perRadMax() { return fl.perRadMax; }, detail: 1 } : null;
     if (woods && cfg.layers) for (const [layer, lc] of Object.entries(cfg.layers)) {
         const image = layer === 'shrub' ? tex.shrubs : tex[layer];
         const names = eco.types.filter(t => t.layer === layer && F.SPECIES[t.name]).map(t => t.name);
         if (!image || !names.length || !lc) continue;
         const per = (f) => Array.from({ length: 32 }, (_, i) => f(eco.types[i]));
         layerWoods[layer] = createWoods({
-            renderer, shared, crownCommon: CROWN_COMMON, ring: { spacing: lc.spacing, salt: lc.salt }, sunDir, kinds: names, group, px: lc.px, first: 0, lens: fl, byTop: true,
+            renderer, shared, crownCommon: CROWN_COMMON, ring: { spacing: lc.spacing, salt: lc.salt }, sunDir, kinds: names, group, px: lc.px, first: 0, lens: layerLens, byTop: true,
             lights: { ...STAND_DEFAULTS.close, ...(cfg.stand.close || {}) },
             overrides: { fit: cfg.fit, ...(cfg.band != null ? { band: cfg.band, endBand: cfg.band > 0.01 ? WOODS_DEFAULTS.endBand : 0.001 } : {}), cells: lc.cells, snap: lc.snap, sum: 4, exact: true, pad: lc.pad, padUp: 10, levels: lc.levels, endMeters: lc.endMeters, minPx: lc.minPx, crowd: lc.crowd },
             sheet: { ...LAYER_SHEET, uniforms: {
@@ -1677,6 +1679,8 @@ export async function createForest({ scene, renderer, terrain, overrides = {} })
         // what the machine affords (main.js, budget.js): without the close-up trees the cards stand in up to the viewer;
         // the last ring shown fades out where the canopy skin takes over (terrain.js skinMeters)
         setQuality(lv) {
+            // the trees' detail by the level (budget.js treeDetail, treeTop): their steps nearer, the finest level left out
+            if (fl && stand) { fl.detail = lv.treeDetail ?? 1; fl.top = lv.treeTop ?? 0; stand.restep?.(); }
             shared.nearCut.value.set(...(cfg.angular ? (stand ? cfg.standMeters[cfg.standMeters.length - 1] : [0, 0]) : lv.trees ? cfg.nearMeters : [0, 0]));
             if (cfg.angular) for (const m of layers.trees) m.visible = false;   // (the triangle crowns are the trees at every range)
             if (woods) for (const m of layers.crowns) m.visible = false;   // (the woods are the trees past the stand's)

@@ -133,6 +133,7 @@ void main() {
 void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragColor = vec4(A.xyz, texelFetch(sheetB, ivec2(gl_FragCoord.xy), 0).x > 0.5 ? A.w : 0.0); }`,
     })) : null, packScene = new THREE.Scene(), plants = cfg.exact ? new Float32Array(M * M * 4) : null;
     let present = new Int32Array(0), nPresent = 0;
+    const blockAt = new Int32Array(MS * MS + 1), blockBox = new Float32Array(MS * MS * 3);   // (exact) where each block's plants start in present; its lowest foot, highest top, tallest plant
     if (packTri) { packTri.frustumCulled = false; packScene.add(packTri); }
     function drawSheet(ci, cj) {
         sheetOrigin.set(ci, cj);
@@ -146,7 +147,17 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
             renderer.readRenderTargetPixels(packed, 0, 0, M, M, plants);
             if (present.length < M * M) present = new Int32Array(M * M);
             nPresent = 0;
-            for (let k = 0; k < M * M; k++) if (plants[k * 4 + 3] > 0) present[nPresent++] = k;
+            // (in blocks of SUM x SUM cells, each with its box: a frame looks only into the blocks in reach and in view)
+            for (let bj = 0; bj < MS; bj++) for (let bi = 0; bi < MS; bi++) {
+                const b = bj * MS + bi; let y0 = 1e9, y1 = -1e9, hHi = 0;
+                blockAt[b] = nPresent;
+                for (let j = bj * SUM; j < (bj + 1) * SUM; j++) for (let i = bi * SUM; i < (bi + 1) * SUM; i++) {
+                    const k = j * M + i, H = plants[k * 4 + 3];
+                    if (H > 0) { present[nPresent++] = k; const y = plants[k * 4 + 2]; if (y < y0) y0 = y; if (y + H > y1) y1 = y + H; if (H > hHi) hHi = H; }
+                }
+                blockBox[b * 3] = y0; blockBox[b * 3 + 1] = y1; blockBox[b * 3 + 2] = hHi;
+            }
+            blockAt[MS * MS] = nPresent;
         } else {
             renderer.setRenderTarget(short);
             renderer.render(shortScene, passCam);
@@ -331,7 +342,22 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
                 const [a0, b0, c0, k0, a1, b1, c1, k1, a2, b2, c2, k2, a3, b3, c3, k3] = side;
                 const tops = levels.map((_, L) => px[first + L - 1] ?? 1e9), bots = levels.map((_, L) => px[first + L] ?? 0);   // (level L: a height from bots[L] up to tops[L])
                 const lists = levels.map((lv) => lv.list), on = levels.map((lv) => lv.ready > 0 ? 0 : cap), up = 1 + cfg.band;
-                for (let q = 0; q < nPresent; q++) {
+                const bw = SUM * s, bx0 = ox * s, bz0 = oj * s, endR = cfg.endMeters[1];
+                for (let b = 0; b < MS * MS; b++) {
+                    const q0 = blockAt[b], q1 = blockAt[b + 1];
+                    if (q0 === q1) continue;
+                    // the block: out of reach, too small to show, or out of view (its box against the four sides)
+                    const x0 = bx0 + (b % MS) * bw, z0 = bz0 + (b / MS | 0) * bw, x1 = x0 + bw, z1 = z0 + bw;
+                    const ddx = Math.max(x0 - cx, 0, cx - x1), ddz = Math.max(z0 - cz, 0, cz - z1), dn = Math.sqrt(ddx * ddx + ddz * ddz);
+                    if (dn > endR || blockBox[b * 3 + 2] * perRad * 1.2 / Math.max(dn, 1) < minPx) continue;
+                    const y0 = blockBox[b * 3] - r, y1 = blockBox[b * 3 + 1] + r, xa = x0 - r, xb = x1 + r, za = z0 - r, zb = z1 + r;
+                    let out = false;
+                    for (let p = 0; p < 16 && !out; p += 4) {   // (the box's corner furthest along each side's normal)
+                        const a = side[p], bb = side[p + 1], c = side[p + 2];
+                        out = a * (a > 0 ? xb : xa) + bb * (bb > 0 ? y1 : y0) + c * (c > 0 ? zb : za) + side[p + 3] < 0;
+                    }
+                    if (out) continue;
+                for (let q = q0; q < q1; q++) {
                     const k = present[q], o = k * 4, x = plants[o], z = plants[o + 1], dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz;
                     if (d2 > end2) continue;
                     const H = plants[o + 3], y = plants[o + 2] + 0.5 * H, m = -(r + H);
@@ -344,6 +370,7 @@ void main() { vec4 A = texelFetch(sheetA, ivec2(gl_FragCoord.xy), 0); gl_FragCol
                         const c = on[L];
                         if (c < cap) { const l = lists[L]; l[c * 2] = ci; l[c * 2 + 1] = cj; on[L] = c + 1; }
                     }
+                }
                 }
                 levels.forEach((lv, L) => { lv.on = lv.ready > 0 ? on[L] : -1; });
                 for (const lv of levels) {

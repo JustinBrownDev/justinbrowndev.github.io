@@ -12,19 +12,23 @@
 // Up: after a quiet while; if the step up brings slow frames at once it is taken back and
 // the wait doubles (so a machine at its limit settles instead of hunting). The level
 // reached is remembered for the next visit.
-// ?quality=N in the page's address fixes the level (no watching); ?quality=auto forgets the remembered one.
+// ?quality=N in the page's address fixes the level (no watching); ?quality=auto watches the frames, forgetting the remembered level.
+// With neither, the level is defaultQuality (fixed; null: watch, from the remembered level).
 
 export const BUDGET_DEFAULTS = Object.freeze({
     // from the least the page shows to everything. renderScale: the picture's pixels per screen pixel (times the
     // screen's own ratio, capped at maxPixelRatio); pixelError: ground.js (the ground's triangles); crowns: how many
     // of the forest's rings of crown cards; trees, shrubs: the close-up plants; shadows: the crowns' on the ground;
     // skinMeters: where the canopy skin takes over from the crowns (terrain.js); light: the ground's light shading (terrain.js quality.light)
+    // treeDetail: the trees' steps (stand.js, woods.js) as if the picture were this much coarser: each tree steps down
+    // nearer by it, so the woods keep their reach at fewer triangles; treeTop: the finest of the trees' levels drawn (1: the
+    // 1,500-triangle trees are the nearest, the 4,800 ones left out)
     levels: [
-        { name: 'base', light: true, renderScale: 0.75, maxPixelRatio: 1, pixelError: 3, crowns: 4, trees: false, shrubs: false, shadows: false, skinMeters: [180, 520] },
-        { name: 'base, full picture', light: true, renderScale: 1, maxPixelRatio: 1, pixelError: 2.5, crowns: 4, trees: false, shrubs: false, shadows: false, skinMeters: [180, 520] },
-        { name: 'crowns', renderScale: 1, maxPixelRatio: 1, pixelError: 2, crowns: 4, trees: false, shrubs: false, shadows: false, skinMeters: [180, 520] },
-        { name: 'trees', renderScale: 1, maxPixelRatio: 1.5, pixelError: 2, crowns: 4, trees: true, shrubs: true, shadows: false, skinMeters: [180, 520] },
-        { name: 'everything', renderScale: 1, maxPixelRatio: 2, pixelError: 2, crowns: 4, trees: true, shrubs: true, shadows: true, skinMeters: [180, 520] },
+        { name: 'base', light: true, renderScale: 0.75, maxPixelRatio: 1, pixelError: 3, crowns: 4, trees: false, shrubs: false, shadows: false, skinMeters: [180, 520], treeDetail: 0.35, treeTop: 1 },
+        { name: 'base, full picture', light: true, renderScale: 1, maxPixelRatio: 1, pixelError: 2.5, crowns: 4, trees: false, shrubs: false, shadows: false, skinMeters: [180, 520], treeDetail: 0.45, treeTop: 1 },
+        { name: 'crowns', renderScale: 1, maxPixelRatio: 1, pixelError: 2, crowns: 4, trees: false, shrubs: false, shadows: false, skinMeters: [180, 520], treeDetail: 0.6, treeTop: 1 },
+        { name: 'trees', renderScale: 1, maxPixelRatio: 1.5, pixelError: 2, crowns: 4, trees: true, shrubs: true, shadows: false, skinMeters: [180, 520], treeDetail: 0.8, treeTop: 0 },
+        { name: 'everything', renderScale: 1, maxPixelRatio: 2, pixelError: 2, crowns: 4, trees: true, shrubs: true, shadows: true, skinMeters: [180, 520], treeDetail: 1, treeTop: 0 },
     ],
     windowFrames: 40,       // frames looked at together
     slowShare: 0.25,        // down, when this share of them were slow
@@ -35,12 +39,13 @@ export const BUDGET_DEFAULTS = Object.freeze({
     upSecondsMax: 160,      // ... doubling each time a step up had to be taken back, to this
     settleSeconds: 2.5,     // a step up is judged over this long; nothing is judged this long after the page starts
     storageKey: 'island.quality',
+    defaultQuality: 0,      // (2026-12-20, Justin: the base for everyone until the watching is checked in a real browser)
 });
 
 // apply(level, renderScale): called with a level's settings whenever they change.
 export function createBudget({ apply, softwareRenderer = false, overrides = {} }) {
     const cfg = { ...BUDGET_DEFAULTS, ...overrides };
-    const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('quality') : null;
+    const q = (typeof location !== 'undefined' ? new URLSearchParams(location.search).get('quality') : null) ?? (cfg.defaultQuality == null ? null : String(cfg.defaultQuality));
     const fixed = q !== null && q !== 'auto' && Number.isFinite(+q);
     const top = cfg.levels.length - 1;
     let level = top, scale = 1;

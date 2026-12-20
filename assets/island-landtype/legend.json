@@ -79,28 +79,28 @@
    "key": "soil",
    "name": "soil on rock",
    "is": "Soil formed in place on the rock under it; under residualMinMeters of rotted rock.",
-   "km2": 58.52
+   "km2": 50.32
   },
   {
    "id": 2,
    "key": "residual",
    "name": "residual clay",
-   "is": "Soil on deeply rotted rock (saprolite): red and brown clay weathered from basalt in place. Potter's and brick clay (iron-rich, fires red), ochre, daub.",
-   "km2": 1325.07
+   "is": "Soil on deeply rotted rock (saprolite), formed in place: red and brown clay weathered from basalt. Potter's and brick clay (iron-rich, fires red), ochre, daub.",
+   "km2": 617.52
   },
   {
    "id": 3,
    "key": "talus",
    "name": "talus and blocks",
    "is": "Coarse debris: scree under walls, landslide and debris-flow deposits, boulder beds. Loose stone for the picking.",
-   "km2": 53.53
+   "km2": 111.24
   },
   {
    "id": 4,
    "key": "alluvium",
    "name": "alluvium",
-   "is": "Silt, clay and fine sand laid by rivers and lakes: floodplains, deltas, lake fills. Alluvial clay (brick earth), the best ploughland.",
-   "km2": 322.64
+   "is": "Silt, clay and fine sand laid by rivers and lakes, still in a river's reach or on a flat: floodplains, low terraces, deltas, lake fills. Alluvial clay (brick earth), the best ploughland.",
+   "km2": 42.41
   },
   {
    "id": 5,
@@ -136,6 +136,13 @@
    "name": "mangrove peat",
    "is": "Peat built by mangrove roots and litter in still tidal water; it lies where it grew. Salty peat: fuel after drying, salt from its ash.",
    "km2": 0.51
+  },
+  {
+   "id": 10,
+   "key": "colluvium",
+   "name": "colluvium (hillwash)",
+   "is": "A thick mantle of fine soil moved downslope by creep and wash, filling hollows and foot-slopes; clay of the same spent kind as the ground it came from, deep and stoneless. Clay, daub; deep rooting but poor ground. In this bake it is far thicker (tens of metres) than real hollows hold: read the extent, not the depth.",
+   "km2": 938.26
   }
  ],
  "classes": [
@@ -146,15 +153,15 @@
    "color": "20405c"
   },
   {
-   "value": 34,
-   "name": "residual clay on rubbly basalt and ash beds",
-   "km2": 578.08,
-   "color": "b5562f"
+   "value": 168,
+   "name": "colluvium (hillwash) on laterite crust",
+   "km2": 657.23,
+   "color": "a9805a"
   },
   {
-   "value": 40,
-   "name": "residual clay on laterite crust",
-   "km2": 534.33,
+   "value": 34,
+   "name": "residual clay on rubbly basalt and ash beds",
+   "km2": 401.13,
    "color": "b5562f"
   },
   {
@@ -164,16 +171,10 @@
    "color": "8a7a6a"
   },
   {
-   "value": 72,
-   "name": "alluvium on laterite crust",
-   "km2": 274.63,
-   "color": "c8b46a"
-  },
-  {
-   "value": 33,
-   "name": "residual clay on massive basalt (flow cores)",
-   "km2": 204.41,
-   "color": "b5562f"
+   "value": 162,
+   "name": "colluvium (hillwash) on rubbly basalt and ash beds",
+   "km2": 194.92,
+   "color": "a9805a"
   },
   {
    "value": 1,
@@ -182,34 +183,58 @@
    "color": "5a5a60"
   },
   {
-   "value": 18,
-   "name": "soil on rubbly basalt and ash beds",
-   "km2": 38.45,
-   "color": "90926c"
+   "value": 33,
+   "name": "residual clay on massive basalt (flow cores)",
+   "km2": 134.78,
+   "color": "b5562f"
+  },
+  {
+   "value": 40,
+   "name": "residual clay on laterite crust",
+   "km2": 77.48,
+   "color": "b5562f"
+  },
+  {
+   "value": 161,
+   "name": "colluvium (hillwash) on massive basalt (flow cores)",
+   "km2": 77.25,
+   "color": "a9805a"
+  },
+  {
+   "value": 56,
+   "name": "talus and blocks on laterite crust",
+   "km2": 49.86,
+   "color": "9c9c94"
   },
   {
    "value": 50,
    "name": "talus and blocks on rubbly basalt and ash beds",
-   "km2": 34.52,
+   "km2": 42.41,
    "color": "9c9c94"
   },
   {
-   "value": 66,
-   "name": "alluvium on rubbly basalt and ash beds",
-   "km2": 29.47,
-   "color": "c8b46a"
+   "value": 18,
+   "name": "soil on rubbly basalt and ash beds",
+   "km2": 33.24,
+   "color": "90926c"
   },
   {
-   "value": 17,
-   "name": "soil on massive basalt (flow cores)",
-   "km2": 17.5,
-   "color": "788267"
+   "value": 72,
+   "name": "alluvium on laterite crust",
+   "km2": 27.91,
+   "color": "c8b46a"
   },
   {
    "value": 49,
    "name": "talus and blocks on massive basalt (flow cores)",
-   "km2": 14.18,
+   "km2": 15.9,
    "color": "9c9c94"
+  },
+  {
+   "value": 17,
+   "name": "soil on massive basalt (flow cores)",
+   "km2": 15.03,
+   "color": "788267"
   },
   {
    "value": 3,
@@ -218,16 +243,10 @@
    "color": "b08aa0"
   },
   {
-   "value": 65,
-   "name": "alluvium on massive basalt (flow cores)",
-   "km2": 11.45,
+   "value": 66,
+   "name": "alluvium on rubbly basalt and ash beds",
+   "km2": 8.81,
    "color": "c8b46a"
-  },
-  {
-   "value": 35,
-   "name": "residual clay on crystalline core",
-   "km2": 6.27,
-   "color": "b5562f"
   },
   {
    "value": 104,
@@ -236,40 +255,46 @@
    "color": "4a4a55"
   },
   {
+   "value": 167,
+   "name": "colluvium (hillwash) on eolianite",
+   "km2": 4.84,
+   "color": "a9805a"
+  },
+  {
+   "value": 65,
+   "name": "alluvium on massive basalt (flow cores)",
+   "km2": 4.58,
+   "color": "c8b46a"
+  },
+  {
+   "value": 163,
+   "name": "colluvium (hillwash) on crystalline core",
+   "km2": 4.02,
+   "color": "a9805a"
+  },
+  {
+   "value": 35,
+   "name": "residual clay on crystalline core",
+   "km2": 3.89,
+   "color": "b5562f"
+  },
+  {
    "value": 130,
    "name": "tidal flat on rubbly basalt and ash beds",
    "km2": 3.64,
    "color": "8f8a78"
   },
   {
-   "value": 71,
-   "name": "alluvium on eolianite",
-   "km2": 3.59,
-   "color": "c8b46a"
-  },
-  {
-   "value": 56,
-   "name": "talus and blocks on laterite crust",
-   "km2": 3.52,
+   "value": 51,
+   "name": "talus and blocks on crystalline core",
+   "km2": 2.95,
    "color": "9c9c94"
-  },
-  {
-   "value": 67,
-   "name": "alluvium on crystalline core",
-   "km2": 3.48,
-   "color": "c8b46a"
   },
   {
    "value": 8,
    "name": "laterite crust, bare",
    "km2": 2.75,
    "color": "8a3b22"
-  },
-  {
-   "value": 19,
-   "name": "soil on crystalline core",
-   "km2": 2.55,
-   "color": "a39a87"
   },
   {
    "value": 136,
@@ -284,22 +309,16 @@
    "color": "4f86b8"
   },
   {
+   "value": 19,
+   "name": "soil on crystalline core",
+   "km2": 2.03,
+   "color": "a39a87"
+  },
+  {
    "value": 98,
    "name": "volcanic sand on rubbly basalt and ash beds",
    "km2": 1.94,
    "color": "4a4a55"
-  },
-  {
-   "value": 39,
-   "name": "residual clay on eolianite",
-   "km2": 1.93,
-   "color": "b5562f"
-  },
-  {
-   "value": 51,
-   "name": "talus and blocks on crystalline core",
-   "km2": 1.29,
-   "color": "9c9c94"
   },
   {
    "value": 129,
@@ -314,10 +333,22 @@
    "color": "f2e6b0"
   },
   {
+   "value": 67,
+   "name": "alluvium on crystalline core",
+   "km2": 0.7,
+   "color": "c8b46a"
+  },
+  {
    "value": 97,
    "name": "volcanic sand on massive basalt (flow cores)",
    "km2": 0.58,
    "color": "4a4a55"
+  },
+  {
+   "value": 71,
+   "name": "alluvium on eolianite",
+   "km2": 0.39,
+   "color": "c8b46a"
   },
   {
    "value": 146,
@@ -344,6 +375,12 @@
    "color": "8f8a78"
   },
   {
+   "value": 39,
+   "name": "residual clay on eolianite",
+   "km2": 0.21,
+   "color": "b5562f"
+  },
+  {
    "value": 103,
    "name": "volcanic sand on eolianite",
    "km2": 0.19,
@@ -368,6 +405,12 @@
    "color": "4a4a55"
   },
   {
+   "value": 55,
+   "name": "talus and blocks on eolianite",
+   "km2": 0.1,
+   "color": "9c9c94"
+  },
+  {
    "value": 133,
    "name": "tidal flat on reef limestone",
    "km2": 0.08,
@@ -388,7 +431,7 @@
   {
    "value": 37,
    "name": "residual clay on reef limestone",
-   "km2": 0.04,
+   "km2": 0.02,
    "color": "b5562f"
   },
   {
@@ -416,6 +459,12 @@
    "color": "e2d2ae"
   },
   {
+   "value": 165,
+   "name": "colluvium (hillwash) on reef limestone",
+   "km2": 0.02,
+   "color": "a9805a"
+  },
+  {
    "value": 147,
    "name": "mangrove peat on crystalline core",
    "km2": 0.01,
@@ -432,12 +481,6 @@
    "name": "mangrove peat on eolianite",
    "km2": 0.01,
    "color": "3a2e22"
-  },
-  {
-   "value": 55,
-   "name": "talus and blocks on eolianite",
-   "km2": 0.01,
-   "color": "9c9c94"
   },
   {
    "value": 102,
@@ -488,28 +531,28 @@
    "color": "3a2e22"
   },
   {
-   "value": 114,
-   "name": "waterlogged ground on rubbly basalt and ash beds",
-   "km2": 0.0,
-   "color": "5f7f6a"
-  },
-  {
    "value": 86,
    "name": "shell and coral sand on beachrock",
    "km2": 0.0,
    "color": "f2e6b0"
   },
   {
-   "value": 22,
-   "name": "soil on beachrock",
+   "value": 166,
+   "name": "colluvium (hillwash) on beachrock",
    "km2": 0.0,
-   "color": "b0b489"
+   "color": "a9805a"
   },
   {
    "value": 113,
    "name": "waterlogged ground on massive basalt (flow cores)",
    "km2": 0.0,
    "color": "5f7f6a"
+  },
+  {
+   "value": 22,
+   "name": "soil on beachrock",
+   "km2": 0.0,
+   "color": "b0b489"
   },
   {
    "value": 115,
@@ -528,6 +571,12 @@
    "name": "shell and coral sand on reef limestone",
    "km2": 0.0,
    "color": "f2e6b0"
+  },
+  {
+   "value": 114,
+   "name": "waterlogged ground on rubbly basalt and ash beds",
+   "km2": 0.0,
+   "color": "5f7f6a"
   }
  ],
  "settings": {
@@ -535,6 +584,9 @@
   "peatMinMeters": 0.3,
   "sandMinMeters": 0.5,
   "alluviumMinMeters": 0.5,
+  "alluviumHandMeters": 20,
+  "alluviumFlatSlope": 0.05,
+  "colluviumMinMeters": 3.0,
   "talusMinMeters": 0.5,
   "talusShare": 0.5,
   "carbonateSandShare": 0.5,
@@ -547,6 +599,30 @@
   "soilMinMeters": 0.3,
   "coreShare": 0.5,
   "hardBed": 0.5,
-  "depthStepMeters": 0.1
+  "depthStepMeters": 0.1,
+  "fertility": {
+   "_doc": "fertility.py: the soil's native base status under wild cover, 0..1 (fert), and what a cell regains a year with no work done, 0..1 (renew). Readings of the bake, no chemistry is simulated. fert of soil formed in place: spent + (fresh - spent) * exp(-(loose cover + rot) / rootMeters): rot is the metres of rotted rock (saprolite), the model's own sum of weathering against stripping; roots reaching unrotted rock find its calcium, magnesium, potassium and phosphorus, roots in deep cover and rot find none (rootMeters: the depth scale of that reach). A laterite crust at the rockhead is spent ground (crust). Laid material has its own figure and is taken to lie on top (the bake keeps no order within the loose cover), counted in full at coverFullMeters: alluvium (silt off the catchment), talus (broken rock), sandVolcanic (fresh grains, little clay), carbonate (reef limestone, eolianite, beachrock, shell sand: calcium-rich, phosphorus-poor), peat and tidal (salt is the snapshot's own field, not counted here). renew: floodRenew on alluvium still in the river's reach (its height above the nearest drainage under floodHandMeters[0], none above [1]; the ecology's flood field is the channel's own stage only, a few cells wide), or slopeRenew * the fresh share on ground steeper than slope[0] (full at slope[1]): stripping keeps unrotted rock in reach. The bake saves no erosion rate; rot depth and slope stand for it.",
+   "rootMeters": 2.0,
+   "spent": 0.1,
+   "fresh": 0.8,
+   "crust": 0.05,
+   "alluvium": 0.9,
+   "talus": 0.6,
+   "sandVolcanic": 0.35,
+   "carbonate": 0.55,
+   "peat": 0.3,
+   "tidal": 0.4,
+   "coverFullMeters": 0.5,
+   "floodRenew": 1.0,
+   "slopeRenew": 0.5,
+   "slope": [
+    0.15,
+    0.6
+   ],
+   "floodHandMeters": [
+    2,
+    8
+   ]
+  }
  }
 }

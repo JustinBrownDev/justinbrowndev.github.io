@@ -8,54 +8,177 @@
  "talusShare": 0.5,
  "carbonateSandShare": 0.5,
  "tidalShare": 0.5,
- "waterlogged": {"tableMeters": 0.5, "maxSlope": 0.08},
+ "waterlogged": {
+  "tableMeters": 0.5,
+  "maxSlope": 0.08
+ },
  "residualMinMeters": 3.0,
  "soilMinMeters": 0.3,
  "coreShare": 0.5,
  "hardBed": 0.5,
  "depthStepMeters": 0.1,
  "rock": [
-  {"id": 1, "key": "basalt", "name": "massive basalt (flow cores)", "color": "5a5a60",
-   "is": "The pile's hard beds: thick lava flow interiors. Dense, dark, hard to work; the island's hardest common stone (the nearest thing to whinstone)."},
-  {"id": 2, "key": "rubble", "name": "rubbly basalt and ash beds", "color": "8a7a6a",
-   "is": "The pile's soft beds: clinker, scoria, ash and tuff between the flows. Easily dug; cinder and tuff (light walling stone, road metal, a pozzolan for mortar)."},
-  {"id": 3, "key": "core", "name": "crystalline core", "color": "b08aa0",
-   "is": "The intrusion under the old volcanoes, unroofed by erosion: coarse-grained gabbro and dolerite with sheeting joints. The island's stand-in for granite: big sound blocks, millstones."},
-  {"id": 4, "key": "lava", "name": "young lava", "color": "2b2724",
-   "is": "Flows of the volcanism still under way: bare, glassy, little weathered. Fresh basalt, scoria, pumice, volcanic glass; sulphur and alum near vents are not modelled."},
-  {"id": 5, "key": "limestone", "name": "reef limestone", "color": "d8d0bc",
-   "is": "Coral reef rock, raised or at the shore: soluble (karst, caves). Lime for burning, soft white building stone. No chalk, so no flint."},
-  {"id": 6, "key": "beachrock", "name": "beachrock", "color": "c9bea4",
-   "is": "Beach sand cemented by carbonate in the tide zone: slabs at the shore. Flagstone, lime."},
-  {"id": 7, "key": "eolianite", "name": "eolianite", "color": "e2d2ae",
-   "is": "Old carbonate dunes cemented to a soft sandy limestone. Cut with a saw, hardens in air (Bermuda's building stone); the island's only sandstone."},
-  {"id": 8, "key": "duricrust", "name": "laterite crust", "color": "8a3b22",
-   "is": "Iron and aluminium crust hardened on deeply rotted basalt on old stable ground. Iron ore (poor to fair), red and yellow ochre, cut laterite blocks."}
+  {
+   "id": 1,
+   "key": "basalt",
+   "name": "massive basalt (flow cores)",
+   "color": "5a5a60",
+   "is": "The pile's hard beds: thick lava flow interiors. Dense, dark, hard to work; the island's hardest common stone (the nearest thing to whinstone)."
+  },
+  {
+   "id": 2,
+   "key": "rubble",
+   "name": "rubbly basalt and ash beds",
+   "color": "8a7a6a",
+   "is": "The pile's soft beds: clinker, scoria, ash and tuff between the flows. Easily dug; cinder and tuff (light walling stone, road metal, a pozzolan for mortar)."
+  },
+  {
+   "id": 3,
+   "key": "core",
+   "name": "crystalline core",
+   "color": "b08aa0",
+   "is": "The intrusion under the old volcanoes, unroofed by erosion: coarse-grained gabbro and dolerite with sheeting joints. The island's stand-in for granite: big sound blocks, millstones."
+  },
+  {
+   "id": 4,
+   "key": "lava",
+   "name": "young lava",
+   "color": "2b2724",
+   "is": "Flows of the volcanism still under way: bare, glassy, little weathered. Fresh basalt, scoria, pumice, volcanic glass; sulphur and alum near vents are not modelled."
+  },
+  {
+   "id": 5,
+   "key": "limestone",
+   "name": "reef limestone",
+   "color": "d8d0bc",
+   "is": "Coral reef rock, raised or at the shore: soluble (karst, caves). Lime for burning, soft white building stone. No chalk, so no flint."
+  },
+  {
+   "id": 6,
+   "key": "beachrock",
+   "name": "beachrock",
+   "color": "c9bea4",
+   "is": "Beach sand cemented by carbonate in the tide zone: slabs at the shore. Flagstone, lime."
+  },
+  {
+   "id": 7,
+   "key": "eolianite",
+   "name": "eolianite",
+   "color": "e2d2ae",
+   "is": "Old carbonate dunes cemented to a soft sandy limestone. Cut with a saw, hardens in air (Bermuda's building stone); the island's only sandstone."
+  },
+  {
+   "id": 8,
+   "key": "duricrust",
+   "name": "laterite crust",
+   "color": "8a3b22",
+   "is": "Iron and aluminium crust hardened on deeply rotted basalt on old stable ground. Iron ore (poor to fair), red and yellow ochre, cut laterite blocks."
+  }
  ],
  "cover": [
-  {"id": 0, "key": "bare", "name": "bare rock", "color": "000000",
-   "is": "Less than soilMinMeters of loose cover: the rock is at the surface (quarry ground)."},
-  {"id": 1, "key": "soil", "name": "soil on rock", "color": "000000",
-   "is": "Soil formed in place on the rock under it; under residualMinMeters of rotted rock."},
-  {"id": 2, "key": "residual", "name": "residual clay", "color": "b5562f",
-   "is": "Soil on deeply rotted rock (saprolite): red and brown clay weathered from basalt in place. Potter's and brick clay (iron-rich, fires red), ochre, daub."},
-  {"id": 3, "key": "talus", "name": "talus and blocks", "color": "9c9c94",
-   "is": "Coarse debris: scree under walls, landslide and debris-flow deposits, boulder beds. Loose stone for the picking."},
-  {"id": 4, "key": "alluvium", "name": "alluvium", "color": "c8b46a",
-   "is": "Silt, clay and fine sand laid by rivers and lakes: floodplains, deltas, lake fills. Alluvial clay (brick earth), the best ploughland."},
-  {"id": 5, "key": "sandCarbonate", "name": "shell and coral sand", "color": "f2e6b0",
-   "is": "Beach and dune sand that is mostly carbonate. Lime, glass sand of a poor kind, marl for fields."},
-  {"id": 6, "key": "sandVolcanic", "name": "volcanic sand", "color": "4a4a55",
-   "is": "Beach and dune sand of basalt grains: black sand, with magnetite and olivine sorted by the waves. Iron sand."},
-  {"id": 7, "key": "waterlogged", "name": "waterlogged ground", "color": "5f7f6a",
-   "is": "The water table at the surface on gentle ground: fen, marsh, bog. Where peat would lie: the model grows no upland peat, so this is a reading, not a deposit. Reed, rush, bog iron."},
-  {"id": 8, "key": "tidal", "name": "tidal flat", "color": "8f8a78",
-   "is": "Mud and sand between the tides, not held by mangrove. Salt (boiling, pans where the climate is dry), shellfish beds."},
-  {"id": 9, "key": "peat", "name": "mangrove peat", "color": "3a2e22",
-   "is": "Peat built by mangrove roots and litter in still tidal water; it lies where it grew. Salty peat: fuel after drying, salt from its ash."}
+  {
+   "id": 0,
+   "key": "bare",
+   "name": "bare rock",
+   "color": "000000",
+   "is": "Less than soilMinMeters of loose cover: the rock is at the surface (quarry ground)."
+  },
+  {
+   "id": 1,
+   "key": "soil",
+   "name": "soil on rock",
+   "color": "000000",
+   "is": "Soil formed in place on the rock under it; under residualMinMeters of rotted rock."
+  },
+  {
+   "id": 2,
+   "key": "residual",
+   "name": "residual clay",
+   "color": "b5562f",
+   "is": "Soil on deeply rotted rock (saprolite): red and brown clay weathered from basalt in place. Potter's and brick clay (iron-rich, fires red), ochre, daub."
+  },
+  {
+   "id": 3,
+   "key": "talus",
+   "name": "talus and blocks",
+   "color": "9c9c94",
+   "is": "Coarse debris: scree under walls, landslide and debris-flow deposits, boulder beds. Loose stone for the picking."
+  },
+  {
+   "id": 4,
+   "key": "alluvium",
+   "name": "alluvium",
+   "color": "c8b46a",
+   "is": "Silt, clay and fine sand laid by rivers and lakes: floodplains, deltas, lake fills. Alluvial clay (brick earth), the best ploughland."
+  },
+  {
+   "id": 5,
+   "key": "sandCarbonate",
+   "name": "shell and coral sand",
+   "color": "f2e6b0",
+   "is": "Beach and dune sand that is mostly carbonate. Lime, glass sand of a poor kind, marl for fields."
+  },
+  {
+   "id": 6,
+   "key": "sandVolcanic",
+   "name": "volcanic sand",
+   "color": "4a4a55",
+   "is": "Beach and dune sand of basalt grains: black sand, with magnetite and olivine sorted by the waves. Iron sand."
+  },
+  {
+   "id": 7,
+   "key": "waterlogged",
+   "name": "waterlogged ground",
+   "color": "5f7f6a",
+   "is": "The water table at the surface on gentle ground: fen, marsh, bog. Where peat would lie: the model grows no upland peat, so this is a reading, not a deposit. Reed, rush, bog iron."
+  },
+  {
+   "id": 8,
+   "key": "tidal",
+   "name": "tidal flat",
+   "color": "8f8a78",
+   "is": "Mud and sand between the tides, not held by mangrove. Salt (boiling, pans where the climate is dry), shellfish beds."
+  },
+  {
+   "id": 9,
+   "key": "peat",
+   "name": "mangrove peat",
+   "color": "3a2e22",
+   "is": "Peat built by mangrove roots and litter in still tidal water; it lies where it grew. Salty peat: fuel after drying, salt from its ash."
+  }
  ],
  "water": [
-  {"id": 250, "key": "lake", "name": "lake", "color": "4f86b8"},
-  {"id": 255, "key": "sea", "name": "sea", "color": "20405c"}
- ]
+  {
+   "id": 250,
+   "key": "lake",
+   "name": "lake",
+   "color": "4f86b8"
+  },
+  {
+   "id": 255,
+   "key": "sea",
+   "name": "sea",
+   "color": "20405c"
+  }
+ ],
+ "fertility": {
+  "_doc": "fertility.py: the soil's native base status under wild cover, 0..1 (fert), and what a cell regains a year with no work done, 0..1 (renew). Readings of the bake, no chemistry is simulated. fert of soil formed in place: spent + (fresh - spent) * exp(-rot / rootMeters): rot is the metres of rotted rock (saprolite) under the soil, the model's own sum of weathering against stripping; roots reaching unrotted rock find its calcium, magnesium, potassium and phosphorus, roots in deep rot find none (rootMeters: the depth scale of that reach). A laterite crust at the rockhead is spent ground (crust). Laid material has its own figure, blended in by its share of the loose cover (full at coverFullMeters): alluvium (silt off the catchment), talus (broken rock), sandVolcanic (fresh grains, little clay), carbonate (reef limestone, eolianite, beachrock, shell sand: calcium-rich, phosphorus-poor), peat and tidal (salt is the snapshot's own field, not counted here). renew: floodRenew * the ecology's flood field on alluvium, or slopeRenew * the fresh share (exp(-rot / rootMeters)) on ground steeper than slope[0] (full at slope[1]): stripping keeps unrotted rock in reach. The bake saves no erosion rate; rot depth and slope stand for it.",
+  "rootMeters": 2.0,
+  "spent": 0.1,
+  "fresh": 0.8,
+  "crust": 0.05,
+  "alluvium": 0.9,
+  "talus": 0.6,
+  "sandVolcanic": 0.35,
+  "carbonate": 0.55,
+  "peat": 0.3,
+  "tidal": 0.4,
+  "coverFullMeters": 0.5,
+  "floodRenew": 1.0,
+  "slopeRenew": 0.5,
+  "slope": [
+   0.15,
+   0.6
+  ]
+ }
 }

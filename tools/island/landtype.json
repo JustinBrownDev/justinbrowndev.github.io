@@ -1,9 +1,12 @@
 {
- "_doc": "landtype.py: the map of land type read off a bake (nothing is simulated here; every class is a reading of what the bake laid down). Thicknesses in metres. rockMinMeters: a layer of the stack thinner than this is looked through to what lies under it. peatMinMeters, sandMinMeters, alluviumMinMeters, talusMinMeters: the least thickness that makes the cover that class. talusShare: or coarse at least this share of the loose cover (where the cover is at least talusMinMeters). carbonateSandShare: sand with at least this carbonate share is shell and coral sand, the rest volcanic. tidalShare: ecology's tidal field at or above this is tidal flat. waterlogged: the water table within tableMeters of the ground on ground no steeper than maxSlope (rise / run): fen and bog ground. The model grows no upland peat: this is where it would lie. residualMinMeters: saprolite at least this deep is residual clay. soilMinMeters: less loose cover than this is bare rock. coreShare: the intrusion's share at the rockhead at or above this is the crystalline core. hardBed: a bed's tone at or above this is massive flows, under it rubbly flows and ash. depthStepMeters, depthMaxMeters: coverdepth.png's scale.",
+ "_doc": "landtype.py: the map of land type read off a bake (nothing is simulated here; every class is a reading of what the bake laid down). Thicknesses in metres. rockMinMeters: a layer of the stack thinner than this is looked through to what lies under it. peatMinMeters, sandMinMeters, alluviumMinMeters, talusMinMeters: the least thickness that makes the cover that class. alluvium also has to lie in a river's reach or on a flat: no more than alluviumHandMeters above the nearest drainage (ecology's hand), or no steeper than alluviumFlatSlope (water-laid fines high on a slope are hillwash, not a floodplain). colluviumMinMeters: loose cover at least this thick that is none of those is colluvium. talusShare: or coarse at least this share of the loose cover (where the cover is at least talusMinMeters). carbonateSandShare: sand with at least this carbonate share is shell and coral sand, the rest volcanic. tidalShare: ecology's tidal field at or above this is tidal flat. waterlogged: the water table within tableMeters of the ground on ground no steeper than maxSlope (rise / run): fen and bog ground. The model grows no upland peat: this is where it would lie. residualMinMeters: saprolite at least this deep is residual clay. soilMinMeters: less loose cover than this is bare rock. coreShare: the intrusion's share at the rockhead at or above this is the crystalline core. hardBed: a bed's tone at or above this is massive flows, under it rubbly flows and ash. depthStepMeters, depthMaxMeters: coverdepth.png's scale.",
  "rockMinMeters": 0.5,
  "peatMinMeters": 0.3,
  "sandMinMeters": 0.5,
  "alluviumMinMeters": 0.5,
+ "alluviumHandMeters": 20,
+ "alluviumFlatSlope": 0.05,
+ "colluviumMinMeters": 3.0,
  "talusMinMeters": 0.5,
  "talusShare": 0.5,
  "carbonateSandShare": 0.5,
@@ -95,7 +98,7 @@
    "key": "residual",
    "name": "residual clay",
    "color": "b5562f",
-   "is": "Soil on deeply rotted rock (saprolite): red and brown clay weathered from basalt in place. Potter's and brick clay (iron-rich, fires red), ochre, daub."
+   "is": "Soil on deeply rotted rock (saprolite), formed in place: red and brown clay weathered from basalt. Potter's and brick clay (iron-rich, fires red), ochre, daub."
   },
   {
    "id": 3,
@@ -109,7 +112,7 @@
    "key": "alluvium",
    "name": "alluvium",
    "color": "c8b46a",
-   "is": "Silt, clay and fine sand laid by rivers and lakes: floodplains, deltas, lake fills. Alluvial clay (brick earth), the best ploughland."
+   "is": "Silt, clay and fine sand laid by rivers and lakes, still in a river's reach or on a flat: floodplains, low terraces, deltas, lake fills. Alluvial clay (brick earth), the best ploughland."
   },
   {
    "id": 5,
@@ -145,6 +148,13 @@
    "name": "mangrove peat",
    "color": "3a2e22",
    "is": "Peat built by mangrove roots and litter in still tidal water; it lies where it grew. Salty peat: fuel after drying, salt from its ash."
+  },
+  {
+   "id": 10,
+   "key": "colluvium",
+   "name": "colluvium (hillwash)",
+   "color": "a9805a",
+   "is": "A thick mantle of fine soil moved downslope by creep and wash, filling hollows and foot-slopes; clay of the same spent kind as the ground it came from, deep and stoneless. Clay, daub; deep rooting but poor ground. In this bake it is far thicker (tens of metres) than real hollows hold: read the extent, not the depth."
   }
  ],
  "water": [

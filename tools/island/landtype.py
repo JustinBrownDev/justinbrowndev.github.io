@@ -9,7 +9,7 @@ down (settings and the classes' meaning: landtype.json):
          rockMinMeters thick, else the pile at the rockhead: the intrusion
          (crystalline core) or the beds (massive flows / rubbly flows and ash)
   cover  mangrove peat (the stack's), tidal flat (ecology), sand by its
-         carbonate share, alluvium, talus, waterlogged ground (groundwater),
+         carbonate share, alluvium (in a river's reach), colluvium, talus, waterlogged ground (groundwater),
          residual clay (deep saprolite), soil, bare rock
 Reads volume.npz, island.meta.json and, when they are there, ecology.npz
 (tidal, slope) and groundwater.npz (depth). Writes into --to:
@@ -102,7 +102,12 @@ def classify(out, cfg):
         wl = cfg['waterlogged']
         cover[(np.load(gp)['depth'] <= wl['tableMeters']) & (slope <= wl['maxSlope'])] = CID['waterlogged']
     cover[(coarse >= cfg['talusMinMeters']) | ((loose >= cfg['talusMinMeters']) & (coarse >= cfg['talusShare'] * loose))] = CID['talus']
-    cover[alluvium >= cfg['alluviumMinMeters']] = CID['alluvium']
+    hand = None
+    if os.path.exists(ep):
+        hand = e['field_hand'].astype(np.float32)
+    reach = (slope <= cfg['alluviumFlatSlope']) | ((hand <= cfg['alluviumHandMeters']) if hand is not None else False)
+    cover[(loose >= cfg['colluviumMinMeters']) & (cover != CID['talus'])] = CID['colluvium']
+    cover[(alluvium >= cfg['alluviumMinMeters']) & reach] = CID['alluvium']
     is_sand = sand >= cfg['sandMinMeters']
     carb = d['carbonateShare'] >= cfg['carbonateSandShare'] if 'carbonateShare' in d.files else np.zeros((H, W), bool)
     cover[is_sand & carb] = CID['sandCarbonate']

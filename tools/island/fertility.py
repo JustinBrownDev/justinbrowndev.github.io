@@ -66,7 +66,7 @@ def main():
     carb_rock = np.isin(rock, [RID['limestone'], RID['eolianite'], RID['beachrock']])
     fert[carb_rock] = fc['carbonate']
     share = lambda a: np.clip(a / fc['coverFullMeters'], 0, 1)   # laid material lies on top
-    al, ta, sa = share(alluvium), share(coarse), share(sand)
+    al, ta, sa = share(alluvium) * (cover == CID['alluvium']), share(coarse), share(sand)   # (water-laid fines high on a slope are hillwash of the ground above: not counted)
     over = np.maximum(al + ta + sa, 1)
     al, ta, sa = al / over, ta / over, sa / over
     sand_fert = np.where(cover == CID['sandCarbonate'], fc['carbonate'], fc['sandVolcanic'])

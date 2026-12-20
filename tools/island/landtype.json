@@ -1,5 +1,5 @@
 {
- "_doc": "landtype.py: the map of land type read off a bake (nothing is simulated here; every class is a reading of what the bake laid down). Thicknesses in metres. rockMinMeters: a layer of the stack thinner than this is looked through to what lies under it. peatMinMeters, sandMinMeters, alluviumMinMeters, talusMinMeters: the least thickness that makes the cover that class. alluvium also has to lie in a river's reach or on a flat: no more than alluviumHandMeters above the nearest drainage (ecology's hand), or no steeper than alluviumFlatSlope (water-laid fines high on a slope are hillwash, not a floodplain). colluviumMinMeters: loose cover at least this thick that is none of those is colluvium. talusShare: or coarse at least this share of the loose cover (where the cover is at least talusMinMeters). carbonateSandShare: sand with at least this carbonate share is shell and coral sand, the rest volcanic. tidalShare: ecology's tidal field at or above this is tidal flat. waterlogged: the water table within tableMeters of the ground on ground no steeper than maxSlope (rise / run): fen and bog ground. The model grows no upland peat: this is where it would lie. residualMinMeters: saprolite at least this deep is residual clay. soilMinMeters: less loose cover than this is bare rock. coreShare: the intrusion's share at the rockhead at or above this is the crystalline core. hardBed: a bed's tone at or above this is massive flows, under it rubbly flows and ash. depthStepMeters, depthMaxMeters: coverdepth.png's scale.",
+ "_doc": "landtype.py: the map of land type read off a bake (nothing is simulated here; every class is a reading of what the bake laid down). Thicknesses in metres. rockMinMeters: a layer of the stack thinner than this is looked through to what lies under it. peatMinMeters, sandMinMeters, alluviumMinMeters, talusMinMeters: the least thickness that makes the cover that class. alluvium also has to lie in a river's reach or on a flat: no more than alluviumHandMeters above the nearest drainage (ecology's hand), or no steeper than alluviumFlatSlope (water-laid fines high on a slope are hillwash, not a floodplain). colluviumMinMeters: loose cover at least this thick that is none of those is colluvium. talusShare: talus is loose cover at least talusMinMeters thick of which coarse is at least this share (a little coarse in a deep fine mantle is not talus). carbonateSandShare: sand with at least this carbonate share is shell and coral sand, the rest volcanic. tidalShare: ecology's tidal field at or above this is tidal flat. waterlogged: the water table within tableMeters of the ground on ground no steeper than maxSlope (rise / run): fen and bog ground. The model grows no upland peat: this is where it would lie. residualMinMeters: saprolite at least this deep is residual clay. soilMinMeters: less loose cover than this is bare rock. coreShare: the intrusion's share at the rockhead at or above this is the crystalline core. hardBed: a bed's tone at or above this is massive flows, under it rubbly flows and ash. depthStepMeters, depthMaxMeters: coverdepth.png's scale.",
  "rockMinMeters": 0.5,
  "peatMinMeters": 0.3,
  "sandMinMeters": 0.5,
@@ -153,7 +153,7 @@
    "id": 10,
    "key": "colluvium",
    "name": "colluvium (hillwash)",
-   "color": "a9805a",
+   "color": "7d7a3c",
    "is": "A thick mantle of fine soil moved downslope by creep and wash, filling hollows and foot-slopes; clay of the same spent kind as the ground it came from, deep and stoneless. Clay, daub; deep rooting but poor ground. In this bake it is far thicker (tens of metres) than real hollows hold: read the extent, not the depth."
   }
  ],
@@ -191,8 +191,8 @@
    0.6
   ],
   "floodHandMeters": [
-   2,
-   8
+   5,
+   20
   ]
  }
 }

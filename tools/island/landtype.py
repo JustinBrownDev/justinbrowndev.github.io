@@ -101,7 +101,7 @@ def classify(out, cfg):
     if os.path.exists(gp):
         wl = cfg['waterlogged']
         cover[(np.load(gp)['depth'] <= wl['tableMeters']) & (slope <= wl['maxSlope'])] = CID['waterlogged']
-    cover[(coarse >= cfg['talusMinMeters']) | ((loose >= cfg['talusMinMeters']) & (coarse >= cfg['talusShare'] * loose))] = CID['talus']
+    cover[(loose >= cfg['talusMinMeters']) & (coarse >= cfg['talusShare'] * loose)] = CID['talus']
     hand = None
     if os.path.exists(ep):
         hand = e['field_hand'].astype(np.float32)

@@ -1,0 +1,366 @@
+{
+  "samples": [
+    6650,
+    8000
+  ],
+  "metersPerSample": 15,
+  "sizeMeters": [
+    99750,
+    120000
+  ],
+  "minHeight": -4420.190263517761,
+  "maxHeight": 1727.4270467006995,
+  "biomes": [
+    "sand",
+    "sandgrass",
+    "jungle",
+    "forest",
+    "dense",
+    "sparse",
+    "grassland",
+    "rock",
+    "peak"
+  ],
+  "biomeSea": 255,
+  "lakes": [
+    {
+      "surface": 39.93551857283627,
+      "hasIsland": false,
+      "lookAt": [
+        48469.75609756098,
+        15506.890243902439
+      ],
+      "lookout": [
+        48420.0,
+        15420.0
+      ],
+      "areaM2": 36900.0
+    },
+    {
+      "surface": 105.15724224511746,
+      "hasIsland": true,
+      "lookAt": [
+        54017.5,
+        16262.500000000002
+      ],
+      "lookout": [
+        54045.0,
+        16155.0
+      ],
+      "areaM2": 106425.0
+    },
+    {
+      "surface": 13.445808277544907,
+      "hasIsland": false,
+      "lookAt": [
+        55974.62686567164,
+        16868.283582089553
+      ],
+      "lookout": [
+        55920.0,
+        16890.0
+      ],
+      "areaM2": 15075.0
+    },
+    {
+      "surface": 36.08283797179186,
+      "hasIsland": false,
+      "lookAt": [
+        52511.5873015873,
+        25088.968253968254
+      ],
+      "lookout": [
+        52425.0,
+        24990.0
+      ],
+      "areaM2": 42525.0
+    },
+    {
+      "surface": 71.14175070541303,
+      "hasIsland": true,
+      "lookAt": [
+        55230.0,
+        26085.0
+      ],
+      "lookout": [
+        55305.0,
+        26130.0
+      ],
+      "areaM2": 26100.0
+    },
+    {
+      "surface": 461.1339692774784,
+      "hasIsland": true,
+      "lookAt": [
+        65025.0,
+        41287.5
+      ],
+      "lookout": [
+        64950.0,
+        41250.0
+      ],
+      "areaM2": 21825.0
+    },
+    {
+      "surface": 610.118708732131,
+      "hasIsland": false,
+      "lookAt": [
+        75587.22222222222,
+        43365.27777777778
+      ],
+      "lookout": [
+        75645.0,
+        43305.0
+      ],
+      "areaM2": 24300.0
+    },
+    {
+      "surface": 654.8304549053593,
+      "hasIsland": false,
+      "lookAt": [
+        74722.24137931033,
+        43507.24137931035
+      ],
+      "lookout": [
+        74640.0,
+        43575.0
+      ],
+      "areaM2": 19575.0
+    },
+    {
+      "surface": 531.0899479665135,
+      "hasIsland": true,
+      "lookAt": [
+        66152.14285714286,
+        44427.85714285714
+      ],
+      "lookout": [
+        66180.0,
+        44310.0
+      ],
+      "areaM2": 38925.0
+    },
+    {
+      "surface": 21.84306683828847,
+      "hasIsland": true,
+      "lookAt": [
+        39600.0,
+        53235.0
+      ],
+      "lookout": [
+        39660.0,
+        53280.0
+      ],
+      "areaM2": 27675.0
+    },
+    {
+      "surface": 11.312922972462658,
+      "hasIsland": false,
+      "lookAt": [
+        33948.08035714286,
+        54505.04464285714
+      ],
+      "lookout": [
+        33990.0,
+        54405.0
+      ],
+      "areaM2": 25200.0
+    },
+    {
+      "surface": 74.63204549722859,
+      "hasIsland": true,
+      "lookAt": [
+        48600.0,
+        85252.5
+      ],
+      "lookout": [
+        48510.0,
+        85140.0
+      ],
+      "areaM2": 344250.0
+    },
+    {
+      "surface": 265.50559538402445,
+      "hasIsland": false,
+      "lookAt": [
+        34171.097560975606,
+        91762.68292682928
+      ],
+      "lookout": [
+        34230.0,
+        91695.0
+      ],
+      "areaM2": 27675.0
+    },
+    {
+      "surface": 1.800947909550067,
+      "hasIsland": false,
+      "lookAt": [
+        51881.30136986301,
+        92379.45205479451
+      ],
+      "lookout": [
+        51960.0,
+        92355.0
+      ],
+      "areaM2": 16425.0
+    },
+    {
+      "surface": 24.17947749100257,
+      "hasIsland": true,
+      "lookAt": [
+        32160.0,
+        96787.5
+      ],
+      "lookout": [
+        32085.0,
+        96765.0
+      ],
+      "areaM2": 1352250.0
+    },
+    {
+      "surface": 22.101929348632403,
+      "hasIsland": false,
+      "lookAt": [
+        27408.75,
+        98378.40659340659
+      ],
+      "lookout": [
+        27345.0,
+        98310.0
+      ],
+      "areaM2": 81900.0
+    },
+    {
+      "surface": 21.467300539086317,
+      "hasIsland": false,
+      "lookAt": [
+        29400.042735042734,
+        98695.76923076922
+      ],
+      "lookout": [
+        29355.0,
+        98670.0
+      ],
+      "areaM2": 78975.0
+    },
+    {
+      "surface": 10.867462947169418,
+      "hasIsland": false,
+      "lookAt": [
+        47205.0612244898,
+        99744.85714285714
+      ],
+      "lookout": [
+        47295.0,
+        99660.0
+      ],
+      "areaM2": 55125.0
+    }
+  ],
+  "spawn": {
+    "surface": 11.312922972462658,
+    "hasIsland": false,
+    "lookAt": [
+      33948.08035714286,
+      54505.04464285714
+    ],
+    "lookout": [
+      33990.0,
+      54405.0
+    ],
+    "areaM2": 25200.0
+  },
+  "rivers": 174,
+  "drawingMetersPerPixel": 250.0,
+  "soilMetersPerStep": 0.02,
+  "geology": {
+    "bedMeters": 120,
+    "hardShare": 0.4,
+    "hardErodibility": 0.1,
+    "_erodibilityLog": "How stream power scales with the rock's strength hs (0..1): false, linear (1 - (1 - hardErodibility) hs: the pile's strengths 0.15-0.5 span only x1.3); true, log-linear (hardErodibility ** hs: equal steps in strength are equal factors, as real erodibility spans orders of magnitude). Erosion lab (2026-12-09): log with hardErodibility 0.001 gives valleys of one size their own depths (scatter x2.9 -> x3.8), not a hierarchy.",
+    "erodibilityLog": false,
+    "_bedLobeMeters": "0: each bed is one sheet across the island (its strength one hash of its index). > 0: a patchwork of lobes about this wide (each bed's own, nearest-site cells turned and shifted per bed: the flows of one period went down some sectors and not others), each lobe hard or soft by hardShare. Isotropic (real lobes are long downslope): a stand-in for the construction's own flows.",
+    "bedLobeMeters": 0,
+    "_alteration": "Weak rock under each volcano's summit (off): caldera fill (ponded lavas, collapse breccia, ash) and hydrothermal alteration to clay, where real giant valleys head (Waipi'o and Waimanu at Kohala's buried caldera, Wailau and Pelekunu in East Moloka'i's, Kaua'i's Alaka'i fill; the Ko'olau caldera eroded out into the Kailua-Kane'ohe basins). A Gaussian summitMeters wide on each summit, riftShare of it along the rifts (core.riftMeters wide); erodibility x the rock's erodibility there (Kb x (1 + (erodibility - 1) x field): altered, clay-rich rock and breccia cut ~10-100x faster than fresh flows; strength alone barely moved the cut, the linear blend spanning ~x1.3) and strength x its strength (walls stand less steep). The labs: on the cone's summit and rifts across the wind.",
+    "alteration": {
+      "enabled": true,
+      "summitMeters": 4000,
+      "riftShare": 0.0,
+      "erodibility": 10,
+      "strength": 0.2
+    },
+    "dipEast": 0.0,
+    "dipSouth": 0.0,
+    "foldMeters": 40,
+    "foldWavelength": 2500,
+    "foldShortestMeters": 300,
+    "bedJitter": 0.9,
+    "bedSoftMeters": 6,
+    "hardWeathering": 0.85,
+    "sedimentHardness": [
+      0.15,
+      0.5
+    ],
+    "intrusionHardness": 0.95,
+    "intrusionBiomes": [
+      "grassland",
+      "rock",
+      "peak"
+    ],
+    "intrusionRoofDepth": 150,
+    "intrusionSmoothMeters": 2000,
+    "intrusionContactMeters": 30,
+    "jointSpacing": [
+      120,
+      170
+    ],
+    "jointAngles": [
+      25,
+      112
+    ],
+    "jointWarpMeters": 40,
+    "jointWidth": 4,
+    "jointWidthSpread": 0.7,
+    "jointBlockWeakness": 0.8,
+    "jointJitter": 0.8,
+    "jointSegmentMeters": 250,
+    "jointContinuity": 0.55,
+    "jointFlowContinuity": 0.45,
+    "jointWeakness": 0.6,
+    "sheetMeters": 50,
+    "sheetJitter": 0.9,
+    "sheetUndulationMeters": 12,
+    "sheetSegmentMeters": 300,
+    "sheetContinuity": 0.5,
+    "pileShare": 0.3,
+    "pileSmoothMeters": 3000,
+    "flowMeters": 14,
+    "flowJitter": 0.8,
+    "clinkerMeters": 2.5,
+    "clinkerWeakness": 0.55,
+    "dikeSpacing": 420,
+    "dikeAngle": 18,
+    "dikeWarpMeters": 60,
+    "dikeJitter": 0.9,
+    "dikeWidth": 3,
+    "dikeWidthSpread": 0.6,
+    "dikeSegmentMeters": 700,
+    "dikeContinuity": 0.45,
+    "dikeHardness": 1.0,
+    "faultSpacing": [
+      2400,
+      3300
+    ],
+    "faultAngles": [
+      62,
+      148
+    ],
+    "faultJitter": 0.8,
+    "faultWarpMeters": 300,
+    "faultWidthMeters": 0,
+    "faultThrowMeters": 0,
+    "faultTiltSlope": 0
+  },
+  "windFromDegrees": 270
+}
